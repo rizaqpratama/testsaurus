@@ -10,4 +10,6 @@ export const reviewApi = {
     api.get<PaginatedResponse<ReviewRun>>(`/projects/${projectId}/review-anomaly/${queue}/cases/${caseId}/runs${buildQueryString({ page, limit: 100 })}`, { signal }),
   promote: (projectId: number, ids: number[]) =>
     api.post<ApiResponse<ReviewPromotionResponse>>(`/projects/${projectId}/review-anomaly/stale/promote`, { ids }),
+  promoteRun: (projectId: number, runId: number, ids: number[]) =>
+    api.post<ApiResponse<ReviewPromotionResponse>>(`/projects/${projectId}/test-runs/${runId}/review/promote`, { ids }),
 };

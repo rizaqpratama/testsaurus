@@ -15,12 +15,12 @@ function RunLinks({ projectId, runs }: { projectId: number; runs: ReviewRun[] })
     <li key={run.id} className="flex flex-col">
       {index > 0 && <Separator className="h-px w-full" />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
-        <Link className="min-w-40 flex-1 break-words text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
+        <Link className="min-w-40 flex-1 break-words text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
         <span className="text-xs text-[var(--muted-foreground)]">
           Branch: {run.branch ?? 'Not configured'}
           {run.outlineRowIndexes && ` · Outline rows: ${run.outlineRowIndexes.map((index) => index + 1).join(', ')}`}
         </span>
-        <Link className="text-xs text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>Run configuration</Link>
+        <Link className="text-xs text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>Run configuration</Link>
       </div>
     </li>
   ))}</ul>;
@@ -91,7 +91,7 @@ export default function ReviewCaseRow({ projectId, queue, tc, showRuns, editable
         <input type="checkbox" aria-label={`Select ${tc.refId || tc.id}`} disabled={busy} checked={selected} onChange={(event) => onSelect(event.target.checked)} />
       </td>}
       <td className="px-3 py-2">
-        <Link className="flex min-w-0 items-baseline gap-3 text-sm text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title} · Open in Split View`}
+        <Link className="flex min-w-0 items-baseline gap-3 text-sm text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title} · Open in Split View`}
           onClick={(event) => {
             if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
@@ -103,7 +103,7 @@ export default function ReviewCaseRow({ projectId, queue, tc, showRuns, editable
       </td>
       <td className="w-28 px-3 py-2 text-sm text-[var(--muted-foreground)]">{tc.automationTestCoverage}</td>
       {showRuns && <td className="w-48 px-3 py-2">
-        <Button variant="link" size="sm" aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
+        <Button variant="link-neutral" size="sm" aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
           aria-label={`Inspect ${runLabel} for ${reference}`} disabled={tc.runCount === 0} onClick={() => setExpanded((value) => !value)}>
           {expanded ? <ChevronDown data-icon="inline-start" /> : <ChevronRight data-icon="inline-start" />}{runLabel}
         </Button>

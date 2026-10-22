@@ -4,8 +4,9 @@ import { DataSource } from 'typeorm';
 import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
 import type { AuditActor } from '../audit-log/audit-log.service';
 import { TestCasesService } from '../test-cases/test-cases.service';
+import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
 import { ReviewQueryDto } from './dto/review-query.dto';
-import { AUTOMATED_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';
+import { AUTOMATED_REVIEW_MEMBERSHIP, MANUAL_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';
 
 @Injectable()
 export class ReviewService {
@@ -27,7 +28,7 @@ export class ReviewService {
       }
       const page = query.page ?? 1;
       const limit = query.limit ?? 100;
-      const params: (number | string)[] = [projectId];
+      const params: unknown[] = [projectId];
       let predicate = queue === 'stale'
         ? STALE_REVIEW_PREDICATE
         : `(SELECT COUNT(DISTINCT run.id) ${MEASURED_REVIEW_MEMBERSHIP}) > 1`;
@@ -35,11 +36,7 @@ export class ReviewService {
         params.push(runId!);
         predicate = run.executionMode === 'automated'
           ? `${STALE_REVIEW_PREDICATE} AND EXISTS (SELECT 1 ${AUTOMATED_REVIEW_MEMBERSHIP} AND run.id = $2)`
-          : `tc."automationTestCoverage" = 'stale' AND EXISTS (
-              SELECT 1 FROM test_run_items item JOIN test_runs run ON run.id = item."testRunId"
-              WHERE item."testCaseId" = tc.id AND run.id = $2 AND run."projectId" = tc."projectId"
-                AND item."testRunExecutionId" = run."currentExecutionId"
-            )`;
+          : `tc."automationTestCoverage" = 'stale' AND EXISTS (SELECT 1 ${MANUAL_REVIEW_MEMBERSHIP} AND run.id = $2)`;
       }
       if (query.q?.trim()) {
         params.push(query.q.trim());
@@ -48,7 +45,11 @@ export class ReviewService {
         predicate += ` AND (strpos(lower(tc.title), lower(${p})) > 0
           OR strpos(lower(COALESCE(NULLIF(tc."refId", ''), tc.id::text)), lower(${p})) > 0)`;
       }
-      const where = `FROM test_cases tc WHERE tc."projectId" = $1 AND ${predicate}`;
+      const filters = buildTestCaseFilterPredicates(query, (value) => {
+        params.push(value);
+        return `$${params.length}`;
+      });
+      const where = `FROM test_cases tc WHERE tc."projectId" = $1 AND ${predicate}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`;
       const [count] = await em.query(`SELECT COUNT(*)::int AS total ${where}`, params);
       const cases: ReviewCase[] = await em.query(`SELECT tc.id, tc."refId", tc.title, tc."automationTestCoverage"
         ${where} ORDER BY lower(tc.title), tc.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -109,9 +110,13 @@ export class ReviewService {
     });
   }
 
-  async promote(projectId: number, ids: number[], actor: AuditActor): Promise<ReviewPromotionResponse> {
+  async promote(projectId: number, ids: number[], actor: AuditActor, runId?: number): Promise<ReviewPromotionResponse> {
     if (!ids.length || ids.length > 100 || ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
       throw new BadRequestException('Submit between 1 and 100 positive case IDs');
+    }
+    if (runId !== undefined) {
+      const [run] = await this.db.query('SELECT id FROM test_runs WHERE id = $1 AND "projectId" = $2', [runId, projectId]);
+      if (!run) throw new NotFoundException('Test run not found in this project');
     }
     const results: ReviewPromotionResult[] = [];
     for (const id of [...new Set(ids)]) {
@@ -122,12 +127,27 @@ export class ReviewService {
           const [tc] = await em.query(`SELECT * FROM test_cases WHERE id = $1 AND "projectId" = $2 FOR UPDATE`, [id, projectId]);
           if (!tc) return { id, status: 'skipped', reason: 'Case is no longer available in this project.' };
           if (tc.automationTestCoverage !== 'stale') return { id, status: 'skipped', reason: 'Coverage is no longer stale.' };
-          // Lock live membership AND run rows until commit: removals, moves and
-          // changes to execution mode cannot race the eligibility check/write.
-          const members = await em.query(`SELECT membership."testRunId"
-            ${AUTOMATED_REVIEW_MEMBERSHIP.replaceAll('tc.id', '$1').replaceAll('tc."projectId"', '$2')}
-            FOR SHARE OF membership, run`, [id, projectId]);
-          if (!members.length) return { id, status: 'skipped', reason: 'No configured automated run membership remains.' };
+          let membership = AUTOMATED_REVIEW_MEMBERSHIP;
+          let membershipAlias = 'membership';
+          const membershipParams = [id, projectId];
+          if (runId !== undefined) {
+            // Stabilize mode/current execution before choosing run-scoped membership.
+            // A new execution must not replace the one whose case we are approving.
+            const [run] = await em.query('SELECT "executionMode" FROM test_runs WHERE id = $1 AND "projectId" = $2 FOR SHARE', [runId, projectId]);
+            if (!run) return { id, status: 'skipped', reason: 'Test run is no longer available in this project.' };
+            if (run.executionMode === 'manual') {
+              membership = MANUAL_REVIEW_MEMBERSHIP;
+              membershipAlias = 'item';
+            }
+            membership += ' AND run.id = $3';
+            membershipParams.push(runId);
+          }
+          // Hold qualifying membership and run rows until the source/audit commit.
+          const members = await em.query(`SELECT 1
+            ${membership.replaceAll('tc.id', '$1').replaceAll('tc."projectId"', '$2')}
+            FOR SHARE OF ${membershipAlias}, run`, membershipParams);
+          if (!members.length) return { id, status: 'skipped', reason: runId === undefined
+            ? 'No configured automated run membership remains.' : 'Case no longer belongs to this run\'s current review membership.' };
           await em.query(`UPDATE test_cases SET "automationTestCoverage" = 'auto', "updatedAt" = now() WHERE id = $1 AND "projectId" = $2`, [id, projectId]);
           // Audit and coverage commit atomically. A failed audit rolls back this case.
           await em.query(`INSERT INTO audit_logs ("entityType", "entityId", "projectId", action, "actorId", "actorSub", diff)

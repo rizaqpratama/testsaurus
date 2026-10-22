@@ -18,6 +18,13 @@ export class ReviewController {
     return this.service.list(projectId, 'stale', query, runId);
   }
 
+  @Post('test-runs/:runId/review/promote')
+  @RequireScope([...READ_SCOPES, Scope.WRITE_TEST_CASES], null, { all: true })
+  promoteRun(@Param('projectId', ParseIntPipe) projectId: number, @Param('runId', ParseIntPipe) runId: number,
+    @Body() dto: PromoteReviewCasesDto, @Req() req: { user: User }) {
+    return this.service.promote(projectId, dto.ids, { id: req.user.id, sub: req.user.auth0Sub }, runId);
+  }
+
   @Get('review-anomaly/:queue')
   @RequireScope(READ_SCOPES, null, { all: true })
   list(@Param('projectId', ParseIntPipe) projectId: number, @Param('queue') queue: string, @Query() query: ReviewQueryDto) {

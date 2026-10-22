@@ -1,11 +1,12 @@
 import type { PaginatedResponse, TestCaseAutomationCoverage } from './index';
+import type { TestCaseFilterValue } from './test-case-filter';
 
 export type ReviewQueue = 'stale' | 'multiple-measured-runs';
 
-export interface ReviewQuery {
+export interface ReviewQuery extends Partial<Omit<TestCaseFilterValue, 'coverage'>> {
   page?: number;
   limit?: number;
-  q?: string;
+  automationTestCoverage?: string[];
 }
 
 export interface ReviewRun {

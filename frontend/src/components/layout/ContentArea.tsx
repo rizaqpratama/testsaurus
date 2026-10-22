@@ -20,7 +20,7 @@ export default function ContentArea({ children }: { children: React.ReactNode })
       panelRef.current?.querySelector<HTMLButtonElement>('[data-split-view-close]')?.focus({ preventScroll: true });
     } else if (wasOpenRef.current) {
       const target = returnFocusRef.current?.isConnected ? returnFocusRef.current
-        : mainRef.current?.querySelector<HTMLElement>('input[type="search"]')
+        : mainRef.current?.querySelector<HTMLElement>('input[type="search"], input[aria-label="Search test cases"]')
           ?? mainRef.current?.querySelector<HTMLElement>('a, button') ?? mainRef.current;
       target?.focus({ preventScroll: true });
       returnFocusRef.current = null;

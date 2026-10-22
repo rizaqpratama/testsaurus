@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import TestCaseFilterPanel from '@/components/test-cases/TestCaseFilterPanel';
+import TestCaseFilterCard from '@/components/test-cases/TestCaseFilterCard';
 import TestCaseSortControl from '@/components/test-cases/TestCaseSortControl';
 import Spinner from '@/components/ui/Spinner';
 import type { TestCaseSort } from '@/lib/api/test-cases';
@@ -38,15 +39,8 @@ function FilterCard({
   includeSortInHeader?: boolean;
 }) {
   return (
-    <div className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--hairline)] px-3 py-2">
-        <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">
-          Search &amp; {includeSortInHeader ? 'filter' : 'Filter'}
-        </span>
-        {includeSortInHeader && (
-          <TestCaseSortControl value={sort} onChange={onSortChange} />
-        )}
-      </div>
+    <TestCaseFilterCard title={includeSortInHeader ? 'Search & filter' : 'Search & Filter'}
+      headerActions={includeSortInHeader && <TestCaseSortControl value={sort} onChange={onSortChange} />}>
       <div className={includeSortInHeader ? 'p-2' : undefined}>
         <TestCaseFilterPanel
           projectId={projectId}
@@ -68,7 +62,7 @@ function FilterCard({
           {filter.error}
         </p>
       )}
-    </div>
+    </TestCaseFilterCard>
   );
 }
 

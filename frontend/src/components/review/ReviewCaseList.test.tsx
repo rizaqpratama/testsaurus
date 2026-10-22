@@ -6,20 +6,23 @@ import { Scope } from '@/lib/scopes';
 import { useAppStore } from '@/store';
 import ContentArea from '@/components/layout/ContentArea';
 
-const { list, run, runs, promote, getCase, state, push, replace, router } = vi.hoisted(() => {
+const emptyApiFilters = { status: [], priority: [], automationTestCoverage: [], tags: [], metadata: [] };
+
+const { list, run, runs, promote, promoteRun, getCase, listTags, metadataKeys, state, push, replace, router } = vi.hoisted(() => {
   const push = vi.fn();
   const replace = vi.fn();
   return {
-    list: vi.fn(), run: vi.fn(), runs: vi.fn(), promote: vi.fn(), getCase: vi.fn(), push, replace, router: { push, replace },
-    state: { writable: true, pathname: '/projects/1/review-anomaly/stale', search: 'executionId=999', listeners: new Set<() => void>() },
+    list: vi.fn(), run: vi.fn(), runs: vi.fn(), promote: vi.fn(), promoteRun: vi.fn(), getCase: vi.fn(), listTags: vi.fn(), metadataKeys: vi.fn(), push, replace, router: { push, replace },
+    state: { writable: true, deniedScopes: [] as string[], pathname: '/projects/1/review-anomaly/stale', search: 'executionId=999', listeners: new Set<() => void>() },
   };
 });
-vi.mock('@/lib/api/review', () => ({ reviewApi: { list, run, runs, promote } }));
-vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { get: getCase } }));
+vi.mock('@/lib/api/review', () => ({ reviewApi: { list, run, runs, promote, promoteRun } }));
+vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { get: getCase, getMetadataKeys: metadataKeys } }));
+vi.mock('@/lib/api/tags', () => ({ tagsApi: { listByProject: listTags } }));
 vi.mock('@/components/test-cases/TestCaseDetail', () => ({
   default: ({ testCase }: { testCase: { title: string; automationTestCoverage: string } }) => <div data-testid="preview-detail">{testCase.title}: {testCase.automationTestCoverage}</div>,
 }));
-vi.mock('@/lib/useProjectScope', () => ({ useHasScope: (scope: string) => scope !== Scope.WRITE_TEST_CASES || state.writable }));
+vi.mock('@/lib/useProjectScope', () => ({ useHasScope: (scope: string) => !state.deniedScopes.includes(scope) && (scope !== Scope.WRITE_TEST_CASES || state.writable) }));
 vi.mock('next/navigation', async () => {
   const { useSyncExternalStore } = await import('react');
   const subscribe = (listener: () => void) => { state.listeners.add(listener); return () => { state.listeners.delete(listener); }; };
@@ -45,6 +48,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   useAppStore.setState(useAppStore.getInitialState());
   state.writable = true;
+  state.deniedScopes = [];
   state.pathname = '/projects/1/review-anomaly/stale';
   state.search = 'executionId=999';
   push.mockImplementation(navigate);
@@ -53,11 +57,223 @@ beforeEach(() => {
   run.mockResolvedValue({ ...page(), run: { id: 10, name: 'Run ten', executionMode: 'automated' } });
   runs.mockResolvedValue({ data: [], meta: { total: 0, page: 1, pages: 0, limit: 100 } });
   promote.mockResolvedValue({ data: { results: [{ id: 1, status: 'success' }] } });
+  promoteRun.mockResolvedValue({ data: { results: [{ id: 1, status: 'success' }] } });
   getCase.mockResolvedValue({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'stale' } });
+  listTags.mockResolvedValue({ data: [{ id: 1, name: 'smoke', projectId: 1 }] });
+  metadataKeys.mockResolvedValue({ data: [{ key: 'area', values: ['checkout'] }] });
 });
 afterEach(cleanup);
 
 describe('Review case list', () => {
+  it.each(['automated', 'manual'] as const)('supports row and bulk promotion in %s run Review while retaining filters and Split View', async (mode) => {
+    state.pathname = '/projects/1/test-runs/10/review';
+    state.search = 'executionId=999&q=Case&status=draft';
+    const context = { id: 10, name: 'Run ten', executionMode: mode };
+    run.mockResolvedValueOnce({ ...page(), run: context })
+      .mockResolvedValueOnce({ ...page([2]), run: context }).mockResolvedValue({ ...page([]), run: context });
+    promoteRun.mockResolvedValueOnce({ data: { results: [{ id: 1, status: 'success' }] } })
+      .mockResolvedValueOnce({ data: { results: [{ id: 2, status: 'success' }] } });
+    getCase.mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'stale' } })
+      .mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'auto' } });
+    render(<ContentArea><ReviewCaseList projectId={1} runId={10} /></ContentArea>);
+    fireEvent.click(await screen.findByRole('link', { name: 'TC-1 Case 1' }));
+    expect(await screen.findByText('Case 1: stale')).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Affected runs' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Action' })).toBeTruthy();
+    fireEvent.click(within(screen.getAllByTestId('review-case-row')[0]).getByRole('button', { name: 'Promote to Auto' }));
+    await waitFor(() => expect(promoteRun).toHaveBeenCalledWith(1, 10, [1]));
+    expect(await screen.findByText('Case 1: auto')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'TC-1 Case 1' })).toBeNull());
+    fireEvent.click(screen.getByLabelText('Select this page'));
+    fireEvent.click(screen.getByRole('button', { name: 'Promote selected to Auto' }));
+    await waitFor(() => expect(promoteRun).toHaveBeenLastCalledWith(1, 10, [2]));
+    expect(await screen.findByText('2 promoted · 0 skipped · 0 failed')).toBeTruthy();
+    await screen.findByText('No matching cases');
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(run.mock.calls.every((call) => call[2].limit === 100 && call[2].q === 'Case' && call[2].status[0] === 'draft')).toBe(true);
+    expect(promote).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+    expect(state.search).toBe('executionId=999&q=Case&status=draft');
+    expect(push).not.toHaveBeenCalled();
+    expect(useAppStore.getState().splitView).toMatchObject({ open: true, testCaseId: 1 });
+  });
+
+  it.each(['automated', 'manual'] as const)('retains partial failures and retries only failed IDs in %s run Review', async (mode) => {
+    run.mockResolvedValue({ ...page([1, 2, 3]), run: { id: 10, name: 'Run ten', executionMode: mode } });
+    promoteRun.mockResolvedValueOnce({ data: { results: [
+      { id: 1, status: 'success' }, { id: 2, status: 'failed', reason: 'Temporary failure' },
+      { id: 3, status: 'skipped', reason: 'Membership changed' },
+    ] } }).mockResolvedValueOnce({ data: { results: [{ id: 2, status: 'success' }] } });
+    render(<ReviewCaseList projectId={1} runId={10} />);
+    fireEvent.click(await screen.findByLabelText('Select this page'));
+    fireEvent.click(screen.getByRole('button', { name: 'Promote selected to Auto' }));
+    expect(await screen.findByText('1 promoted · 1 skipped · 1 failed')).toBeTruthy();
+    await screen.findByText('TC-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry 1 failed cases' }));
+    await waitFor(() => expect(promoteRun).toHaveBeenLastCalledWith(1, 10, [2]));
+    expect(await screen.findByText('2 promoted · 1 skipped · 0 failed')).toBeTruthy();
+    expect(screen.getByText(/Membership changed/)).toBeTruthy();
+    expect(promote).not.toHaveBeenCalled();
+  });
+
+  it.each([Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS, Scope.WRITE_TEST_CASES])('hides run promotion without %s', async (scope) => {
+    state.deniedScopes = [scope];
+    render(<ReviewCaseList projectId={1} runId={10} />);
+    await screen.findByText('TC-1');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Promote/ })).toBeNull();
+    expect(promoteRun).not.toHaveBeenCalled();
+  });
+
+  it('offers run-scoped retry after an unconfirmed promotion response', async () => {
+    promoteRun.mockRejectedValueOnce(new Error('Response lost'));
+    render(<ReviewCaseList projectId={1} runId={10} />);
+    fireEvent.click(await screen.findByLabelText('Select TC-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Promote selected to Auto' }));
+    expect(await screen.findByText('Response lost')).toBeTruthy();
+    await screen.findByText('TC-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry 1 failed cases' }));
+    await waitFor(() => expect(promoteRun).toHaveBeenNthCalledWith(2, 1, 10, [1]));
+    expect(promote).not.toHaveBeenCalled();
+  });
+
+  it('does not carry selection or failed promotion retries into another run', async () => {
+    run.mockImplementation((_projectId, runId) => Promise.resolve({ ...page(), run: { id: runId, name: `Run ${runId}`, executionMode: 'automated' } }));
+    promoteRun.mockResolvedValueOnce({ data: { results: [{ id: 1, status: 'failed', reason: 'Temporary failure' }] } });
+    const view = render(<ReviewCaseList projectId={1} runId={10} />);
+    fireEvent.click(await screen.findByLabelText('Select TC-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Promote selected to Auto' }));
+    expect(await screen.findByRole('button', { name: 'Retry 1 failed cases' })).toBeTruthy();
+    await screen.findByText('TC-1');
+    fireEvent.click(screen.getByLabelText('Select TC-2'));
+    view.rerender(<ReviewCaseList projectId={1} runId={20} />);
+    await screen.findByText('Run 20');
+    expect(screen.getByText('0 selected')).toBeTruthy();
+    expect(screen.queryByText('Promotion results')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry 1 failed cases' })).toBeNull();
+    expect(promoteRun).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['automated', 'manual'] as const)('clamps a disappearing last page after %s run promotion', async (mode) => {
+    state.pathname = '/projects/1/test-runs/10/review';
+    state.search = 'executionId=999&page=2';
+    const context = { id: 10, name: 'Run ten', executionMode: mode };
+    run.mockResolvedValueOnce({ ...page([1], { meta: { total: 101, page: 2, limit: 100, pages: 2 } }), run: context })
+      .mockResolvedValue({ ...page([]), run: context });
+    render(<ReviewCaseList projectId={1} runId={10} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Promote to Auto' }));
+    expect(await screen.findByText('No stale cases to review')).toBeTruthy();
+    expect(promoteRun).toHaveBeenCalledWith(1, 10, [1]);
+    expect(replace).toHaveBeenCalledWith('/projects/1/test-runs/10/review?executionId=999', { scroll: false });
+  });
+
+  it.each(['stale', 'multiple-measured-runs'] as const)('uses theme-aware case-name colors for %s names and run links', async (queue) => {
+    render(<ReviewCaseList projectId={1} queue={queue} />);
+    const caseLink = await screen.findByRole('link', { name: 'TC-1 Case 1' });
+    expect(caseLink.className).toContain('text-[var(--foreground)]');
+    expect(caseLink.className).not.toContain('text-[var(--accent)]');
+    const runToggle = screen.getByRole('button', { name: `Inspect 1 ${queue === 'stale' ? 'automated' : 'measured'} run for TC-1` });
+    expect(runToggle.className).toContain('text-[var(--foreground)]');
+    expect(runToggle.className).not.toContain('text-[var(--accent)]');
+    fireEvent.click(runToggle);
+    const details = screen.getByRole('region', { name: 'Affected runs for TC-1' });
+    for (const link of within(details).getAllByRole('link')) {
+      expect(link.className).toContain('text-[var(--foreground)]');
+    }
+  });
+
+  it.each([
+    { queue: 'stale' as const, runId: undefined, mode: 'automated' },
+    { queue: 'multiple-measured-runs' as const, runId: undefined, mode: 'automated' },
+    { queue: 'stale' as const, runId: 10, mode: 'automated' },
+    { queue: 'stale' as const, runId: 10, mode: 'manual' },
+  ])('applies shared basic filters server-side on $queue / $mode / $runId', async ({ queue, runId, mode }) => {
+    if (runId) run.mockResolvedValue({ ...page(), run: { id: runId, name: 'Run ten', executionMode: mode } });
+    render(<ReviewCaseList projectId={1} queue={queue} runId={runId} />);
+    await screen.findByText('TC-1');
+    const request = runId ? run : list;
+    fireEvent.click(screen.getByRole('button', { name: 'Basic Filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'active' }));
+    fireEvent.click(screen.getByRole('button', { name: 'high' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stale' }));
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search test cases' }), { key: 'Enter' });
+    const filters = { ...emptyApiFilters, page: 1, limit: 100, q: '', status: ['active'], priority: ['high'], automationTestCoverage: ['stale'] };
+    await waitFor(() => expect(request).toHaveBeenLastCalledWith(1, runId ?? queue, filters, expect.any(AbortSignal)));
+    const params = new URLSearchParams(state.search);
+    expect(params.get('status')).toBe('active');
+    expect(params.get('priority')).toBe('high');
+    expect(params.get('automationTestCoverage')).toBe('stale');
+    expect(params.get('executionId')).toBe('999');
+    expect(params.has('limit')).toBe(false);
+    expect(screen.queryByLabelText('Cases per page')).toBeNull();
+  });
+
+  it('applies advanced tags and metadata only on Search, then clears all filters and selection', async () => {
+    state.search = 'executionId=999&page=2';
+    list.mockImplementation((_pid, _queue, query) => Promise.resolve(page([1], { meta: { total: 200, ...query, pages: 2 } })));
+    render(<ReviewCaseList projectId={1} />);
+    fireEvent.click(await screen.findByLabelText('Select TC-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Filter' }));
+    await waitFor(() => expect(listTags).toHaveBeenCalledWith(1));
+    fireEvent.focus(screen.getByRole('textbox', { name: 'Tags' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'smoke' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Metadata key' }), { target: { value: 'area' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Metadata value' }), { target: { value: 'checkout' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'stale', {
+      ...emptyApiFilters, page: 1, limit: 100, q: '', tags: ['smoke'], metadata: [{ key: 'area', value: 'checkout' }],
+    }, expect.any(AbortSignal)));
+    expect(new URLSearchParams(state.search).has('page')).toBe(false);
+    expect(screen.getByText('0 selected')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Select TC-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'stale', { ...emptyApiFilters, page: 1, limit: 100, q: '' }, expect.any(AbortSignal)));
+    expect(state.search).toBe('executionId=999');
+    expect(screen.getByText('0 selected')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  });
+
+  it('restores structured filters on shared URLs and browser navigation', async () => {
+    state.search = 'executionId=999&status=deprecated&priority=critical&automationTestCoverage=manual&tags=smoke&metadata=' + encodeURIComponent('[{"key":"area","value":"checkout"}]');
+    list.mockImplementation((_pid, _queue, query) => Promise.resolve(page([1], { meta: { total: 200, ...query, pages: 2 } })));
+    render(<ReviewCaseList projectId={1} queue="multiple-measured-runs" />);
+    await screen.findByText('TC-1');
+    fireEvent.click(screen.getByRole('button', { name: /Basic Filter/ }));
+    expect(screen.getByRole('button', { name: 'deprecated' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'critical' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Manual' }).getAttribute('aria-pressed')).toBe('true');
+    expect(list).toHaveBeenLastCalledWith(1, 'multiple-measured-runs', expect.objectContaining({
+      status: ['deprecated'], priority: ['critical'], automationTestCoverage: ['manual'], tags: ['smoke'], metadata: [{ key: 'area', value: 'checkout' }],
+    }), expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'multiple-measured-runs', {
+      page: 2, limit: 100, q: '', status: ['deprecated'], priority: ['critical'], automationTestCoverage: ['manual'],
+      tags: ['smoke'], metadata: [{ key: 'area', value: 'checkout' }],
+    }, expect.any(AbortSignal)));
+    expect(new URLSearchParams(state.search).get('tags')).toBe('smoke');
+    await act(async () => navigate('/projects/1/review-anomaly/multiple-measured-runs?executionId=999&status=active'));
+    expect(screen.getByRole('button', { name: 'deprecated' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'active' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'multiple-measured-runs', expect.objectContaining({
+      status: ['active'], priority: [], automationTestCoverage: [], tags: [], metadata: [],
+    }), expect.any(AbortSignal)));
+  });
+
+  it('shows a filter-specific empty state and reapplies an unchanged filter as a refresh', async () => {
+    state.search = 'status=active';
+    list.mockResolvedValue(page([]));
+    render(<ReviewCaseList projectId={1} />);
+    expect(await screen.findByText('No matching cases')).toBeTruthy();
+    expect(screen.getByText('Try a different search or clear the filters.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it.each([
     { label: 'workspace stale', queue: 'stale' as const, runId: undefined, mode: 'automated' },
     { label: 'workspace multiple-measured', queue: 'multiple-measured-runs' as const, runId: undefined, mode: 'automated' },
@@ -88,7 +304,7 @@ describe('Review case list', () => {
   });
 
   it('preserves selection and expanded run details when the preview opens and closes', async () => {
-    state.search = 'q=Case&page=2';
+    state.search = 'q=Case&page=2&status=deprecated';
     list.mockResolvedValue(page([1, 2], { meta: { total: 200, page: 2, limit: 100, pages: 2 } }));
     render(<ContentArea><ReviewCaseList projectId={1} /></ContentArea>);
     fireEvent.click(await screen.findByLabelText('Select TC-2'));
@@ -104,8 +320,8 @@ describe('Review case list', () => {
     expect(document.activeElement).toBe(trigger);
     expect((screen.getByLabelText('Select TC-2') as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole('region', { name: 'Affected runs for TC-1' })).toBeTruthy();
-    expect(state.search).toBe('q=Case&page=2');
-    expect((screen.getByRole('searchbox', { name: 'Search cases' }) as HTMLInputElement).value).toBe('Case');
+    expect(state.search).toBe('q=Case&page=2&status=deprecated');
+    expect((screen.getByRole('textbox', { name: 'Search test cases' }) as HTMLInputElement).value).toBe('Case');
     expect(list).toHaveBeenCalledTimes(1);
   });
 
@@ -124,7 +340,7 @@ describe('Review case list', () => {
     expect(getCase).toHaveBeenCalledTimes(2);
     expect(push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Close split view' }));
-    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search cases' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search test cases' }));
   });
 
   it('rechecks preview coverage after a lost promotion response', async () => {
@@ -142,13 +358,20 @@ describe('Review case list', () => {
   it('defaults to 100 and shows current source details and affected run links', async () => {
     render(<ReviewCaseList projectId={1} />);
     expect(await screen.findByText('TC-1')).toBeTruthy();
-    expect(list).toHaveBeenCalledWith(1, 'stale', { page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
+    expect(list).toHaveBeenCalledWith(1, 'stale', { ...emptyApiFilters, page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
     expect(screen.queryByLabelText('Cases per page')).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Coverage' })).toBeTruthy();
     expect(screen.getAllByText('stale')).toHaveLength(2);
     expect(screen.queryByRole('link', { name: 'Main automation' })).toBeNull();
     expect(runs).not.toHaveBeenCalled();
+    const filterCard = screen.getByText('Search & Filter').closest<HTMLElement>('[data-slot="test-case-filter-card"]')!;
+    expect(filterCard).toBeTruthy();
+    expect(filterCard.className).toContain('bg-[var(--surface-card)]');
+    expect(filterCard.className).toContain('rounded-[var(--rounded-lg)]');
+    expect(within(filterCard).getByRole('textbox', { name: 'Search test cases' })).toBeTruthy();
+    expect(within(filterCard).getByRole('button', { name: 'Search' }).getAttribute('title')).toBe('Search all eligible cases in this review');
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Inspect 1 automated run for TC-1' }));
     expect(screen.getAllByRole('link', { name: 'Main automation' })[0].getAttribute('href')).toBe('/projects/1/test-runs/10');
     fireEvent.click(screen.getByRole('button', { name: 'Inspect 1 automated run for TC-1' }));
@@ -175,9 +398,9 @@ describe('Review case list', () => {
     expect(await screen.findByText('TC-3')).toBeTruthy();
     expect(screen.getByText('0 selected')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Select TC-3'));
-    fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'Outline' } });
+    fireEvent.change(screen.getByLabelText('Search test cases'), { target: { value: 'Outline' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'stale', { page: 1, limit: 100, q: 'Outline' }, expect.any(AbortSignal)));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(1, 'stale', { ...emptyApiFilters, page: 1, limit: 100, q: 'Outline' }, expect.any(AbortSignal)));
     await waitFor(() => expect(screen.getByText('0 selected')).toBeTruthy());
   });
 
@@ -314,12 +537,12 @@ describe('Review case list', () => {
     state.pathname = '/projects/1/test-runs/10/review';
     render(<ReviewCaseList projectId={1} runId={10} />);
     expect(await screen.findByText('Run ten')).toBeTruthy();
-    expect(run).toHaveBeenCalledWith(1, 10, { page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
+    expect(run).toHaveBeenCalledWith(1, 10, { ...emptyApiFilters, page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
     expect(list).not.toHaveBeenCalled();
     expect(screen.getByTestId('test-run-tab-review').getAttribute('aria-current')).toBe('page');
     expect(screen.getByTestId('test-run-tab-results').getAttribute('href')).toBe('/projects/1/test-runs/10?executionId=999');
     expect(screen.queryByTestId('result-filters')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Promote/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Promote to Auto' })).toHaveLength(2);
   });
 
   it('shows Results / Review but not Settings on manual run deep links', async () => {
@@ -352,21 +575,21 @@ describe('Review case list', () => {
     list.mockResolvedValue(page([3], { meta: { total: 252, page: 2, limit: 100, pages: 3 } }));
     const view = render(<ReviewCaseList projectId={1} />);
     expect(await screen.findByText('TC-3')).toBeTruthy();
-    expect(list).toHaveBeenCalledWith(1, 'stale', { q: 'Outline', page: 2, limit: 100 }, expect.any(AbortSignal));
-    expect((screen.getByLabelText('Search cases') as HTMLInputElement).value).toBe('Outline');
+    expect(list).toHaveBeenCalledWith(1, 'stale', { ...emptyApiFilters, q: 'Outline', page: 2, limit: 100 }, expect.any(AbortSignal));
+    expect((screen.getByLabelText('Search test cases') as HTMLInputElement).value).toBe('Outline');
     expect(screen.queryByLabelText('Cases per page')).toBeNull();
     expect(screen.getByText('101–101 of 252 cases')).toBeTruthy();
     view.unmount();
     render(<ReviewCaseList projectId={1} />);
     expect(await screen.findByText('TC-3')).toBeTruthy();
-    expect((screen.getByLabelText('Search cases') as HTMLInputElement).value).toBe('Outline');
+    expect((screen.getByLabelText('Search test cases') as HTMLInputElement).value).toBe('Outline');
   });
 
   it('writes search and page changes to URL history without losing execution selection', async () => {
     list.mockImplementation((_pid, _queue, query) => Promise.resolve(page([1], { meta: { total: 200, ...query, pages: 4 } })));
     render(<ReviewCaseList projectId={1} />);
     await screen.findByText('TC-1');
-    fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'Outline' } });
+    fireEvent.change(screen.getByLabelText('Search test cases'), { target: { value: 'Outline' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(push).toHaveBeenLastCalledWith('/projects/1/review-anomaly/stale?executionId=999&q=Outline', { scroll: false }));
     await screen.findByText('TC-1');
@@ -382,22 +605,22 @@ describe('Review case list', () => {
     act(() => navigate('/projects/1/review-anomaly/stale?q=Different&page=2&limit=50'));
     expect(await screen.findByText('TC-3')).toBeTruthy();
     expect(screen.getByText('0 selected')).toBeTruthy();
-    expect((screen.getByLabelText('Search cases') as HTMLInputElement).value).toBe('Different');
+    expect((screen.getByLabelText('Search test cases') as HTMLInputElement).value).toBe('Different');
     fireEvent.click(screen.getByLabelText('Select TC-3'));
     act(() => navigate('/projects/1/review-anomaly/stale?executionId=999'));
     expect(await screen.findByText('TC-1')).toBeTruthy();
     expect(screen.getByText('0 selected')).toBeTruthy();
-    expect((screen.getByLabelText('Search cases') as HTMLInputElement).value).toBe('');
-    expect(list).toHaveBeenLastCalledWith(1, 'stale', { page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
+    expect((screen.getByLabelText('Search test cases') as HTMLInputElement).value).toBe('');
+    expect(list).toHaveBeenLastCalledWith(1, 'stale', { ...emptyApiFilters, page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
   });
 
-  it('replaces a no-longer-existing last page after refresh rather than trapping history', async () => {
+  it('replaces a no-longer-existing last page after promotion refresh rather than trapping history', async () => {
     state.search = 'executionId=999&page=2&limit=25';
     list.mockResolvedValueOnce(page([1], { meta: { total: 101, page: 2, limit: 100, pages: 2 } }))
       .mockResolvedValue(page([], { meta: { total: 0, page: 1, limit: 100, pages: 0 } }));
     render(<ReviewCaseList projectId={1} />);
     await screen.findByText('TC-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Promote to Auto' }));
     expect(await screen.findByText('No stale cases to review')).toBeTruthy();
     expect(replace).toHaveBeenCalledWith('/projects/1/review-anomaly/stale?executionId=999', { scroll: false });
     expect(screen.getByText('0 cases')).toBeTruthy();

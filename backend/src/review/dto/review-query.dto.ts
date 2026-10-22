@@ -1,7 +1,11 @@
 import { Type } from 'class-transformer';
+import { PickType } from '@nestjs/mapped-types';
+import { TestCaseQueryDto } from '../../test-cases/dto/test-case-query.dto';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min, IsArray, ArrayMinSize, ArrayMaxSize } from 'class-validator';
 
-export class ReviewQueryDto {
+export class ReviewQueryDto extends PickType(TestCaseQueryDto, [
+  'status', 'priority', 'automationTestCoverage', 'tags', 'metadata',
+] as const) {
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -19,7 +19,10 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
     await db.initialize();
     await db.query(`CREATE SCHEMA "${schema}"`);
     await db.query(`CREATE TABLE test_cases (id int PRIMARY KEY, "refId" text, title text, "projectId" int,
-      "automationTestCoverage" text, status text DEFAULT 'draft', "updatedAt" timestamp DEFAULT now())`);
+      "automationTestCoverage" text, status text DEFAULT 'draft', priority text DEFAULT 'medium', "updatedAt" timestamp DEFAULT now())`);
+    await db.query(`CREATE TABLE tags (id int PRIMARY KEY, name text)`);
+    await db.query(`CREATE TABLE test_case_tags ("testCaseId" int, "tagId" int)`);
+    await db.query(`CREATE TABLE test_case_metadata ("testCaseId" int, key text, value text)`);
     await db.query(`CREATE TABLE test_runs (id int PRIMARY KEY, name text, "projectId" int, "executionMode" text, "currentExecutionId" int)`);
     await db.query(`CREATE TABLE test_run_configured_test_cases ("testRunId" int REFERENCES test_runs ON DELETE CASCADE,
       "testCaseId" int REFERENCES test_cases ON DELETE CASCADE, PRIMARY KEY ("testRunId", "testCaseId"))`);
@@ -42,7 +45,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    await db.query('TRUNCATE test_run_configured_test_cases, test_run_automation_configs, project_dashboard_automation_test_runs, test_run_items, test_cases, test_runs, audit_logs');
+    await db.query('TRUNCATE test_run_configured_test_cases, test_run_automation_configs, project_dashboard_automation_test_runs, test_run_items, test_cases, test_runs, audit_logs, tags, test_case_tags, test_case_metadata');
     await db.query(`INSERT INTO test_runs VALUES
       (10,'Measured Main',1,'automated',100),(11,'Measured Feature',1,'automated',101),
       (12,'Unmeasured',1,'automated',102),(13,'Manual',1,'manual',200),
@@ -132,6 +135,42 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
     expect((await service.list(1, 'stale', query({ q: '%' }))).meta.total).toBe(0);
   });
 
+  it('intersects every shared filter with eligible cases without multiplying collection matches', async () => {
+    await db.query(`UPDATE test_cases SET priority = 'high' WHERE id IN (1,3,7)`);
+    await db.query(`INSERT INTO tags VALUES (1,'Smoke'),(2,'Regression')`);
+    await db.query(`INSERT INTO test_case_tags VALUES (1,1),(1,2),(3,1),(7,1)`);
+    await db.query(`INSERT INTO test_case_metadata VALUES (1,'area','Checkout web'),(1,'area','Checkout app'),
+      (1,'env','production'),(3,'area','Checkout web'),(3,'env','production'),(7,'area','Checkout web'),(7,'env','production')`);
+    const filters = { priority: ['high'], automationTestCoverage: ['stale'], tags: ['smoke', 'regression'],
+      metadata: [{ key: 'area', value: 'CHECKOUT' }, { key: 'env', value: 'prod' }] };
+    for (const [queue, runId, status, expected] of [
+      ['stale', undefined, ['deprecated', 'active'], [1]],
+      ['multiple-measured-runs', undefined, ['deprecated'], [1]],
+      ['stale', 10, ['deprecated'], [1]],
+      ['stale', 13, ['draft'], [3]],
+    ] as const) {
+      const result = await service.list(1, queue, query({ ...filters, status: [...status] }), runId);
+      expect(result.data.map((tc) => tc.id)).toEqual(expected);
+      expect(result.meta.total).toBe(1);
+    }
+    expect((await service.list(1, 'stale', query({ automationTestCoverage: ['auto'] }))).meta.total).toBe(0);
+    expect((await service.list(1, 'multiple-measured-runs', query({ automationTestCoverage: ['manual'] }))).data.map((tc) => tc.id)).toEqual([6]);
+    expect((await service.list(1, 'stale', query({ ...filters, metadata: [{ key: 'area', value: 'missing' }] }))).meta.total).toBe(0);
+    expect((await service.list(1, 'stale', query({ tags: ["Smoke' OR TRUE --"] }))).meta.total).toBe(0);
+  });
+
+  it('filters before the 100-case page boundary and keeps filtered totals distinct', async () => {
+    await db.query(`INSERT INTO test_cases (id,title,"projectId","automationTestCoverage",priority)
+      SELECT n, 'Filtered case', 1, 'stale', CASE WHEN n % 2 = 0 THEN 'high' ELSE 'low' END
+      FROM generate_series(1000,1500) n`);
+    await db.query(`INSERT INTO test_run_configured_test_cases SELECT 10,n FROM generate_series(1000,1500) n`);
+    const result = await service.list(1, 'stale', query({ page: 2, priority: ['high'] }));
+    expect(result.meta).toMatchObject({ total: 251, pages: 3, page: 2, limit: 100 });
+    expect(result.data).toHaveLength(100);
+    expect(result.data[0].id).toBe(1200);
+    expect(result.data.every((tc) => tc.id % 2 === 0)).toBe(true);
+  });
+
   it('bounds run previews but makes every counted run inspectable with pagination', async () => {
     await db.query(`INSERT INTO test_runs SELECT n, 'Extra run ' || n, 1, 'automated', NULL FROM generate_series(1000,1105) n`);
     await db.query(`INSERT INTO test_run_configured_test_cases SELECT n,1 FROM generate_series(1000,1105) n`);
@@ -171,11 +210,68 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
     expect(invalidate).not.toHaveBeenCalled();
   });
 
+  it.each([{ runId: 10, caseId: 1 }, { runId: 13, caseId: 3 }, { runId: 15, caseId: 5 }])(
+    'promotes current review source $caseId in run $runId without altering execution history', async ({ runId, caseId }) => {
+      const history = await db.query('SELECT * FROM test_run_items ORDER BY id');
+      expect((await service.promote(1, [caseId], actor, runId)).results).toEqual([{ id: caseId, status: 'success' }]);
+      expect((await service.list(1, 'stale', query(), runId)).meta.total).toBe(0);
+      expect(await db.query('SELECT * FROM test_run_items ORDER BY id')).toEqual(history);
+      expect((await db.query('SELECT * FROM audit_logs'))[0]).toMatchObject({ entityId: caseId, actorId: actor.id,
+        diff: { changes: { automationTestCoverage: { old: 'stale', new: 'auto' } } } });
+      expect((await service.promote(1, [caseId], actor, runId)).results[0].status).toBe('skipped');
+      expect(await db.query('SELECT * FROM audit_logs')).toHaveLength(1);
+    },
+  );
+
+  it('rejects wrong-project runs and skips cases outside the selected run\'s current membership', async () => {
+    await expect(service.promote(1, [1], actor, 14)).rejects.toThrow('Test run not found in this project');
+    expect((await service.promote(1, [2, 3, 5, 7], actor, 10)).results.every((r) => r.status === 'skipped')).toBe(true);
+    expect((await service.promote(1, [1, 8], actor, 13)).results.every((r) => r.status === 'skipped')).toBe(true);
+    expect((await service.promote(1, [3], actor)).results[0].status).toBe('skipped');
+    await db.query('DELETE FROM test_run_configured_test_cases WHERE "testRunId" = 10 AND "testCaseId" = 1');
+    expect((await service.promote(1, [1], actor, 10)).results[0].status).toBe('skipped');
+    expect(await db.query('SELECT * FROM audit_logs')).toHaveLength(0);
+    // Membership in another automated run still qualifies only for the workspace action.
+    expect((await service.promote(1, [1], actor)).results[0].status).toBe('success');
+  });
+
+  it('rechecks a manual run\'s current execution after waiting for its lock', async () => {
+    const advancing = db.createQueryRunner();
+    await advancing.connect();
+    await advancing.startTransaction();
+    try {
+      await advancing.query('UPDATE test_runs SET "currentExecutionId" = 201 WHERE id = 13');
+      let observed!: () => void;
+      const reached = new Promise<void>((resolve) => { observed = resolve; });
+      const wrapped = { query: db.query.bind(db), transaction: (fn: any) => db.transaction((em) => fn({ query: (sql: string, params: any[]) => {
+        if (sql.startsWith('SELECT "executionMode"') && sql.includes('FOR SHARE')) observed();
+        return em.query(sql, params);
+      } })) };
+      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any).promote(1, [3], actor, 13);
+      await reached;
+      await advancing.commitTransaction();
+      expect((await checking).results[0].status).toBe('skipped');
+      expect((await db.query('SELECT "automationTestCoverage" FROM test_cases WHERE id = 3'))[0].automationTestCoverage).toBe('stale');
+      expect(await db.query('SELECT * FROM audit_logs')).toHaveLength(0);
+    } finally {
+      if (advancing.isTransactionActive) await advancing.rollbackTransaction();
+      await advancing.release();
+    }
+  });
+
   it('serializes concurrent promotion so only one transition/audit exists', async () => {
     const results = await Promise.all([service.promote(1, [1], actor), service.promote(1, [1], actor)]);
     expect(results.flatMap((r) => r.results.map((r) => r.status)).sort()).toEqual(['skipped', 'success']);
     expect(await db.query('SELECT * FROM audit_logs')).toHaveLength(1);
   });
+
+  it.each([{ runId: 10, caseId: 1 }, { runId: 13, caseId: 3 }])(
+    'serializes concurrent promotion in run $runId to one coverage transition', async ({ runId, caseId }) => {
+      const results = await Promise.all([service.promote(1, [caseId], actor, runId), service.promote(1, [caseId], actor, runId)]);
+      expect(results.flatMap((r) => r.results.map((r) => r.status)).sort()).toEqual(['skipped', 'success']);
+      expect(await db.query('SELECT * FROM audit_logs')).toHaveLength(1);
+    },
+  );
 
   it('rechecks membership when removal commits while promotion is acquiring eligibility locks', async () => {
     const remover = db.createQueryRunner();
