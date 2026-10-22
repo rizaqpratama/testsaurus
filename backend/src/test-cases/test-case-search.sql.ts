@@ -118,6 +118,39 @@ export interface BuiltSearchSql {
   params: unknown[];
 }
 
+/**
+ * Empty groups never narrow. Collection filters use EXISTS so counts and pages
+ * stay one row per case and later hydration still returns every attached tag.
+ */
+export function buildTestCaseFilterPredicates(
+  input: Pick<SearchSqlParams, 'status' | 'priority' | 'automationTestCoverage' | 'tags' | 'metadata'>,
+  bind: (value: unknown) => string,
+): string[] {
+  const where: string[] = [];
+  if (input.status?.length) where.push(`tc."status" = ANY(${bind(input.status)}::text[])`);
+  if (input.priority?.length) where.push(`tc."priority" = ANY(${bind(input.priority)}::text[])`);
+  if (input.automationTestCoverage?.length) {
+    where.push(`tc."automationTestCoverage" = ANY(${bind(input.automationTestCoverage)}::text[])`);
+  }
+  if (input.tags?.length) {
+    where.push(`EXISTS (
+      SELECT 1 FROM "test_case_tags" ftct
+      JOIN "tags" ft ON ft."id" = ftct."tagId"
+      WHERE ftct."testCaseId" = tc."id"
+        AND LOWER(ft."name") = ANY(${bind(input.tags.map((t) => t.toLowerCase()))}::text[])
+    )`);
+  }
+  for (const m of input.metadata ?? []) {
+    where.push(`EXISTS (
+      SELECT 1 FROM "test_case_metadata" fm
+      WHERE fm."testCaseId" = tc."id"
+        AND fm."key" = ${bind(m.key)}
+        AND fm."value" ILIKE ${bind(`%${m.value}%`)}
+    )`);
+  }
+  return where;
+}
+
 export function buildSearchSql(input: SearchSqlParams): BuiltSearchSql {
   const b = new Binder();
   const q = input.q?.trim();
@@ -132,40 +165,8 @@ export function buildSearchSql(input: SearchSqlParams): BuiltSearchSql {
   }
   if (input.tcRef) where.push(`tc."refId" = ${b.bind(input.tcRef)}`);
   if (input.folderId !== undefined) where.push(`tc."folderId" = ${b.bind(input.folderId)}`);
-  // `= ANY(...)` rather than equality so several values can be selected at once.
-  // An empty array is treated as "no filter" — it must not reach the query, or it
-  // would match nothing and read as a broken filter.
-  if (input.status?.length) {
-    where.push(`tc."status" = ANY(${b.bind(input.status)}::text[])`);
-  }
-  if (input.priority?.length) {
-    where.push(`tc."priority" = ANY(${b.bind(input.priority)}::text[])`);
-  }
-  if (input.automationTestCoverage?.length) {
-    where.push(`tc."automationTestCoverage" = ANY(${b.bind(input.automationTestCoverage)}::text[])`);
-  }
   if (input.isEmbedded !== undefined) where.push(`tc."isEmbedded" = ${b.bind(input.isEmbedded)}`);
-
-  // Tag filter as EXISTS rather than a predicate on a selected join, so it
-  // narrows which test cases match without narrowing which tags come back.
-  if (input.tags?.length) {
-    const lowered = input.tags.map((t) => t.toLowerCase());
-    where.push(`EXISTS (
-      SELECT 1 FROM "test_case_tags" ftct
-      JOIN "tags" ft ON ft."id" = ftct."tagId"
-      WHERE ftct."testCaseId" = tc."id"
-        AND LOWER(ft."name") = ANY(${b.bind(lowered)}::text[])
-    )`);
-  }
-
-  for (const m of input.metadata ?? []) {
-    where.push(`EXISTS (
-      SELECT 1 FROM "test_case_metadata" fm
-      WHERE fm."testCaseId" = tc."id"
-        AND fm."key" = ${b.bind(m.key)}
-        AND fm."value" ILIKE ${b.bind(`%${m.value}%`)}
-    )`);
-  }
+  where.push(...buildTestCaseFilterPredicates(input, (value) => b.bind(value)));
 
   // ── Match clause and score ────────────────────────────────────────────────
   let scoreExpr = '0::float';

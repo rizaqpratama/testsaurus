@@ -146,7 +146,7 @@ export class TestCasesService {
    * update and remove but not by the two metadata-only paths, which meant
    * metadata edits left derived caches stale.
    */
-  private async invalidateProjectCaches(projectId: number): Promise<void> {
+  async invalidateProjectCaches(projectId: number): Promise<void> {
     await Promise.all([
       this.cache.del(`steps:${projectId}`),
       this.cache.del(`metadata-keys:${projectId}`),

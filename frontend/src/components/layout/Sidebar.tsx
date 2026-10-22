@@ -3,7 +3,7 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose } from 'lucide-react';
+import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, ScanSearch } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
@@ -225,6 +225,12 @@ function ProjectNav({ project, isSuperAdmin }: {
         icon={<IconDashboardMetrics className="w-4 h-4" />}
         label="Dashboard"
         isActive={isDashboard}
+      />
+      <NavItem
+        href={`/projects/${project.id}/review-anomaly/stale`}
+        icon={<ScanSearch className="size-4" aria-hidden="true" />}
+        label="Review Anomaly"
+        isActive={pathname.includes(`/projects/${project.id}/review-anomaly`)}
       />
 
       <NavSectionLabel label="Test Design" />
@@ -541,6 +547,9 @@ export default function Sidebar() {
             </Link>
             <Link href={`/projects/${activeProject.id}/dashboard`} title="Dashboard" aria-label="Dashboard">
               <IconDashboardMetrics className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
+            </Link>
+            <Link href={`/projects/${activeProject.id}/review-anomaly/stale`} title="Review Anomaly" aria-label="Review Anomaly">
+              <ScanSearch className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" aria-hidden="true" />
             </Link>
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
               <IconTestCases className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />

@@ -1631,8 +1631,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const { counts } = summarizeItemsExpanded(runExecutableItems);
   const integrationProvider = getTestRunIntegrationProvider(run);
   const showSettingsTab = run.executionMode === 'automated';
-  const isSettingsRoute = pathname.includes(`/test-runs/${run.id}/settings/`) || pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
+  const isSettingsRoute = pathname === `${resultsBasePath}/settings` || pathname.startsWith(`${resultsBasePath}/settings/`) || pathname === `${resultsBasePath}/schedule`;
+  const isResultsRoute = pathname === resultsBasePath;
 
   useEffect(() => {
     if (isSettingsRoute && !showSettingsTab) {
@@ -1665,7 +1666,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                   {run.name}
                 </h1>
               )}
-              {!isSettingsRoute && run.executionMode === 'automated' && (
+              {isResultsRoute && run.executionMode === 'automated' && (
                 <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
               )}
             </div>
@@ -1705,11 +1706,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {showSettingsTab && (
-          <TestRunPageTabs projectId={run.projectId} runId={run.id} />
-        )}
+        <TestRunPageTabs projectId={run.projectId} runId={run.id} showSettings={showSettingsTab} />
 
-        {run.executionMode === 'automated' && (
+        {(isResultsRoute || isSettingsRoute) && run.executionMode === 'automated' && (
           <section aria-label="Build controls" className={`flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--border-medium)] bg-[var(--canvas-soft)] p-4 lg:flex-row lg:items-center ${isSettingsRoute ? 'lg:justify-end' : 'lg:justify-between'}`}>
             {!isSettingsRoute && <div className="flex min-w-0 flex-wrap items-center gap-3">
               <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
@@ -1737,7 +1736,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </section>
         )}
 
-        {!isSettingsRoute && (
+        {isResultsRoute && (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -1803,7 +1802,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </>
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
         <ExecutionHistoryPanel
           runId={run.id}
           currentExecutionId={run.currentExecutionId ?? null}
@@ -1813,7 +1812,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         />
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
       <>
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}

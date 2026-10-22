@@ -1,5 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { buildSearchSql } from './test-case-search.sql';
+import { buildSearchSql, buildTestCaseFilterPredicates } from './test-case-search.sql';
+
+describe('shared test case filter predicates', () => {
+  it('does not narrow or bind empty filter groups', () => {
+    const bind = vi.fn();
+    expect(buildTestCaseFilterPredicates({ status: [], priority: [], automationTestCoverage: [], tags: [], metadata: [] }, bind)).toEqual([]);
+    expect(bind).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing project search filters in both count and page queries', () => {
+    const { countSql, pageSql, params } = buildSearchSql({ projectId: 1, status: ['active'], priority: ['high'],
+      automationTestCoverage: ['auto'], tags: ['SMOKE'], metadata: [{ key: 'area', value: 'checkout' }], isEmbedded: false });
+    expect(params).toEqual([1, false, ['active'], ['high'], ['auto'], ['smoke'], 'area', '%checkout%']);
+    for (const sql of [countSql, pageSql]) {
+      expect(sql).toContain('tc."isEmbedded" = $2');
+      expect(sql).toContain('tc."status" = ANY($3::text[])');
+      expect(sql).toContain('tc."priority" = ANY($4::text[])');
+      expect(sql).toContain('tc."automationTestCoverage" = ANY($5::text[])');
+      expect(sql).toContain('LOWER(ft."name") = ANY($6::text[])');
+      expect(sql).toContain('fm."key" = $7');
+      expect(sql).toContain('fm."value" ILIKE $8');
+    }
+  });
+});
 
 /** The ORDER BY line only, whitespace-normalised. */
 function orderByOf(sql: string): string {

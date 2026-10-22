@@ -76,6 +76,38 @@ describe('ProjectScopeGuard', () => {
     });
   });
 
+  describe('all-of scope requirements for review', () => {
+    beforeEach(() => {
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS], entityType: null, all: true });
+    });
+
+    it('rejects a JWT reader missing either scope', async () => {
+      for (const scope of [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS]) {
+        mockUsersService.getUserProjectRoles.mockResolvedValue([{ scopes: [scope] }]);
+        await expect(guard.canActivate(mockContext({ user: regularUser }))).rejects.toThrow(ForbiddenException);
+      }
+    });
+
+    it('accepts the union of both scopes across project roles', async () => {
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ scopes: [Scope.READ_TEST_CASES] }, { scopes: [Scope.READ_TEST_RUNS] }]);
+      await expect(guard.canActivate(mockContext({ user: regularUser }))).resolves.toBe(true);
+    });
+
+    it('requires both embedded API-key scopes, even for a super-admin owner', async () => {
+      const context = (scopes: Scope[], projectIds = [10]) => mockContext({ user: superAdminUser,
+        [API_KEY_AUTH_FLAG]: true, [API_KEY_REQUEST_KEY]: { scopes, projectIds } });
+      await expect(guard.canActivate(context([Scope.READ_TEST_CASES]))).rejects.toThrow(ForbiddenException);
+      await expect(guard.canActivate(context([Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS]))).resolves.toBe(true);
+      await expect(guard.canActivate(context([Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS], [99]))).rejects.toThrow(ForbiddenException);
+    });
+
+    it('does not authorize promotion with write-run or execute-run permission', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS, Scope.WRITE_TEST_CASES], entityType: null, all: true });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ scopes: [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS, Scope.WRITE_TEST_RUNS, Scope.EXECUTE_TEST_RUNS] }]);
+      await expect(guard.canActivate(mockContext({ user: regularUser }))).rejects.toThrow(ForbiddenException);
+    });
+  });
+
   describe('API key auth branch — when req.apiKeyAuth is true', () => {
     const makeApiKeyCtx = (scopes: string[], projectIds: number[] | null, user: User = regularUser) =>
       mockContext({

@@ -1,4 +1,5 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
+export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
 
 export interface Project {
   id: number;
