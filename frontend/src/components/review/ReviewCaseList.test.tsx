@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewCaseList from './ReviewCaseList';
 import ReviewAnomalyPage from './ReviewAnomalyPage';
@@ -157,6 +157,25 @@ describe('Review case list', () => {
     expect(await screen.findByText('Fourth run')).toBeTruthy();
     expect(screen.getByText('Branch: feature · Outline rows: 2, 4')).toBeTruthy();
     expect(runs).toHaveBeenCalledWith(1, 'stale', 1, 1, expect.any(AbortSignal));
+  });
+
+  it('separates multiple affected runs while keeping each branch and configuration with its run', async () => {
+    const affectedRuns = [
+      { ...makeCase(1).runs[0], name: 'Daily regression', branch: 'master' },
+      { ...makeCase(1).runs[0], id: 11, name: 'Debug', branch: 'repair-smoke-errors' },
+    ];
+    list.mockResolvedValue({ ...page([1]), data: [{ ...makeCase(1), runCount: 2, runs: affectedRuns }] });
+    render(<ReviewCaseList projectId={1} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect 2 automated runs for TC-1' }));
+    const details = screen.getByRole('region', { name: 'Affected runs for TC-1' });
+    const entries = within(details).getAllByRole('listitem');
+    expect(entries).toHaveLength(2);
+    expect(details.querySelectorAll('[data-slot="separator"]')).toHaveLength(1);
+    for (const [index, entry] of entries.entries()) {
+      expect(within(entry).getByRole('link', { name: affectedRuns[index].name })).toBeTruthy();
+      expect(within(entry).getByText(`Branch: ${affectedRuns[index].branch}`)).toBeTruthy();
+      expect(within(entry).getByRole('link', { name: 'Run configuration' }).getAttribute('href')).toBe(`/projects/1/test-runs/${affectedRuns[index].id}/settings`);
+    }
   });
 
   it('retains full run-list pagination behind the compact count', async () => {

@@ -6,17 +6,21 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { PaginatedResponse, ReviewCase, ReviewQueue, ReviewRun } from '@/types';
 import { reviewApi } from '@/lib/api/review';
 import Button from '@/components/ui/Button';
+import { Separator } from '@/components/ui/Separator';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 function RunLinks({ projectId, runs }: { projectId: number; runs: ReviewRun[] }) {
-  return <ul className="flex flex-col gap-2">{runs.map((run) => (
-    <li key={run.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <Link className="min-w-40 flex-1 break-words text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
-      <span className="text-xs text-[var(--muted-foreground)]">
-        Branch: {run.branch ?? 'Not configured'}
-        {run.outlineRowIndexes && ` · Outline rows: ${run.outlineRowIndexes.map((index) => index + 1).join(', ')}`}
-      </span>
-      <Link className="text-xs text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>Run configuration</Link>
+  return <ul className="flex flex-col">{runs.map((run, index) => (
+    <li key={run.id} className="flex flex-col">
+      {index > 0 && <Separator className="h-px w-full" />}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+        <Link className="min-w-40 flex-1 break-words text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          Branch: {run.branch ?? 'Not configured'}
+          {run.outlineRowIndexes && ` · Outline rows: ${run.outlineRowIndexes.map((index) => index + 1).join(', ')}`}
+        </span>
+        <Link className="text-xs text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>Run configuration</Link>
+      </div>
     </li>
   ))}</ul>;
 }
