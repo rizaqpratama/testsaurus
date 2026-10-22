@@ -1,11 +1,9 @@
 'use client';
 
-import { DashboardSidebarSlot } from '@/components/projects/dashboard/DashboardSidebarProvider';
-
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose } from 'lucide-react';
+import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, ScanSearch } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
@@ -13,6 +11,7 @@ import { usersApi } from '@/lib/api/users';
 import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project } from '@/types';
+import { allowAppNavigation } from '@/lib/navigation-guard';
 import { cn } from '@/lib/cn';
 import pkg from '../../../../package.json';
 const testsaurusVersion = pkg.version;
@@ -226,10 +225,13 @@ function ProjectNav({ project, isSuperAdmin }: {
         icon={<IconDashboardMetrics className="w-4 h-4" />}
         label="Dashboard"
         isActive={isDashboard}
-        defaultExpanded={false}
-      >
-        {isDashboard && <DashboardSidebarSlot projectId={project.id} />}
-      </NavItem>
+      />
+      <NavItem
+        href={`/projects/${project.id}/review-anomaly/stale`}
+        icon={<ScanSearch className="size-4" aria-hidden="true" />}
+        label="Review Anomaly"
+        isActive={pathname.includes(`/projects/${project.id}/review-anomaly`)}
+      />
 
       <NavSectionLabel label="Test Design" />
       <NavItem
@@ -546,7 +548,9 @@ export default function Sidebar() {
             <Link href={`/projects/${activeProject.id}/dashboard`} title="Dashboard" aria-label="Dashboard">
               <IconDashboardMetrics className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
-            {pathname === `/projects/${activeProject.id}/dashboard` && <DashboardSidebarSlot projectId={activeProject.id} compact />}
+            <Link href={`/projects/${activeProject.id}/review-anomaly/stale`} title="Review Anomaly" aria-label="Review Anomaly">
+              <ScanSearch className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" aria-hidden="true" />
+            </Link>
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
               <IconTestCases className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
@@ -595,7 +599,7 @@ export default function Sidebar() {
         <ProjectPicker
           projects={projects}
           activeProjectId={activeProjectId}
-          onSelect={(id) => { setActiveProject(id); router.push(`/projects/${id}`); }}
+          onSelect={(id) => { if (allowAppNavigation(`/projects/${id}`)) { setActiveProject(id); router.push(`/projects/${id}`); } }}
           onNew={() => openModal('create-project')}
           isSuperAdmin={isSuperAdmin}
         />

@@ -144,3 +144,38 @@ describe('TestCaseSelectionTree', () => {
     expect(screen.getByTestId('testcase-selector-tc-41')).toBeTruthy();
   });
 });
+
+it('shows collapsed folders as partial for saved outline subsets and fills all rows when selecting the folder', async () => {
+  const outline = cases[4];
+  hookState.loadedTests = new Map();
+  hookState.counts = { 1: 1 };
+  hookState.loadFolders.mockResolvedValue(new Map([[1, [outline]]]));
+  const onChange = vi.fn(); const onRows = vi.fn();
+  render(<TestCaseSelectionTree projectId={1} folders={[folders[0]]} counts={{ 1: 1 }} sort={{ sortBy: 'sequence', sortDir: 'asc' }} filteredTestCases={null} knownTestCases={[outline]} selected={[41]} onChange={onChange} outlineSelections={{ 41: [1] }} onOutlineSelectionsChange={onRows} showOutlineRows />);
+  const folder = screen.getByTestId('testcase-selector-folder-1-checkbox') as HTMLInputElement;
+  expect(folder.checked).toBe(false); expect(folder.indeterminate).toBe(true);
+  expect(screen.queryByTestId('testcase-selector-tc-41')).toBeNull();
+  fireEvent.click(folder);
+  await waitFor(() => expect(onRows).toHaveBeenCalledWith({ 41: [0, 1] }));
+  expect(onChange).toHaveBeenCalledWith([41]);
+});
+
+it('retains saved row membership and other-job annotations after expanding a folder', () => {
+  renderTree({ selected: [41], knownTestCases: cases, outlineSelections: { 41: [1] }, onOutlineSelectionsChange: vi.fn(), showOutlineRows: true, caseAnnotations: { 41: 'Assigned to Beta' }, rowAnnotations: { '41:0': 'Assigned to Beta' } });
+  fireEvent.click(screen.getByTestId('testcase-selector-folder-1-toggle'));
+  const outline = screen.getByTestId('testcase-selector-tc-41') as HTMLInputElement;
+  expect(outline.indeterminate).toBe(true);
+  expect(screen.getByText('Assigned to Beta')).toBeTruthy();
+  fireEvent.click(screen.getByTestId('testcase-selector-outline-41-toggle'));
+  expect((screen.getByTestId('testcase-selector-row-41-1') as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByTestId('testcase-selector-row-41-0') as HTMLInputElement).checked).toBe(false);
+});
+
+it('allows browsing while disabling membership changes for a read-only job', () => {
+  const { onChange } = renderTree({ disabled: true, selected: [11] });
+  fireEvent.click(screen.getByTestId('testcase-selector-folder-1-toggle'));
+  expect((screen.getByTestId('testcase-selector-tc-11') as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByTestId('testcase-selector-folder-1-checkbox') as HTMLInputElement).disabled).toBe(true);
+  fireEvent.click(screen.getByTestId('testcase-selector-toggle-visible'));
+  expect(onChange).not.toHaveBeenCalled();
+});

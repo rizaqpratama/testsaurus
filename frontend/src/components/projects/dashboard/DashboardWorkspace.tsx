@@ -2,14 +2,11 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
-  useId,
   useRef,
   useState,
 } from 'react';
 import { projectsApi } from '@/lib/api/projects';
-import DashboardSidebarControls from './DashboardSidebarControls';
-import { usePublishDashboardSidebar } from './DashboardSidebarProvider';
+import DashboardHeaderControls from './DashboardHeaderControls';
 import type {
   DashboardList,
   DashboardWidget,
@@ -28,13 +25,13 @@ import Modal from '@/components/ui/Modal';
 import WidgetGrid from './WidgetGrid';
 import DashboardEditToolbar from './DashboardEditToolbar';
 import DashboardWidgetPicker from './DashboardWidgetPicker';
+import FilterPieCreateDialog, { type FilterPieConfiguration } from './metrics/FilterPieCreateDialog';
+import { FILTER_PIE_METRIC } from './metrics/filter-pie';
 import { useDashboardDraft } from './useDashboardDraft';
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to complete dashboard action.';
 function DashboardSession({ projectId }: { projectId: number }) {
   const userId = useAppStore((s) => s.currentUser?.id);
-  const publishSidebar = usePublishDashboardSidebar();
-  const sidebarOwner = useId();
   const [projectName, setProjectName] = useState<string | null>(null);
   const [list, setList] = useState<DashboardList | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -42,6 +39,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const [catalogError, setCatalogError] = useState('');
   const { draft, setDraft, undo, redo, canUndo, canRedo, finishNameEdit } = useDashboardDraft();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingPie, setPendingPie] = useState<WidgetCatalogEntry | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,12 +55,18 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const current = list?.dashboards.find((d) => d.id === selected) ?? null;
   const shown = draft ?? current;
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(current);
+  const canEdit = current?.schemaVersion === 1 && current.capabilities.canEdit;
+  const startEditing = () => {
+    if (!current || !canEdit || busy || draft) return;
+    setDraft(structuredClone(current));
+    setPickerOpen(false);
+  };
   useEffect(() => {
     if (!draft) { setPickerOpen(false); return; }
     const shortcut = (event: KeyboardEvent) => {
       if (busy || (!event.metaKey && !event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [role="dialog"]')) return;
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     };
@@ -233,22 +237,25 @@ function DashboardSession({ projectId }: { projectId: number }) {
       setPendingSwitch(null);
     }
   };
-  const add = (entry: WidgetCatalogEntry) => {
-    if (!draft || draft.widgets.length >= 30) return;
-    const w = structuredClone(entry.defaultWidget);
+  const add = (entry: WidgetCatalogEntry, configuration?: FilterPieConfiguration) => {
+    const base = draft ?? current;
+    if (!base || !canEdit || busy || base.widgets.length >= 30) return;
+    const w = { ...structuredClone(entry.defaultWidget), ...configuration };
     for (const bp of ['desktop', 'tablet', 'mobile'] as const)
       w.layouts[bp].y = Math.max(
         0,
-        ...draft.widgets.map((x) => x.layouts[bp].y + x.layouts[bp].h),
+        ...base.widgets.map((x) => x.layouts[bp].y + x.layouts[bp].h),
       );
     const id = crypto.randomUUID();
+    if (!draft) setDraft(structuredClone(base));
     setDraft({
-      ...draft,
-      widgets: [...draft.widgets, { ...w, id }],
+      ...base,
+      widgets: [...base.widgets, { ...w, id }],
     });
-    setNewWidgetId(id);
+    setNewWidgetId(configuration ? null : id);
+    setPendingPie(null);
   };
-  const sidebarControls = list
+  const headerControls = list
     ? {
         list,
         selected,
@@ -268,31 +275,10 @@ function DashboardSession({ projectId }: { projectId: number }) {
           setNewName(`${current?.name ?? ''} copy`.slice(0, 80));
           setCreateMode('copy');
         },
-        onEdit: () => {
-          if (current?.capabilities.canEdit) setDraft(structuredClone(current));
-        },
+        onEdit: () => startEditing(),
         onDelete: () => setConfirm('delete'),
       }
     : null;
-  useLayoutEffect(() => {
-    publishSidebar(
-      sidebarOwner,
-      sidebarControls
-        ? {
-            projectId,
-            userId,
-            expanded: <DashboardSidebarControls {...sidebarControls} />,
-            collapsed: (
-              <DashboardSidebarControls {...sidebarControls} compact />
-            ),
-          }
-        : null,
-    );
-  });
-  useEffect(
-    () => () => publishSidebar(sidebarOwner, null),
-    [publishSidebar, sidebarOwner],
-  );
   if (!list)
     return (
       <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
@@ -313,19 +299,22 @@ function DashboardSession({ projectId }: { projectId: number }) {
       className="mx-auto flex max-w-6xl flex-col gap-6 p-6 text-[var(--foreground)]"
       aria-busy={busy}
     >
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-normal">
-          {projectName ? `${projectName} Dashboards` : 'Dashboards'}
-        </h1>
-        {shown && (
-          <p className="text-sm text-[var(--muted-foreground)]">
-            {shown.name} ·{' '}
-            {shown.kind === 'personal'
-              ? 'Private dashboard'
-              : 'Shared project default'}
-            {draft ? ' · Editing' : ''}
-          </p>
-        )}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-2xl font-normal">
+            {projectName ? `${projectName} Dashboards` : 'Dashboards'}
+          </h1>
+          {shown && (
+            <p className="text-sm text-[var(--muted-foreground)]">
+              {shown.name} ·{' '}
+              {shown.kind === 'personal'
+                ? 'Private dashboard'
+                : 'Shared project default'}
+              {draft ? ' · Editing' : ''}
+            </p>
+          )}
+        </div>
+        {headerControls && <DashboardHeaderControls {...headerControls} />}
       </header>
       {error && !createMode && !confirm && pendingSwitch === null && (
         <p
@@ -369,8 +358,11 @@ function DashboardSession({ projectId }: { projectId: number }) {
         />
         {draft.kind === 'project_default' && <p className="text-xs text-[var(--muted-foreground)]">Saved changes are visible to project members.</p>}
         {!catalogError && !catalog.length && <p className="text-sm text-[var(--muted-foreground)]">No widgets are available with your current project permissions. You can still save an empty dashboard.</p>}
-        <DashboardWidgetPicker open={pickerOpen && !busy} onOpenChange={setPickerOpen} catalog={catalog} error={catalogError} count={draft.widgets.length} onAdd={add} />
       </>}
+      {canEdit && <DashboardWidgetPicker open={pickerOpen && !busy} onOpenChange={setPickerOpen} catalog={catalog} error={catalogError} count={shown?.widgets.length ?? 0}
+        onAdd={entry => { if (entry.metricKey === FILTER_PIE_METRIC) setPendingPie(entry); else add(entry); }} />}
+      {pendingPie && canEdit && <FilterPieCreateDialog projectId={projectId} count={shown?.widgets.length ?? 0}
+        onClose={() => setPendingPie(null)} onAdd={configuration => add(pendingPie, configuration)} />}
       {shown?.schemaVersion === 1 &&
         (shown.widgets.length ? (
           <WidgetGrid
@@ -387,7 +379,9 @@ function DashboardSession({ projectId }: { projectId: number }) {
         ) : (
           <EmptyState
             title="This dashboard is empty"
-            description="Edit your dashboard to add available widgets. Existing metrics also remain in Project overview."
+            description={canEdit
+              ? 'Choose Edit dashboard to add widgets and arrange your metrics. Changes are saved when you select Save.'
+              : 'No widgets have been added to this dashboard. Existing metrics remain in Project overview.'}
           />
         ))}
       <Modal

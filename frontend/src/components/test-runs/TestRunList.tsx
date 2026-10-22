@@ -1,6 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { Star } from 'lucide-react';
+import { projectsApi } from '@/lib/api/projects';
+import { Scope } from '@/lib/scopes';
+import { useHasScope } from '@/lib/useProjectScope';
+import { cn } from '@/lib/cn';
 import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -92,6 +98,58 @@ interface Props {
 }
 
 export default function TestRunList({ runs, projectId, onDelete }: Props) {
+  const canWriteMeasurement = useHasScope(Scope.WRITE_TEST_RUNS);
+  const pendingMeasurement = useRef(false);
+  const measurementGeneration = useRef(0);
+  const [savingMeasurement, setSavingMeasurement] = useState<number | null>(null);
+  const [measurementSaveError, setMeasurementSaveError] = useState<string | null>(null);
+  const [measurementSaved, setMeasurementSaved] = useState(false);
+  const [measurement, setMeasurement] = useState<{ projectId: number; ids: Set<number> } | null>(null);
+  const [measurementError, setMeasurementError] = useState(false);
+  const [measurementRetry, setMeasurementRetry] = useState(0);
+  const hasAutomatedRuns = runs.some((run) => run.executionMode === 'automated');
+
+  useEffect(() => {
+    measurementGeneration.current++;
+    pendingMeasurement.current = false;
+    setSavingMeasurement(null);
+    setMeasurementSaveError(null);
+    setMeasurementSaved(false);
+    if (!hasAutomatedRuns) return;
+    let active = true;
+    setMeasurement(null);
+    setMeasurementError(false);
+    projectsApi.getAutomationReportingRuns(projectId).then((response) => {
+      if (active) setMeasurement({ projectId, ids: new Set(response.data.map((run) => run.id)) });
+    }).catch(() => { if (active) setMeasurementError(true); });
+    return () => { active = false; measurementGeneration.current++; };
+  }, [projectId, hasAutomatedRuns, measurementRetry]);
+
+  const measuredIds = measurement?.projectId === projectId ? measurement.ids : null;
+
+  async function toggleMeasurement(run: TestRun) {
+    if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current) return;
+    const generation = measurementGeneration.current;
+    const wasMeasured = measuredIds.has(run.id);
+    pendingMeasurement.current = true;
+    setSavingMeasurement(run.id);
+    setMeasurementSaveError(null);
+    setMeasurementSaved(false);
+    try {
+      const response = await projectsApi.updateAutomationReportingRuns(projectId, wasMeasured ? [] : [run.id], wasMeasured ? [run.id] : []);
+      if (generation !== measurementGeneration.current) return;
+      setMeasurement({ projectId, ids: new Set(response.data.map((entry) => entry.id)) });
+      setMeasurementSaved(true);
+    } catch (cause) {
+      if (generation === measurementGeneration.current) setMeasurementSaveError(`${run.name}: ${cause instanceof Error ? cause.message : 'Unable to save measurement state.'}`);
+    } finally {
+      if (generation === measurementGeneration.current) {
+        pendingMeasurement.current = false;
+        setSavingMeasurement(null);
+      }
+    }
+  }
+
   if (runs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -103,6 +161,14 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
 
   return (
     <div className="space-y-3">
+      {hasAutomatedRuns && measurementError && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">
+          Unable to load measurement state.
+          <Button variant="outline" size="sm" onClick={() => setMeasurementRetry((value) => value + 1)}>Retry</Button>
+        </div>
+      )}
+      {measurementSaveError && <p role="alert" className="rounded-md bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">{measurementSaveError}</p>}
+      <p role="status" className="sr-only">{savingMeasurement !== null ? 'Saving measurement…' : measurementSaved ? 'Saved. The dashboard recalculates daily at 00:10 UTC.' : ''}</p>
       {runs.map((run) => (
         <div
           key={run.id}
@@ -117,11 +183,22 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 >
                   {run.name}
                 </Link>
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
+                {run.executionMode === 'automated' && (
+                  <button type="button" aria-label={`Is measured: ${run.name}`}
+                    aria-pressed={measuredIds?.has(run.id) ?? false}
+                    aria-busy={(!measuredIds && !measurementError) || savingMeasurement === run.id}
+                    disabled={!canWriteMeasurement || !measuredIds || savingMeasurement !== null}
+                    onClick={() => void toggleMeasurement(run)}
+                    title={measuredIds ? measuredIds.has(run.id) ? 'Included in Test Runs Measurement' : 'Not included in Test Runs Measurement' : measurementError ? 'Measurement state unavailable' : 'Loading measurement…'}
+                    className={cn('inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50', measuredIds?.has(run.id) ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--primary)]')}>
+                    <Star aria-hidden="true" className="size-5" fill={measuredIds?.has(run.id) ? 'currentColor' : 'none'} />
+                  </button>
+                )}
+                <span className={`inline-flex items-center rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
                   {STATUS_LABELS[run.status] ?? run.status}
                 </span>
                 {getIntegrationProvider(run) && (
-                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--surface-400)] text-[var(--muted-foreground)]">
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border border-[var(--border-medium)] bg-[var(--surface-400)] text-[var(--muted-foreground)]">
                     GitHub
                   </span>
                 )}

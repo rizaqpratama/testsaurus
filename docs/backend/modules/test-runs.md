@@ -344,3 +344,86 @@ Each automated test run stores a run-scoped execution layout on
 `test_run_automation_configs.executionLayout`. Dispatch compiles that layout into job-plan YAML
 (`testsaurusJobConfig` / `testsaurusJobConfigKey`) plus `testsaurusTestCases`. Re-dispatches reuse
 the snapshotted YAML on `test_run_executions`. See [GitHub workflow integration](../../ci/github-workflow.md).
+
+
+## Test Runs Measurement
+
+Automated run details expose a star toggle with an **Is measured** label. The run
+list also offers star toggles, with filled stars for measured runs and outlined
+stars for unmeasured runs. Edits require `WRITE_TEST_RUNS`; readers see disabled
+controls. Membership is stored in the existing
+`project_dashboard_automation_test_runs` selection, shared with project settings
+(**Test Runs Measurement**, still at `/settings/automation-reporting`). It belongs
+to the run and is independent of the build selected in the results view.
+
+- `GET /projects/:projectId/dashboard-automation-test-runs` reads the selection with `READ_TEST_RUNS`.
+- `PATCH /projects/:projectId/dashboard-automation-test-runs` accepts
+  `{ addTestRunIds: number[], removeTestRunIds: number[] }` with `WRITE_TEST_RUNS`.
+  Both arrays are required, contain unique positive integers, and have at most 50
+  entries. A run cannot occur in both arrays. Only automated runs in the requested
+  project are accepted, including for removals.
+- The existing `PUT` replacement endpoint remains compatible. Both write paths
+  lock the project row inside a transaction before reading or changing membership,
+  enforcing the 50-run cap even for concurrent first-time selections. The current
+  UI uses PATCH deltas so unrelated concurrent membership edits are preserved.
+- Changed selections record the existing audit event and update reporting freshness.
+  Repeated writes with no membership change do neither. Saving does not calculate
+  a new report: dashboard calculations run daily at **00:10 UTC**.
+
+For focused PostgreSQL write/concurrency coverage, start a disposable database
+named `measurement_test` on `127.0.0.1:35440` with user `postgres` and password
+`measurement_test`, then run:
+
+```bash
+MEASUREMENT_TEST_POSTGRES=1 npm run test --workspace=backend -- src/automation-reporting/measurement.persistence.spec.ts
+```
+
+This fixture truncates its own tables; use only a disposable test database.
+
+## Shareable job settings
+
+Run settings list saved jobs directly. Each job opens at
+`/projects/:projectId/test-runs/:runId/settings/jobs/:jobId`, using the persisted
+`ExecutionLayoutJob.id`. Job pages hide the Results/Settings tabs and provide a
+back link plus a job selector for direct navigation between saved jobs. Switching
+jobs protects unsaved drafts, and route segments are decoded once so legacy IDs
+containing encoded names resolve correctly.
+Missing/deleted jobs and project/run mismatches show an explicit unavailable state.
+
+The job page edits name, phase, environment/test-data settings, and scenario
+membership together. It uses the shared suite explorer with saved cases and
+Scenario Outline rows checked on load. Known case content seeds collapsed-folder
+full/partial indicators; filtering does not clear hidden membership. Other jobs'
+assignments are labelled, and taking their scenarios requires confirmation.
+Unchecking a scenario removes it from next-execution run membership unless another
+job still uses it. Other jobs and unrelated run configuration are preserved.
+
+Save uses the existing `PATCH /test-runs/:id/automation-configuration` contract,
+including `expectedVersion`. A 409 retains the draft and requires explicitly
+reloading the latest settings. Layout validation still enforces required job
+environment, nonempty jobs, complete assignment, and no duplicate assignments.
+Readers see disabled editing controls. The page verifies project/run ownership,
+and existing `READ_TEST_RUNS`/`WRITE_TEST_RUNS` API guards remain authoritative.
+Links, app tab/project navigation, browser history and page unload protect unsaved
+drafts; Cancel never writes. Saved changes apply only to future new builds, while
+historical execution snapshots and reruns retain their original configuration.
+
+The automated results page groups build identity, status, workflow link and actions
+in a toolbar below the Results/Settings tabs. Active status labels show waiting,
+running or receiving results while polling continues; the workflow link remains
+available after completion. Settings shows only the new-build trigger in this
+toolbar. Results omit the execution-plan block and redundant executed/integration
+summary; job configuration remains in settings.
+
+`PersistExecutionLayoutJobIds1791700000000` backfills missing or duplicate job IDs
+in next-execution configuration, preserving existing unique IDs and all execution
+snapshots. A changed configuration increments its version so a pre-deployment
+editor cannot overwrite the migrated identities. Subsequent saves retain IDs
+through rename, phase changes and reordering. Rollback retains these data-only
+identities to keep saved links valid.
+
+Migration regression tests use temporary tables in a disposable PostgreSQL DB:
+
+```bash
+MIGRATION_TEST_DATABASE_URL=postgres://... npm run test --workspace=backend -- src/database/migrations/job-identities.postgres.spec.ts
+```

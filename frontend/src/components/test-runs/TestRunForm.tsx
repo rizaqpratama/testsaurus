@@ -704,6 +704,7 @@ export default function TestRunForm({
             folders={suiteFolders}
             counts={folderCounts}
             selected={selectedIds}
+            knownTestCases={testCases}
             onChange={setSelectedIds}
             onLoadedCasesChange={mergeLoadedCases}
             outlineSelections={executionMode === 'automated' ? outlineSelections : undefined}

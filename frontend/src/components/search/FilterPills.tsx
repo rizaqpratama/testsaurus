@@ -155,6 +155,7 @@ export default function FilterPills({
   value,
   onChange,
   insetClass = 'px-4',
+  neutral = false,
 }: {
   value: FilterPillsValue;
   onChange: (next: FilterPillsValue) => void;
@@ -165,8 +166,10 @@ export default function FilterPills({
    * parent selector can only reach the root and leaves the rows untouched.
    */
   insetClass?: string;
+  /** Use a quiet, theme-aware selection in embedded configuration forms. */
+  neutral?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(neutral);
 
   const toggle = (group: keyof FilterPillsValue, option: string) => {
     const current = value[group];
@@ -181,7 +184,7 @@ export default function FilterPills({
   const activeCount = countActiveFilters(value);
 
   return (
-    <div className="border-b border-[var(--border)]">
+    <div className={cn('border-b border-[var(--border)]', neutral && '[&_button[aria-pressed]]:min-h-8 [&_button[aria-pressed]]:px-3')}>
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -229,7 +232,7 @@ export default function FilterPills({
                 key={c}
                 label={COVERAGE_LABEL[c]}
                 active={value.coverage.includes(c)}
-                activeClass={COVERAGE_CLASS[c]}
+                activeClass={neutral ? ALL_CLASS : COVERAGE_CLASS[c]}
                 onClick={() => toggle('coverage', c)}
               />
             ))}
@@ -241,7 +244,7 @@ export default function FilterPills({
                 key={p}
                 label={p}
                 active={value.priority.includes(p)}
-                activeClass={PRIORITY_CLASS[p]}
+                activeClass={neutral ? ALL_CLASS : PRIORITY_CLASS[p]}
                 onClick={() => toggle('priority', p)}
               />
             ))}
@@ -253,7 +256,7 @@ export default function FilterPills({
                 key={s}
                 label={s}
                 active={value.status.includes(s)}
-                activeClass={STATUS_CLASS[s]}
+                activeClass={neutral ? ALL_CLASS : STATUS_CLASS[s]}
                 onClick={() => toggle('status', s)}
               />
             ))}

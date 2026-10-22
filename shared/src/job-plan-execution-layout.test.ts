@@ -264,3 +264,20 @@ describe('finalizeExecutionLayoutForSave', () => {
     expect(layout.planEnv.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeUndefined();
   });
 });
+
+
+it('rejects duplicate saved job IDs so deep links identify exactly one job', () => {
+  const layout = baseLayout();
+  layout.jobs.forEach((job) => { job.id = 'same-job'; });
+  const issues = validateExecutionLayoutAgainstSelection({ layout, testCaseIds: [10, 20], outlineSelections: [], outlineRowCountByCase });
+  expect(issues).toContainEqual(expect.objectContaining({ kind: 'duplicate-job-id' }));
+});
+
+it('materializes missing job IDs on save and preserves them after rename and reorder', () => {
+  const saved = finalizeExecutionLayoutForSave(baseLayout(), '7', 'api');
+  const id = saved.jobs[0].id;
+  expect(id).toBeTruthy();
+  saved.jobs[0].name = 'Renamed'; saved.jobs.reverse();
+  const next = finalizeExecutionLayoutForSave(saved, '7', 'api');
+  expect(next.jobs.find((job) => job.id === id)?.name).toBe('Renamed');
+});

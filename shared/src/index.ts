@@ -1,4 +1,5 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
+export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
 
 export interface Project {
   id: number;
@@ -956,6 +957,7 @@ export * from './automation-health-check';
 export * from './github-test-run-dispatch';
 export * from './test-run-notifications';
 export * from './dashboard';
+export * from './test-case-filter';
 
 export * from './error-rate';
 export * from './test-coverage';

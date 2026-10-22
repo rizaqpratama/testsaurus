@@ -18,12 +18,20 @@ export default function TestRunDetailPageContent() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    setRun(null);
     testRunsApi
       .get(rid)
-      .then((res) => setRun(res.data))
-      .catch(() => setError('Test run not found.'))
-      .finally(() => setLoading(false));
-  }, [rid]);
+      .then((res) => {
+        if (res.data.projectId !== pid) throw new Error('Project mismatch');
+        if (active) setRun(res.data);
+      })
+      .catch(() => { if (active) setError('Test run not found.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [rid, pid]);
 
   if (loading) {
     return <div className="flex justify-center py-16"><Spinner /></div>;

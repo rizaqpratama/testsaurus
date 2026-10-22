@@ -4,6 +4,7 @@ import { NumberValue, NumericSeries, DataTable } from './NumericViews';
 import ErrorRateView from '../metrics/ErrorRateView';
 import CoverageView from '../metrics/CoverageView';
 import HealthView from '../metrics/HealthView';
+import FilterPieView from '../metrics/FilterPieView';
 import { FailureTrendView, RecurringFailuresView } from '../metrics/FailureTrendsView';
 import { chartLabelMode } from './chart-labels';
 /** Canonical result adapters keep view choice separate from the metric's query and definition. */
@@ -12,6 +13,8 @@ export default function CanonicalWidgetView({
   data,
   projectId,
 }: WidgetViewProps) {
+  if (data.kind === 'category_series' && widget.metricKey === 'test_case_filter_pie' && widget.viewKey === 'pie')
+    return <FilterPieView widget={widget} data={data} projectId={projectId} />;
   if (data.kind === 'automation_report' && data.history)
     return (
       <ErrorRateView

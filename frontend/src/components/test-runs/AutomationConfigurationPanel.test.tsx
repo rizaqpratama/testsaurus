@@ -48,13 +48,17 @@ vi.mock('@/components/ui/Select', () => ({
   SelectItem: ({ children }: any) => <div>{children}</div>,
 }));
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
-  default: ({ onChange, onOutlineSelectionsChange }: any) => (
-    <button type="button" data-testid="configure-membership" onClick={() => {
-      onChange([11, 12]);
-      onOutlineSelectionsChange({ 12: [1] });
-    }}>
-      add outline subset
-    </button>
+  default: ({ knownTestCases, selected, onChange, onOutlineSelectionsChange }: any) => (
+    <>
+      <span data-testid="configure-known-membership">{JSON.stringify(knownTestCases?.map(({ id, folderId }: any) => ({ id, folderId })))}</span>
+      <span data-testid="configure-selected-ids">{selected.join(',')}</span>
+      <button type="button" data-testid="configure-membership" onClick={() => {
+        onChange([11, 12]);
+        onOutlineSelectionsChange({ 12: [1] });
+      }}>
+        add outline subset
+      </button>
+    </>
   ),
 }));
 
@@ -112,6 +116,10 @@ describe('AutomationConfigurationPanel', () => {
     expect(mockListTestCases).not.toHaveBeenCalled();
     expect(screen.getByText('GitHub execution')).toBeTruthy();
     await screen.findByTestId('configure-membership');
+    expect(screen.getByTestId('configure-known-membership').textContent).toBe(JSON.stringify([
+      { id: 10, folderId: 1 }, { id: 11, folderId: 1 },
+    ]));
+    expect(screen.getByTestId('configure-selected-ids').textContent).toBe('10,11');
     fireEvent.click(screen.getByTestId('configure-membership'));
 
     const changeSummary = screen.getByTestId('automation-test-case-change-summary');
@@ -200,4 +208,16 @@ describe('AutomationConfigurationPanel', () => {
       expect(screen.getAllByText(/1 case assignment/)).toHaveLength(2);
     });
   });
+
+  it('lists saved jobs and deep links without opening Edit settings', async () => {
+    const next = { ...configuration, executionLayout: { planKey: 'nightly', planEnv: [], jobs: [
+      { id: 'job:stable/alpha', name: 'Checkout', phase: 'P2', env: [{ key: 'NV_QA_TEST_DATA', value: 'demo' }], assignments: [{ testCaseId: 10 }, { testCaseId: 11, rowIndexes: [1] }] },
+    ] } };
+    mockGetConfiguration.mockResolvedValue({ data: next });
+    render(<AutomationConfigurationPanel run={{ id: 5, projectId: 9, items: [] } as any} selectedExecution={null} onSaved={vi.fn()} onSuccess={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeTruthy();
+    expect(screen.getByText('P2 · 2 assigned test cases')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Configure job' }).getAttribute('href')).toBe('/projects/9/test-runs/5/settings/jobs/job%3Astable%2Falpha');
+  });
+
 });

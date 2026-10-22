@@ -2,18 +2,29 @@ import JSZip = require('jszip');
 import { ProjectBackupsService } from '../project-backups/project-backups.service';
 import { Dashboard } from './dashboard.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
+import { WidgetRegistry } from './widget.registry';
+import { DashboardAccessPolicy } from './dashboard-access.policy';
+import { randomUUID } from 'crypto';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
     const service = Object.create(ProjectBackupsService.prototype) as any;
     const emptyRepo = { find: vi.fn().mockResolvedValue([]) };
     const project = { id: 1, name: 'Project', slug: 'project' };
+    const registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
+    new TestCaseFilterPieMetric(registry, {} as any).onModuleInit();
+    const widgets = [{
+      ...registry.catalog({ userId: 1, allScopes: true, scopes: new Set() })[0].defaultWidget,
+      id: randomUUID(),
+      metricConfig: { segments: [{ id: 'smoke', label: 'Smoke tests', filter: { tags: ['Smoke'] } }] },
+    }];
     const findDefault = vi.fn().mockResolvedValue({
       id: 5,
       kind: 'project_default',
       ownerUserId: null,
       name: 'Shared',
       schemaVersion: 1,
-      widgets: [],
+      widgets,
     });
     Object.assign(service, {
       logger: { log: vi.fn() },
@@ -59,7 +70,7 @@ describe('Dashboard project backup section', () => {
     const section = JSON.parse(
       await zip.file('data/project-dashboard.json')!.async('string'),
     );
-    expect(section).toEqual({ name: 'Shared', schemaVersion: 1, widgets: [] });
+    expect(section).toEqual({ name: 'Shared', schemaVersion: 1, widgets });
     expect(JSON.stringify(section)).not.toContain('ownerUserId');
     expect(
       Object.keys(zip.files).some(

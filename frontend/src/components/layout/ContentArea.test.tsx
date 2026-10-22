@@ -6,7 +6,7 @@ import { useAppStore } from '@/store';
 vi.mock('./SplitViewPanel', () => ({
   default: ({ testCaseId, width, onClose }: { testCaseId: number; width: number; onClose: () => void }) => (
     <div data-testid="split-view-panel" data-testcase-id={testCaseId} data-width={width}>
-      <button onClick={onClose}>Close</button>
+      <button data-split-view-close aria-label="Close split view" onClick={onClose}>Close</button>
     </div>
   ),
 }));
@@ -56,5 +56,35 @@ describe('ContentArea', () => {
     render(<ContentArea><p>Test Content</p></ContentArea>);
     const divider = document.querySelector('.cursor-col-resize');
     expect(divider).toBeTruthy();
+  });
+
+  it('moves focus into Split View and restores the originating link without resetting list scroll', () => {
+    const closed = { splitView: { open: false, testCaseId: null, width: 480 }, closeSplitView: vi.fn(), setSplitViewWidth: vi.fn() };
+    mockUseAppStore.mockReturnValue(closed);
+    const children = <a href="/case/42">Review case</a>;
+    const view = render(<ContentArea>{children}</ContentArea>);
+    const link = screen.getByRole('link', { name: 'Review case' });
+    const main = document.querySelector('main')!;
+    main.scrollTop = 300;
+    link.focus();
+    mockUseAppStore.mockReturnValue({ ...closed, splitView: { open: true, testCaseId: 42, width: 480 } });
+    view.rerender(<ContentArea>{children}</ContentArea>);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close split view' }));
+    mockUseAppStore.mockReturnValue(closed);
+    view.rerender(<ContentArea>{children}</ContentArea>);
+    expect(document.activeElement).toBe(link);
+    expect(main.scrollTop).toBe(300);
+  });
+
+  it('focuses the search field when the originating case is no longer in the queue', () => {
+    const closed = { splitView: { open: false, testCaseId: null, width: 480 }, closeSplitView: vi.fn(), setSplitViewWidth: vi.fn() };
+    mockUseAppStore.mockReturnValue(closed);
+    const view = render(<ContentArea><a key="case-42" href="/case/42">Review case</a><input type="search" aria-label="Review search" /></ContentArea>);
+    screen.getByRole('link', { name: 'Review case' }).focus();
+    mockUseAppStore.mockReturnValue({ ...closed, splitView: { open: true, testCaseId: 42, width: 480 } });
+    view.rerender(<ContentArea><a key="case-42" href="/case/42">Review case</a><input type="search" aria-label="Review search" /></ContentArea>);
+    mockUseAppStore.mockReturnValue(closed);
+    view.rerender(<ContentArea><a key="queue" href="/review">Stale queue</a><input type="search" aria-label="Review search" /></ContentArea>);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Review search' }));
   });
 });
