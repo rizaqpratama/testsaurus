@@ -1634,8 +1634,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const { total, executed, counts } = summarizeItemsExpanded(runExecutableItems);
   const integrationProvider = getTestRunIntegrationProvider(run);
   const showSettingsTab = run.executionMode === 'automated';
-  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
+  const isSettingsRoute = pathname === `${resultsBasePath}/settings` || pathname.startsWith(`${resultsBasePath}/settings/`) || pathname === `${resultsBasePath}/schedule`;
+  const isResultsRoute = pathname === resultsBasePath;
 
   useEffect(() => {
     if (isSettingsRoute && !showSettingsTab) {
@@ -1711,11 +1712,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {showSettingsTab && (
-          <TestRunPageTabs projectId={run.projectId} runId={run.id} />
-        )}
+        <TestRunPageTabs projectId={run.projectId} runId={run.id} showSettings={showSettingsTab} />
 
-        {!isSettingsRoute && (
+        {isResultsRoute && (
           <>
             {/* An in-flight build has nothing to show yet — say what is happening so
                 an empty result table does not read as a failure. The slot keeps its
@@ -1809,7 +1808,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </>
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
         <ExecutionHistoryPanel
           runId={run.id}
           currentExecutionId={run.currentExecutionId ?? null}
@@ -1819,7 +1818,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         />
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
       <>
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}

@@ -665,7 +665,9 @@ describe('TestRunDetail', () => {
 
   it('hides Settings tab on manual runs', () => {
     render(<TestRunDetail run={makeRun()} />);
-    expect(screen.queryByTestId('test-run-page-tabs')).toBeNull();
+    expect(screen.getByTestId('test-run-page-tabs')).toBeTruthy();
+    expect(screen.getByTestId('test-run-tab-review')).toBeTruthy();
+    expect(screen.queryByTestId('test-run-tab-settings')).toBeNull();
   });
 
   it('does not mount settings panels on the results tab', () => {
@@ -673,6 +675,15 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={automated} />);
     expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
     expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
+  });
+
+  it('does not render results or settings on the review route', () => {
+    navState.pathname = '/projects/7/test-runs/1/review';
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByTestId('result-filters')).toBeNull();
+    expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
+    expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
+    expect(screen.queryByText('Sync All')).toBeNull();
   });
 
   it('renders next execution and schedule on the settings route', async () => {
