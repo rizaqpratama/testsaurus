@@ -6,6 +6,7 @@ import {
   Param,
   ParseIntPipe,
   Put,
+  Patch,
   Req,
   UseGuards,
   Query,
@@ -15,6 +16,7 @@ import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { AutomationReportingService } from './automation-reporting.service';
+import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';
 import { ReplaceDashboardAutomationTestRunsDto } from './dto/replace-dashboard-automation-test-runs.dto';
 
 @Controller('projects/:projectId')
@@ -37,6 +39,18 @@ export class AutomationReportingController {
     @Req() req: any,
   ) {
     return this.service.replaceSelections(projectId, dto.testRunIds, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+  @Patch('dashboard-automation-test-runs')
+  @RequireScope(Scope.WRITE_TEST_RUNS)
+  updateSelections(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() dto: UpdateDashboardAutomationTestRunsDto,
+    @Req() req: any,
+  ) {
+    return this.service.updateSelections(projectId, dto.addTestRunIds, dto.removeTestRunIds, {
       id: req.user?.id ?? null,
       sub: req.user?.auth0Sub ?? null,
     });

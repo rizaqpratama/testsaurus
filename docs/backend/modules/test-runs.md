@@ -344,3 +344,38 @@ Each automated test run stores a run-scoped execution layout on
 `test_run_automation_configs.executionLayout`. Dispatch compiles that layout into job-plan YAML
 (`testsaurusJobConfig` / `testsaurusJobConfigKey`) plus `testsaurusTestCases`. Re-dispatches reuse
 the snapshotted YAML on `test_run_executions`. See [GitHub workflow integration](../../ci/github-workflow.md).
+
+
+## Test Runs Measurement
+
+Automated run details expose a star toggle with an **Is measured** label. The run
+list also offers star toggles, with filled stars for measured runs and outlined
+stars for unmeasured runs. Edits require `WRITE_TEST_RUNS`; readers see disabled
+controls. Membership is stored in the existing
+`project_dashboard_automation_test_runs` selection, shared with project settings
+(**Test Runs Measurement**, still at `/settings/automation-reporting`). It belongs
+to the run and is independent of the build selected in the results view.
+
+- `GET /projects/:projectId/dashboard-automation-test-runs` reads the selection with `READ_TEST_RUNS`.
+- `PATCH /projects/:projectId/dashboard-automation-test-runs` accepts
+  `{ addTestRunIds: number[], removeTestRunIds: number[] }` with `WRITE_TEST_RUNS`.
+  Both arrays are required, contain unique positive integers, and have at most 50
+  entries. A run cannot occur in both arrays. Only automated runs in the requested
+  project are accepted, including for removals.
+- The existing `PUT` replacement endpoint remains compatible. Both write paths
+  lock the project row inside a transaction before reading or changing membership,
+  enforcing the 50-run cap even for concurrent first-time selections. The current
+  UI uses PATCH deltas so unrelated concurrent membership edits are preserved.
+- Changed selections record the existing audit event and update reporting freshness.
+  Repeated writes with no membership change do neither. Saving does not calculate
+  a new report: dashboard calculations run daily at **00:10 UTC**.
+
+For focused PostgreSQL write/concurrency coverage, start a disposable database
+named `measurement_test` on `127.0.0.1:35440` with user `postgres` and password
+`measurement_test`, then run:
+
+```bash
+MEASUREMENT_TEST_POSTGRES=1 npm run test --workspace=backend -- src/automation-reporting/measurement.persistence.spec.ts
+```
+
+This fixture truncates its own tables; use only a disposable test database.

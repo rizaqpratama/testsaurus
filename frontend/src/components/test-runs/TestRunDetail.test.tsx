@@ -53,6 +53,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
+vi.mock('@/lib/api/projects', () => ({ projectsApi: { getAutomationReportingRuns: vi.fn().mockResolvedValue({ data: [] }) } }));
+
 vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
 vi.mock('@/lib/useProjectScope', () => ({
@@ -1303,4 +1305,22 @@ describe('TestRunDetail UX polish', () => {
     expect(screen.getByTestId('outline-group-20')).toBeTruthy();
   });
 
+});
+
+describe('TestRunDetail measurement placement', () => {
+  it('omits measurement for manual runs', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByRole('button', { name: 'Is measured' })).toBeNull();
+  });
+
+  it('keeps measurement available when viewing a historical automated build', async () => {
+    navState.search = 'build=1';
+    mockListExecutions.mockResolvedValue({ data: [makeExecution({ id: 99, executionIndex: 1 })], meta: { page: 1, limit: 5, total: 2, pages: 1 } });
+    mockGetExecution.mockResolvedValue({ data: makeExecution({ id: 99, executionIndex: 1, status: 'completed' }) });
+    render(<TestRunDetail run={{ ...makeRun(), executionMode: 'automated', currentExecutionId: 100, currentExecution: makeExecution({ executionIndex: 2 }) } as any} />);
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('(history)'));
+    const star = screen.getByRole('button', { name: 'Is measured' });
+    expect(star).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Run A' }).parentElement?.contains(star)).toBe(true);
+  });
 });

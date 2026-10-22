@@ -29,6 +29,7 @@ export function AutomatedRunActions({
       <Button
         type="button"
         size="xs"
+        className="border-[var(--border-medium)]"
         onClick={onDispatchGithub}
         disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
         data-testid="github-dispatch-btn"
@@ -40,6 +41,7 @@ export function AutomatedRunActions({
           type="button"
           size="xs"
           variant="secondary"
+          className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
           disabled={githubTriggerBusy || !selectedExecution || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
           title={`Re-run Execution #${selectedExecution?.executionIndex ?? ''} in place`}

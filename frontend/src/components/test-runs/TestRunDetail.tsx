@@ -33,6 +33,7 @@ import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
+import TestRunMeasurement from './TestRunMeasurement';
 import TestRunPageTabs from './TestRunPageTabs';
 import {
   AutomatedBuildStatus,
@@ -905,7 +906,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           testId={`item-status-${item.id}`}
           disabled={resultsLocked}
           disabledTitle={LOCKED_RESULT_HINT}
-          triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
+          triggerClassName={`rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
           optionClassName={(opt) =>
             `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
           }
@@ -1159,7 +1160,7 @@ function OutlineGroupRow({
         </span>
         <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">Aggregated</span>
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium shrink-0 ${statusOpt.color}`}
+          className={`rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium shrink-0 ${statusOpt.color}`}
           data-testid={`outline-status-${parent.id}`}
           title="Derived from example rows"
         >
@@ -1652,23 +1653,28 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       {/* Header */}
       <div className="space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
-          {editingName && run.executionMode === 'manual' ? (
-            <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
-              onBlur={handleNameBlur}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
-              className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
-          ) : (
-            <h1
-              className={`text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
-              onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
-              title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
-            >
-              {run.name}
-            </h1>
-          )}
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            {editingName && run.executionMode === 'manual' ? (
+              <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
+                onBlur={handleNameBlur}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
+                className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
+            ) : (
+              <h1
+                className={`min-w-0 break-words text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
+                onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
+                title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
+              >
+                {run.name}
+              </h1>
+            )}
+            {!isSettingsRoute && run.executionMode === 'automated' && (
+              <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
+            )}
+          </div>
           {selectedExec && (
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-medium)] px-2.5 py-0.5 text-xs font-medium ${
                 isCurrentSelected ? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' : 'bg-[var(--accent)]/10 text-[var(--accent)]'
               }`}
               data-testid="execution-badge"
@@ -1741,7 +1747,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
               {integrationProvider && (
-                <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                <span className="inline-flex items-center rounded-full border border-[var(--border-medium)] bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
                   Integration: GitHub
                 </span>
               )}
@@ -1752,6 +1758,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 type="button"
                 size="xs"
                 variant="secondary"
+                className="border-[var(--border-medium)]"
                 disabled={syncingSnapshots}
                 onClick={() => handleSyncSnapshots('all')}
               >
@@ -1761,6 +1768,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 type="button"
                 size="xs"
                 variant="secondary"
+                className="border-[var(--border-medium)]"
                 disabled={syncingSnapshots}
                 onClick={() => handleSyncSnapshots('not_executed_only')}
               >
@@ -1886,7 +1894,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               aria-pressed={statusFilter.has(opt.value)}
               title={statusFilter.has(opt.value) ? `Stop filtering by ${opt.label}` : `Show only ${opt.label}`}
               data-testid={`status-filter-${opt.value}`}
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium transition-shadow ${opt.color} ${
+              className={`inline-flex items-center rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium transition-shadow ${opt.color} ${
                 statusFilter.has(opt.value)
                   ? 'ring-2 ring-[var(--ring)] ring-offset-1 ring-offset-[var(--background)]'
                   : 'opacity-80 hover:opacity-100'
