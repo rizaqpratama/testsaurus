@@ -3,16 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewCaseList from './ReviewCaseList';
 import ReviewAnomalyPage from './ReviewAnomalyPage';
 import { Scope } from '@/lib/scopes';
+import { useAppStore } from '@/store';
+import ContentArea from '@/components/layout/ContentArea';
 
-const { list, run, runs, promote, state, push, replace, router } = vi.hoisted(() => {
+const { list, run, runs, promote, getCase, state, push, replace, router } = vi.hoisted(() => {
   const push = vi.fn();
   const replace = vi.fn();
   return {
-    list: vi.fn(), run: vi.fn(), runs: vi.fn(), promote: vi.fn(), push, replace, router: { push, replace },
+    list: vi.fn(), run: vi.fn(), runs: vi.fn(), promote: vi.fn(), getCase: vi.fn(), push, replace, router: { push, replace },
     state: { writable: true, pathname: '/projects/1/review-anomaly/stale', search: 'executionId=999', listeners: new Set<() => void>() },
   };
 });
 vi.mock('@/lib/api/review', () => ({ reviewApi: { list, run, runs, promote } }));
+vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { get: getCase } }));
+vi.mock('@/components/test-cases/TestCaseDetail', () => ({
+  default: ({ testCase }: { testCase: { title: string; automationTestCoverage: string } }) => <div data-testid="preview-detail">{testCase.title}: {testCase.automationTestCoverage}</div>,
+}));
 vi.mock('@/lib/useProjectScope', () => ({ useHasScope: (scope: string) => scope !== Scope.WRITE_TEST_CASES || state.writable }));
 vi.mock('next/navigation', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -37,6 +43,7 @@ const page = (ids = [1, 2], overrides = {}) => ({ data: ids.map(makeCase), meta:
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useAppStore.setState(useAppStore.getInitialState());
   state.writable = true;
   state.pathname = '/projects/1/review-anomaly/stale';
   state.search = 'executionId=999';
@@ -46,10 +53,92 @@ beforeEach(() => {
   run.mockResolvedValue({ ...page(), run: { id: 10, name: 'Run ten', executionMode: 'automated' } });
   runs.mockResolvedValue({ data: [], meta: { total: 0, page: 1, pages: 0, limit: 100 } });
   promote.mockResolvedValue({ data: { results: [{ id: 1, status: 'success' }] } });
+  getCase.mockResolvedValue({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'stale' } });
 });
 afterEach(cleanup);
 
 describe('Review case list', () => {
+  it.each([
+    { label: 'workspace stale', queue: 'stale' as const, runId: undefined, mode: 'automated' },
+    { label: 'workspace multiple-measured', queue: 'multiple-measured-runs' as const, runId: undefined, mode: 'automated' },
+    { label: 'automated run Review', queue: 'stale' as const, runId: 10, mode: 'automated' },
+    { label: 'manual run Review', queue: 'stale' as const, runId: 10, mode: 'manual' },
+  ])('opens $label case links in Split View without navigating', async ({ queue, runId, mode }) => {
+    if (runId) {
+      state.pathname = '/projects/1/test-runs/10/review';
+      run.mockResolvedValue({ ...page(), run: { id: 10, name: 'Run ten', executionMode: mode } });
+    }
+    render(<ReviewCaseList projectId={1} queue={queue} runId={runId} />);
+    const first = await screen.findByRole('link', { name: 'TC-1 Case 1' });
+    fireEvent.click(first);
+    expect(useAppStore.getState().splitView).toMatchObject({ open: true, testCaseId: 1, projectId: 1 });
+    fireEvent.click(screen.getByRole('link', { name: 'TC-2 Case 2' }));
+    expect(useAppStore.getState().splitView.testCaseId).toBe(2);
+    expect(push).not.toHaveBeenCalled();
+    expect(state.search).toBe('executionId=999');
+    expect(first.getAttribute('href')).toBe('/projects/1/test-cases/1');
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])('preserves normal browser navigation for modified activation %j', async (modifiers) => {
+    render(<ReviewCaseList projectId={1} />);
+    const link = await screen.findByRole('link', { name: 'TC-1 Case 1' });
+    fireEvent.click(link, modifiers);
+    expect(useAppStore.getState().splitView.open).toBe(false);
+    expect(link.getAttribute('href')).toBe('/projects/1/test-cases/1');
+  });
+
+  it('preserves selection and expanded run details when the preview opens and closes', async () => {
+    state.search = 'q=Case&page=2';
+    list.mockResolvedValue(page([1, 2], { meta: { total: 200, page: 2, limit: 100, pages: 2 } }));
+    render(<ContentArea><ReviewCaseList projectId={1} /></ContentArea>);
+    fireEvent.click(await screen.findByLabelText('Select TC-2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect 1 automated run for TC-1' }));
+    const trigger = screen.getByRole('link', { name: 'TC-1 Case 1' });
+    fireEvent.click(trigger);
+    expect(await screen.findByTestId('preview-detail')).toBeTruthy();
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Affected runs for TC-1' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close split view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close split view' }));
+    expect(screen.queryByTestId('preview-detail')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect((screen.getByLabelText('Select TC-2') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('region', { name: 'Affected runs for TC-1' })).toBeTruthy();
+    expect(state.search).toBe('q=Case&page=2');
+    expect((screen.getByRole('searchbox', { name: 'Search cases' }) as HTMLInputElement).value).toBe('Case');
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the preview coverage after promotion while removing the successful queue row', async () => {
+    getCase.mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'stale' } })
+      .mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'auto' } });
+    list.mockResolvedValueOnce(page([1, 2])).mockResolvedValue(page([2]));
+    render(<ContentArea><ReviewCaseList projectId={1} /></ContentArea>);
+    fireEvent.click(await screen.findByRole('link', { name: 'TC-1 Case 1' }));
+    expect(await screen.findByText('Case 1: stale')).toBeTruthy();
+    const caseRow = screen.getAllByTestId('review-case-row')[0];
+    fireEvent.click(within(caseRow).getByRole('button', { name: 'Promote to Auto' }));
+    expect(await screen.findByText('Case 1: auto')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'TC-1 Case 1' })).toBeNull());
+    expect(useAppStore.getState().splitView.open).toBe(true);
+    expect(getCase).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close split view' }));
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search cases' }));
+  });
+
+  it('rechecks preview coverage after a lost promotion response', async () => {
+    getCase.mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'stale' } })
+      .mockResolvedValueOnce({ data: { id: 1, projectId: 1, title: 'Case 1', automationTestCoverage: 'auto' } });
+    promote.mockRejectedValueOnce(new Error('Response lost'));
+    render(<ContentArea><ReviewCaseList projectId={1} /></ContentArea>);
+    fireEvent.click(await screen.findByRole('link', { name: 'TC-1 Case 1' }));
+    expect(await screen.findByText('Case 1: stale')).toBeTruthy();
+    fireEvent.click(within(screen.getAllByTestId('review-case-row')[0]).getByRole('button', { name: 'Promote to Auto' }));
+    expect(await screen.findByText('Case 1: auto')).toBeTruthy();
+    expect(await screen.findByText('Response lost')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry 1 failed cases' })).toBeTruthy();
+  });
   it('defaults to 100 and shows current source details and affected run links', async () => {
     render(<ReviewCaseList projectId={1} />);
     expect(await screen.findByText('TC-1')).toBeTruthy();
@@ -127,6 +216,8 @@ describe('Review case list', () => {
     expect(await screen.findByText('TC-1')).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /Promote/ })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'TC-1 Case 1' }));
+    expect(useAppStore.getState().splitView).toMatchObject({ open: true, testCaseId: 1, projectId: 1 });
   });
 
   it('keeps the duplicate tab read-only and explains no measured runs', async () => {

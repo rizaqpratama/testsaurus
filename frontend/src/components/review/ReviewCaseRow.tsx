@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { PaginatedResponse, ReviewCase, ReviewQueue, ReviewRun } from '@/types';
 import { reviewApi } from '@/lib/api/review';
+import { useAppStore } from '@/store';
 import Button from '@/components/ui/Button';
 import { Separator } from '@/components/ui/Separator';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -77,6 +78,7 @@ export default function ReviewCaseRow({ projectId, queue, tc, showRuns, editable
   onSelect: (checked: boolean) => void;
   onPromote: () => void;
 }) {
+  const openSplitView = useAppStore((state) => state.openSplitView);
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const reference = tc.refId || `#${tc.id}`;
@@ -89,7 +91,13 @@ export default function ReviewCaseRow({ projectId, queue, tc, showRuns, editable
         <input type="checkbox" aria-label={`Select ${tc.refId || tc.id}`} disabled={busy} checked={selected} onChange={(event) => onSelect(event.target.checked)} />
       </td>}
       <td className="px-3 py-2">
-        <Link className="flex min-w-0 items-baseline gap-3 text-sm text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title}`}>
+        <Link className="flex min-w-0 items-baseline gap-3 text-sm text-[var(--accent)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title} · Open in Split View`}
+          onClick={(event) => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            openSplitView(tc.id, projectId);
+          }}>
           <span className="shrink-0 font-mono text-xs">{reference}</span><span className="truncate font-medium">{tc.title}</span>
         </Link>
       </td>

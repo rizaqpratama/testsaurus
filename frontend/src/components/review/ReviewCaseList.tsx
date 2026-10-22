@@ -8,6 +8,8 @@ import { reviewApi } from '@/lib/api/review';
 import { readReviewQuery, reviewQueryString, REVIEW_PAGE_SIZE, type ReviewListQuery } from '@/lib/review-query';
 import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
+import { useAppStore } from '@/store';
+import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/Field';
@@ -20,6 +22,7 @@ import ReviewCaseRow from './ReviewCaseRow';
 type ReviewCaseListProps = { projectId: number; queue?: ReviewQueue; runId?: number };
 
 function ReviewCaseListContent({ projectId, queue = 'stale', runId }: ReviewCaseListProps) {
+  const refreshSplitView = useAppStore((state) => state.refreshSplitView);
   const canWrite = useHasScope(Scope.WRITE_TEST_CASES);
   const canReadCases = useHasScope(Scope.READ_TEST_CASES);
   const canReadRuns = useHasScope(Scope.READ_TEST_RUNS);
@@ -89,6 +92,7 @@ function ReviewCaseListContent({ projectId, queue = 'stale', runId }: ReviewCase
     try {
       const result = await reviewApi.promote(projectId, ids);
       recordOutcomes(result.data.results);
+      refreshSplitView(ids);
       setSelected(new Set());
       setRefresh((value) => value + 1);
     } catch (err) {
@@ -96,6 +100,7 @@ function ReviewCaseListContent({ projectId, queue = 'stale', runId }: ReviewCase
       recordOutcomes(ids.map((id) => ({ id, status: 'failed', reason: 'No confirmed result. Retry to recheck eligibility.' })));
       setSelected(new Set());
       setPromotionError(err instanceof Error ? err.message : 'Promotion failed.');
+      refreshSplitView(ids);
       setRefresh((value) => value + 1);
     } finally { setBusy(false); }
   }
@@ -156,7 +161,7 @@ function ReviewCaseListContent({ projectId, queue = 'stale', runId }: ReviewCase
         title={query.q ? 'No matching cases' : response?.measuredRunCount === 0 ? 'No measured automated runs' : queue === 'stale' ? 'No stale cases to review' : 'No cases in multiple measured runs'}
         description={query.q ? 'Try a different reference or title.' : emptyDescription}
       /> : <div className="overflow-x-auto rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--card)]">
-        <table className="w-full table-fixed text-left">
+        <table className={cn('w-full table-fixed text-left', runId === undefined && 'min-w-[720px]')}>
           <caption className="sr-only">Review source test cases</caption>
           <thead className="bg-[var(--canvas-soft)] text-xs text-[var(--muted-foreground)]"><tr>
             {editable && <th scope="col" className="w-10 px-3 py-2"><span className="sr-only">Selection</span></th>}
