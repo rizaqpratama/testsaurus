@@ -383,10 +383,11 @@ describe('TestRunDetail automated result locking', () => {
     return { ...makeRun(), executionMode: 'automated' } as any;
   }
 
-  it('shows the locked notice and disables the item status dropdown on an automated run', () => {
+  it('keeps automated item statuses locked without the redundant notice', () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
 
-    expect(screen.getByTestId('results-locked-notice')).toBeTruthy();
+    expect(screen.queryByTestId('results-locked-notice')).toBeNull();
+    expect(screen.queryByText(/Results on this run are reported by the automation pipeline/)).toBeNull();
     const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
     expect(statusTrigger.disabled).toBe(true);
 
@@ -684,6 +685,7 @@ describe('TestRunDetail', () => {
 
     expect(await screen.findByTestId('github-dispatch-schedule-panel')).toBeTruthy();
     expect(screen.getByTestId('automation-configuration-panel')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'GitHub build actions' })).toBeTruthy();
     expect(screen.queryByTestId('result-filters')).toBeNull();
   });
 
@@ -771,7 +773,10 @@ describe('TestRunDetail', () => {
     } as any;
     render(<TestRunDetail run={automated} />);
 
-    fireEvent.click(await screen.findByTestId('github-rerun-btn'));
+    const rerun = await screen.findByRole('button', { name: 'Re-run Build #3' });
+    fireEvent.click(rerun);
+    expect(await screen.findByText('Re-run Build #3', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText(/original workflow, branch, commit, and test-case snapshot/)).toBeTruthy();
     fireEvent.click(await screen.findByText('confirm'));
 
     await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
@@ -817,7 +822,7 @@ describe('TestRunDetail', () => {
     expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
   });
 
-  it('keeps the banner slot reserved for a finished build so the layout does not shift', async () => {
+  it('leaves no empty banner slot above the plan for a finished build', async () => {
     const finished = {
       ...makeRun(),
       executionMode: 'automated',
@@ -829,9 +834,8 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={finished} />);
 
     expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
-    const slot = screen.getByTestId('build-in-flight-slot');
-    expect(slot.className).toContain('min-h-');
-    expect(slot.textContent).toBe('');
+    expect(screen.queryByTestId('build-in-flight-slot')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Execution plan — Build #2' })).toBeTruthy();
   });
 
   it('treats the execution status as authoritative when run.status lags behind', async () => {
@@ -886,6 +890,7 @@ describe('TestRunDetail', () => {
           name: 'Run A',
           status: 'completed',
           executionMode: 'automated',
+          scopeFilter: { integrationProvider: 'github' },
           projectId: 7,
           items: [],
           currentExecutionId: 101,
@@ -905,6 +910,10 @@ describe('TestRunDetail', () => {
       expect(mockGet).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(10_000);
       await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+
+      expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+      expect(screen.queryByTestId('build-in-flight-slot')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Execution plan — Build #2' })).toBeTruthy();
 
       // Settled build → polling stops.
       const callsAfterSettle = mockGet.mock.calls.length;
