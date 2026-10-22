@@ -23,6 +23,8 @@
     "build:frontend": "yarn workspace testsaurus-frontend build",
     "build:fumadocs": "yarn workspace fumadocs build",
     "test:backend": "yarn workspace testsaurus-backend test",
+    "architecture:check": "yarn workspace testsaurus-backend architecture:check",
+    "test:architecture": "yarn workspace testsaurus-backend test:architecture",
     "test:frontend": "yarn workspace testsaurus-frontend test",
     "build:mcp": "yarn workspace @testsaurus/mcp-server build",
     "typecheck": "yarn workspace testsaurus-backend typecheck && yarn workspace testsaurus-frontend typecheck && yarn workspace @testsaurus/shared typecheck && yarn workspace @testsaurus/mcp-server typecheck"

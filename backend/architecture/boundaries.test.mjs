@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { Linter } from 'eslint';
+import tseslint from 'typescript-eslint';
+import architecture from './eslint-plugin.mjs';
+import { findContextCycles, findUnbaselinedCycles, importSpecifiers } from './check-cycles.mjs';
+
+const backendRoot = path.resolve(import.meta.dirname, '..');
+const sourceRoot = path.join(backendRoot, 'src');
+const linter = new Linter({ configType: 'flat' });
+
+function lint(code, relativePath) {
+  const filename = path.join(sourceRoot, relativePath);
+  return linter.verify(code, [{
+    files: ['**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+    },
+    plugins: { testsaurus: architecture },
+    rules: {
+      'testsaurus/boundaries': 'error',
+      'testsaurus/vertical-slices': 'error',
+    },
+  }], { filename });
+}
+
+test('allows a context to import another context public contract', () => {
+  const messages = lint(
+    "import type { Contract } from '../../../test-management/public/.gitkeep';",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.equal(messages.length, 0);
+});
+
+test('rejects type-only imports and re-exports of another context internals', () => {
+  const imported = lint(
+    "import type { Project } from '../../../test-management/test-management.module';",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(imported[0]?.message ?? '', /Cross-context imports must use/);
+
+  const reexported = lint(
+    "export * from '../../test-management/test-management.module';",
+    'test-execution/public/index.ts',
+  );
+  assert.match(reexported[0]?.message ?? '', /Cross-context imports must use/);
+
+  const aliased = lint(
+    "import { Internal } from 'src/test-management/test-management.module';",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(aliased[0]?.message ?? '', /Cross-context imports must use/);
+
+  const dynamic = lint(
+    "const internal = await import('../../../test-management/test-management.module');",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(dynamic[0]?.message ?? '', /Cross-context imports must use/);
+
+  const inlineType = lint(
+    "type Internal = import('../../../test-management/test-management.module').Internal;",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(inlineType[0]?.message ?? '', /Cross-context imports must use/);
+  assert.deepEqual(
+    importSpecifiers("type Internal = import('../../../test-management/test-management.module').Internal;"),
+    ["../../../test-management/test-management.module"],
+  );
+});
+
+test('rejects import assignments, resolves TypeScript .js substitutions, and blocks public internal re-exports', () => {
+  const importEquals = lint(
+    "import Internal = require('../../../test-management/test-management.module');",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(importEquals[0]?.message ?? '', /Cross-context imports must use/);
+  assert.deepEqual(importSpecifiers("import Internal = require('../../../test-management/test-management.module');"), [
+    '../../../test-management/test-management.module',
+  ]);
+
+  const jsExtension = lint(
+    "import { TestManagementModule } from '../../../test-management/test-management.module.js';",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.match(jsExtension[0]?.message ?? '', /Cross-context imports must use/);
+
+  const publicReexport = lint(
+    "export { Project } from '../../projects/project.entity';",
+    'test-management/public/index.ts',
+  );
+  assert.match(publicReexport[0]?.message ?? '', /Public contracts cannot re-export context internals/);
+  const facadeImport = lint(
+    "import { Project } from '../../projects/project.entity'; export interface ProjectContract { id: string; }",
+    'test-management/public/index.ts',
+  );
+  assert.equal(facadeImport.length, 0);
+  for (const code of [
+    "import { Project } from '../../projects/project.entity'; export { Project };",
+    "import { Project as InternalProject } from '../../projects/project.entity'; export { InternalProject as Project };",
+    "export { Project }; import { Project } from '../../projects/project.entity';",
+    "import { Project } from '../../projects/project.entity'; export default Project;",
+    "import Projects = require('../../projects/project.entity'); export { Projects };",
+    "export import Projects = require('../../projects/project.entity');",
+    "import { Project } from '../../projects/project.entity'; export = Project;",
+  ]) {
+    const localReexport = lint(code, 'test-management/public/index.ts');
+    assert.ok(localReexport.some(({ message }) => /Public contracts cannot re-export context internals/.test(message)), code);
+  }
+});
+
+test('rejects one slice importing a sibling slice and domain importing feature code', () => {
+  const sibling = lint(
+    "import { Other } from '../.gitkeep';",
+    'identity/features/create-user/create-user.use-case.ts',
+  );
+  assert.match(sibling[0]?.message ?? '', /cannot import another feature slice/);
+
+  const domain = lint(
+    "import { Operation } from '../features/.gitkeep';",
+    'identity/domain/user.ts',
+  );
+  assert.match(domain[0]?.message ?? '', /domain code cannot depend on feature-slice/);
+
+  const adapter = lint(
+    "import { Adapter } from '../../adapters/.gitkeep';",
+    'identity/features/create-user/create-user.use-case.ts',
+  );
+  assert.match(adapter[0]?.message ?? '', /cannot import adapter implementations/);
+});
+
+test('allows explicit Nest module composition and rejects business imports from Platform', () => {
+  const composition = lint(
+    "import { Module } from '@nestjs/common'; import { TestManagementModule } from '../test-management/test-management.module';",
+    'test-execution/test-execution.module.ts',
+  );
+  assert.equal(composition.length, 0);
+
+  const platform = lint(
+    "import type { Contract } from '../../identity/public/.gitkeep';",
+    'platform/storage/storage.service.ts',
+  );
+  assert.match(platform[0]?.message ?? '', /Platform is generic infrastructure/);
+
+  const shared = lint(
+    "import type { Contract } from '../identity/public/.gitkeep';",
+    'shared/primitives.ts',
+  );
+  assert.match(shared[0]?.message ?? '', /shared must remain generic/);
+});
+
+test('allows an exact legacy baseline exception and rejects a new legacy cross-owner import', () => {
+  const baseline = lint(
+    "import { Project } from '../projects/project.entity';",
+    'ai-chat/ai-chat-session.entity.ts',
+  );
+  assert.equal(baseline.length, 0);
+
+  const newImport = lint(
+    "import { User } from '../users/user.entity';",
+    'test-cases/new-operation.ts',
+  );
+  assert.match(newImport[0]?.message ?? '', /exact temporary exception/);
+
+  const genericCommon = lint(
+    "import { User } from '../../users/user.entity';",
+    'common/dto/pagination.dto.ts',
+  );
+  assert.match(genericCommon[0]?.message ?? '', /shared code cannot depend/);
+
+  const contextUsingCommon = lint(
+    "import { PaginationDto } from '../../../common/dto/pagination.dto';",
+    'test-execution/features/list-runs/list-runs.use-case.ts',
+  );
+  assert.equal(contextUsingCommon.length, 0);
+});
+
+test('enforces action-subject slice naming and execute(input) use-case entry points', () => {
+  const valid = lint(
+    'export class CreateUserUseCase { execute(input: unknown) { return input; } }',
+    'identity/features/create-user/create-user.use-case.ts',
+  );
+  assert.equal(valid.length, 0);
+
+  const invalid = lint(
+    'export class CreateUserUseCase { run() {} }',
+    'identity/features/create-user/create-account.use-case.ts',
+  );
+  assert.ok(invalid.some(({ message }) => /named after its slice/.test(message)));
+  assert.ok(invalid.some(({ message }) => /must expose execute\(input\)/.test(message)));
+
+  const noInput = lint(
+    'export class CreateUserUseCase { execute() {} }',
+    'identity/features/create-user/create-user.use-case.ts',
+  );
+  assert.ok(noInput.some(({ message }) => /must expose execute\(input\)/.test(message)));
+
+  const platformFeature = lint(
+    'export class RebuildCacheUseCase { execute(input: unknown) { return input; } }',
+    'platform/features/rebuild-cache/rebuild-cache.use-case.ts',
+  );
+  assert.ok(platformFeature.some(({ message }) => /cannot own business feature slices/.test(message)));
+
+  const misplacedUseCase = lint(
+    'export class CreateUserUseCase { run() {} }',
+    'identity/domain/create-user.use-case.ts',
+  );
+  assert.ok(misplacedUseCase.some(({ message }) => /must live inside features/.test(message)));
+  assert.ok(misplacedUseCase.some(({ message }) => /must expose execute\(input\)/.test(message)));
+
+  const misplacedController = lint(
+    'export class CreateUserController {}',
+    'identity/controllers/create-user.controller.ts',
+  );
+  assert.ok(misplacedController.some(({ message }) => /Controllers must live inside a feature slice/.test(message)));
+});
+
+test('detects cycles between public contracts and module-composition edges', () => {
+  const graph = new Map([
+    ['identity', new Set(['test-management'])],
+    ['test-management', new Set(['test-execution'])],
+    ['test-execution', new Set(['identity'])],
+  ]);
+  assert.deepEqual(findContextCycles(graph), [['identity', 'test-management', 'test-execution', 'identity']]);
+});
+
+test('finds an added cycle even when it overlaps an already visited cycle', () => {
+  const graph = new Map([
+    ['identity', new Set(['test-management'])],
+    ['test-management', new Set(['platform'])],
+    ['test-execution', new Set(['identity'])],
+    ['intelligence', new Set(['identity'])],
+    ['platform', new Set(['test-execution', 'intelligence'])],
+  ]);
+  const before = findContextCycles(graph);
+  assert.deepEqual(findUnbaselinedCycles(before, before), []);
+  graph.get('intelligence').add('test-execution');
+  const after = findContextCycles(graph);
+  assert.ok(after.length > before.length);
+  const newCycles = findUnbaselinedCycles(after, before);
+  assert.ok(newCycles.some((cycle) => cycle.includes('test-execution') && cycle.includes('intelligence')));
+});
+
+test('allows acyclic context dependencies', () => {
+  const graph = new Map([
+    ['identity', new Set()],
+    ['test-management', new Set(['identity'])],
+    ['test-execution', new Set(['test-management'])],
+  ]);
+  assert.deepEqual(findContextCycles(graph), []);
+});
+
+test('cycle scanner includes TypeScript import assignments and resolves .js substitutions', () => {
+  assert.deepEqual(
+    importSpecifiers("import Internal = require('../test-management/test-management.module.js');"),
+    ['../test-management/test-management.module.js'],
+  );
+});
