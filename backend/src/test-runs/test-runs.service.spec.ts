@@ -2719,6 +2719,26 @@ describe('TestRunsService', () => {
       expect(savedIngestPayloads().some((ingest) => Array.isArray(ingest.driftedRefs))).toBe(false);
     });
 
+    it('keeps an explicit pytest skip as skipped when the ref matches an item', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-8',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_plain_scenario" tcRefId="@POC-8">'
+        + '<skipped message="skipped by marker" /></testcase></testsuite>',
+        'explicit-skip',
+      );
+
+      // A real runner/pytest skip must be reported as skipped, never reclassified.
+      expect(plain.executionStatus).toBe('skipped');
+      expect(savedIngestPayloads().some((ingest) => Array.isArray(ingest.driftedRefs))).toBe(false);
+    });
+
     it('keeps the first attributed outcome when a drift row conflicts with an already matched result', async () => {
       const plain = mockItem({
         id: 20,
