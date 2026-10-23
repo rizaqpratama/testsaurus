@@ -60,6 +60,7 @@ interface ZipEntryMetadata {
 interface BundleSource {
   id: string;
   resultsDir: string;
+  carriedOver?: boolean;
   resultEntries: ZipEntryMetadata[];
   containerEntries: ZipEntryMetadata[];
 }
@@ -353,7 +354,7 @@ async function readManifestBundles(
   zipFiles: Record<string, JSZip.JSZipObject>,
   extracted: ExtractionState,
   diagnostics: string[],
-): Promise<Array<{ id: string; resultsDir: string }> | null> {
+): Promise<Array<{ id: string; resultsDir: string; carriedOver: boolean }> | null> {
   if (manifest.uncompressedSize > MAX_MANIFEST_BYTES) {
     diagnostics.push('The Allure bundle manifest exceeds the size limit; legacy result discovery was used.');
     return null;
@@ -365,7 +366,7 @@ async function readManifestBundles(
       diagnostics.push('The Allure bundle manifest is unsupported; legacy result discovery was used.');
       return null;
     }
-    const result: Array<{ id: string; resultsDir: string }> = [];
+    const result: Array<{ id: string; resultsDir: string; carriedOver: boolean }> = [];
     const seenIds = new Set<string>();
     const seenDirs = new Set<string>();
     for (const value of parsed.bundles) {
@@ -394,7 +395,8 @@ async function readManifestBundles(
       }
       seenIds.add(id);
       seenDirs.add(resultsDir);
-      result.push({ id, resultsDir });
+      const carriedOver = asObject(item.provenance).state === 'carried_over_or_mixed';
+      result.push({ id, resultsDir, carriedOver });
     }
     return result;
   } catch {
@@ -405,7 +407,7 @@ async function readManifestBundles(
 
 function chooseSourceBundles(
   entries: Map<string, ZipEntryMetadata>,
-  manifestBundles: Array<{ id: string; resultsDir: string }> | null,
+  manifestBundles: Array<{ id: string; resultsDir: string; carriedOver: boolean }> | null,
   diagnostics: string[],
 ): BundleSource[] {
   const files = [...entries.values()].filter((entry) => !entry.directory);
@@ -427,9 +429,11 @@ function chooseSourceBundles(
         continue;
       }
       acceptedDirs.push(bundle.resultsDir);
+      if (bundle.carriedOver) diagnostics.push('carried_over_evidence');
       canonical.push({
         id: bundle.id,
         resultsDir: bundle.resultsDir,
+        carriedOver: bundle.carriedOver,
         resultEntries: resultEntries.sort((a, b) => a.path.localeCompare(b.path)),
         containerEntries: files.filter((entry) => entry.path.startsWith(prefix) && isContainer(entry.path))
           .sort((a, b) => a.path.localeCompare(b.path)),
@@ -559,6 +563,7 @@ async function parseBundleResults(
     const parameters = normalizeParameters(raw.parameters);
     const mapping = matchMapping(raw.labels, mappingItems);
     const recordDiagnostics: string[] = [];
+    if (bundle.carriedOver) recordDiagnostics.push('carried_over_evidence');
     if (!uuid) recordDiagnostics.push('The Allure result has no valid UUID; retry grouping is unavailable.');
     if (!boundedId(raw.historyId)) recordDiagnostics.push('The Allure result has no valid historyId; retry grouping is unavailable.');
     if (asArray(raw.parameters).length > MAX_TREE_NODES) {

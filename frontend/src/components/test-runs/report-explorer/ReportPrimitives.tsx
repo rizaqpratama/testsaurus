@@ -59,11 +59,15 @@ export function displayReason(reason: string | null): string | null {
     legacy_unavailable: 'This older execution has no retained Allure source.',
     source_unavailable: 'The retained report source is unavailable.',
     no_source: 'No Allure source has been attached to this execution.',
+    no_allure_results: 'This execution did not include Allure results.',
+    awaiting_evidence: 'Waiting for report evidence from this build attempt.',
+    uncorrelated_evidence: 'The uploaded report could not be linked to a build attempt. Update the runner to send build information.',
   };
   return known[reason] ?? reason.replaceAll('_', ' ');
 }
 
 const REPORT_DIAGNOSTIC_MESSAGES: Record<string, string> = {
+  carried_over_evidence: 'Some evidence was restored from an earlier job archive. It may include earlier attempts whose origin is unavailable.',
   generation_failed: 'Report generation failed.',
   report_details_omitted: 'Some report details were omitted because they could not be displayed safely.',
   report_detail_sanitized: 'Some scenario evidence was omitted because it could not be displayed safely.',

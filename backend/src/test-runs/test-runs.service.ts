@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import * as yaml from 'js-yaml';
+import { Readable } from 'node:stream';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
@@ -143,6 +144,10 @@ export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'conten
 // correlation retries instead of giving up after one look.
 const GITHUB_CORRELATION_ATTEMPTS = 4;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
+const MAX_REPORT_ZIP_ENTRIES = 10_000;
+const MAX_REPORT_ZIP_EXPANDED_BYTES = 512 * 1024 * 1024;
+const MAX_REPORT_ZIP_ENTRY_BYTES = 32 * 1024 * 1024;
+const MAX_ALLURE_RESULT_BYTES = 4 * 1024 * 1024;
 const TEST_CASE_SNAPSHOT_RELATIONS = [
   'tags',
   'folder',
@@ -1449,21 +1454,73 @@ export class TestRunsService {
     }
   }
 
+  /** Bound actual inflation, including legacy enrichment after Results commit. */
+  private boundedReportZipEntry(
+    file: JSZip.JSZipObject,
+    extracted: { bytes: number },
+    maxBytes: number,
+  ): ZipFileEntry {
+    let content: Promise<Buffer> | undefined;
+    return {
+      dir: file.dir,
+      async: () => content ??= new Promise<Buffer>((resolve, reject) => {
+        const stream = file.nodeStream('nodebuffer') as unknown as Readable;
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let settled = false;
+        const fail = (error: Error) => {
+          if (settled) return;
+          settled = true;
+          chunks.length = 0;
+          stream.destroy();
+          reject(error);
+        };
+        stream.on('data', (chunk: Buffer | Uint8Array | string) => {
+          if (settled) return;
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          size += bytes.length;
+          extracted.bytes += bytes.length;
+          if (size > maxBytes || extracted.bytes > MAX_REPORT_ZIP_EXPANDED_BYTES) {
+            fail(new BadRequestException('Report ZIP exceeds the extraction size limits'));
+            return;
+          }
+          chunks.push(bytes);
+        });
+        stream.on('error', fail);
+        stream.on('end', () => {
+          if (settled) return;
+          settled = true;
+          resolve(Buffer.concat(chunks, size));
+        });
+      }),
+    };
+  }
+
   private async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
+    if (buffer.length > MAX_INGEST_UPLOAD_BYTES) {
+      throw new BadRequestException('Report ZIP exceeds the upload size limit');
+    }
     const zip = await JSZip.loadAsync(buffer);
+    if (Object.keys(zip.files).length > MAX_REPORT_ZIP_ENTRIES) {
+      throw new BadRequestException('Report ZIP exceeds the entry count limit');
+    }
+    const extracted = { bytes: 0 };
     const junitResults: NormalizedIngestResult[] = [];
     const allureBuffers: Buffer[] = [];
     const zipByBasename = new Map<string, ZipFileEntry>();
-    for (const [filename, file] of Object.entries(zip.files)) {
+    for (const [filename, rawFile] of Object.entries(zip.files)) {
       // Read the legacy aggregate once; the report parser owns the canonical copy.
       if (filename.startsWith('nv_reports/testsaurus/')) continue;
+      const file = this.boundedReportZipEntry(rawFile, extracted,
+        filename.endsWith('-result.json') ? MAX_ALLURE_RESULT_BYTES : MAX_REPORT_ZIP_ENTRY_BYTES);
       if (!file.dir) {
         zipByBasename.set(filename.split('/').pop()!, file);
       }
       if (file.dir) continue;
       if (filename.endsWith('.xml')) {
+        const xml = await file.async('nodebuffer');
         try {
-          junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
+          junitResults.push(...this.parseJunitXml(xml));
         } catch {
           // Ignore non-JUnit XML files bundled next to the report.
         }
@@ -1509,7 +1566,16 @@ export class TestRunsService {
       const finalized = await service.finalizeGithubResults(input, idempotencyKeyHeader, !!manager);
       const execution = finalized.prepared.execution;
       if (source && execution && this.reports && !finalized.prepared.existingRun) {
-        await this.reports.acceptSource(execution.id, execution.reportAttemptId, source, manager);
+        if (dto.executionAttemptId || dto.githubRunId) {
+          await this.reports.acceptSource(execution.id, execution.reportAttemptId, source, manager);
+        } else {
+          // Legacy callers can still finalize Results. Their ZIP cannot prove
+          // which build attempt produced the evidence for a native report.
+          await this.reports.markUncorrelatedEvidence(execution.id, execution.reportAttemptId, manager);
+        }
+      } else if (source && execution && this.reports && manager &&
+          (dto.executionAttemptId || dto.githubRunId)) {
+        await this.reports.recoverCorrelatedSource(execution.id, execution.reportAttemptId, source, manager);
       }
       if (manager) await service.persistIngestRecord(finalized.prepared, finalized.run.id);
       return finalized;
@@ -1626,6 +1692,14 @@ export class TestRunsService {
     run: TestRun,
     hints: { githubRunId?: string; executionAttemptId?: string; githubRunAttempt?: number },
   ): Promise<TestRunExecution> {
+    const assertGithubAttempt = (execution: TestRunExecution) => {
+      if ((execution.reportGithubAttempt ?? 0) > 1 && !hints.githubRunAttempt) {
+        throw new ConflictException('githubRunAttempt is required after a GitHub rerun');
+      }
+      if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
+        throw new ConflictException('GitHub run attempt was superseded');
+      }
+    };
     if (hints.executionAttemptId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, reportAttemptId: hints.executionAttemptId },
@@ -1634,9 +1708,7 @@ export class TestRunsService {
       if (execution.githubRunId && hints.githubRunId && execution.githubRunId !== hints.githubRunId) {
         throw new ConflictException('GitHub run does not match the execution attempt');
       }
-      if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
-        throw new ConflictException('GitHub run attempt was superseded');
-      }
+      assertGithubAttempt(execution);
       return execution;
     }
     if (hints.githubRunId) {
@@ -1644,9 +1716,7 @@ export class TestRunsService {
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
       });
       if (execution) {
-        if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
-          throw new ConflictException('GitHub run attempt was superseded');
-        }
+        assertGithubAttempt(execution);
         return execution;
       }
       throw new ConflictException('GitHub run is not associated with an execution; send its executionAttemptId');
@@ -1655,6 +1725,7 @@ export class TestRunsService {
     if (this.reports && current.jobPlanYaml?.includes('NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID')) {
       throw new ConflictException('This build requires the executionAttemptId supplied in its job plan');
     }
+    assertGithubAttempt(current);
     return current;
   }
 
@@ -1718,11 +1789,14 @@ export class TestRunsService {
         return { existingRun: run, execution, idempotencyKey: duplicate.idempotencyKey, sourceDigest: params.sourceDigest };
       }
     }
+    const newerGithubAttempt = params.githubRunAttempt != null &&
+      params.githubRunAttempt > (execution.reportGithubAttempt ?? 1);
     if (params.githubRunAttempt) execution.reportGithubAttempt = params.githubRunAttempt;
-    if (params.executionAttemptId && !execution.callbackReceivedAt &&
-        (execution.status === 'pending' || execution.status === 'running')) {
+    if (newerGithubAttempt || (params.executionAttemptId && !execution.callbackReceivedAt &&
+        (execution.status === 'pending' || execution.status === 'running'))) {
       // Dispatch can deliver its callback before the HTTP dispatch call returns.
-      // Clear prior-attempt state here as well, before matching a partial report.
+      // A GitHub rerun can also arrive after completion without a new dispatch.
+      // Clear prior-attempt state before matching either partial report.
       await this.resetExecutionItems(execution);
       run.items = await this.loadExecutionItems(execution.id);
     }

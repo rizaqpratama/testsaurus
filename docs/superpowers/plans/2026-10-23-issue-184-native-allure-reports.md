@@ -13,8 +13,32 @@ changes in the runner/common-base repositories are part of the delivery where
 needed for correct identity and evidence. Cross-build trends and Allure plugin
 parity remain follow-up work.
 
-This document is a plan. No application, runner, workflow, or common-base code
-was changed, and no live run was dispatched or re-ingested during planning.
+This document records the original plan and the implementation checkpoint.
+The initial planning phase made no application changes. Implementation now
+exists on `feat/allure-reporter`; current operational details are maintained in
+[`docs/backend/modules/test-run-reports.md`](../../backend/modules/test-run-reports.md).
+
+## Resume checkpoint — 23 October 2026
+
+- Saved implementation: commit `78c49a3` (`save progress`). Native UI, retained
+  sources, report schema, durable worker, APIs, ingestion/rerun fences, and
+  historical import are present. Local run 142/build 4 was imported from
+  generated HTML as explicitly transformed evidence, without re-ingesting
+  Results: 66 scenarios, 64 passed, 1 failed, 1 broken.
+- Resumed after branch work on #186. Additional fixes prevent uncorrelated
+  legacy ZIPs from publishing as native reports, bound actual legacy ZIP
+  inflation, require GitHub attempt numbers after a rerun, sanitize nested retry
+  evidence and workflow links, and keep rerun headers tied to current context.
+- Runner work is isolated in sibling worktree
+  `qa-qax-runner-scripts-allure-reporter`, branch `feat/allure-reporter`, based on
+  `draft/186-ingest-parity`. Common-base's current 0.3.49 branch already includes
+  the required labels and automated-sync guard. Consumer lockfile remains
+  0.3.46; release/deployment and a fresh CI run remain rollout work.
+- Earlier validation covered focused backend, frontend and isolated PostgreSQL
+  suites plus the local browser sample. Resumed edits are checked with backend,
+  frontend and shared typechecks; no new tests or CI runs were requested during
+  the resumed implementation turn. See the operational guide for opt-in
+  PostgreSQL coverage and rollout instructions.
 
 ## Evidence inspected
 

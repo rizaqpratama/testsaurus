@@ -11,12 +11,16 @@ import { MAX_INGEST_UPLOAD_BYTES } from '../test-runs/artifact-file-types';
 import { TestRunReportScenario } from './test-run-report-scenario.entity';
 import type {
   AllureOutcome,
+  ReportAttachment,
+  ReportFixture,
+  ReportParameter,
   RegenerateTestRunReport,
   ReportScenarioAttempt,
   ReportScenarioDetail,
   ReportScenarioFilters,
   ReportScenarioPage,
   ReportScenarioSummary,
+  ReportStep,
   TestRunReportOverview,
 } from '@testsaurus/shared';
 import { StorageService } from '../storage/storage.service';
@@ -55,7 +59,13 @@ const REPORT_PARSER_VERSION = 1;
 const GENERATED_IMPORT_DIAGNOSTIC = 'Imported generated Allure report: original result UUIDs, parameter display modes and fixture relationships may be unavailable.';
 const MAX_ZIP_BYTES = MAX_INGEST_UPLOAD_BYTES;
 const MAX_CENTRAL_DIRECTORY_BYTES = MAX_ZIP_BYTES;
+const MAX_ARCHIVE_ENTRIES = 10_000;
+const MAX_TOTAL_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+const MAX_ENTRY_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+const MAX_REPORT_JSON_BYTES = 4 * 1024 * 1024;
 const MAX_SERVED_ATTACHMENT_BYTES = 32 * 1024 * 1024;
+const MAX_SANITIZED_ARRAY_ITEMS = 10_000;
+const MAX_SANITIZED_TREE_DEPTH = 32;
 
 const OUTCOMES: AllureOutcome[] = ['passed', 'failed', 'broken', 'skipped', 'unknown'];
 
@@ -300,6 +310,72 @@ export class TestRunReportsService {
     return this.dataSource.transaction(rotate);
   }
 
+  /** A correlated retry may recover a previously uncorrelated slot, without rebinding a newer source. */
+  async recoverCorrelatedSource(
+    executionId: number,
+    attemptId: string,
+    source: StagedReportSource,
+    manager: EntityManager,
+  ): Promise<void> {
+    const states = await manager.query(
+      `SELECT s."attemptId"::text AS "attemptId", s."sourceId", s.reason
+       FROM test_run_executions e JOIN test_runs r ON r.id = e."testRunId"
+       JOIN test_run_report_states s ON s."testRunExecutionId" = e.id
+       WHERE e.id = $1 AND e."reportAttemptId" = $2::uuid FOR UPDATE OF r, e, s`,
+      [executionId, attemptId],
+    ) as Array<{ attemptId: string; sourceId: string | null; reason: string | null }>;
+    const state = states[0];
+    // A duplicate may only recover an explicitly uncorrelated slot. Once a
+    // source is bound, duplicate deliveries must never replace that revision.
+    if (state?.attemptId.toLowerCase() === attemptId.toLowerCase() &&
+        !state.sourceId && state.reason === 'uncorrelated_evidence') {
+      await this.acceptSource(executionId, attemptId, source, manager);
+    }
+  }
+
+  /** Keep legacy ZIP result ingestion intact without treating uncorrelated evidence as a native report source. */
+  async markUncorrelatedEvidence(executionId: number, attemptId: string, manager?: EntityManager): Promise<void> {
+    const mark = async (transaction: EntityManager) => {
+      const executions = await transaction.query(
+        `SELECT e.id, e."testRunId", e."reportAttemptId"::text AS "attemptId"
+         FROM test_run_executions e JOIN test_runs r ON r.id = e."testRunId"
+         WHERE e.id = $1 FOR UPDATE OF r, e`,
+        [executionId],
+      ) as Array<{ id: number; testRunId: number; attemptId: string }>;
+      if (!executions[0]) throw new NotFoundException('Execution was not found.');
+      if (executions[0].attemptId.toLowerCase() !== attemptId.toLowerCase()) {
+        throw new ConflictException('The report attempt must match the execution attempt.');
+      }
+
+      const stateRows = await transaction.query(
+        'SELECT * FROM test_run_report_states WHERE "testRunExecutionId" = $1 FOR UPDATE',
+        [executionId],
+      ) as Array<Record<string, unknown>>;
+      const prior = stateRows[0];
+      const previousGenerationId = (prior?.currentGenerationId as string | null) ??
+        (prior?.previousGenerationId as string | null) ?? null;
+      await transaction.query(
+        `INSERT INTO test_run_report_states
+          ("testRunExecutionId", "attemptId", "sourceId", "currentGenerationId", "previousGenerationId",
+           "pendingGenerationId", status, reason, "updatedAt")
+         VALUES ($1, $2::uuid, NULL, NULL, $3, NULL, 'unavailable', 'uncorrelated_evidence', now())
+         ON CONFLICT ("testRunExecutionId") DO UPDATE SET
+           "attemptId" = EXCLUDED."attemptId", "sourceId" = NULL, "currentGenerationId" = NULL,
+           "previousGenerationId" = EXCLUDED."previousGenerationId", "pendingGenerationId" = NULL,
+           status = 'unavailable', reason = 'uncorrelated_evidence', "updatedAt" = now()`,
+        [executionId, attemptId, previousGenerationId],
+      );
+      await transaction.query(
+        `UPDATE test_run_report_generations SET status = 'superseded', "leaseToken" = NULL,
+           "leaseExpiresAt" = NULL, "updatedAt" = now()
+         WHERE "testRunExecutionId" = $1 AND status IN ('queued', 'processing')`,
+        [executionId],
+      );
+    };
+    if (manager) return mark(manager);
+    return this.dataSource.transaction(mark);
+  }
+
   /** Called from the run deletion transaction before its cascading remove. */
   async deleteRunReports(runId: number, manager?: EntityManager): Promise<void> {
     const remove = async (transaction: EntityManager) => {
@@ -339,6 +415,7 @@ export class TestRunReportsService {
     const execution = await this.resolveExecution(projectId, runId, build);
     const stateRows = await this.dataSource.query(
       `SELECT s.*, s."attemptId"::text AS "stateAttemptId",
+              src."attemptId"::text AS "sourceAttemptId",
               CASE WHEN s."attemptId" = $2::uuid AND src."attemptId" = $2::uuid
                 THEN src.digest ELSE NULL END AS "sourceDigest",
               CASE WHEN s."attemptId" = $2::uuid AND src."attemptId" = $2::uuid
@@ -386,7 +463,11 @@ export class TestRunReportsService {
     const progress = pendingId && state?.progressTotal != null
       ? { completed: Number(state.progressCompleted ?? 0), total: Number(state.progressTotal) }
       : null;
-    const snapshot = state?.executionSnapshot ?? {};
+    const snapshotIsCurrent = Boolean(
+      attemptMatches && state?.sourceId &&
+      String(state.sourceAttemptId ?? '').toLowerCase() === execution.attemptId.toLowerCase(),
+    );
+    const snapshot = snapshotIsCurrent ? (state?.executionSnapshot ?? {}) : {};
     const diagnostics = this.safeOverviewDiagnostics(
       status === 'failed' ? ['generation_failed'] :
         (pendingId ? state?.generationDiagnostics : state?.currentDiagnostics) ?? [],
@@ -712,6 +793,7 @@ export class TestRunReportsService {
       'generation_failed',
       'report_details_omitted',
       'report_detail_sanitized',
+      'carried_over_evidence',
       GENERATED_IMPORT_DIAGNOSTIC,
     ]);
     return [...new Set(value.slice(0, 100).filter((item): item is string =>
@@ -720,10 +802,13 @@ export class TestRunReportsService {
   }
 
   private safeWorkflowUrl(value: unknown): string | null {
-    if (typeof value !== 'string') return null;
+    if (typeof value !== 'string' || value.length > 2_048) return null;
     try {
       const url = new URL(value);
-      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? value : null;
+      const isRunPath = /^\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/actions\/runs\/\d+(?:\/attempts\/\d+)?\/?$/i.test(url.pathname);
+      if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.port ||
+          url.username || url.password || !isRunPath) return null;
+      return url.toString();
     } catch {
       return null;
     }
@@ -741,7 +826,7 @@ export class TestRunReportsService {
     const directorySize = buffer.readUInt32LE(endOffset + 12);
     const directoryOffset = buffer.readUInt32LE(endOffset + 16);
     const commentLength = buffer.readUInt16LE(endOffset + 20);
-    if (entriesOnDisk !== entryCount || entryCount === 0xffff || directorySize === 0xffffffff ||
+    if (entriesOnDisk !== entryCount || entryCount === 0xffff || entryCount > MAX_ARCHIVE_ENTRIES || directorySize === 0xffffffff ||
         directoryOffset === 0xffffffff ||
         directorySize > MAX_CENTRAL_DIRECTORY_BYTES || directoryOffset + directorySize > endOffset ||
         endOffset + 22 + commentLength > buffer.length) {
@@ -751,6 +836,8 @@ export class TestRunReportsService {
     const inventory: InventoryEntry[] = [];
     const paths = new Set<string>();
     let offset = directoryOffset;
+    let totalUncompressedSize = 0;
+    let totalCompressedSize = 0;
     for (let index = 0; index < entryCount; index += 1) {
       if (offset + 46 > directoryOffset + directorySize || buffer.readUInt32LE(offset) !== 0x02014b50) {
         throw new BadRequestException('Allure source archive has a malformed entry directory.');
@@ -777,6 +864,17 @@ export class TestRunReportsService {
       const isDirectory = path.endsWith('/');
       if (isDirectory && uncompressedSize > 0) {
         throw new BadRequestException('Allure source archive contains an invalid directory entry.');
+      }
+      if (!isDirectory && uncompressedSize > MAX_ENTRY_UNCOMPRESSED_BYTES) {
+        throw new BadRequestException('Allure source archive contains an entry above the per-entry size limit.');
+      }
+      if (/(?:-result|-container)\.json$/i.test(path) && uncompressedSize > MAX_REPORT_JSON_BYTES) {
+        throw new BadRequestException('Allure result or container JSON exceeds the 4 MiB size limit.');
+      }
+      totalUncompressedSize += uncompressedSize;
+      totalCompressedSize += compressedSize;
+      if (totalUncompressedSize > MAX_TOTAL_UNCOMPRESSED_BYTES || totalCompressedSize > buffer.length) {
+        throw new BadRequestException('Allure source archive exceeds the archive extraction limits.');
       }
       inventory.push({ path, compressedSize, uncompressedSize });
       offset += fullLength;
@@ -808,49 +906,113 @@ export class TestRunReportsService {
 }
 
 export function sanitizeReportDetail(detail: ReportScenarioDetail): ReportScenarioDetail {
-  const safeParameter = (parameter: any) => {
-    if (!parameter || parameter.hidden === true || parameter.mode === 'hidden') return null;
+  const isRecord = (value: unknown): value is Record<string, any> =>
+    Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  const text = (value: unknown, max: number, fallback = ''): string =>
+    typeof value === 'string' ? value.slice(0, max) : fallback;
+  const nullableText = (value: unknown, max: number): string | null =>
+    value == null ? null : text(value, max);
+  const safeInteger = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const safeOutcome = (value: unknown): AllureOutcome =>
+    typeof value === 'string' && OUTCOMES.includes(value as AllureOutcome) ? value as AllureOutcome : 'unknown';
+  const boundedArray = (value: unknown): unknown[] =>
+    Array.isArray(value) ? value.slice(0, MAX_SANITIZED_ARRAY_ITEMS) : [];
+
+  const safeParameter = (parameter: unknown): ReportParameter | null => {
+    if (!isRecord(parameter) || parameter.hidden === true || parameter.mode === 'hidden') return null;
+    const mode = parameter.mode === 'masked' || parameter.mode === 'default' ? parameter.mode : undefined;
     return {
-      name: String(parameter.name ?? '').slice(0, 256),
-      value: parameter.mode === 'masked' ? '••••' : String(parameter.value ?? '').slice(0, 4000),
-      ...(parameter.mode === 'masked' || parameter.mode === 'default' ? { mode: parameter.mode } : {}),
-      ...(parameter.excluded === undefined ? {} : { excluded: Boolean(parameter.excluded) }),
+      name: text(parameter.name, 256),
+      value: mode === 'masked' ? '••••' : text(parameter.value, 4_000),
+      ...(mode ? { mode } : {}),
+      ...(parameter.excluded === undefined ? {} : { excluded: parameter.excluded === true }),
     };
   };
-  const parameters = (items: any[]) => (items ?? []).map(safeParameter).filter(Boolean);
-  const sanitizeStep = (step: any): any => ({
-    ...step,
-    name: String(step.name ?? '').slice(0, 1000),
-    message: step.message == null ? undefined : String(step.message).slice(0, 20_000),
-    trace: step.trace == null ? undefined : String(step.trace).slice(0, 60_000),
-    parameters: parameters(step.parameters),
-    attachments: (step.attachments ?? []).map((attachment: any) => ({ ...attachment })),
-    steps: (step.steps ?? []).map(sanitizeStep),
-  });
-  const sanitizeAttachment = (attachment: any) => ({ ...attachment });
-  const sanitizeFixture = (fixture: any) => ({
-    ...fixture,
-    name: String(fixture.name ?? '').slice(0, 512),
-    before: (fixture.before ?? []).map(sanitizeStep),
-    after: (fixture.after ?? []).map(sanitizeStep),
-  });
-  const sanitizeAttempt = (attempt: ReportScenarioAttempt): ReportScenarioAttempt => {
-    const safeAttempt = { ...attempt } as ReportScenarioAttempt & { attempts?: unknown };
-    // Attempt history is flat by contract. Drop any unexpected nested payload
-    // so malformed input cannot create cycles or bypass the same sanitizers.
-    delete safeAttempt.attempts;
+  const parameters = (items: unknown): ReportParameter[] => boundedArray(items)
+    .map(safeParameter)
+    .filter((parameter): parameter is ReportParameter => parameter !== null);
+
+  const sanitizeAttachment = (value: unknown): ReportAttachment | null => {
+    if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
     return {
-      ...safeAttempt,
-      ...(attempt.message === undefined ? {} : {
-        message: attempt.message == null ? null : String(attempt.message).slice(0, 20_000),
-      }),
-      ...(attempt.trace === undefined ? {} : {
-        trace: attempt.trace == null ? null : String(attempt.trace).slice(0, 60_000),
-      }),
-      parameters: parameters(attempt.parameters),
-      ...(attempt.steps === undefined ? {} : { steps: (attempt.steps ?? []).map(sanitizeStep) }),
-      ...(attempt.fixtures === undefined ? {} : { fixtures: (attempt.fixtures ?? []).map(sanitizeFixture) }),
-      ...(attempt.attachments === undefined ? {} : { attachments: (attempt.attachments ?? []).map(sanitizeAttachment) }),
+      id: text(value.id, 256),
+      name: text(value.name, 1_000),
+      mimeType: text(value.mimeType, 128, 'application/octet-stream'),
+      size: safeInteger(value.size),
+      available: value.available === true,
+    };
+  };
+  const attachments = (items: unknown): ReportAttachment[] => boundedArray(items)
+    .map(sanitizeAttachment)
+    .filter((attachment): attachment is ReportAttachment => attachment !== null);
+
+  const sanitizeStep = (value: unknown, depth = 0): ReportStep | null => {
+    if (!isRecord(value) || depth > MAX_SANITIZED_TREE_DEPTH || typeof value.id !== 'string' || !value.id) return null;
+    const steps = boundedArray(value.steps)
+      .map((step) => sanitizeStep(step, depth + 1))
+      .filter((step): step is ReportStep => step !== null);
+    return {
+      id: text(value.id, 256),
+      name: text(value.name, 1_000),
+      status: safeOutcome(value.status),
+      start: safeInteger(value.start),
+      stop: safeInteger(value.stop),
+      durationMs: safeInteger(value.durationMs),
+      ...(value.message == null ? {} : { message: text(value.message, 20_000) }),
+      ...(value.trace == null ? {} : { trace: text(value.trace, 60_000) }),
+      parameters: parameters(value.parameters),
+      attachments: attachments(value.attachments),
+      steps,
+    };
+  };
+  const steps = (items: unknown): ReportStep[] => boundedArray(items)
+    .map((step) => sanitizeStep(step))
+    .filter((step): step is ReportStep => step !== null);
+
+  const sanitizeFixture = (value: unknown): ReportFixture | null => {
+    if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
+    return {
+      id: text(value.id, 256),
+      name: text(value.name, 512),
+      before: steps(value.before),
+      after: steps(value.after),
+    };
+  };
+  const fixtures = (items: unknown): ReportFixture[] => boundedArray(items)
+    .map(sanitizeFixture)
+    .filter((fixture): fixture is ReportFixture => fixture !== null);
+
+  const sanitizeAttempt = (value: unknown): ReportScenarioAttempt | null => {
+    if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
+    const mapping = value.mapping === 'matched' || value.mapping === 'ambiguous' ? value.mapping : 'unmatched';
+    return {
+      id: text(value.id, 256),
+      name: text(value.name, 512),
+      fullName: nullableText(value.fullName, 4_000),
+      uuid: nullableText(value.uuid, 256),
+      historyId: nullableText(value.historyId, 256),
+      bundle: text(value.bundle, 512),
+      status: safeOutcome(value.status),
+      durationMs: safeInteger(value.durationMs),
+      start: safeInteger(value.start),
+      stop: safeInteger(value.stop),
+      suite: boundedArray(value.suite).filter((item): item is string => typeof item === 'string').map((item) => item.slice(0, 2_000)),
+      tags: boundedArray(value.tags).filter((item): item is string => typeof item === 'string').map((item) => item.slice(0, 2_000)),
+      parameters: parameters(value.parameters),
+      mapping,
+      testCaseId: typeof value.testCaseId === 'number' && Number.isSafeInteger(value.testCaseId) && value.testCaseId > 0
+        ? value.testCaseId : null,
+      tcRefId: nullableText(value.tcRefId, 256),
+      attemptCount: typeof value.attemptCount === 'number' && Number.isSafeInteger(value.attemptCount) && value.attemptCount > 0
+        ? Math.min(value.attemptCount, MAX_SANITIZED_ARRAY_ITEMS) : 1,
+      flaky: value.flaky === true,
+      muted: value.muted === true,
+      ...(value.message === undefined ? {} : { message: nullableText(value.message, 20_000) }),
+      ...(value.trace === undefined ? {} : { trace: nullableText(value.trace, 60_000) }),
+      ...(value.steps === undefined ? {} : { steps: steps(value.steps) }),
+      ...(value.fixtures === undefined ? {} : { fixtures: fixtures(value.fixtures) }),
+      ...(value.attachments === undefined ? {} : { attachments: attachments(value.attachments) }),
     };
   };
   const safeLinks = (detail.links ?? []).filter((link) => {
@@ -874,10 +1036,13 @@ export function sanitizeReportDetail(detail: ReportScenarioDetail): ReportScenar
     message: detail.message == null ? null : String(detail.message).slice(0, 20_000),
     trace: detail.trace == null ? null : String(detail.trace).slice(0, 60_000),
     parameters: parameters(detail.parameters),
-    steps: (detail.steps ?? []).map(sanitizeStep),
-    fixtures: (detail.fixtures ?? []).map(sanitizeFixture),
-    attempts: (detail.attempts ?? []).map(sanitizeAttempt),
-    attachments: (detail.attachments ?? []).map(sanitizeAttachment),
-    diagnostics: (detail.diagnostics ?? []).slice(0, 100).map(() => 'report_detail_sanitized'),
+    steps: steps(detail.steps),
+    fixtures: fixtures(detail.fixtures),
+    attempts: boundedArray(detail.attempts)
+      .map(sanitizeAttempt)
+      .filter((attempt): attempt is ReportScenarioAttempt => attempt !== null),
+    attachments: attachments(detail.attachments),
+    diagnostics: [...new Set((detail.diagnostics ?? []).slice(0, 100)
+      .map((diagnostic) => diagnostic === 'carried_over_evidence' ? diagnostic : 'report_detail_sanitized'))],
   };
 }

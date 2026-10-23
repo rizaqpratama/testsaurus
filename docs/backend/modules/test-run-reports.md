@@ -21,11 +21,29 @@ another build. Dispatch and rerun inject
 GitHub workflow input is required. The upgraded runner must export that plan
 environment entry before its final callback.
 
+Legacy ZIP callbacks without `executionAttemptId` or `githubRunId` can still
+finalize Results for older plans. Their source is not published as a native
+report: Reports shows `uncorrelated_evidence`, retaining a published older
+generation only as previous evidence. New token-bearing plans require
+correlation. After observing a GitHub rerun (`githubRunAttempt` greater than 1),
+callbacks must include the attempt number; older or unspecified attempts are
+rejected. A newly accepted GitHub attempt clears prior item evidence before
+applying its results, including when its callback arrives during dispatch.
+A correlated retry of identical bytes can recover an `uncorrelated_evidence`
+slot. It cannot replace an already-bound source revision.
+
+Idempotency keys cannot be reused for different bytes or to turn a JSON/JUnit
+delivery into a ZIP delivery. Send a new content-based key for a different
+payload. Repeating the same accepted ZIP does not replace a newer source.
+
 The upgraded runner retains per-job raw inputs under
 `nv_reports/testsaurus/bundles/<job-id>/allure_results/`. Its
 `nv_reports/testsaurus/manifest.json` declares version 1 and bundle IDs with
 ZIP-root-relative `resultsDir` paths. The native parser prefers these bundles
 over the legacy flat duplicate. Existing Allure CLI and JUnit outputs remain.
+Bundles marked `carried_over_or_mixed` produce a readable report/scenario note
+that evidence may include earlier attempts whose origin is unavailable. Their
+original scenario timestamps remain intact.
 
 The report worker claims PostgreSQL jobs using leases, heartbeats and
 `SKIP LOCKED`; it resumes expired claims after restart and retries failures with
@@ -66,6 +84,9 @@ ZIP intake and parsing are bounded: 100 MiB compressed, 512 MiB expanded, 10,000
 entries, 4 MiB per JSON record and 32 MiB per asset. Unsafe or duplicate paths
 are rejected. Missing optional evidence remains unavailable with diagnostics.
 Scenario lists use server pagination (default 50, maximum 100).
+Legacy result/enrichment reads also limit actual streamed decompression, rather
+than relying only on ZIP directory sizes. Legacy XML entries have a 32 MiB cap.
+Workflow links accept HTTPS GitHub Actions run URLs without userinfo.
 
 ## API
 
@@ -138,10 +159,16 @@ reports `must be owner of table test_run_executions`. Apply the migration with
 the existing owner and grant runtime DML on the new report tables. Do not solve
 this by granting the application superuser privileges.
 
-The runner changes live in the sibling `qa-qax-runner-scripts` repository.
-Common-base 0.3.47 adds canonical `testsaurus.ref` labels and gates automated
-incremental status writes so final ingestion owns those results. These working
-copies still need their normal release/deployment workflow; the consuming
-`qa-cs---py` project was observed using 0.3.46. Deploy backend compatibility
-first, then update producers and the consumer dependency before validating a
-fresh full CI run.
+The runner changes are on `feat/allure-reporter` in the dedicated sibling
+worktree `qa-qax-runner-scripts-allure-reporter`, based on the runner's
+`draft/186-ingest-parity` checkpoint. Existing deterministic callbacks are
+retained alongside the canonical bundles and plan-token export.
+
+The current common-base working copy is version 0.3.49 on
+`feat/junit-tcrefid-attribute`. It already contains canonical `testsaurus.ref`
+labels and the automated incremental-sync guard. Its intervening release
+history supersedes the earlier planned 0.3.47 bump; do not restore that old
+version. The consuming `qa-cs---py` lockfile still uses 0.3.46. Producer rollout
+and the consumer dependency update remain necessary. Deploy backend
+compatibility first, then deploy the runner and a common-base release containing
+these changes before validating a fresh full CI run.
