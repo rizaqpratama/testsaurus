@@ -71,14 +71,14 @@ Returns current project overview statistics on every request. These aggregates a
 | `testRuns.byStatus` | Counts across all run statuses, including failed, pending, partial, and timed out |
 | `testRuns.recent` | Last 5 runs with pass/fail/skip/error counts |
 | `testRuns.passRateTrend` | Latest 5 completed/failed executions with non-null completion time, displayed oldest to newest by completion time |
-| `coverage.eligibleCount` | Active, non-embedded test-case records across every automation category |
+| `coverage.eligibleCount` | Active, non-embedded high/medium-priority test-case records with auto, modified, stale, or manual coverage |
 | `coverage.autoCount` | Eligible records currently marked auto |
 | `coverage.coveragePercent` | Auto / eligible × 100; null when no eligible cases |
 | `tags` | Top 8 tags by usage count |
 | `folderBreakdown` | Root folders with their direct test case count |
 | `teamWorkload` | Users with assigned items in in-progress runs |
 
-Coverage uses the same source selector and summary function as daily coverage snapshots. Draft, deprecated, and embedded cases are excluded; stale counts as non-automated, like manual. Skipped, other, and unknown categories remain in the denominator. Each source record, including a Scenario Outline, counts once. Overview coverage is live; dashboard coverage history remains based on immutable daily snapshots.
+Coverage uses the same version-2 source selector and summary function as daily coverage snapshots. Cases must satisfy both priority (`high` or `medium`) and coverage (`auto`, `modified`, `stale`, or `manual`) predicates, as well as being active and non-embedded. Low/critical priorities and skipped, other, null, and unknown/legacy coverage values contribute to neither numerator nor denominator; their coverage breakdown counts are zero. Modified, stale, and manual count only in the denominator. Each source record, including a Scenario Outline, counts once. Zero eligible cases produce zero counts and a null percentage. The separate `testCases.total` statistic is unchanged. Overview coverage is live; dashboard coverage uses immutable daily snapshots, so values can differ after case edits until the next capture.
 
 Pass rate is passed / (passed + failed + error) × 100, excluding skipped, other, and unexecuted outcomes. Outline parents with example children are rollups and are excluded to avoid counting results twice. The latest execution stays unavailable when it has no qualifying outcomes; the overview never substitutes an older percentage. The trend carries execution IDs and completion timestamps, so reruns of the same run remain distinct.
 

@@ -2,6 +2,9 @@ import { TEST_COVERAGE_CATEGORIES, type TestCoverageCounts } from '@testsaurus/s
 import type { Repository } from 'typeorm';
 import type { TestCase } from '../test-cases/test-case.entity';
 
+const ELIGIBLE_PRIORITIES = ['high', 'medium'] as const;
+const ELIGIBLE_COVERAGE_CATEGORIES = ['auto', 'modified', 'stale', 'manual'] as const;
+
 /** Shared source population for live overview statistics and daily snapshots. */
 export function eligibleCoverageQuery(repo: Repository<TestCase>, projectId: number) {
   return repo.createQueryBuilder('tc')
@@ -10,6 +13,12 @@ export function eligibleCoverageQuery(repo: Repository<TestCase>, projectId: num
     .where('tc.projectId = :projectId', { projectId })
     .andWhere('tc.status = :status', { status: 'active' })
     .andWhere('tc.isEmbedded = false')
+    .andWhere('tc.priority IN (:...eligiblePriorities)', {
+      eligiblePriorities: ELIGIBLE_PRIORITIES,
+    })
+    .andWhere('tc.automationTestCoverage IN (:...eligibleCategories)', {
+      eligibleCategories: ELIGIBLE_COVERAGE_CATEGORIES,
+    })
     .groupBy('tc.automationTestCoverage');
 }
 
@@ -18,13 +27,15 @@ export function summarizeCoverage(rows: Array<{ category: string | null; count: 
     TEST_COVERAGE_CATEGORIES.map((category) => [category, 0]),
   ) as TestCoverageCounts;
   for (const row of rows) {
-    const category = (TEST_COVERAGE_CATEGORIES as readonly string[]).includes(row.category ?? '')
-      ? (row.category as keyof TestCoverageCounts)
-      : 'unknown';
-    categoryCounts[category] += Number(row.count);
+    // Keep excluded categories zero even if a caller supplies unfiltered rows.
+    if (!(ELIGIBLE_COVERAGE_CATEGORIES as readonly string[]).includes(row.category ?? '')) continue;
+    categoryCounts[row.category as keyof TestCoverageCounts] += Number(row.count);
   }
-  // Stale is non-automated, like manual; every eligible category stays in the total.
-  const eligibleCount = Object.values(categoryCounts).reduce((a, b) => a + b, 0);
+  // Modified, stale and manual contribute only to the denominator.
+  const eligibleCount = ELIGIBLE_COVERAGE_CATEGORIES.reduce(
+    (total, category) => total + categoryCounts[category],
+    0,
+  );
   const autoCount = categoryCounts.auto;
   return {
     categoryCounts,

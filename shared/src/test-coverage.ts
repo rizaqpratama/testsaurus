@@ -1,6 +1,6 @@
 import type { CalculationBounds } from './error-rate';
 
-export const TEST_COVERAGE_DEFINITION_VERSION = 1;
+export const TEST_COVERAGE_DEFINITION_VERSION = 2;
 export const TEST_COVERAGE_CATEGORIES = [
   'auto',
   'manual',

@@ -1,4 +1,5 @@
 import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
+import { VersionTestCoverageSnapshotUniqueness1792713600000 } from './migrations/1792713600000-VersionTestCoverageSnapshotUniqueness';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
@@ -213,6 +214,7 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
   PersistExecutionLayoutJobIds1791700000000,
+  VersionTestCoverageSnapshotUniqueness1792713600000,
 ];
 
 export function createDatabaseOptions(

@@ -10,7 +10,7 @@ import type { TestCoverageCounts } from '@testsaurus/shared';
 import { Project } from '../projects/project.entity';
 
 @Entity('project_test_coverage_snapshots')
-@Index(['projectId', 'captureDate'], { unique: true })
+@Index('coverage_snapshot_project_day_version', ['projectId', 'captureDate', 'definitionVersion'], { unique: true })
 @Index(['projectId', 'calculatedAt'])
 export class ProjectTestCoverageSnapshot {
   @PrimaryGeneratedColumn()

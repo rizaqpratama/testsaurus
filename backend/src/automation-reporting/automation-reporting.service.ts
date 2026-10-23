@@ -151,7 +151,9 @@ export class AutomationReportingService {
   }
 
   private async candidatesForRun(testRunId: number): Promise<Candidate[]> {
-    const executions = await this.executionRepo.find({ where: { testRunId, status: 'completed' }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
+    // Finished failed/partial executions carry valid item results too. The finish
+    // time below determines eligibility; the overall outcome does not.
+    const executions = await this.executionRepo.find({ where: { testRunId }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
     const cutoff = Date.now() - LOOKBACK_MS;
     const candidates: Candidate[] = [];
     for (const execution of executions) {
