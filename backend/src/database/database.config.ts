@@ -1,3 +1,4 @@
+import { AddIngestDiagnostics1791700000002 } from './migrations/1791700000002-AddIngestDiagnostics';
 import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
 import { AddDriftedRefsToTestRunIngests1791700000001 } from './migrations/1791700000001-AddDriftedRefsToTestRunIngests';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
@@ -215,6 +216,7 @@ export const DATABASE_MIGRATIONS = [
   NormalizeTestRunStepStatuses1791600000000,
   PersistExecutionLayoutJobIds1791700000000,
   AddDriftedRefsToTestRunIngests1791700000001,
+  AddIngestDiagnostics1791700000002,
 ];
 
 export function createDatabaseOptions(

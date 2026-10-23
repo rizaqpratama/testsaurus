@@ -77,26 +77,26 @@ describe('matchIngestResult', () => {
     expect(match).toEqual({ item: outlineChildren[1], reason: 'matched' });
   });
 
-  it('falls through from a malformed tcRefId to a unique title', () => {
+  it('rejects a malformed explicit identity despite a title collision', () => {
     const match = matchIngestResult(
       { tcRefId: 'POC-3#bad', title: 'feed banana' },
       outlineChildren,
       new Set(),
     );
-    expect(match).toEqual({ item: outlineChildren[1], reason: 'matched' });
+    expect(match).toEqual({ item: null, reason: 'invalid_ref' });
   });
 
-  it('falls through from a foreign tcRefId to unique testCaseId then title', () => {
+  it('does not remap a foreign explicit ref through case id or title', () => {
     const login = child(20, 'LOGIN', 'Login works', 9);
     const match = matchIngestResult(
       { tcRefId: '@OTHER-9#0', testCaseId: 9, title: 'feed apple' },
       [...outlineChildren, login],
       new Set(),
     );
-    expect(match).toEqual({ item: login, reason: 'matched' });
+    expect(match).toEqual({ item: null, reason: 'unmatched' });
   });
 
-  it('falls through from a duplicate tcRefId and uses unique title among remaining candidates', () => {
+  it('rejects a duplicate identity instead of title-matching it', () => {
     const duplicates = collectDuplicateTcRefIds([
       { tcRefId: '@POC-3#1', title: 'feed banana' },
       { tcRefId: '@POC-3#1', title: 'also banana' },
@@ -106,10 +106,10 @@ describe('matchIngestResult', () => {
       outlineChildren,
       duplicates,
     );
-    expect(match).toEqual({ item: outlineChildren[1], reason: 'matched' });
+    expect(match).toEqual({ item: null, reason: 'duplicate_ref' });
   });
 
-  it('treats a duplicate well-formed index with no selected child as index_mismatch', () => {
+  it('treats a duplicate well-formed index with no selected child as duplicate_ref', () => {
     const selected = [outlineChildren[1]];
     const duplicates = collectDuplicateTcRefIds([
       { tcRefId: '@POC-3#0', title: 'feed banana' },
@@ -120,7 +120,7 @@ describe('matchIngestResult', () => {
       selected,
       duplicates,
     );
-    expect(match).toEqual({ item: null, reason: 'index_mismatch' });
+    expect(match).toEqual({ item: null, reason: 'duplicate_ref' });
   });
 
   it('uses testCaseId only when it identifies one leaf', () => {

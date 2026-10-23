@@ -358,6 +358,16 @@ export interface TestRunExecutionSummary {
   byExecutionStatus: Record<string, number>;
 }
 
+export interface TestRunIngestDiagnostics {
+  driftedRefs: string[];
+  unattributedResults: Array<{
+    tcRefId: string | null;
+    title: string | null;
+    status: 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+    reason: string;
+  }>;
+}
+
 export interface TestRunExecution {
   id: number;
   testRunId: number;
@@ -384,6 +394,7 @@ export interface TestRunExecution {
   startedAt: string | Date | null;
   finishedAt: string | Date | null;
   summary?: TestRunExecutionSummary;
+  ingestDiagnostics?: TestRunIngestDiagnostics | null;
   items?: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;

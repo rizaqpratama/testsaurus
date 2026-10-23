@@ -179,7 +179,8 @@ effective-index rule so `@REF#IDX` identifies the same child in dispatch, live r
    Invalid or duplicate values are rejected when the outline is expanded.
 4. When only one side has `_idx` and the effective index differs, a well-formed `tcRefId` for that
    ref is an **index mismatch**: the result stays unmatched, does not fall through to a title-matched
-   sibling, and the selected Testsaurus child becomes `skipped` during final ingest.
+   sibling. A selected child with no evidence for its own identity remains a genuine synthetic skip;
+   ambiguous evidence is recorded separately and keeps the execution/check red.
 
 `testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so the Actions list
 shows which test run and execution each build came from:
@@ -252,28 +253,40 @@ Valid result statuses inside the JUnit XML: `passed`, `failed`, `skipped`, `erro
 
 ## 3. How results match test cases
 
-For each incoming JUnit `<testcase>`, match in this order:
+An explicit `tcRefId` is authoritative: `@REF#IDX` identifies an outline child and `@REF`
+identifies a plain item. Testsaurus strips the leading `@`. Invalid, foreign, duplicate and
+ambiguous explicit refs never fall through to another item's case ID or title.
 
-1. **`tcRefId`** — optional attribute on the testcase, form `@REF#IDX` for an outline child or `@REF`
-   for a regular case. Testsaurus strips the leading `@` before resolving the canonical row token.
-   A valid id directly identifies the selected outline child in the routed execution.
-2. **`testCaseId`** — fallback when `tcRefId` is missing, malformed, foreign, or duplicated in the
-   same ingest. Must identify exactly one leaf item.
-3. **`title`** — resolved child title, trimmed and case-insensitive. Used only when `testCaseId` does
-   not identify one leaf, or when it narrows multiple candidates to one.
+Only identity-less legacy results may match by a unique `testCaseId`, followed by a unique exact
+trimmed, case-insensitive title. No fuzzy title matching is used.
 
-Fallback rules:
+When automation reports exactly one indexed row for a unique plain Testsaurus item with no
+selected children in that family, its real outcome is attributed to that item and drift is recorded.
+If an exact plain result also exists, it takes precedence regardless of report order and the row
+remains unattributed. Multiple rows or equally strong competing claims stay unattributed; they
+never overwrite an item. Unresolved drift keeps the execution/check red, including passing rows.
 
-- Missing, malformed, foreign, or duplicate `tcRefId` may fall through to `testCaseId`, then title.
-- A well-formed `tcRefId` whose ref is present in the execution but whose index is not a selected
-  child is an **index mismatch** and does **not** fall through.
-- A title-only fallback must identify exactly one leaf item.
-- Unmatched results never update an arbitrary child.
+Selected items with no evidence become synthetic skips. Explicit JUnit `<skipped>` remains skipped.
+An unreported child is still skipped when only its siblings reported. A plain family result cannot
+identify an expanded child; those children remain `not_executed`. Unselected rows are absent.
 
-After matching, selected children that receive no result become `skipped`. An unselected row is
-absent from the execution and has no result item. Unmatched titles are recorded on the ingest
-record and shown in the UI. The execution flips to `failed` if any item failed or errored, otherwise
-`completed`. A local runner override parameter is not part of this contract.
+The latest ingest diagnostics are exposed on run/execution responses and the results page.
+GitHub and notifications explain unattributed outcomes separately from selected-item counts;
+failed/error evidence is retained in the conclusion without inventing failed or skipped items.
+Same-key replay preserves the completed ingest rather than applying outcomes again.
+
+### Selection and emission prerequisites
+
+Use common-base 0.3.49 with the updated runner for effective `_idx` selection. The catalog and
+selected YAML carry `feature_file`, `pytest_func_name` and `outline_idx`; pytest consumes that
+identity so duplicate rendered titles and identical Examples rows remain separately selectable.
+The producer resolves positional identity from pytest's parameter index. Invalid effective indexes
+are rejected rather than remapped.
+
+Automation may also flatten rows into plain `Scenario:` blocks tagged with the complete `@REF#IDX`.
+When no positional outline rows exist for a base ref, the runner selects the unique exact row tag.
+Duplicate exact tags and mixed plain/outline base families are reported as drift. Valid tokens from
+other families can still run during partial selection.
 
 ### JUnit identity example
 

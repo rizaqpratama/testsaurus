@@ -14,11 +14,11 @@ export type IngestCandidate = {
   title?: string;
 };
 
-export type IngestMatchReason = 'matched' | 'drift_index_fallback' | 'index_mismatch' | 'ambiguous' | 'unmatched';
+export type IngestMatchReason = 'matched' | 'drift_index_fallback' | 'index_mismatch' | 'ambiguous' | 'duplicate_ref' | 'invalid_ref' | 'unmatched';
 
 export type IngestMatch =
   | { item: IngestMatchableItem; reason: 'matched' | 'drift_index_fallback' }
-  | { item: null; reason: 'index_mismatch' | 'ambiguous' | 'unmatched' };
+  | { item: null; reason: 'index_mismatch' | 'ambiguous' | 'duplicate_ref' | 'invalid_ref' | 'unmatched' };
 
 export function tryNormalizeTcRefId(value: string | undefined | null): string | null {
   if (value == null || value.trim() === '') return null;
@@ -87,9 +87,12 @@ export function matchIngestResult(
   const normalized = tryNormalizeTcRefId(result.tcRefId);
   const duplicate = normalized != null && duplicateTcRefIds.has(normalized);
 
+  if (result.tcRefId?.trim() && !normalized) return { item: null, reason: 'invalid_ref' };
   if (normalized) {
+    if (duplicate) return { item: null, reason: 'duplicate_ref' };
     const exact = executableItems.filter((item) => item.tcRefId === normalized);
-    if (!duplicate && exact.length === 1) return { item: exact[0], reason: 'matched' };
+    if (exact.length === 1) return { item: exact[0], reason: 'matched' };
+    if (exact.length > 1) return { item: null, reason: 'ambiguous' };
 
     const parsed = parseTcRefId(normalized);
     if (parsed.outlineIdx != null) {
@@ -112,6 +115,8 @@ export function matchIngestResult(
         return { item: null, reason: 'index_mismatch' };
       }
     }
+    // An explicit identity must never be reassigned by case id or title.
+    return { item: null, reason: executableItems.some((item) => sourceRefId(item) === parsed.refId) ? 'index_mismatch' : 'unmatched' };
   }
 
   let titleCandidates = executableItems;

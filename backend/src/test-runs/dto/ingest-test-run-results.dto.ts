@@ -13,7 +13,7 @@ export class IngestTestResultDto {
   tcRefId?: string;
 
   @ApiPropertyOptional({
-    description: 'Fallback test-case id used only when tcRefId is missing, malformed, foreign, or duplicate, and only when it identifies one leaf item.',
+    description: 'Legacy fallback test-case id used only when tcRefId is absent, and only when it identifies one leaf item.',
     example: 42,
   })
   @IsOptional()
@@ -22,7 +22,7 @@ export class IngestTestResultDto {
   testCaseId?: number;
 
   @ApiPropertyOptional({
-    description: 'Resolved child title used as a unique-only fallback after tcRefId and testCaseId.',
+    description: 'Exact normalized title used only for identity-less legacy results, after testCaseId.',
     example: 'feed apple',
   })
   @IsOptional()

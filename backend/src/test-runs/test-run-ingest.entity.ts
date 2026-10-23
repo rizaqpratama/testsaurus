@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { TestRun } from './test-run.entity';
 
 @Entity('test_run_ingests')
@@ -22,6 +23,9 @@ export class TestRunIngest {
   /** Outline-row results attributed under tag-drift between Testsaurus and automation, kept visible instead of folded into skips. */
   @Column({ type: 'jsonb', nullable: true })
   driftedRefs: string[] | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  diagnostics: TestRunIngestDiagnostics | null;
 
   @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })

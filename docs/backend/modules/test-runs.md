@@ -239,18 +239,32 @@ creating an automated run that cannot dispatch.
 storage key. The zip must contain JUnit XML with at least one result; a zip with no results is
 rejected. Optional Allure `*-result.json` files are attached to matched items.
 
-For each JUnit result, match order is:
+Explicit `tcRefId` values are authoritative (the optional leading `@` is stripped).
+Malformed, foreign, duplicated, or ambiguous explicit refs never fall through to a case ID or title.
+Only legacy results without a ref may use a unique case ID, followed by an exact trimmed,
+case-insensitive title match.
 
-1. `tcRefId` — optional attribute `@REF#IDX` (leading `@` stripped). A valid id selects that child.
-2. `testCaseId` — when `tcRefId` is missing, malformed, foreign, or duplicated. It must identify one
-   leaf, or title must uniquely disambiguate the candidates.
-3. `title` — resolved child title. A title-only fallback must identify exactly one leaf.
+A single indexed result may be attributed to a unique plain item in the same ref family when
+there are no selected child items. This records contract drift. An exact plain result wins over
+that fallback regardless of report order; the competing row remains unattributed. Multiple equally
+strong claims never overwrite an item. Duplicate refs and unresolved drift keep the execution and
+GitHub check failed even when all ambiguous results passed.
 
-A well-formed `tcRefId` whose ref is in the execution but whose index is not a selected child is an
-index mismatch: unmatched, no title fallback, and the expected selected child becomes `skipped`.
-Unmatched results never update an arbitrary child. Selected children with no result become `skipped`;
-unselected rows are absent and have no result item. Parent outline status is derived from child
-statuses after ingest completes.
+A selected item becomes a synthetic `skipped` only when there is no reported evidence for its
+identity. Explicit JUnit skips stay skipped. Unreported children become skipped when only sibling
+rows were reported; an unindexed family result cannot identify an expanded child, so those children
+remain `not_executed`. Structural outline parents derive their status from their children and are
+excluded from counts.
+
+Each execution saves `ingestDiagnostics` (nullable JSONB) with its outcome, so polling cannot
+finish before the warning is available while attachments upload. Each completed ingest also stores
+`diagnostics` (nullable JSONB) containing `driftedRefs` and
+`unattributedResults` with ref, title, actual status and reason. Run detail, execution detail and
+execution history expose the latest ingest diagnostics for that execution as `ingestDiagnostics`.
+A later corrected report replaces the displayed warnings; historical executions retain their own
+warnings. The results page, GitHub summary and optional notification show drift separately from
+selected-item counts. Unattributed failures/errors affect the conclusion without being counted as
+failed selected items.
 
 See [github-workflow.md](../../ci/github-workflow.md) for the full CI contract, `_idx` effective-index
 rules, and the reference workflow example.

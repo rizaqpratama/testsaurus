@@ -40,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -178,6 +178,8 @@ type PreparedAutomatedIngest = {
   driftedRefs?: string[];
   /** Failed/error results that clearly occurred but could not be attributed to an item (drift); keeps execution/check outcomes red without fabricating item statuses. */
   driftedFailureCount?: number;
+  unresolvedDrift?: boolean;
+  diagnostics?: TestRunIngestDiagnostics;
   allureEmbeddedMap?: Map<string, string[]>;
 };
 
@@ -1353,6 +1355,7 @@ export class TestRunsService {
       testRunExecutionId: prepared.execution?.id ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
       driftedRefs: prepared.driftedRefs?.length ? prepared.driftedRefs : null,
+      diagnostics: prepared.diagnostics ?? null,
     }));
   }
 
@@ -1364,6 +1367,7 @@ export class TestRunsService {
     duplicateTcRefIds: Set<string> = new Set(),
     rowTcRefIdCounts: Map<string, number> = new Map(),
     embeddedMap: Map<string, string[]> = new Map(),
+    diagnostics?: TestRunIngestDiagnostics,
   ): Promise<void> {
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     this.logger.log(
@@ -1372,6 +1376,8 @@ export class TestRunsService {
 
     for (const [taskIdx, task] of tasks.entries()) {
       const normalizedTaskRef = tryNormalizeTcRefId(task.resolvedTcRefId ?? task.tcRefId);
+      if (normalizedTaskRef && diagnostics?.unattributedResults.some((result) =>
+        tryNormalizeTcRefId(result.tcRefId) === normalizedTaskRef)) continue;
       const hasOutlineChildren = !!normalizedTaskRef && !/#\d+$/.test(normalizedTaskRef) && executableItems.some((candidate) => {
         const childRef = tryNormalizeTcRefId(candidate.tcRefId);
         return !!childRef && childRef.replace(/#\d+$/, '') === normalizedTaskRef && /#\d+$/.test(childRef);
@@ -1512,6 +1518,7 @@ export class TestRunsService {
       collectDuplicateTcRefIds(parsed.junitResults),
       collectRowTcRefIdCounts(parsed.junitResults),
       finalized.prepared.allureEmbeddedMap,
+      finalized.prepared.diagnostics,
     );
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
     await this.dispatchIngestNotification(finalized);
@@ -1622,42 +1629,53 @@ export class TestRunsService {
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
     const driftedRefs: string[] = [];
-    let unattributedFailures = 0;
-    for (const result of results) {
+    const unattributedResults: TestRunIngestDiagnostics['unattributedResults'] = [];
+    const matches = results.map((result) => ({
+      result,
+      match: matchIngestResult(result, executableItems, duplicateTcRefIds, rowTcRefIdCounts),
+    }));
+    const claims = new Map<number, typeof matches>();
+    for (const entry of matches) {
+      if (entry.match.item) {
+        const id = entry.match.item.id;
+        claims.set(id, [...(claims.get(id) ?? []), entry]);
+      }
+    }
+    for (const { result, match } of matches) {
       const normalizedRef = tryNormalizeTcRefId(result.tcRefId);
-      const match = matchIngestResult(result, executableItems, duplicateTcRefIds, rowTcRefIdCounts);
-      const item = match.item as TestRunItem | null;
-      const countedFailure = result.status === 'failed' || result.status === 'error';
+      let item = match.item as TestRunItem | null;
+      let reason: string = match.reason;
+      if (item) {
+        const competing = claims.get(item.id)!;
+        // A verbatim plain result takes precedence over a drift row, regardless of
+        // report order. Multiple equally strong claims remain unattributed.
+        const exact = competing.filter((entry) =>
+          tryNormalizeTcRefId(entry.result.tcRefId) === item.tcRefId);
+        if (competing.length > 1 && !(exact.length === 1 && exact[0].result === result)) {
+          reason = 'conflicting_results';
+          item = null;
+        }
+      }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
-        if (match.reason === 'index_mismatch' && normalizedRef) {
-          if (countedFailure) unattributedFailures += 1;
-          driftedRefs.push(
-            `${normalizedRef}: outline-row result could not be attributed to any selected Testsaurus item`,
-          );
+        unattributedResults.push({
+          tcRefId: normalizedRef ?? result.tcRefId?.trim() ?? null,
+          title: result.title?.trim() || null,
+          status: result.status,
+          reason,
+        });
+        if (reason !== 'unmatched') {
+          driftedRefs.push(`${normalizedRef ?? result.tcRefId ?? result.title ?? 'Unknown result'}: ${reason}${reason === 'conflicting_results' ? ' (conflicts with another reported result)' : ''}; result could not be attributed to a selected Testsaurus item`);
         }
         this.logger.warn(
-          `prepareAutomatedIngest run#${run.id} ${match.reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+          `prepareAutomatedIngest run#${run.id} ${reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
         );
         continue;
       }
 
       if (match.reason === 'drift_index_fallback') {
-        if (matched.has(item.id)) {
-          if (countedFailure) unattributedFailures += 1;
-          driftedRefs.push(
-            `${normalizedRef}: outline-row result conflicts with a result already attributed to item ${item.tcRefId}; item outcome left unchanged`,
-          );
-          this.logger.warn(
-            `prepareAutomatedIngest run#${run.id} CONTRACT DRIFT CONFLICT result tcRefId=${result.tcRefId} would overwrite item#${item.id} (${item.tcRefId}); skipped`,
-          );
-          continue;
-        }
         driftedRefs.push(
           `${normalizedRef} -> ${item.tcRefId}: outline-row result attributed to the plain scenario item (contract drift between Testsaurus and automation gherkin)`,
-        );
-        this.logger.warn(
-          `prepareAutomatedIngest run#${run.id} CONTRACT DRIFT result tcRefId=${result.tcRefId} attributed to plain item#${item.id} (${item.tcRefId})`,
         );
       }
       this.logger.log(
@@ -1693,7 +1711,7 @@ export class TestRunsService {
       // leave the status untouched and record the drift instead of laundering the row into
       // a skipped outcome.
       const itemRef = tryNormalizeTcRefId(item.tcRefId);
-      let hasReportedEvidence = itemRef != null && reportedResultTokens.has(itemRef);
+      let hasReportedEvidence = claims.has(item.id) || (itemRef != null && reportedResultTokens.has(itemRef));
       if (itemRef && !hasReportedEvidence) {
         try {
           const parsedItemRef = parseTcRefId(itemRef);
@@ -1701,6 +1719,10 @@ export class TestRunsService {
             // Plain scenario: any row-indexed result under the same ref is evidence of an
             // execution that could only have been the unexpanded item itself.
             hasReportedEvidence = reportedResultBaseRefs.has(parsedItemRef.refId);
+          } else {
+            // A plain result cannot identify which expanded row ran. Sibling row
+            // evidence alone still leaves an unreported child as a genuine skip.
+            hasReportedEvidence = reportedResultTokens.has(parsedItemRef.refId);
           }
         } catch {
           // Unparseable item refs keep the verbatim-token check only.
@@ -1732,14 +1754,18 @@ export class TestRunsService {
       new Set(driftedRefs.map((ref) => ref.trim()).filter((ref) => ref.length > 0)),
     );
 
+    const diagnostics = { driftedRefs: driftedRefsSummary, unattributedResults };
+    execution.ingestDiagnostics = diagnostics;
     return {
       run,
       execution,
       idempotencyKey,
       summary,
       unmatchedTitles,
+      diagnostics,
+      unresolvedDrift: unattributedResults.some((result) => result.reason !== 'unmatched'),
       driftedRefs: driftedRefsSummary.length ? driftedRefsSummary : undefined,
-      driftedFailureCount: unattributedFailures > 0 ? unattributedFailures : undefined,
+      driftedFailureCount: unattributedResults.filter((result) => result.status === 'failed' || result.status === 'error').length,
       allureEmbeddedMap,
     };
   }
@@ -1818,6 +1844,23 @@ export class TestRunsService {
     }));
   }
 
+  private async attachIngestDiagnostics(executions: TestRunExecution[]): Promise<void> {
+    const legacyExecutions = executions.filter((execution) => execution.ingestDiagnostics == null);
+    if (!legacyExecutions.length) return;
+    const ingests = await this.ingestRepo.find({
+      where: { testRunExecutionId: In(legacyExecutions.map((execution) => execution.id)) },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    for (const execution of executions) {
+      // Modern outcomes persist their diagnostics with execution.status. Do not
+      // replace them with an older ingest while attachment persistence is pending.
+      if (execution.ingestDiagnostics != null) continue;
+      const latest = (ingests ?? []).find((ingest) => ingest.testRunExecutionId === execution.id);
+      execution.ingestDiagnostics = latest?.diagnostics ?? (latest?.driftedRefs?.length
+        ? { driftedRefs: latest.driftedRefs, unattributedResults: [] } : null);
+    }
+  }
+
   async findOne(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
@@ -1828,6 +1871,7 @@ export class TestRunsService {
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
+      await this.attachIngestDiagnostics([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
@@ -2566,6 +2610,7 @@ export class TestRunsService {
       const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
       execution.summary = this.computeExecutionSummary(items);
     }
+    await this.attachIngestDiagnostics(data);
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -2580,6 +2625,7 @@ export class TestRunsService {
     }
     execution.items = await this.loadExecutionItems(execution.id);
     execution.summary = this.computeExecutionSummary(execution.items);
+    await this.attachIngestDiagnostics([execution]);
     await this.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
@@ -3325,6 +3371,7 @@ export class TestRunsService {
       prepared.execution.id,
       prepared.summary,
       prepared.unmatchedTitles?.length ?? 0,
+      prepared.diagnostics,
     );
   }
 
@@ -3356,7 +3403,8 @@ export class TestRunsService {
       // must keep the execution and its GitHub check red while the summary stays honest.
       + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
-    execution.status = failCount > 0 ? 'failed' : 'completed';
+    const failed = failCount > 0 || prepared.unresolvedDrift;
+    execution.status = failed ? 'failed' : 'completed';
     if (dto.githubRunId) {
       execution.githubRunId = dto.githubRunId;
       execution.githubWorkflowUrl = dto.githubWorkflowUrl
@@ -3370,7 +3418,7 @@ export class TestRunsService {
     execution.startedAt = execution.startedAt ?? now;
     execution.callbackReceivedAt = now;
     execution.finishedAt = now;
-    await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
+    await this.publishGithubCheck(run, execution, summary, failed ? 'failure' : 'success');
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };
@@ -3666,6 +3714,16 @@ export class TestRunsService {
       return;
     }
 
+    const diagnostics = execution.ingestDiagnostics;
+    const unattributed = diagnostics?.unattributedResults ?? [];
+    const driftLines = diagnostics?.driftedRefs ?? [];
+    const byStatus = (status: string) => unattributed.filter((result) => result.status === status).length;
+    const diagnosticSummary = [
+      ...(unattributed.length ? [`Unattributed report outcomes: ${unattributed.length}. Passed: ${byStatus('passed')}, Failed: ${byStatus('failed')}, Errors: ${byStatus('error')}, Skipped: ${byStatus('skipped')}, Other: ${byStatus('other')}.`] : []),
+      ...(driftLines.length ? ['Contract drift:', ...driftLines.slice(0, 50).map((line) => `- ${line.slice(0, 1000)}`)] : []),
+      ...(driftLines.length > 50 ? [`${driftLines.length - 50} more reference warning(s). See Testsaurus for full details.`] : []),
+      ...(!driftLines.length && unattributed.length ? unattributed.slice(0, 50).map((result) => `- ${(result.tcRefId ?? result.title ?? 'Unknown result').slice(0, 1000)}: ${result.reason}`) : []),
+    ].join('\n');
     const check = await this.createOrUpdateGithubCheck(
       {
         owner: repoOwner,
@@ -3679,7 +3737,7 @@ export class TestRunsService {
         completedAt: new Date().toISOString(),
         detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
-        outputSummary: `Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`,
+        outputSummary: [`Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`, diagnosticSummary].filter(Boolean).join("\n\n"),
       },
       execution.githubCheckRunId ?? undefined,
     );
@@ -3704,28 +3762,18 @@ export class TestRunsService {
     const url = existingCheckRunId
       ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
       : `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs`;
-    const payload = existingCheckRunId
-      ? {
-          name: 'Testsaurus',
-          status: state.status,
-          conclusion: state.conclusion,
-          completed_at: state.completedAt,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        }
-      : {
-          name: 'Testsaurus',
-          head_sha: target.headSha,
-          status: state.status,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        };
+    const payload = {
+      name: 'Testsaurus',
+      ...(!existingCheckRunId ? { head_sha: target.headSha } : {}),
+      status: state.status,
+      conclusion: state.conclusion,
+      completed_at: state.completedAt,
+      details_url: state.detailsUrl,
+      output: {
+        title: state.outputTitle,
+        summary: state.outputSummary,
+      },
+    };
     const res = await fetch(url, {
       method,
       headers: this.githubService.headers(target.token),

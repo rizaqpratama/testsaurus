@@ -29,6 +29,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import IngestDiagnostics from './IngestDiagnostics';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
@@ -1814,6 +1815,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       {isResultsRoute && (
       <>
+      <IngestDiagnostics diagnostics={selectedExec?.ingestDiagnostics} />
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">

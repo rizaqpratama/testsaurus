@@ -3,6 +3,7 @@
  *
  * Uses the same service path as POST /runs/ingest, but without the HTTP/API-key
  * layer, so it can run directly against the local database.
+ * Refuses NODE_ENV=production and non-loopback DB_HOST values.
  *
  * Usage (from backend/):
  *   npx ts-node scripts/ingest-local-report.ts \
@@ -13,42 +14,29 @@
  *     [--idempotency-key local-replay-1] \
  *     [--refs SORT-2441,SORT-2450,SORT-3140]
  */
-import { NestFactory } from '@nestjs/core';
-import { readFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
-import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module';
-import { TestRunsService } from '../src/test-runs/test-runs.service';
-import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
-import { TestRunIngest } from '../src/test-runs/test-run-ingest.entity';
-import { TestRunItem } from '../src/test-runs/test-run-item.entity';
-
-function arg(name: string): string | undefined {
-  const index = process.argv.indexOf(`--${name}`);
-  if (index < 0) return undefined;
-  const value = process.argv[index + 1];
-  return value && !value.startsWith('--') ? value : undefined;
-}
-
-function flag(name: string): boolean {
-  return process.argv.includes(`--${name}`);
-}
+import {
+  assertLocalIngestEnvironment,
+  loadLocalIngestEnvironment,
+  parseLocalIngestArgs,
+  readLocalReportFile,
+} from './ingest-local-report-options';
 
 async function main(): Promise<void> {
-  const runId = Number(arg('run-id') ?? 161);
-  const filePath = arg('file');
-  if (!Number.isInteger(runId) || runId < 1) {
-    throw new Error('--run-id must be a positive integer');
-  }
-  if (!filePath) {
-    throw new Error('--file is required (JUnit XML or reports zip)');
-  }
-  const idempotencyKey = arg('idempotency-key') ?? `local-ingest-${Date.now()}`;
-  const githubRunId = arg('github-run-id');
-  const refs = (arg('refs') ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
+  const options = parseLocalIngestArgs(process.argv.slice(2));
+  loadLocalIngestEnvironment(process.env);
+  assertLocalIngestEnvironment(process.env);
+  // Validate and load the artifact before bootstrapping Nest or mutating a run.
+  const report = await readLocalReportFile(options.filePath);
+
+  // Keep application imports after all non-mutating safety checks. This lets malformed
+  // invocations fail without loading a module that can open a database connection.
+  const { NestFactory } = await import('@nestjs/core');
+  const { DataSource } = await import('typeorm');
+  const { AppModule } = await import('../src/app.module');
+  const { TestRunsService } = await import('../src/test-runs/test-runs.service');
+  const { TestRunExecution } = await import('../src/test-runs/test-run-execution.entity');
+  const { TestRunIngest } = await import('../src/test-runs/test-run-ingest.entity');
+  const { TestRunItem } = await import('../src/test-runs/test-run-item.entity');
 
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['error', 'warn'],
@@ -58,26 +46,25 @@ async function main(): Promise<void> {
     const service = app.get(TestRunsService);
     const dataSource = app.get(DataSource);
 
-    if (flag('new-execution')) {
-      await service.startNewExecution(runId);
+    if (options.newExecution) {
+      await service.startNewExecution(options.runId);
     }
 
-    const buffer = readFileSync(resolve(filePath));
     const file = {
       fieldname: 'file',
-      originalname: basename(filePath),
+      originalname: report.originalname,
       encoding: '7bit',
-      mimetype: filePath.endsWith('.zip') ? 'application/zip' : 'application/xml',
-      buffer,
-      size: buffer.length,
+      mimetype: report.mimetype,
+      buffer: report.buffer,
+      size: report.buffer.length,
     } as Express.Multer.File;
 
     await service.ingestGithubJunitFile(
-      { runId, idempotencyKey, githubRunId },
+      { runId: options.runId, idempotencyKey: options.idempotencyKey, githubRunId: options.githubRunId },
       file,
     );
 
-    const run = await service.findOne(runId);
+    const run = await service.findOne(options.runId);
     const executionId = run.currentExecutionId;
     if (!executionId) throw new Error('Run has no current execution after ingest');
     const execution = await dataSource
@@ -91,7 +78,7 @@ async function main(): Promise<void> {
     for (const item of items) {
       byStatus[item.executionStatus] = (byStatus[item.executionStatus] ?? 0) + 1;
     }
-    const refStatuses = refs.map((ref) => ({
+    const refStatuses = options.refs.map((ref) => ({
       tcRefId: ref,
       statuses: items
         .filter((item) => item.tcRefId === ref || item.tcRefId?.startsWith(`${ref}#`))
@@ -99,10 +86,10 @@ async function main(): Promise<void> {
     }));
     const ingest = await dataSource
       .getRepository(TestRunIngest)
-      .findOne({ where: { idempotencyKey } });
+      .findOne({ where: { idempotencyKey: options.idempotencyKey } });
 
     console.log(JSON.stringify({
-      runId,
+      runId: options.runId,
       execution: execution
         ? { id: execution.id, index: execution.executionIndex, status: execution.status, githubRunId: execution.githubRunId }
         : null,
@@ -117,7 +104,9 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

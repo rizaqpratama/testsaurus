@@ -1,3 +1,4 @@
+import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -18,6 +19,7 @@ export type GoogleChatIngestNotificationContext = {
   githubWorkflowUrl: string | null;
   summary: GoogleChatExecutionSummary;
   unmatchedTitleCount: number;
+  ingestDiagnostics?: TestRunIngestDiagnostics;
   rerunNumber: number;
   durationMs: number | null;
 };
@@ -160,6 +162,18 @@ export class GoogleChatNotificationService {
         decoratedText: {
           topLabel: 'Unmatched titles',
           text: `${context.unmatchedTitleCount} result title(s) could not be matched to configured test cases.`,
+          wrapText: true,
+        },
+      });
+    }
+
+    const diagnostics = context.ingestDiagnostics;
+    if (diagnostics?.driftedRefs.length || diagnostics?.unattributedResults.length) {
+      const unattributed = diagnostics.unattributedResults;
+      widgets.push({
+        decoratedText: {
+          topLabel: 'Automation report drift',
+          text: `${diagnostics.driftedRefs.length} reference warning(s). ${unattributed.length} unattributed result(s), including ${unattributed.filter((result) => result.status === 'failed' || result.status === 'error').length} failed/error result(s). Compare automation tags with the selected test case references in Testsaurus.`,
           wrapText: true,
         },
       });

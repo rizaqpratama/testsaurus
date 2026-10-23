@@ -12,7 +12,7 @@ import {
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { TestRunStatus, TestRunExecutionTrigger, ExecutionPlanSummary } from '@testsaurus/shared';
+import { TestRunStatus, TestRunExecutionTrigger, ExecutionPlanSummary, TestRunIngestDiagnostics } from '@testsaurus/shared';
 
 @Entity('test_run_executions')
 @Index(['testRunId'])
@@ -97,6 +97,9 @@ export class TestRunExecution {
 
   // Computed by the service for list/detail responses; not a column.
   summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+  // Saved with the outcome so polling sees diagnostics even while attachments upload.
+  @Column({ type: 'jsonb', nullable: true })
+  ingestDiagnostics: TestRunIngestDiagnostics | null;
   executionPlan?: ExecutionPlanSummary | null;
 
   @CreateDateColumn()

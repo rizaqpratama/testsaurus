@@ -131,6 +131,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('TestRunDetail failure details', () => {
+  it('shows persisted reference drift on the automated results page', () => {
+    const run = makeRun();
+    run.executionMode = 'automated';
+    run.currentExecution = makeExecution({status: 'failed', ingestDiagnostics: {
+      driftedRefs: ['REF#0: index_mismatch'],
+      unattributedResults: [{tcRefId: 'REF#0', title: 'row', status: 'failed', reason: 'index_mismatch'}],
+    }});
+    render(<TestRunDetail run={run} />);
+    expect(screen.getByText('Automation report drift')).toBeTruthy();
+    expect(screen.getByText('REF#0: failed (index_mismatch)')).toBeTruthy();
+  });
+
   it.each(['manual', 'automated'])('summarizes %s scenario failures while preserving the full diagnostics', (executionMode) => {
     const run = makeRun();
     run.executionMode = executionMode;

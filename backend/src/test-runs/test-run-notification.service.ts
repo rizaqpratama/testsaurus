@@ -1,3 +1,4 @@
+import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -33,6 +34,7 @@ export class TestRunNotificationService {
     executionId: number,
     summary: GoogleChatIngestNotificationContext['summary'],
     unmatchedTitleCount: number,
+    ingestDiagnostics?: TestRunIngestDiagnostics,
   ): Promise<void> {
     const config = await this.configRepo.findOne({ where: { testRunId } });
     if (!config?.enabled) {
@@ -68,6 +70,7 @@ export class TestRunNotificationService {
       githubWorkflowUrl: execution.githubWorkflowUrl,
       summary,
       unmatchedTitleCount,
+      ingestDiagnostics,
       rerunNumber: rerunNumber > 0 ? rerunNumber : 1,
       durationMs,
     };
