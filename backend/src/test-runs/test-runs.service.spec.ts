@@ -2641,6 +2641,107 @@ describe('TestRunsService', () => {
       expect(child1.executionStatus).toBe('skipped');
     });
 
+    const ingestJunitOnlyZip = async (junitXml: string, idempotencyKey: string) => {
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', junitXml);
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+    };
+    const savedIngestPayloads = () => ingestRepo.save.mock.calls
+      .map(([value]) => value as { driftedRefs?: string[] | null; unmatchedTitles?: string[] | null });
+
+    it('attributes a single outline-row result to the plain item and records contract drift instead of a synthetic skip', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-4',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_renamed_row" tcRefId="@POC-4#0"><failure message="row failed">row failed</failure></testcase></testsuite>',
+        'drift-single-row',
+      );
+
+      // Counts parity with the GitHub JUnit check: the failed row IS the item's outcome.
+      expect(plain.executionStatus).toBe('failed');
+      expect(plain.errorLog).toContain('row failed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-4#0 -> POC-4:'))).toBe(true);
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does not launder multi-row drift into skips or overwrite the item with a single row', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-5',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite>'
+        + '<testcase name="test_row_a" tcRefId="@POC-5#0"><failure>rows failed</failure></testcase>'
+        + '<testcase name="test_row_b" tcRefId="@POC-5#1"><failure>rows failed</failure></testcase>'
+        + '</testsuite>',
+        'drift-multi-row',
+      );
+
+      // Exactly one Testsaurus item exists; two rows reported for its ref cannot be
+      // attributed without guessing, so the item stays unattributed and drift is listed.
+      expect(plain.executionStatus).toBe('not_executed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-5#0:'))).toBe(true);
+      expect(drift.some((entry: string) => entry.startsWith('POC-5#1:'))).toBe(true);
+      // Unattributed failed evidence must keep the execution red (GitHub parity).
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('still synthesizes skipped when the report contains no evidence for the item ref at all', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-6',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_other_scenario" tcRefId="@OTHER-9"><skipped /></testcase></testsuite>',
+        'drift-no-evidence',
+      );
+
+      expect(plain.executionStatus).toBe('skipped');
+      expect(savedIngestPayloads().some((ingest) => Array.isArray(ingest.driftedRefs))).toBe(false);
+    });
+
+    it('keeps the first attributed outcome when a drift row conflicts with an already matched result', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-7',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite>'
+        + '<testcase name="test_plain_scenario" tcRefId="@POC-7" time="1.0"></testcase>'
+        + '<testcase name="test_renamed_row" tcRefId="@POC-7#0"><failure>row failed</failure></testcase>'
+        + '</testsuite>',
+        'drift-conflict',
+      );
+
+      // The verbatim plain result wins; the conflicting row is dropped as drift, not applied.
+      expect(plain.executionStatus).toBe('passed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-7#0:') && entry.includes('conflicts'))).toBe(true);
+    });
+
     it('maps exact duplicate/background step names by occurrence and leaves ambiguous or unknown evidence unreported', () => {
       const item = mockItem({
         snapshotStepsList: [

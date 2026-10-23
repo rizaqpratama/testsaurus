@@ -19,6 +19,10 @@ export class TestRunIngest {
   @Column({ type: 'jsonb', nullable: true })
   unmatchedTitles: string[] | null;
 
+  /** Outline-row results attributed under tag-drift between Testsaurus and automation, kept visible instead of folded into skips. */
+  @Column({ type: 'jsonb', nullable: true })
+  driftedRefs: string[] | null;
+
   @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })
   testRun: TestRun;

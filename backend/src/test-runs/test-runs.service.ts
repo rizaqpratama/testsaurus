@@ -55,6 +55,7 @@ import { TestRunNotificationService } from './test-run-notification.service';
 import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
+  collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
 } from './test-run-ingest-match';
@@ -174,6 +175,9 @@ type PreparedAutomatedIngest = {
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
+  driftedRefs?: string[];
+  /** Failed/error results that clearly occurred but could not be attributed to an item (drift); keeps execution/check outcomes red without fabricating item statuses. */
+  driftedFailureCount?: number;
   allureEmbeddedMap?: Map<string, string[]>;
 };
 
@@ -1348,6 +1352,7 @@ export class TestRunsService {
       testRunId,
       testRunExecutionId: prepared.execution?.id ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
+      driftedRefs: prepared.driftedRefs?.length ? prepared.driftedRefs : null,
     }));
   }
 
@@ -1357,6 +1362,7 @@ export class TestRunsService {
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
     duplicateTcRefIds: Set<string> = new Set(),
+    rowTcRefIdCounts: Map<string, number> = new Map(),
     embeddedMap: Map<string, string[]> = new Map(),
   ): Promise<void> {
     const executableItems = run.items.filter((item) => item.tcRefId != null);
@@ -1385,6 +1391,7 @@ export class TestRunsService {
           { tcRefId: task.resolvedTcRefId ?? task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
           executableItems,
           duplicateTcRefIds,
+          rowTcRefIdCounts,
         );
       const item = match.item as TestRunItem | null;
       if (!item) {
@@ -1503,6 +1510,7 @@ export class TestRunsService {
       parsed.zipByBasename,
       finalized.prepared.idempotencyKey!,
       collectDuplicateTcRefIds(parsed.junitResults),
+      collectRowTcRefIdCounts(parsed.junitResults),
       finalized.prepared.allureEmbeddedMap,
     );
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
@@ -1598,19 +1606,60 @@ export class TestRunsService {
     });
     const results = [...params.results, ...resolvedOutlines];
     const duplicateTcRefIds = collectDuplicateTcRefIds(results);
+    const rowTcRefIdCounts = collectRowTcRefIdCounts(results);
+    const reportedResultTokens = new Set<string>();
+    const reportedResultBaseRefs = new Set<string>();
+    for (const result of results) {
+      const normalized = tryNormalizeTcRefId(result.tcRefId);
+      if (!normalized) continue;
+      reportedResultTokens.add(normalized);
+      try {
+        reportedResultBaseRefs.add(parseTcRefId(normalized).refId);
+      } catch {
+        continue;
+      }
+    }
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
+    const driftedRefs: string[] = [];
+    let unattributedFailures = 0;
     for (const result of results) {
-      const match = matchIngestResult(result, executableItems, duplicateTcRefIds);
+      const normalizedRef = tryNormalizeTcRefId(result.tcRefId);
+      const match = matchIngestResult(result, executableItems, duplicateTcRefIds, rowTcRefIdCounts);
       const item = match.item as TestRunItem | null;
+      const countedFailure = result.status === 'failed' || result.status === 'error';
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        if (match.reason === 'index_mismatch' && normalizedRef) {
+          if (countedFailure) unattributedFailures += 1;
+          driftedRefs.push(
+            `${normalizedRef}: outline-row result could not be attributed to any selected Testsaurus item`,
+          );
+        }
         this.logger.warn(
           `prepareAutomatedIngest run#${run.id} ${match.reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
         );
         continue;
       }
 
+      if (match.reason === 'drift_index_fallback') {
+        if (matched.has(item.id)) {
+          if (countedFailure) unattributedFailures += 1;
+          driftedRefs.push(
+            `${normalizedRef}: outline-row result conflicts with a result already attributed to item ${item.tcRefId}; item outcome left unchanged`,
+          );
+          this.logger.warn(
+            `prepareAutomatedIngest run#${run.id} CONTRACT DRIFT CONFLICT result tcRefId=${result.tcRefId} would overwrite item#${item.id} (${item.tcRefId}); skipped`,
+          );
+          continue;
+        }
+        driftedRefs.push(
+          `${normalizedRef} -> ${item.tcRefId}: outline-row result attributed to the plain scenario item (contract drift between Testsaurus and automation gherkin)`,
+        );
+        this.logger.warn(
+          `prepareAutomatedIngest run#${run.id} CONTRACT DRIFT result tcRefId=${result.tcRefId} attributed to plain item#${item.id} (${item.tcRefId})`,
+        );
+      }
       this.logger.log(
         `prepareAutomatedIngest run#${run.id} MATCHED result tcRefId=${result.tcRefId ?? item.tcRefId} "${(result.title ?? '').trim()}" -> item#${item.id} (${item.tcRefId})`,
       );
@@ -1637,9 +1686,28 @@ export class TestRunsService {
 
     const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
-      if (item.executionStatus === 'not_executed') {
-        item.executionStatus = 'skipped';
+      if (item.executionStatus !== 'not_executed') continue;
+      // A selected item only becomes a synthetic skip when the report contains no evidence
+      // at all for its identity. When the report carries row-indexed results under the same
+      // ref but none could be attributed (contract drift), the evidence clearly exists —
+      // leave the status untouched and record the drift instead of laundering the row into
+      // a skipped outcome.
+      const itemRef = tryNormalizeTcRefId(item.tcRefId);
+      let hasReportedEvidence = itemRef != null && reportedResultTokens.has(itemRef);
+      if (itemRef && !hasReportedEvidence) {
+        try {
+          const parsedItemRef = parseTcRefId(itemRef);
+          if (parsedItemRef.outlineIdx == null) {
+            // Plain scenario: any row-indexed result under the same ref is evidence of an
+            // execution that could only have been the unexpanded item itself.
+            hasReportedEvidence = reportedResultBaseRefs.has(parsedItemRef.refId);
+          }
+        } catch {
+          // Unparseable item refs keep the verbatim-token check only.
+        }
       }
+      if (hasReportedEvidence) continue;
+      item.executionStatus = 'skipped';
     }
     await this.itemRepo.save(executableItems);
 
@@ -1660,8 +1728,20 @@ export class TestRunsService {
         ...unmatchedFromResults,
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
+    const driftedRefsSummary = Array.from(
+      new Set(driftedRefs.map((ref) => ref.trim()).filter((ref) => ref.length > 0)),
+    );
 
-    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap };
+    return {
+      run,
+      execution,
+      idempotencyKey,
+      summary,
+      unmatchedTitles,
+      driftedRefs: driftedRefsSummary.length ? driftedRefsSummary : undefined,
+      driftedFailureCount: unattributedFailures > 0 ? unattributedFailures : undefined,
+      allureEmbeddedMap,
+    };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -3270,7 +3350,11 @@ export class TestRunsService {
     const run = prepared.run!;
     const execution = prepared.execution!;
     const summary = prepared.summary!;
-    const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
+    const failCount = (summary.byExecutionStatus.failed ?? 0)
+      + (summary.byExecutionStatus.error ?? 0)
+      // Drifted evidence (an execution clearly happened but no selected item could carry it)
+      // must keep the execution and its GitHub check red while the summary stays honest.
+      + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
     execution.status = failCount > 0 ? 'failed' : 'completed';
     if (dto.githubRunId) {

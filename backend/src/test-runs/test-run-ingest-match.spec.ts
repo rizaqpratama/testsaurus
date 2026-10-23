@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   collectDuplicateTcRefIds,
+  collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
   type IngestMatchableItem,
@@ -169,5 +170,70 @@ describe('matchIngestResult', () => {
     );
     expect(match.item?.tcRefId).toBe('POC-3#0');
     expect(match.item?.id).toBe(11);
+  });
+});
+
+describe('collectRowTcRefIdCounts', () => {
+  it('counts row-indexed results grouped by base ref, ignoring plain or malformed refs', () => {
+    expect(collectRowTcRefIdCounts([
+      { tcRefId: '@POC-3#0' },
+      { tcRefId: 'POC-3#1' },
+      { tcRefId: 'POC-4' },
+      { tcRefId: 'POC-3#bad' },
+      {},
+    ])).toEqual(new Map([['POC-3', 2]]));
+  });
+});
+
+describe('drift fallback: outline rows reported against a plain (unexpanded) item', () => {
+  it('attributes a single reported row to a unique plain item as contract drift', () => {
+    const plain = [child(21, 'POC-3', 'plain scenario')];
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#0', title: 'renamed row' },
+      plain,
+      new Set(),
+      new Map([['POC-3', 1]]),
+    );
+    expect(match).toEqual({ item: plain[0], reason: 'drift_index_fallback' });
+  });
+
+  it('keeps index_mismatch when row counts are unknown (legacy callers)', () => {
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#0', title: 'renamed row' },
+      [child(21, 'POC-3', 'plain scenario')],
+      new Set(),
+    );
+    expect(match).toEqual({ item: null, reason: 'index_mismatch' });
+  });
+
+  it('keeps index_mismatch when several rows are reported for the same ref', () => {
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#0', title: 'renamed row' },
+      [child(21, 'POC-3', 'plain scenario')],
+      new Set(),
+      new Map([['POC-3', 2]]),
+    );
+    expect(match).toEqual({ item: null, reason: 'index_mismatch' });
+  });
+
+  it('keeps index_mismatch when the ref family mixes a plain item with a selected row', () => {
+    const mixed = [child(21, 'POC-3', 'plain scenario'), child(22, 'POC-3#1', 'row one')];
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#0', title: 'renamed row' },
+      mixed,
+      new Set(),
+      new Map([['POC-3', 1]]),
+    );
+    expect(match).toEqual({ item: null, reason: 'index_mismatch' });
+  });
+
+  it('does not rewrite an explicitly selected row as drift when it matches exactly', () => {
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#1', title: 'feed banana' },
+      [child(22, 'POC-3#1', 'feed banana')],
+      new Set(),
+      new Map([['POC-3', 1]]),
+    );
+    expect(match).toEqual({ item: child(22, 'POC-3#1', 'feed banana'), reason: 'matched' });
   });
 });
