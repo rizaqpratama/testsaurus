@@ -18,12 +18,18 @@ export default function TestRunPageTabs({
   const base = `/projects/${projectId}/test-runs/${runId}`;
   const isSettings = pathname === `${base}/settings` || pathname.startsWith(`${base}/settings/`) || pathname === `${base}/schedule`;
   const isReview = pathname === `${base}/review`;
-  const resultsParams = new URLSearchParams(searchParams.toString());
-  if (isReview) {
-    for (const key of ['q', 'page', 'limit', 'status', 'priority', 'automationTestCoverage', 'tags', 'metadata']) resultsParams.delete(key);
-  }
-  const query = resultsParams.toString();
-  const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
+  const isReports = pathname === `${base}/reports`;
+  const buildParams = new URLSearchParams();
+  const build = searchParams.get('build');
+  if (build) buildParams.set('build', build);
+  const buildQuery = buildParams.toString();
+  const resultsParams = new URLSearchParams(buildParams);
+  const executionId = searchParams.get('executionId');
+  if (executionId) resultsParams.set('executionId', executionId);
+  const resultsQuery = resultsParams.toString();
+  const resultsHref = `${base}${resultsQuery ? `?${resultsQuery}` : ''}`;
+  const reviewHref = `${base}/review${buildQuery ? `?${buildQuery}` : ''}`;
+  const reportsHref = `${base}/reports${buildQuery ? `?${buildQuery}` : ''}`;
   const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;
 
   const tabClass = (active: boolean) =>
@@ -42,14 +48,17 @@ export default function TestRunPageTabs({
     >
       <Link
         href={resultsHref}
-        className={tabClass(!isSettings && !isReview)}
-        aria-current={!isSettings && !isReview ? 'page' : undefined}
+        className={tabClass(!isSettings && !isReview && !isReports)}
+        aria-current={!isSettings && !isReview && !isReports ? 'page' : undefined}
         data-testid="test-run-tab-results"
       >
         Results
       </Link>
-      <Link href={`${base}/review`} className={tabClass(isReview)} aria-current={isReview ? 'page' : undefined} data-testid="test-run-tab-review">
+      <Link href={reviewHref} className={tabClass(isReview)} aria-current={isReview ? 'page' : undefined} data-testid="test-run-tab-review">
         Review
+      </Link>
+      <Link href={reportsHref} className={tabClass(isReports)} aria-current={isReports ? 'page' : undefined} data-testid="test-run-tab-reports">
+        Reports
       </Link>
       {showSettings && (
       <Link

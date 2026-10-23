@@ -1,5 +1,8 @@
 # Test Runs Module
 
+For build-specific native Allure reports, durable source retention and worker
+lifecycle, see [Native test run reports](test-run-reports.md).
+
 **Path**: `backend/src/test-runs/`  
 **Controller**: `TestRunsController`  
 **Service**: `TestRunsService`  

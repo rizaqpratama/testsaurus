@@ -31,6 +31,13 @@ export class TestRunExecution {
   @Column()
   executionIndex: number;
 
+  /** Fences report workers and callbacks when this build is dispatched again. */
+  @Column({ type: 'uuid', default: () => 'gen_random_uuid()' })
+  reportAttemptId: string;
+
+  @Column({ type: 'int', nullable: true })
+  reportGithubAttempt: number | null;
+
   @Column({ default: 'not_started' })
   status: TestRunStatus;
 

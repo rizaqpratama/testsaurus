@@ -9,8 +9,9 @@ import {
   Logger,
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
+import * as yaml from 'js-yaml';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -41,7 +42,7 @@ import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-a
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
 import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
-import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
+import { assertAllowedArtifactUpload, canonicalArtifactMimeType, MAX_INGEST_UPLOAD_BYTES } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
   InvalidTestCaseReferenceError,
@@ -52,6 +53,7 @@ import {
   buildRowTcRefId,
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
+import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
@@ -165,6 +167,7 @@ type GithubDispatchContext = {
   outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
   jobPlanKey: string | null;
   jobPlanYaml: string | null;
+  reportAttemptId?: string;
 };
 
 type PreparedAutomatedIngest = {
@@ -175,6 +178,7 @@ type PreparedAutomatedIngest = {
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
   allureEmbeddedMap?: Map<string, string[]>;
+  sourceDigest?: string;
 };
 
 type FinalizedAutomatedIngest = {
@@ -340,6 +344,7 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
+    @Optional() private readonly reports?: TestRunReportsService,
   ) {}
 
   /**
@@ -1347,6 +1352,8 @@ export class TestRunsService {
       idempotencyKey: prepared.idempotencyKey,
       testRunId,
       testRunExecutionId: prepared.execution?.id ?? null,
+      executionAttemptId: prepared.execution?.reportAttemptId ?? null,
+      sourceDigest: prepared.sourceDigest ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
     }));
   }
@@ -1448,6 +1455,8 @@ export class TestRunsService {
     const allureBuffers: Buffer[] = [];
     const zipByBasename = new Map<string, ZipFileEntry>();
     for (const [filename, file] of Object.entries(zip.files)) {
+      // Read the legacy aggregate once; the report parser owns the canonical copy.
+      if (filename.startsWith('nv_reports/testsaurus/')) continue;
       if (!file.dir) {
         zipByBasename.set(filename.split('/').pop()!, file);
       }
@@ -1479,6 +1488,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     parsed: ParsedReportsZip,
     idempotencyKeyHeader?: string,
+    source?: { key: string; digest: string; hasAllure: boolean },
   ): Promise<TestRun> {
     const allureOutlineResults = parsed.allureResults.filter((result) => {
       const ref = tryNormalizeTcRefId(result.tcRefId);
@@ -1489,25 +1499,94 @@ export class TestRunsService {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
-    const finalized = await this.finalizeGithubResults({
+    const input = {
       ...dto,
       results: parsed.junitResults,
       allureOutlineResults,
-    }, idempotencyKeyHeader);
+      sourceDigest: source?.digest,
+    };
+    const finalize = async (service: TestRunsService, manager?: EntityManager) => {
+      const finalized = await service.finalizeGithubResults(input, idempotencyKeyHeader, !!manager);
+      const execution = finalized.prepared.execution;
+      if (source && execution && this.reports && !finalized.prepared.existingRun) {
+        await this.reports.acceptSource(execution.id, execution.reportAttemptId, source, manager);
+      }
+      if (manager) await service.persistIngestRecord(finalized.prepared, finalized.run.id);
+      return finalized;
+    };
+    const finalized = this.reports && source
+      ? await this.dataSource.transaction(async (manager) => {
+          const run = await manager.findOne(TestRun, { where: { id: dto.runId }, lock: { mode: 'pessimistic_write' } });
+          if (!run) throw new NotFoundException('Test run not found');
+          return finalize(this.withIngestManager(manager), manager);
+        })
+      : await finalize(this);
     if (finalized.prepared.existingRun) {
+      if (this.reports && source) {
+        const record = await this.ingestRepo.findOne({ where: { idempotencyKey: finalized.prepared.idempotencyKey } });
+        if (record && !record.artifactsComplete) {
+          await this.enrichAcceptedZip(finalized, parsed);
+        }
+      }
       return finalized.run;
     }
-    await this.attachAllureArtifactsToRun(
-      finalized.run,
-      parsed.allureTasks,
-      parsed.zipByBasename,
-      finalized.prepared.idempotencyKey!,
-      collectDuplicateTcRefIds(parsed.junitResults),
-      finalized.prepared.allureEmbeddedMap,
-    );
-    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    await this.enrichAcceptedZip(finalized, parsed);
+    if (!this.reports || !source) await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (this.reports && source) {
+      await this.publishAcceptedIngestCheck(finalized);
+    }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
+  }
+
+  private async enrichAcceptedZip(finalized: FinalizedAutomatedIngest, parsed: ParsedReportsZip): Promise<void> {
+    const attach = async (service: TestRunsService, run: TestRun) => service.attachAllureArtifactsToRun(
+      run, parsed.allureTasks, parsed.zipByBasename, finalized.prepared.idempotencyKey!,
+      collectDuplicateTcRefIds(parsed.junitResults), finalized.prepared.allureEmbeddedMap,
+    );
+    if (!this.reports || !finalized.prepared.execution) return attach(this, finalized.run);
+    const execution = finalized.prepared.execution;
+    await this.dataSource.transaction(async (manager) => {
+      const run = await manager.findOne(TestRun, { where: { id: finalized.run.id }, lock: { mode: 'pessimistic_write' } });
+      const current = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: finalized.run.id }, lock: { mode: 'pessimistic_write' } });
+      if (!run || current?.reportAttemptId !== execution.reportAttemptId) return;
+      const service = this.withIngestManager(manager);
+      const historical = await service.findOne(run.id, execution.id);
+      await attach(service, historical);
+      await manager.update(TestRunIngest, { idempotencyKey: finalized.prepared.idempotencyKey }, { artifactsComplete: true });
+    });
+  }
+
+  /** Each callback gets its own repositories; concurrent ingests never swap shared state. */
+  private withIngestManager(manager: EntityManager): TestRunsService {
+    const service: TestRunsService = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
+    const repositories = {
+      runRepo: TestRun, itemRepo: TestRunItem, artifactRepo: TestRunArtifact,
+      snapshotRepo: TestRunSnapshot, ingestRepo: TestRunIngest, executionRepo: TestRunExecution,
+      automationConfigRepo: TestRunAutomationConfig, configuredTestCaseRepo: TestRunConfiguredTestCase,
+      testCaseRepo: TestCase, testSuiteRepo: TestSuite, workflowRepo: TestSuiteWorkflow, projectRepo: Project,
+    };
+    for (const [key, entity] of Object.entries(repositories)) {
+      Object.defineProperty(service, key, { value: manager.getRepository(entity), writable: false });
+    }
+    return service;
+  }
+
+  private async publishAcceptedIngestCheck(finalized: FinalizedAutomatedIngest): Promise<void> {
+    const { run, prepared } = finalized;
+    if (!prepared.execution || !prepared.summary || prepared.existingRun) return;
+    try {
+      const execution = prepared.execution;
+      const failed = (prepared.summary.byExecutionStatus.failed ?? 0) + (prepared.summary.byExecutionStatus.error ?? 0);
+      await this.publishGithubCheck(run, execution, prepared.summary, failed ? 'failure' : 'success');
+      if (execution.githubCheckRunId) {
+        await this.executionRepo.update({ id: execution.id, reportAttemptId: execution.reportAttemptId }, {
+          githubCheckRunId: execution.githubCheckRunId,
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`Accepted ingest GitHub check update failed: ${error instanceof Error ? error.message : 'unknown'}`);
+    }
   }
 
   private async ingestQaArtifact(
@@ -1521,22 +1600,62 @@ export class TestRunsService {
       throw new BadRequestException('qaReportsArtifact path is required');
     }
 
-    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
-    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader);
+    if (this.reports) {
+      const run = await this.findOne(dto.runId);
+      const execution = await this.resolveIngestExecution(run, dto);
+      const githubRunId = dto.githubRunId ?? execution.githubRunId;
+      const parts = dto.qaReportsArtifact.split('/');
+      // Producer keys are PLAN/GITHUB_RUN_ID/nv_reports.zip (or an immutable
+      // attempt descendant). Never let an execute key read another run's ZIP.
+      if (!githubRunId || parts.length < 3 || parts[1] !== githubRunId ||
+          parts.some((part) => !part || part === '.' || part === '..' || part.includes('\\'))) {
+        throw new BadRequestException('Report storage key must belong to the resolved GitHub run');
+      }
+    }
+
+    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact, MAX_INGEST_UPLOAD_BYTES);
+    const source = await this.reports?.stageSource(buffer);
+    if (dto.sourceDigest && source && dto.sourceDigest !== source.digest) {
+      throw new BadRequestException('Report source digest does not match the uploaded ZIP');
+    }
+    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader, source);
   }
 
-  /** Routes GitHub ingest to its matching execution, falling back to current. */
+  /** Correlated callbacks may target history; conflicting identities must never fall back. */
   private async resolveIngestExecution(
     run: TestRun,
-    hints: { githubRunId?: string },
+    hints: { githubRunId?: string; executionAttemptId?: string; githubRunAttempt?: number },
   ): Promise<TestRunExecution> {
+    if (hints.executionAttemptId) {
+      const execution = await this.executionRepo.findOne({
+        where: { testRunId: run.id, reportAttemptId: hints.executionAttemptId },
+      });
+      if (!execution) throw new ConflictException('Execution attempt was superseded or does not belong to this run');
+      if (execution.githubRunId && hints.githubRunId && execution.githubRunId !== hints.githubRunId) {
+        throw new ConflictException('GitHub run does not match the execution attempt');
+      }
+      if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
+        throw new ConflictException('GitHub run attempt was superseded');
+      }
+      return execution;
+    }
     if (hints.githubRunId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
       });
-      if (execution) return execution;
+      if (execution) {
+        if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
+          throw new ConflictException('GitHub run attempt was superseded');
+        }
+        return execution;
+      }
+      throw new ConflictException('GitHub run is not associated with an execution; send its executionAttemptId');
     }
-    return this.getExecutionOrCurrent(run);
+    const current = await this.getExecutionOrCurrent(run);
+    if (this.reports && current.jobPlanYaml?.includes('NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID')) {
+      throw new ConflictException('This build requires the executionAttemptId supplied in its job plan');
+    }
+    return current;
   }
 
   private async prepareAutomatedIngest(
@@ -1547,6 +1666,9 @@ export class TestRunsService {
       unmatchedTitles?: string[];
       idempotencyKey?: string;
       githubRunId?: string;
+      executionAttemptId?: string;
+      githubRunAttempt?: number;
+      sourceDigest?: string;
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -1557,7 +1679,24 @@ export class TestRunsService {
 
     const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
     if (existingIngest) {
-      return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
+      if (existingIngest.testRunId !== params.runId ||
+          (params.sourceDigest && params.sourceDigest !== existingIngest.sourceDigest) ||
+          (params.executionAttemptId && existingIngest.executionAttemptId && params.executionAttemptId !== existingIngest.executionAttemptId)) {
+        throw new ConflictException('Idempotency key already identifies a different ingest');
+      }
+      const existingRun = await this.findOne(params.runId);
+      const execution = await this.resolveIngestExecution(existingRun, params);
+      if (existingIngest.testRunExecutionId && existingIngest.testRunExecutionId !== execution.id) {
+        throw new ConflictException('Idempotency key belongs to a different execution');
+      }
+      if (existingIngest.executionAttemptId && existingIngest.executionAttemptId !== execution.reportAttemptId) {
+        throw new ConflictException('Idempotency key belongs to a superseded attempt');
+      }
+      if (params.githubRunAttempt && params.githubRunAttempt > (execution.reportGithubAttempt ?? 0)) {
+        execution.reportGithubAttempt = params.githubRunAttempt;
+        await this.executionRepo.save(execution);
+      }
+      return { existingRun, execution, idempotencyKey, sourceDigest: params.sourceDigest };
     }
 
     const run = await this.findOne(params.runId);
@@ -1566,6 +1705,27 @@ export class TestRunsService {
     }
 
     const execution = await this.resolveIngestExecution(run, params);
+    if (params.sourceDigest) {
+      const duplicate = await this.ingestRepo.findOne({ where: {
+        testRunId: run.id, testRunExecutionId: execution.id,
+        executionAttemptId: execution.reportAttemptId, sourceDigest: params.sourceDigest,
+      } });
+      if (duplicate) {
+        if (params.githubRunAttempt && params.githubRunAttempt > (execution.reportGithubAttempt ?? 0)) {
+          execution.reportGithubAttempt = params.githubRunAttempt;
+          await this.executionRepo.save(execution);
+        }
+        return { existingRun: run, execution, idempotencyKey: duplicate.idempotencyKey, sourceDigest: params.sourceDigest };
+      }
+    }
+    if (params.githubRunAttempt) execution.reportGithubAttempt = params.githubRunAttempt;
+    if (params.executionAttemptId && !execution.callbackReceivedAt &&
+        (execution.status === 'pending' || execution.status === 'running')) {
+      // Dispatch can deliver its callback before the HTTP dispatch call returns.
+      // Clear prior-attempt state here as well, before matching a partial report.
+      await this.resetExecutionItems(execution);
+      run.items = await this.loadExecutionItems(execution.id);
+    }
     if (execution.id !== run.currentExecutionId) {
       run.items = await this.loadExecutionItems(execution.id);
       run.currentExecution = execution;
@@ -1661,7 +1821,7 @@ export class TestRunsService {
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
 
-    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap };
+    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap, sourceDigest: params.sourceDigest };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -2145,7 +2305,16 @@ export class TestRunsService {
     for (const artifact of artifacts) {
       await this.storage.delete(artifact.storedName);
     }
-    await this.runRepo.remove(run);
+    if (this.reports) {
+      await this.dataSource.transaction(async (manager) => {
+        const locked = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!locked) return;
+        await this.reports.deleteRunReports(id, manager);
+        await manager.remove(locked);
+      });
+    } else {
+      await this.runRepo.remove(run);
+    }
     this.auditLog?.log('TestRun', runId, projectId, 'deleted', actor, { before });
   }
 
@@ -2853,6 +3022,20 @@ export class TestRunsService {
   }
 
   /** POSTs the workflow_dispatch. Throws before anything is persisted if GitHub rejects it. */
+  private bindReportAttempt(ctx: GithubDispatchContext, attemptId: string): GithubDispatchContext {
+    if (!ctx.jobPlanYaml || !ctx.jobPlanKey) return { ...ctx, reportAttemptId: attemptId };
+    // Snapshot YAML is already compiled; do not revalidate historical routing
+    // against today's schema while adding dispatch-only correlation metadata.
+    const document = yaml.load(ctx.jobPlanYaml) as Record<string, unknown>;
+    if (!document || typeof document !== 'object' || Array.isArray(document)) throw new BadRequestException('Invalid execution job plan');
+    const env = Array.isArray(document.env) ? document.env : [];
+    document.env = env.filter((entry) => entry && typeof entry === 'object' && !('NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID' in entry));
+    (document.env as unknown[]).push({ NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID: attemptId });
+    const jobPlanYaml = yaml.dump(document, { noRefs: true, lineWidth: 120 }).trimEnd();
+    if (jobPlanYaml.length > 50000) throw new BadRequestException('Execution job plan exceeds dispatch input size limit');
+    return { ...ctx, reportAttemptId: attemptId, jobPlanYaml };
+  }
+
   private async sendGithubDispatch(
     run: TestRun,
     ctx: GithubDispatchContext,
@@ -2911,6 +3094,8 @@ export class TestRunsService {
         throw new BadRequestException('At least one selected executable scenario row is required before dispatch');
       }
       Object.assign(execution, {
+        reportAttemptId: ctx.reportAttemptId ?? uuidv4(),
+        reportGithubAttempt: null,
         branch: ctx.branch,
         commit: ctx.commit,
         configurationVersion: ctx.configurationVersion,
@@ -2931,6 +3116,7 @@ export class TestRunsService {
         githubWorkflowUrl: null,
       });
       await em.save(execution);
+      await this.reports?.beginAttempt(execution.id, execution.reportAttemptId, em);
       await em.update(TestRun, runId, {
         status: execution.status,
         branch: execution.branch,
@@ -2952,7 +3138,7 @@ export class TestRunsService {
       execution.status = 'failed';
       execution.finishedAt = new Date();
       await em.save(execution);
-      await em.update(TestRun, runId, { status: 'failed', finishedAt: execution.finishedAt });
+      await em.update(TestRun, { id: runId, currentExecutionId: executionId }, { status: 'failed', finishedAt: execution.finishedAt });
     });
   }
 
@@ -2966,8 +3152,11 @@ export class TestRunsService {
     execution: TestRunExecution,
     ctx: GithubDispatchContext,
     actor: AuditActor,
+    correlate = true,
   ): Promise<void> {
     execution.branch = ctx.branch;
+    execution.reportAttemptId = ctx.reportAttemptId ?? uuidv4();
+    execution.reportGithubAttempt = null;
     execution.commit = ctx.commit;
     execution.configurationVersion = ctx.configurationVersion;
     execution.testSuiteWorkflowId = ctx.workflowId;
@@ -2995,7 +3184,7 @@ export class TestRunsService {
     // the request path so the UI gets its new execution immediately; polling
     // picks the ids up. Retried because a just-dispatched run often is not
     // listed yet — which also made the old inline single-shot lookup miss.
-    void this.correlateGithubRun(run.id, execution.id, ctx);
+    if (correlate) void this.correlateGithubRun(run.id, execution.id, ctx);
   }
 
   /**
@@ -3017,6 +3206,7 @@ export class TestRunsService {
       const run = await this.runRepo.findOne({ where: { id: runId } });
       const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
       if (!run || !execution) return;
+      if (ctx.reportAttemptId && ctx.reportAttemptId !== execution.reportAttemptId) return;
       // A newer dispatch may already own this execution's slot, or the ingest may
       // have landed and finished it — either way, do not overwrite.
       if (execution.githubRunId || execution.status !== 'pending') return;
@@ -3052,7 +3242,8 @@ export class TestRunsService {
 
       const freshExecution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
       if (!freshExecution) return;
-      if (freshExecution.githubRunId || freshExecution.status !== 'pending') return;
+      if (freshExecution.githubRunId || freshExecution.status !== 'pending' ||
+          freshExecution.reportAttemptId !== execution.reportAttemptId) return;
 
       if (correlated) {
         freshExecution.githubRunId = String(correlated.id);
@@ -3080,9 +3271,19 @@ export class TestRunsService {
         }
       }
 
-      await this.executionRepo.save(freshExecution);
-      const freshRun = await this.runRepo.findOne({ where: { id: runId } });
-      if (freshRun) await this.persistCurrentExecutionMirror(freshRun, freshExecution);
+      const saved = await this.executionRepo.update({
+        id: executionId, reportAttemptId: execution.reportAttemptId, status: 'pending', githubRunId: IsNull(),
+      }, {
+        githubRunId: freshExecution.githubRunId,
+        githubWorkflowUrl: freshExecution.githubWorkflowUrl,
+        githubCheckRunId: freshExecution.githubCheckRunId,
+      });
+      if (!saved.affected) return;
+      await this.runRepo.update({ id: runId, currentExecutionId: executionId, status: 'pending' }, {
+        githubRunId: freshExecution.githubRunId,
+        githubWorkflowUrl: freshExecution.githubWorkflowUrl,
+        githubCheckRunId: freshExecution.githubCheckRunId,
+      });
     } catch (err) {
       // Best-effort: ingest still resolves the execution by githubRunId sent from
       // the workflow, or falls back to the current build.
@@ -3120,6 +3321,7 @@ export class TestRunsService {
       ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution);
     }
     const execution = run.currentExecution!;
+    ctx = this.bindReportAttempt(ctx, uuidv4());
     if (reuseExisting) execution.trigger = trigger;
     await this.freezeExecutionForDispatch(id, execution.id, ctx, actor, trigger);
     try {
@@ -3168,15 +3370,41 @@ export class TestRunsService {
     if (!execution) {
       throw new BadRequestException('Test run has no execution to re-run');
     }
-    const ctx = await this.resolveGithubDispatchContext(run, actor, execution);
+    const ctx = this.bindReportAttempt(await this.resolveGithubDispatchContext(run, actor, execution), uuidv4());
 
     const before = snapshotTestRun(run);
-    await this.sendGithubDispatch(run, ctx, execution.executionIndex);
-
-    // The dispatch went out — clear this execution's previous results so the
-    // incoming ingest lands on a clean slate (closes the stale-results window).
-    await this.resetExecutionItems(execution);
-    await this.markExecutionDispatched(run, execution, ctx, actor);
+    // Reserve this attempt before dispatch can deliver a callback. The run lock
+    // is also held by ingestion/deletion, fencing old results and report workers.
+    await this.dataSource.transaction(async (manager) => {
+      const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      const locked = await manager.findOne(TestRunExecution, {
+        where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedRun || !locked) throw new NotFoundException('Execution no longer exists');
+      if (locked.status === 'pending' || locked.status === 'running' || locked.status === 'ingesting') {
+        throw new ConflictException('This execution already has an active build');
+      }
+      const service = this.withIngestManager(manager);
+      // Correlation starts only after commit and the GitHub request below.
+      await service.markExecutionDispatched(lockedRun, locked, ctx, actor, false);
+      await this.reports?.beginAttempt(locked.id, locked.reportAttemptId, manager);
+    });
+    try {
+      await this.sendGithubDispatch(run, ctx, execution.executionIndex);
+    } catch (error) {
+      await this.markDispatchFailed(id, execution.id);
+      throw error;
+    }
+    await this.dataSource.transaction(async (manager) => {
+      const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!lockedRun) return;
+      const locked = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' } });
+      // A very fast callback can already have finalized this reserved attempt.
+      if (locked?.reportAttemptId === ctx.reportAttemptId && !locked.callbackReceivedAt && locked.status === 'pending') {
+        await this.withIngestManager(manager).resetExecutionItems(locked);
+      }
+    });
+    void this.correlateGithubRun(id, execution.id, ctx);
 
     const updated = await this.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
@@ -3203,7 +3431,11 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
     if (this.isZipIngestFile(file)) {
-      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader);
+      const source = await this.reports?.stageSource(file.buffer);
+      if (dto.sourceDigest && source && dto.sourceDigest !== source.digest) {
+        throw new BadRequestException('Report source digest does not match the uploaded ZIP');
+      }
+      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader, source);
     }
     return this.ingestJunitXmlFile(
       dto,
@@ -3225,11 +3457,23 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    const finalized = await this.finalizeGithubResults(dto, idempotencyKeyHeader);
+    // A client hash without retained bytes is not a source identity.
+    const input = { ...dto, sourceDigest: undefined };
+    const finalized = this.reports
+      ? await this.dataSource.transaction(async (manager) => {
+          const lockedRun = await manager.findOne(TestRun, { where: { id: dto.runId }, lock: { mode: 'pessimistic_write' } });
+          if (!lockedRun) throw new NotFoundException('Test run not found');
+          const scoped = this.withIngestManager(manager);
+          const accepted = await scoped.finalizeGithubResults(input, idempotencyKeyHeader, true);
+          await scoped.persistIngestRecord(accepted.prepared, accepted.run.id);
+          return accepted;
+        })
+      : await this.finalizeGithubResults(input, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
-    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (this.reports) await this.publishAcceptedIngestCheck(finalized);
+    else await this.persistIngestRecord(finalized.prepared, finalized.run.id);
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
@@ -3249,8 +3493,9 @@ export class TestRunsService {
   }
 
   private async finalizeGithubResults(
-    dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[] },
+    dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[]; sourceDigest?: string },
     idempotencyKeyHeader?: string,
+    deferGithubCheck = false,
   ): Promise<FinalizedAutomatedIngest> {
     if (!dto.results?.length) {
       throw new BadRequestException('At least one GitHub ingest result is required');
@@ -3262,6 +3507,9 @@ export class TestRunsService {
       allureOutlineResults: dto.allureOutlineResults,
       unmatchedTitles: dto.unmatchedTitles,
       githubRunId: dto.githubRunId,
+      executionAttemptId: dto.executionAttemptId,
+      githubRunAttempt: dto.githubRunAttempt,
+      sourceDigest: dto.sourceDigest,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
@@ -3286,7 +3534,7 @@ export class TestRunsService {
     execution.startedAt = execution.startedAt ?? now;
     execution.callbackReceivedAt = now;
     execution.finishedAt = now;
-    await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
+    if (!deferGithubCheck) await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };

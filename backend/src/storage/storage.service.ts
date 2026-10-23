@@ -112,11 +112,22 @@ export class StorageService implements OnModuleInit {
     }
   }
 
-  async getObjectBuffer(key: string): Promise<{ buffer: Buffer; contentType: string }> {
-    const { body, contentType } = await this.getObjectStream(key);
+  async getObjectBuffer(key: string, maxBytes = Number.POSITIVE_INFINITY): Promise<{ buffer: Buffer; contentType: string }> {
+    const { body, contentType, contentLength } = await this.getObjectStream(key);
+    if (contentLength > maxBytes) {
+      body.destroy();
+      throw new Error('Stored object exceeds the allowed size');
+    }
     const chunks: Buffer[] = [];
+    let total = 0;
     for await (const chunk of body) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.length;
+      if (total > maxBytes) {
+        body.destroy();
+        throw new Error('Stored object exceeds the allowed size');
+      }
+      chunks.push(buffer);
     }
     return { buffer: Buffer.concat(chunks), contentType };
   }

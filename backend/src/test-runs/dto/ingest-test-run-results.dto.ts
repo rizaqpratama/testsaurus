@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class IngestTestResultDto {
@@ -63,6 +63,23 @@ export class IngestTestRunResultsDto {
   @IsOptional()
   @IsString()
   githubRunId?: string;
+
+  @ApiPropertyOptional({ description: 'Execution-attempt token from the dispatched Testsaurus job plan.' })
+  @IsOptional()
+  @IsUUID()
+  executionAttemptId?: string;
+
+  @ApiPropertyOptional({ description: 'GitHub run_attempt, distinct from the Testsaurus build number.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  githubRunAttempt?: number;
+
+  @ApiPropertyOptional({ description: 'SHA-256 of the uploaded ZIP; checked against retained source bytes.' })
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  sourceDigest?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -1,4 +1,12 @@
 import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
+import { CreateNativeAllureReports1791800000000 } from './migrations/1791800000000-CreateNativeAllureReports';
+import { TestRunReportSource } from '../test-run-reports/test-run-report-source.entity';
+import { TestRunReportGeneration } from '../test-run-reports/test-run-report-generation.entity';
+import { TestRunReportState } from '../test-run-reports/test-run-report-state.entity';
+import { TestRunReportScenario } from '../test-run-reports/test-run-report-scenario.entity';
+import { TestRunReportAttachment } from '../test-run-reports/test-run-report-attachment.entity';
+import { TestRunReportObject } from '../test-run-reports/test-run-report-object.entity';
+import { TestRunReportCleanupTask } from '../test-run-reports/test-run-report-cleanup.entity';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
@@ -128,6 +136,13 @@ export const DATABASE_ENTITIES = [
   TestRunConfiguredTestCase,
   TestRunNotificationConfig,
   ProjectGoogleChatNotificationSettings,
+  TestRunReportSource,
+  TestRunReportGeneration,
+  TestRunReportState,
+  TestRunReportScenario,
+  TestRunReportAttachment,
+  TestRunReportObject,
+  TestRunReportCleanupTask,
   User,
   ProjectMember,
   Role,
@@ -213,6 +228,7 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
   PersistExecutionLayoutJobIds1791700000000,
+  CreateNativeAllureReports1791800000000,
 ];
 
 export function createDatabaseOptions(

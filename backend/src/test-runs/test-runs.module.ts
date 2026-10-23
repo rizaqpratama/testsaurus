@@ -31,6 +31,7 @@ import { ProjectGoogleChatNotificationService } from './project-google-chat-noti
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
       ProjectGoogleChatNotificationSettings,
     ]),
     StorageModule,
+    TestRunReportsModule,
     AuditLogModule,
     JiraModule,
     UsersModule,

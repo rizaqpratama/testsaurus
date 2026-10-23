@@ -16,6 +16,15 @@ export class TestRunIngest {
   @Column({ nullable: true, type: 'int' })
   testRunExecutionId: number | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  executionAttemptId: string | null;
+
+  @Column({ nullable: true })
+  sourceDigest: string | null;
+
+  @Column({ default: false })
+  artifactsComplete: boolean;
+
   @Column({ type: 'jsonb', nullable: true })
   unmatchedTitles: string[] | null;
 
