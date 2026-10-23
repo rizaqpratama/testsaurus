@@ -266,8 +266,8 @@ warnings. The results page, GitHub summary and optional notification show drift 
 selected-item counts. Unattributed failures/errors affect the conclusion without being counted as
 failed selected items.
 
-See [github-workflow.md](../../ci/github-workflow.md) for the full CI contract, `_idx` effective-index
-rules, and the reference workflow example.
+See [github-workflow.md](../../ci/github-workflow.md) for the full positional-row CI contract, `_idx` retirement
+guidance, and the reference workflow example.
 
 ### `updateItem(id, dto): TestRunItem`
 

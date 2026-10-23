@@ -58,7 +58,7 @@ describe('matchIngestResult', () => {
     expect(match).toEqual({ item: null, reason: 'index_mismatch' });
   });
 
-  it('does not title-match a sibling when feature-file and Testsaurus _idx disagree', () => {
+  it('does not title-match a sibling when feature-file and Testsaurus row positions disagree', () => {
     const match = matchIngestResult(
       { tcRefId: '@POC-3#0', title: 'feed cherry' },
       outlineChildren,

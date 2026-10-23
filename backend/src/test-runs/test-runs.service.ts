@@ -1163,8 +1163,7 @@ export class TestRunsService {
       const expanded = expandScenarioOutline(extractRawContent(parent.snapshotSteps));
       for (const row of expanded?.rows ?? []) {
         const expected = Object.entries(row.exampleValues);
-        if (expected.length && expected.every(([key, value]) => values[key] === value) &&
-          (values._idx === undefined || values._idx === String(row.outlineIdx))) {
+        if (expected.length && expected.every(([key, value]) => values[key] === value)) {
           matches.push({ parentId: parent.id, outlineIdx: row.outlineIdx });
         }
       }

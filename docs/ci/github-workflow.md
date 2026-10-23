@@ -170,17 +170,18 @@ the REF part while retaining the complete token list for row-aware reporting.
 
 ### Examples-row index (`REF#IDX`)
 
-`IDX` is the canonical Examples-row index. Testsaurus and the runner must apply the same
-effective-index rule so `@REF#IDX` identifies the same child in dispatch, live reporting, and JUnit.
+`IDX` is the zero-based source position across every Examples table in the outline.
+Testsaurus, the runner and JUnit emission use that same positional identity.
 
-1. Traverse every Examples block in source order and assign a global zero-based position to each row.
-2. When a row has an `_idx` column, that explicit value overrides the global position.
-3. Explicit values must be non-negative integers in `0..rowCount-1` and unique within the outline.
-   Invalid or duplicate values are rejected when the outline is expanded.
-4. When only one side has `_idx` and the effective index differs, a well-formed `tcRefId` for that
-   ref is an **index mismatch**: the result stays unmatched, does not fall through to a title-matched
-   sibling. A selected child with no evidence for its own identity remains a genuine synthetic skip;
-   ambiguous evidence is recorded separately and keeps the execution/check red.
+Two authoring forms are supported:
+
+- Keep the full `Scenario Outline:` and let Testsaurus select rows such as `REF#0,REF#2`.
+- Flatten the desired rows into plain `Scenario:` blocks tagged explicitly with `@REF#0`, `@REF#2`.
+
+The `_idx` Examples column is retired. Remove it from existing features. If removing it would
+change a row's identity, either restore the full positional outline or flatten the selected rows
+with their original tags. Do not remove rows from a positional outline and expect later indexes
+to stay unchanged. Features that still contain `_idx` receive a migration error.
 
 `testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so the Actions list
 shows which test run and execution each build came from:
@@ -277,11 +278,11 @@ Same-key replay preserves the completed ingest rather than applying outcomes aga
 
 ### Selection and emission prerequisites
 
-Use common-base 0.3.49 with the updated runner for effective `_idx` selection. The catalog and
+Use common-base 0.3.49 with the updated runner for positional row selection. The catalog and
 selected YAML carry `feature_file`, `pytest_func_name` and `outline_idx`; pytest consumes that
 identity so duplicate rendered titles and identical Examples rows remain separately selectable.
-The producer resolves positional identity from pytest's parameter index. Invalid effective indexes
-are rejected rather than remapped.
+The producer resolves positional identity from pytest's parameter index. The internal `outline_idx`
+metadata remains; it is separate from the retired `_idx` Examples column.
 
 Automation may also flatten rows into plain `Scenario:` blocks tagged with the complete `@REF#IDX`.
 When no positional outline rows exist for a base ref, the runner selects the unique exact row tag.

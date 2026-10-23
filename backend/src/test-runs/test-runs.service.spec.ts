@@ -2591,17 +2591,17 @@ describe('TestRunsService', () => {
         .some((item: TestRunItem) => item.tcRefId === 'POC-3#0')).toBe(false);
     });
 
-    it('resolves parent-tagged Allure rows by frozen example values and explicit indices, including attachments', async () => {
+    it('resolves parent-tagged Allure rows by frozen positional example values, including attachments', async () => {
       const { parent, child0, child1, child2 } = outlineItems();
       parent.snapshotSteps = { rawContent: `Scenario Outline: Old name <fruit>
   Given I feed <fruit>
   Examples:
-    | fruit  | count | _idx |
-    | apple  | 1     | 2    |
-    | banana | 2     | 0    |
+    | fruit  | count |
+    | banana | 2     |
+    | cherry | 3     |
   Examples: more
-    | fruit  | count | _idx |
-    | cherry | 3     | 1    |` };
+    | fruit  | count |
+    | apple  | 1     |` };
       // The unselected row must not be mistaken for either selected child.
       stubOutlineIngest([parent, child0, child2]);
       artifactRepo.findOne.mockResolvedValue(null);
@@ -3121,7 +3121,7 @@ describe('TestRunsService', () => {
       expect(child2.executionStatus).toBe('skipped');
     });
 
-    it('does not fall through an _idx mismatch to a title-matched sibling', async () => {
+    it('does not fall through a row index mismatch to a title-matched sibling', async () => {
       const { parent, child1, child2 } = outlineItems();
       const selected = [parent, child1, child2];
       stubOutlineIngest(selected);
