@@ -12,7 +12,14 @@ import {
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { TestRunStatus, TestRunExecutionTrigger, ExecutionPlanSummary, TestRunIngestDiagnostics } from '@testsaurus/shared';
+import {
+  TestRunStatus,
+  TestRunExecutionTrigger,
+  ExecutionPlanSummary,
+  TestRunIngestDiagnostics,
+  type TestRunIngestHistoryEntry,
+} from '@testsaurus/shared';
+import { ApiHideProperty } from '@nestjs/swagger';
 
 @Entity('test_run_executions')
 @Index(['testRunId'])
@@ -108,13 +115,10 @@ export class TestRunExecution {
   acceptedIngestId: number | null;
 
   executionPlan?: ExecutionPlanSummary | null;
-  ingestHistory?: Array<{
-    id: number;
-    githubRunAttempt: number | null;
-    sourceDigest: string | null;
-    githubRunId: string | null;
-    createdAt: Date;
-  }>;
+
+  /** Populated by the service for API responses; not a DB column. Hidden from OpenAPI to avoid schema cycles with TestRun. */
+  @ApiHideProperty()
+  ingestHistory?: TestRunIngestHistoryEntry[];
 
   @CreateDateColumn()
   createdAt: Date;
