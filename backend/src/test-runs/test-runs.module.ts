@@ -1,5 +1,3 @@
-import { TestRunAttemptsService } from './test-run-attempts.service';
-import { TestRunAttempt } from './test-run-attempt.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from './test-run.entity';
@@ -43,7 +41,6 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
       TestRunSnapshot,
       TestRunIngest,
       TestRunExecution,
-      TestRunAttempt,
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
       TestCase,
@@ -65,7 +62,6 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
-    TestRunAttemptsService,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
     ProjectGoogleChatNotificationService,

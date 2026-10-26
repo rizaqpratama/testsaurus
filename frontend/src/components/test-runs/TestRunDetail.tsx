@@ -1333,7 +1333,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   useAutomatedRunPolling({
     enabled: capabilities.canTriggerBuild,
-    status: selectedExec?.attempts?.some((attempt) => ['reserved', 'pending'].includes(attempt.status)) ? 'running' : selectedExec?.status ?? run.status,
+    status: selectedExec?.status ?? run.status,
     isCurrentSelected,
     onPoll: pollAutomatedRun,
   });
@@ -1745,7 +1745,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </section>
         )}
 
-        {isResultsRoute && selectedExec?.attempts?.length ? <BuildAttemptHistory runId={run.id} execution={selectedExec} onFinish={isCurrentSelected && capabilities.canTriggerBuild ? pollAutomatedRun : undefined} /> : null}
+        {isResultsRoute && selectedExec?.ingestHistory?.length ? <BuildAttemptHistory runId={run.id} execution={selectedExec} /> : null}
 
         {isResultsRoute && (
           <>
@@ -1970,7 +1970,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       <ConfirmDialog
         open={githubRerunConfirmOpen}
         title={`Re-run Build #${selectedExec?.executionIndex ?? ''}`}
-        description={`This will dispatch Execution #${selectedExec?.executionIndex ?? ''} using its saved revision and job plan, filtered to its failed scenarios. Only failed/error scenarios will run. Existing passing results and earlier attempt evidence are preserved.`}
+        description={`This asks GitHub to re-run failed jobs for the linked workflow run of Build #${selectedExec?.executionIndex ?? ''}. Only failed/error scenarios should execute again. Existing passing results and earlier ingest history are preserved.`}
         confirmLabel="Re-run failed tests"
         onConfirm={handleRerunGithubConfirm}
         onCancel={() => setGithubRerunConfirmOpen(false)}

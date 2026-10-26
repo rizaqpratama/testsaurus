@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyAutomationModeToPlanEnv, buildExecutionPlanSummary, JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY } from './job-plan';
+import { applyAutomationModeToPlanEnv, buildExecutionPlanSummary } from './job-plan';
 
 describe('failed-rerun configuration contract', () => {
-  it.each(['api', 'web', 'mobile'] as const)('automatically enables attempts for %s builds, including previously disabled settings', (mode) => {
-    for (const env of [[], [{ key: JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY, value: '0' }]]) {
-      expect(applyAutomationModeToPlanEnv(env, mode)).toContainEqual({ key: JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY, value: '1' });
-    }
+  it.each(['api', 'web', 'mobile'] as const)('does not inject legacy UUID attempt markers for %s builds', (mode) => {
+    const env = applyAutomationModeToPlanEnv([], mode);
+    expect(env.some((entry) => entry.key === 'NV_QA_TESTSAURUS_ATTEMPTS')).toBe(false);
   });
   it('preserves saved phase order in build summaries and omits empty phases', () => {
     const summary = buildExecutionPlanSummary({

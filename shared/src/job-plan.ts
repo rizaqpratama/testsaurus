@@ -87,7 +87,6 @@ export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
 /** Export-only plan env key. Present on dispatched YAML, stripped on import. */
 export const JOB_PLAN_TESTSAURUS_PLAN_KEY = 'NV_QA_TESTSAURUS_PLAN';
 /** Managed protocol marker for new builds; not a user preference. */
-export const JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY = 'NV_QA_TESTSAURUS_ATTEMPTS';
 
 /** Dispatch-only per-job env key. Compiled from selected cases and job tags. */
 export const JOB_PLAN_TESTSAURUS_REFS_KEY = 'NV_QA_TESTSAURUS_REFS';
@@ -202,7 +201,6 @@ export function applyAutomationModeToPlanEnv(
     JOB_PLAN_AUTOMATION_MODE_KEY,
     'NV_QA_PROJECT_ID',
     JOB_PLAN_TESTSAURUS_PLAN_KEY,
-    JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY,
   ]);
   const editable = env.filter((entry) => !managed.has(entry.key));
   const normalized = PLAN_ENV_TEMPLATE_BY_MODE[mode].map(({ key, value: templateValue }) => {
@@ -217,7 +215,7 @@ export function applyAutomationModeToPlanEnv(
   }
   const marker = env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
   if (marker) next = upsertEnvEntry(next, marker.key, marker.value);
-  return upsertEnvEntry(next, JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY, '1');
+  return next;
 }
 
 export function applyAutomationModeToJobEnv(

@@ -1,5 +1,5 @@
+import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
 import { TrackAttemptReportFailures1793000000000 } from './migrations/1793000000000-TrackAttemptReportFailures';
-import { TestRunAttempt } from '../test-runs/test-run-attempt.entity';
 import { AddBuildAttempts1791800000000 } from './migrations/1791800000000-AddBuildAttempts';
 import { AddIngestDiagnostics1791700000002 } from './migrations/1791700000002-AddIngestDiagnostics';
 import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
@@ -129,7 +129,6 @@ export const DATABASE_ENTITIES = [
   TestRunSnapshot,
   TestRunIngest,
   TestRunExecution,
-  TestRunAttempt,
   TestRunAutomationConfig,
   TestRunConfiguredTestCase,
   TestRunNotificationConfig,
@@ -223,6 +222,7 @@ export const DATABASE_MIGRATIONS = [
   AddIngestDiagnostics1791700000002,
   AddBuildAttempts1791800000000,
   TrackAttemptReportFailures1793000000000,
+  NativeGithubIngestProvenance1793100000000,
 ];
 
 export function createDatabaseOptions(

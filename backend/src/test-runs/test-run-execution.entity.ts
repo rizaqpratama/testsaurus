@@ -1,4 +1,3 @@
-import type { TestRunAttempt } from './test-run-attempt.entity';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -19,7 +18,6 @@ import { TestRunStatus, TestRunExecutionTrigger, ExecutionPlanSummary, TestRunIn
 @Index(['testRunId'])
 @Index(['testRunId', 'executionIndex'], { unique: true })
 export class TestRunExecution {
-  attempts?: TestRunAttempt[];
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -102,7 +100,21 @@ export class TestRunExecution {
   // Saved with the outcome so polling sees diagnostics even while attachments upload.
   @Column({ type: 'jsonb', nullable: true })
   ingestDiagnostics: TestRunIngestDiagnostics | null;
+
+  @Column({ type: 'int', nullable: true })
+  lastAcceptedGithubRunAttempt: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  acceptedIngestId: number | null;
+
   executionPlan?: ExecutionPlanSummary | null;
+  ingestHistory?: Array<{
+    id: number;
+    githubRunAttempt: number | null;
+    sourceDigest: string | null;
+    githubRunId: string | null;
+    createdAt: Date;
+  }>;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -29,9 +29,6 @@ import type { SnapshotStep, StepStatus } from '@testsaurus/shared';
   where: '"tcRefId" IS NOT NULL',
 })
 export class TestRunItem {
-  @Column('uuid', { nullable: true })
-  effectiveAttemptId: string | null;
-
   @PrimaryGeneratedColumn()
   id: number;
 

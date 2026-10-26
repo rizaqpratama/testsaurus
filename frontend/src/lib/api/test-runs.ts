@@ -87,16 +87,7 @@ export const testRunsApi = {
   // Always dispatches as a new execution of the run — no execution to target.
   dispatchGithub: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
-  attemptEvidenceLinks: (id: number, executionId: number, attemptId: string) =>
-    api.get<ApiResponse<Array<{ id: number; name: string; itemId: number; url: string }>>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/evidence-links`),
-
-  finishAttempt: (id: number, executionId: number, attemptId: string) =>
-    api.post<ApiResponse<{ finished: boolean }>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/finish`, {}),
-
-  attemptReportLinks: (id: number, executionId: number, attemptId: string) =>
-    api.get<ApiResponse<{ allure: string; junit: string } | null>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/report-links`),
-
-  // Retries only failures in the current execution, retaining earlier attempt evidence.
+  // Retries only failures in the current execution via GitHub failed-jobs rerun.
   rerunGithub: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
 

@@ -10,11 +10,11 @@ import { TestRunItem } from './test-run-item.entity';
 
 @Entity('test_run_artifacts')
 export class TestRunArtifact {
-  @Column('uuid', { nullable: true })
-  executionAttemptId: string | null;
-
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Column({ type: 'int', nullable: true })
+  testRunIngestId: number | null;
 
   @Column()
   testRunItemId: number;

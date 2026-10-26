@@ -21,7 +21,6 @@ import {
   JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS,
   JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
-  JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY,
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
   DEFAULT_GITHUB_BRANCH,
@@ -73,7 +72,7 @@ const TEST_DATA_ENV_KEY = 'NV_QA_TEST_DATA';
 
 
 function visiblePlanEnv(entries: JobPlanEnvEntry[]) {
-  const hidden = new Set(['NV_QA_PROJECT_ID', 'NV_QA_AUTOMATION_MODE', JOB_PLAN_TESTSAURUS_PLAN_KEY, JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY]);
+  const hidden = new Set(['NV_QA_PROJECT_ID', 'NV_QA_AUTOMATION_MODE', JOB_PLAN_TESTSAURUS_PLAN_KEY]);
   return entries.filter((entry) => !hidden.has(entry.key));
 }
 

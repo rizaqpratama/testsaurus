@@ -30,9 +30,8 @@ export function AutomatedRunActions({
   failedCount = 0,
   isCurrentSelected = true,
 }: AutomatedRunActionsProps) {
-  const activeAttempt = selectedExecution?.attempts?.some((attempt) => ['reserved', 'pending'].includes(attempt.status));
-  const githubTriggerBusy = dispatchingGithub || rerunningGithub || activeAttempt;
-  const canRetry = !!selectedExecution?.commit && !!selectedExecution?.attempts?.length;
+  const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
       <Button
@@ -54,7 +53,7 @@ export function AutomatedRunActions({
           className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
           disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
-          title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build to capture the source revision and rerun history'}
+          title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
           data-testid="github-rerun-btn"
         >
           <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -118,12 +117,11 @@ export function ManualRunActions({
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant="cta"
       onClick={onStart}
       disabled={starting}
-      data-testid="start-execution-btn"
     >
-      {starting ? 'Starting…' : 'Start New Execution'}
+      {starting ? 'Starting...' : 'Start execution'}
     </Button>
   );
 }

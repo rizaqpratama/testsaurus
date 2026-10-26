@@ -4,9 +4,6 @@ import { TestRun } from './test-run.entity';
 
 @Entity('test_run_ingests')
 export class TestRunIngest {
-  @Column('uuid', { nullable: true })
-  executionAttemptId: string | null;
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -19,6 +16,18 @@ export class TestRunIngest {
 
   @Column({ nullable: true, type: 'int' })
   testRunExecutionId: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  githubRunAttempt: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  sourceDigest: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  githubRunId: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  rawArtifactKey: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
   unmatchedTitles: string[] | null;

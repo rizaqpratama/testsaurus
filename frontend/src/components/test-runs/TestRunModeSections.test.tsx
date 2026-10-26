@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutomatedBuildStatus, AutomatedRunActions } from './TestRunModeSections';
 
 afterEach(cleanup);
-const execution = { id: 100, executionIndex: 3, status: 'failed', commit: 'saved-sha', jobPlanYaml: 'NV_QA_TESTSAURUS_ATTEMPTS: 1', attempts: [{ status: 'completed' }] } as any;
+const execution = { id: 100, executionIndex: 3, status: 'failed', commit: 'saved-sha', githubRunId: '900', jobPlanYaml: 'NV_QA_TESTSAURUS_PLAN: 1' } as any;
 function actions(overrides: Record<string, unknown> = {}) {
   return {
     effectiveStatus: 'completed' as const,

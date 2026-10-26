@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, ValidateNested } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class IngestTestResultDto {
@@ -56,14 +56,19 @@ export class IngestTestResultDto {
 export class IngestTestRunResultsDto {
   @ApiPropertyOptional()
   @IsOptional()
-  @IsUUID()
-  executionAttemptId?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @Type(() => Number)
   @IsInt()
   executionId?: number;
+
+  @ApiPropertyOptional({
+    description: 'Native GitHub workflow run attempt (GITHUB_RUN_ATTEMPT). Initial execution is 1.',
+    example: 2,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  githubRunAttempt?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -127,4 +132,11 @@ export class IngestTestRunResultsDto {
   @IsString()
   @IsNotEmpty()
   qaReportsArtifact?: string;
+
+  @ApiPropertyOptional({
+    description: 'Internal storage key for retained raw report bytes (set during zip ingest).',
+  })
+  @IsOptional()
+  @IsString()
+  rawArtifactKey?: string;
 }
