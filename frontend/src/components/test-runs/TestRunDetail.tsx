@@ -1,7 +1,6 @@
 'use client';
 
 import { Badge } from '@/components/ui/Badge';
-import { BuildAttemptHistory } from './BuildAttemptHistory';
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
@@ -1745,8 +1744,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </section>
         )}
 
-        {isResultsRoute && selectedExec?.ingestHistory?.length ? <BuildAttemptHistory runId={run.id} execution={selectedExec} /> : null}
-
         {isResultsRoute && (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -1825,7 +1822,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       {isResultsRoute && (
       <>
-      <IngestDiagnostics diagnostics={selectedExec?.ingestDiagnostics} projectId={run.projectId} testRunId={run.id} items={run.items} />
+      <IngestDiagnostics key={selectedExec?.id ?? 'current'} diagnostics={selectedExec?.ingestDiagnostics} projectId={run.projectId} testRunId={run.id} items={run.items} />
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">

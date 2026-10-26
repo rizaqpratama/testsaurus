@@ -64,6 +64,17 @@ export function AutomatedRunActions({
   );
 }
 
+/** Use reported GitHub identity; ingest count is not a workflow attempt number. */
+function reportedRunAttempt(execution: TestRunExecution | null): number | null {
+  const accepted = execution?.lastAcceptedGithubRunAttempt;
+  if (typeof accepted === 'number' && Number.isSafeInteger(accepted) && accepted > 0) return accepted;
+  return (execution?.ingestHistory ?? []).reduce<number | null>((latest, entry) => {
+    const attempt = entry.githubRunAttempt;
+    if (typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || attempt < 1) return latest;
+    return Math.max(latest ?? 1, attempt);
+  }, null);
+}
+
 export function AutomatedBuildStatus({
   execution,
   effectiveStatus,
@@ -79,6 +90,7 @@ export function AutomatedBuildStatus({
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
     : fallbackLabel;
+  const attempt = reportedRunAttempt(execution);
 
   return (
     <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
@@ -89,6 +101,9 @@ export function AutomatedBuildStatus({
         className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
+        {attempt != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
+          {attempt === 1 ? 'First run' : `Re-run #${attempt}`}{' · '}
+        </span>}
         {label}
       </span>
       {execution?.githubWorkflowUrl && (

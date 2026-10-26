@@ -72,6 +72,31 @@ describe('GitHub build action group', () => {
 
 describe('Automated status pill', () => {
   it.each([
+    [1, 'completed', 'Completed', 'First run · Completed'],
+    [2, 'failed', 'Failed', 'Re-run #2 · Failed'],
+    [3, 'running', 'Running', 'Re-run #3 · Running'],
+  ] as const)('shows native attempt %s alongside its %s status', (attempt, effectiveStatus, fallbackLabel, expected) => {
+    render(<AutomatedBuildStatus execution={{ ...execution, lastAcceptedGithubRunAttempt: attempt }} effectiveStatus={effectiveStatus} inFlight={effectiveStatus === 'running'} fallbackLabel={fallbackLabel} />);
+    expect(screen.getByRole('status').textContent).toBe(expected);
+    expect(screen.queryByText(/Digest:/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Workflow run attempts' })).toBeNull();
+  });
+
+  it('uses the accepted attempt, with native history as a fallback, for the selected build', () => {
+    const history = [{ githubRunAttempt: 3 }, { githubRunAttempt: 1 }, { githubRunAttempt: 2 }];
+    const view = render(<AutomatedBuildStatus execution={{ ...execution, ingestHistory: history }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByRole('status').textContent).toBe('Re-run #3 · Failed');
+    view.rerender(<AutomatedBuildStatus execution={{ ...execution, lastAcceptedGithubRunAttempt: 2, ingestHistory: history }} effectiveStatus="completed" inFlight={false} fallbackLabel="Completed" />);
+    expect(screen.getByRole('status').textContent).toBe('Re-run #2 · Completed');
+  });
+
+  it('does not infer an attempt number from legacy report count', () => {
+    render(<AutomatedBuildStatus execution={{ ...execution, ingestHistory: [{ githubRunAttempt: null }, { githubRunAttempt: null }] }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByRole('status').textContent).toBe('Failed');
+    expect(screen.queryByTestId('github-run-attempt')).toBeNull();
+  });
+
+  it.each([
     ['pending', 'Waiting for GitHub results'],
     ['running', 'Running'],
     ['ingesting', 'Receiving results'],

@@ -1,8 +1,12 @@
+'use client';
+
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import type { TestRunIngestDiagnostics, TestRunItem } from '@/types';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import { Separator } from '@/components/ui/Separator';
 import { baseReportedRef, buildIngestDriftIssues, DRIFT_GUIDANCE } from '@/lib/ingest-diagnostics';
 
 type SelectedItem = Pick<TestRunItem, 'tcRefId' | 'testCaseId'>;
@@ -14,7 +18,12 @@ interface Props {
   items?: readonly SelectedItem[];
 }
 
-function ReferenceList({ label, refs, items, projectId }: {
+function ReferenceList({
+  label,
+  refs,
+  items,
+  projectId,
+}: {
   label: string;
   refs: string[];
   items: readonly SelectedItem[];
@@ -25,15 +34,24 @@ function ReferenceList({ label, refs, items, projectId }: {
     <ul className="flex flex-wrap gap-x-3 gap-y-1">
       {refs.map((ref) => {
         const base = baseReportedRef(ref);
-        const caseIds = new Set(items.filter((item) => item.tcRefId && baseReportedRef(item.tcRefId) === base).map((item) => item.testCaseId));
+        const caseIds = new Set(
+          items.filter((item) => item.tcRefId && baseReportedRef(item.tcRefId) === base).map((item) => item.testCaseId),
+        );
         const caseId = caseIds.size === 1 ? [...caseIds][0] : null;
         return (
           <li key={ref} className="min-w-0 break-all font-mono text-xs">
             {projectId && caseId ? (
-              <Link href={`/projects/${projectId}/test-cases/${caseId}`} prefetch={false} className="text-[var(--primary)] underline underline-offset-2" aria-label={`Open ${ref} test case`}>
+              <Link
+                href={`/projects/${projectId}/test-cases/${caseId}`}
+                prefetch={false}
+                className="text-[var(--primary)] underline underline-offset-2"
+                aria-label={`Open ${ref} test case`}
+              >
                 {ref}
               </Link>
-            ) : <span>{ref}</span>}
+            ) : (
+              <span>{ref}</span>
+            )}
           </li>
         );
       })}
@@ -43,78 +61,178 @@ function ReferenceList({ label, refs, items, projectId }: {
     <div className="flex flex-col gap-1">
       {refs.length > 6 ? (
         <details>
-          <summary className="cursor-pointer text-xs font-medium">{label} ({refs.length})</summary>
+          <summary className="cursor-pointer text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ring)]">
+            {label} ({refs.length})
+          </summary>
           <div className="mt-2">{references}</div>
         </details>
-      ) : <><span className="text-xs font-medium">{label}</span>{references}</>}
+      ) : (
+        <>
+          <span className="text-xs font-medium">{label}</span>
+          {references}
+        </>
+      )}
     </div>
   );
 }
 
 export default function IngestDiagnostics({ diagnostics, projectId, testRunId, items = [] }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
   const driftedRefs = diagnostics?.driftedRefs ?? [];
   const unattributedResults = diagnostics?.unattributedResults ?? [];
   if (!driftedRefs.length && !unattributedResults.length) return null;
   const issues = buildIngestDriftIssues({ driftedRefs, unattributedResults });
-  const failures = unattributedResults.filter((result) => result.status === 'failed' || result.status === 'error').length;
-  const attributed = issues.find((issue) => issue.kind === 'attributed');
+  const failures = unattributedResults.filter(
+    (result) => result.status === 'failed' || result.status === 'error',
+  ).length;
+  const hasUnresolvedIssues = issues.some((issue) => issue.kind !== 'attributed');
   return (
-    <section aria-label="Automation report drift" className="flex min-w-0 flex-col gap-2">
-      <Alert variant={unattributedResults.length ? 'destructive' : 'default'}>
-        <AlertTriangle aria-hidden="true" />
-        <AlertTitle className="col-start-2">Automation report drift</AlertTitle>
-        <AlertDescription className="col-start-2 flex flex-col gap-1">
-          <div>{unattributedResults.length
-            ? `${unattributedResults.length} reported ${unattributedResults.length === 1 ? 'result could' : 'results could'} not be matched to selected test cases. ${failures} failed or errored. These outcomes are preserved in the diagnostics.`
-            : 'The report contains reference differences that need review.'}
-          </div>
-          {attributed && <div>{attributed.refs.length} {attributed.refs.length === 1 ? 'reference was' : 'references were'} matched despite different scenario definitions. Their reported outcomes were kept.</div>}
-          <div>Review the action items below to resolve the differences.</div>
-        </AlertDescription>
-      </Alert>
+    <section
+      aria-label="Report review"
+      className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--card)]"
+    >
+      <div className="flex flex-col items-start gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <Alert className="min-w-0 grid-cols-[auto_1fr] gap-x-3 border-0 p-0 [&>svg]:row-span-2 [&>svg]:size-4">
+          <AlertTriangle aria-hidden="true" style={{ color: hasUnresolvedIssues ? 'var(--destructive)' : undefined }} />
+          <AlertTitle className="col-start-2">{hasUnresolvedIssues ? 'Results may be incomplete' : 'Test definitions differ'}</AlertTitle>
+          <AlertDescription className="col-start-2">
+            {unattributedResults.length
+              ? `${unattributedResults.length} report ${unattributedResults.length === 1 ? 'entry couldn’t' : 'entries couldn’t'} be matched.`
+              : hasUnresolvedIssues
+                ? 'Some selected tests need a reporting check.'
+                : 'Reported outcomes were kept. Review the test definitions.'}
+          </AlertDescription>
+        </Alert>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? 'Hide issues' : `View ${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`}
+          {expanded ? (
+            <ChevronUp data-icon="inline-end" aria-hidden="true" />
+          ) : (
+            <ChevronDown data-icon="inline-end" aria-hidden="true" />
+          )}
+        </Button>
+      </div>
 
-      <details className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--card)] px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium text-[var(--foreground)]">
-          Review {issues.length} action {issues.length === 1 ? 'item' : 'items'}
-        </summary>
-        <ol className="mt-4 flex flex-col gap-4">
-          {issues.map((issue) => {
-            const guidance = DRIFT_GUIDANCE[issue.kind];
-            const bases = new Set(issue.refs.map(baseReportedRef));
-            const selectedRefs = [...new Set(items.flatMap((item) => item.tcRefId && bases.has(baseReportedRef(item.tcRefId)) ? [item.tcRefId] : []))];
-            return (
-              <li key={issue.kind} className="flex min-w-0 flex-col gap-2 border-b border-[var(--hairline)] pb-4 last:border-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--foreground)]">{guidance.title}</h3>
-                  {issue.resultCount > 0 && <Badge variant="outline">{issue.resultCount} reported {issue.resultCount === 1 ? 'result' : 'results'}</Badge>}
-                  {issue.failureCount > 0 && <Badge variant="destructive">{issue.failureCount} failed or errored</Badge>}
-                </div>
-                <p className="text-sm text-[var(--muted-foreground)]">{guidance.explanation}</p>
-                <p className="text-sm text-[var(--foreground)]"><span className="font-medium">What to do: </span>{guidance.action}</p>
-                <ReferenceList label="Reported references" refs={issue.refs} items={items} projectId={projectId} />
-                {issue.titles.length > 0 && <div className="text-xs text-[var(--muted-foreground)]">Reported scenarios: {issue.titles.join('; ')}</div>}
-                {['index_mismatch', 'attributed', 'attempt_selection_mismatch'].includes(issue.kind) && (
-                  <ReferenceList label={issue.kind === 'attributed' ? 'Matched in this build' : 'Selected in this build'} refs={issue.kind === 'attributed' ? issue.matchedRefs : selectedRefs} items={items} projectId={projectId} />
+      <div id={panelId} hidden={!expanded} className="px-4 pb-4">
+        {expanded && (
+          <>
+            <Separator className="h-px w-full" />
+            <ol className="flex flex-col">
+              {issues.map((issue) => {
+                const guidance = DRIFT_GUIDANCE[issue.kind];
+                const bases = new Set(issue.refs.map(baseReportedRef));
+                const selectedRefs = [
+                  ...new Set(
+                    items.flatMap((item) =>
+                      item.tcRefId && bases.has(baseReportedRef(item.tcRefId)) ? [item.tcRefId] : [],
+                    ),
+                  ),
+                ];
+                return (
+                  <li key={issue.kind} className="min-w-0">
+                    <div className="grid min-w-0 gap-3 py-4 md:grid-cols-2 md:gap-6">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h3 className="text-sm font-semibold text-[var(--foreground)]">{guidance.title}</h3>
+                          {issue.resultCount > 0 && (
+                            <span className="text-xs tabular-nums text-[var(--muted-foreground)]">
+                              {issue.resultCount} {issue.resultCount === 1 ? 'entry' : 'entries'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-[var(--muted-foreground)]">{guidance.explanation}</p>
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-2">
+                        <p className="text-sm text-[var(--foreground)]">{guidance.nextStep}</p>
+                        <ReferenceList
+                          label="Reported test IDs"
+                          refs={issue.refs}
+                          items={items}
+                          projectId={projectId}
+                        />
+                        {issue.titles.length > 0 && (
+                          <details className="text-xs text-[var(--muted-foreground)]">
+                            <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ring)]">
+                              Affected scenarios ({issue.titles.length})
+                            </summary>
+                            <div className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">
+                              {issue.titles.join('\n')}
+                            </div>
+                          </details>
+                        )}
+                        {['index_mismatch', 'attributed', 'attempt_selection_mismatch'].includes(issue.kind) && (
+                          <ReferenceList
+                            label={issue.kind === 'attributed' ? 'Matched in this build' : 'Selected in this build'}
+                            refs={issue.kind === 'attributed' ? issue.matchedRefs : selectedRefs}
+                            items={items}
+                            projectId={projectId}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    <Separator className="h-px w-full" />
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="mt-3 text-xs text-[var(--muted-foreground)]">
+              {unattributedResults.length ? 'Unmatched entries are kept for review. ' : 'Reported outcomes are kept. '}
+              Verify reporting changes in a new build.
+              {projectId && testRunId && (
+                <>
+                  {' '}
+                  <Link
+                    href={`/projects/${projectId}/test-runs/${testRunId}/settings`}
+                    className="text-[var(--primary)] underline underline-offset-2"
+                  >
+                    Review next build settings
+                  </Link>
+                </>
+              )}
+            </p>
+
+            <details className="mt-4 text-xs text-[var(--muted-foreground)]">
+              <summary className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ring)]">
+                Details for automation maintainers
+              </summary>
+              <div className="mt-3 flex flex-col gap-3">
+                {unattributedResults.length > 0 && (
+                  <p>
+                    {failures} of {unattributedResults.length} unmatched report entries failed or errored. These are
+                    report entries, not additional selected test cases.
+                  </p>
                 )}
-              </li>
-            );
-          })}
-        </ol>
-        <p className="mt-4 text-sm text-[var(--muted-foreground)]">
-          Verify the correction in a new build after updating the automation or selection. This build keeps its original results and diagnostics.
-          {projectId && testRunId && <>{' '}<Link href={`/projects/${projectId}/test-runs/${testRunId}/settings`} className="text-[var(--primary)] underline underline-offset-2">Review next build settings</Link></>}
-        </p>
-      </details>
-
-      <details className="px-1 text-xs text-[var(--muted-foreground)]">
-        <summary className="cursor-pointer">Technical details</summary>
-        <ul className="mt-2 flex list-disc flex-col gap-1 break-words pl-4">
-          {driftedRefs.map((ref, index) => <li key={`drift-${index}`}>{ref}</li>)}
-          {unattributedResults.map((result, index) => (
-            <li key={`result-${index}`}>{result.tcRefId ?? result.title ?? 'Unidentified result'}: {result.status} ({result.reason})</li>
-          ))}
-        </ul>
-      </details>
+                {issues.map((issue) => (
+                  <p key={issue.kind}>
+                    <span className="font-medium text-[var(--foreground)]">{DRIFT_GUIDANCE[issue.kind].title}: </span>
+                    {DRIFT_GUIDANCE[issue.kind].action}
+                  </p>
+                ))}
+                <pre
+                  className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs"
+                  aria-label="Raw report diagnostics"
+                >
+                  {[
+                    ...driftedRefs,
+                    ...unattributedResults.map(
+                      (result) =>
+                        `${result.tcRefId ?? result.title ?? 'Unidentified result'}: ${result.status} (${result.reason})`,
+                    ),
+                  ].join('\n')}
+                </pre>
+              </div>
+            </details>
+          </>
+        )}
+      </div>
     </section>
   );
 }

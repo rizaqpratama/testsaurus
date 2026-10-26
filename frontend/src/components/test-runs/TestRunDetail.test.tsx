@@ -131,6 +131,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('TestRunDetail failure details', () => {
+  it('shows the current rerun in build controls without a separate attempt log', () => {
+    const run = makeRun();
+    run.executionMode = 'automated';
+    run.currentExecution = makeExecution({ status: 'failed', lastAcceptedGithubRunAttempt: 2, ingestHistory: [
+      { id: 1, githubRunAttempt: 1, githubRunId: '900', sourceDigest: 'first-digest', createdAt: '2026-01-01T00:00:00Z' },
+      { id: 2, githubRunAttempt: 2, githubRunId: '900', sourceDigest: 'second-digest', createdAt: '2026-01-02T00:00:00Z' },
+    ] });
+    render(<TestRunDetail run={run} />);
+    expect(within(screen.getByRole('region', { name: 'Build controls' })).getByRole('status').textContent).toBe('Re-run #2 · Failed');
+    expect(screen.queryByRole('region', { name: 'Workflow run attempts' })).toBeNull();
+    expect(screen.queryByText(/Digest:/)).toBeNull();
+  });
+
   it('shows persisted reference drift on the automated results page', () => {
     const run = makeRun();
     run.executionMode = 'automated';
@@ -139,8 +152,10 @@ describe('TestRunDetail failure details', () => {
       unattributedResults: [{tcRefId: 'REF#0', title: 'row', status: 'failed', reason: 'index_mismatch'}],
     }});
     render(<TestRunDetail run={run} />);
-    expect(screen.getByText('Automation report drift')).toBeTruthy();
-    expect(screen.getByText('REF#0: failed (index_mismatch)')).toBeTruthy();
+    expect(screen.getByText('Results may be incomplete')).toBeTruthy();
+    expect(screen.queryByLabelText('Raw report diagnostics')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View 1 issue' }));
+    expect(screen.getByLabelText('Raw report diagnostics').textContent).toContain('REF#0: failed (index_mismatch)');
   });
 
   it.each(['manual', 'automated'])('summarizes %s scenario failures while preserving the full diagnostics', (executionMode) => {
