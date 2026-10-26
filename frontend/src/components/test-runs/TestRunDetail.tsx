@@ -1462,6 +1462,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+      await pollAutomatedRun();
     } finally {
       setDispatchingGithub(false);
     }
@@ -1479,6 +1480,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+      await pollAutomatedRun();
     } finally {
       setRerunningGithub(false);
       setGithubRerunConfirmOpen(false);
@@ -1743,7 +1745,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </section>
         )}
 
-        {isResultsRoute && selectedExec?.attempts?.length ? <BuildAttemptHistory runId={run.id} execution={selectedExec} /> : null}
+        {isResultsRoute && selectedExec?.attempts?.length ? <BuildAttemptHistory runId={run.id} execution={selectedExec} onFinish={isCurrentSelected && capabilities.canTriggerBuild ? pollAutomatedRun : undefined} /> : null}
 
         {isResultsRoute && (
           <>

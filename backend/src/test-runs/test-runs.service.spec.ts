@@ -91,7 +91,7 @@ const retryPlan = (refs = 'REF-5') => serializeJobPlanDispatchYaml('QAFM-HDFE', 
   ] }] }],
 }, { requireJobTags: false });
 const retryExecution = () => mockExecution({ id: 100, executionIndex: 3, status: 'failed', branch: 'main', commit: 'saved-sha', jobPlanKey: 'QAFM-HDFE', jobPlanYaml: retryPlan() });
-const attemptService = { list: vi.fn().mockResolvedValue([]), reserve: vi.fn().mockResolvedValue({ id: 'c8299b18-a892-44a5-9363-167b1238cdf0', attemptNumber: 1 }), markDispatch: vi.fn().mockResolvedValue(undefined) };
+const attemptService = { list: vi.fn().mockResolvedValue([]), reserve: vi.fn().mockResolvedValue({ id: 'c8299b18-a892-44a5-9363-167b1238cdf0', attemptNumber: 1 }), markDispatch: vi.fn().mockResolvedValue(undefined), get: vi.fn(), complete: vi.fn(), interrupt: vi.fn() };
 
 const makeRepo = () => {
     const qb = {
@@ -286,6 +286,46 @@ describe('TestRunsService', () => {
     await expect(service.ingestGithubResults({ runId: 1, idempotencyKey: 'legacy', results: [{ tcRefId: 'REF-5', status: 'passed' }] }))
       .rejects.toThrow('requires executionId and executionAttemptId');
     expect(itemRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a JSON attempt callback before accepting outcomes without a raw bundle', async () => {
+    await expect(service.ingestGithubResults({ runId: 1, executionId: 100,
+      executionAttemptId: 'c8299b18-a892-44a5-9363-167b1238cdf0', sourceDigest: 'a'.repeat(64),
+      results: [{ tcRefId: 'REF-5', status: 'passed' }],
+    })).rejects.toThrow('require a raw reports ZIP');
+    expect(itemRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('requires raw evidence at the attempt persistence boundary', async () => {
+    const attempts = new TestRunAttemptsService(dataSource as unknown as DataSource);
+    await expect(attempts.complete('attempt-id', 1, 100, 'digest', [], {}, () => {},
+      () => ({ byExecutionStatus: {} }))).rejects.toThrow('require a stored raw report bundle');
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps embedded-step statuses and attachments when accepting an attempt ZIP', async () => {
+    const item = mockItem({ snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }] } as any);
+    const run = mockRun({ executionMode: 'automated', items: [item] });
+    vi.spyOn(service, 'findOne').mockResolvedValue(run);
+    attemptService.get.mockResolvedValue({ id: 'attempt-id', attemptNumber: 1, selectedRefs: ['REF-5'] });
+    attemptService.complete.mockImplementation(async (_id, _runId, _executionId, _digest, results, _provenance, apply) => {
+      apply(item, results[0]);
+      return { applied: false };
+    });
+    testCaseRepo.find.mockResolvedValue([{ title: 'Save form', content: 'Scenario: Save form\n  Given I submit the form' }]);
+    const attach = vi.spyOn(service as any, 'attachAllureArtifactsToRun').mockResolvedValue(undefined);
+    const zip = new JSZip();
+    zip.file('junit.xml', '<testsuite><testcase name="Embedded" tcRefId="@REF-5"/></testsuite>');
+    zip.file('embedded-result.json', JSON.stringify({ uuid: 'embedded', name: 'Embedded', status: 'passed',
+      labels: [{ name: 'testsaurus.ref', value: '@REF-5' }],
+      steps: [{ name: 'Given I submit the form', status: 'passed' }],
+    }));
+    await service.ingestGithubJunitFile({ runId: 1, executionId: 100, executionAttemptId: 'attempt-id' }, {
+      originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+    } as Express.Multer.File);
+    expect(item.stepStatuses).toEqual([expect.objectContaining({ index: 0, status: 'passed', stepName: 'Given I submit the form' })]);
+    expect(attach.mock.calls[0][6]).toEqual(new Map([['save form', ['Given I submit the form']]]));
+    expect(attemptService.complete.mock.calls[attemptService.complete.mock.calls.length - 1][5].qaReportsArtifact).toMatch(/raw\.zip$/);
   });
 
   describe('findByProject()', () => {
@@ -1990,7 +2030,7 @@ describe('TestRunsService', () => {
       expect(executionRepo.save).not.toHaveBeenCalled();
     });
 
-    it('rerunGithubBuild leaves results intact when the dispatch is rejected', async () => {
+    it.each(['rejected', 'uncertain'])('rerunGithubBuild leaves results intact when dispatch is %s', async (outcome) => {
       const run = mockRun({
         id: 1,
         executionMode: 'automated',
@@ -2013,11 +2053,16 @@ describe('TestRunsService', () => {
         defaultBranch: 'main',
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
-      global.fetch = vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
+      const correlate = vi.spyOn(service as any, 'correlateGithubRun').mockResolvedValue(undefined);
+      global.fetch = outcome === 'uncertain'
+        ? vi.fn().mockRejectedValue(new Error('transport timeout'))
+        : vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
 
       await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(
-        /GitHub workflow dispatch failed/,
+        outcome === 'uncertain' ? /transport timeout/ : /GitHub workflow dispatch failed/,
       );
+      if (outcome === 'uncertain') expect(correlate).toHaveBeenCalledWith(1, 100, expect.objectContaining({ executionAttemptId: expect.any(String) }));
+      else expect(attemptService.markDispatch).toHaveBeenCalledWith(expect.any(String), 'rejected');
       expect(storage.delete).not.toHaveBeenCalled();
       expect(executionRepo.save).not.toHaveBeenCalled();
     });

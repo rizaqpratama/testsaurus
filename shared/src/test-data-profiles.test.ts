@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTestDataProfileNameOptions, sortTestDataProfileNames } from './index';
+import { buildTestDataProfileNameOptions, sortTestDataProfileNames } from '@testsaurus/shared';
 
 describe('test data profile helpers', () => {
   it('sortTestDataProfileNames puts default first', () => {

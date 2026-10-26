@@ -7,8 +7,13 @@ import { Separator } from '@/components/ui/Separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { testRunsApi } from '@/lib/api/test-runs';
 
-export function BuildAttemptHistory({ runId, execution }: { runId: number; execution: TestRunExecution }) {
+export function BuildAttemptHistory({ runId, execution, onFinish }: {
+  runId: number;
+  execution: TestRunExecution;
+  onFinish?: () => Promise<void>;
+}) {
   const [evidence, setEvidence] = useState<Record<string, Array<{ id: number; name: string; url: string }>>>({});
+  const [finishing, setFinishing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function openReport(attemptId: string, kind: 'allure' | 'junit') {
     const tab = window.open('about:blank', '_blank');
@@ -31,7 +36,22 @@ export function BuildAttemptHistory({ runId, execution }: { runId: number; execu
       </summary>
       <div className="flex flex-col gap-2 py-3 text-sm">
         <p>{new Date(attempt.createdAt).toLocaleString()}</p>
-        {['reserved', 'pending'].includes(attempt.status) && <p role="status">Retrying failed scenarios. Existing build results are preserved.</p>}
+        {['reserved', 'pending'].includes(attempt.status) && <>
+          <p role="status">Waiting for attempt results. Existing build results are preserved.</p>
+          {onFinish && <div className="flex flex-col gap-2">
+            <p className="text-[var(--muted-foreground)]">If GitHub has no queued or running workflow for this attempt, mark it interrupted to allow another retry.</p>
+            <Button size="sm" variant="secondary" disabled={finishing !== null} onClick={async () => {
+              setFinishing(attempt.id);
+              setError(null);
+              try {
+                await testRunsApi.finishAttempt(runId, execution.id, attempt.id);
+                await onFinish();
+              } catch (failure) {
+                setError(failure instanceof Error ? failure.message : 'Could not close attempt');
+              } finally { setFinishing(null); }
+            }}>{finishing === attempt.id ? 'Closing attempt…' : 'Mark attempt interrupted'}</Button>
+          </div>}
+        </>}
         {attempt.githubWorkflowUrl && <a href={attempt.githubWorkflowUrl} target="_blank" rel="noopener noreferrer" className="underline">GitHub attempt</a>}
         {attempt.reportError && <Alert variant="destructive"><AlertDescription>{attempt.reportError}</AlertDescription></Alert>}
         {attempt.cumulativeReports ? <div className="flex gap-2">

@@ -114,6 +114,7 @@ export class TestRunAttemptsService {
     apply: (item: TestRunItem, result: R) => void,
     summarize: (items: TestRunItem[]) => { byExecutionStatus: Record<string, number> },
   ): Promise<{ attempt: TestRunAttempt; applied: boolean }> {
+    if (!provenance.qaReportsArtifact) throw new BadRequestException('Attempt results require a stored raw report bundle');
     return this.db.transaction(async (em) => {
       await em.findOneOrFail(TestRun, { where: { id: runId }, lock: { mode: 'pessimistic_write' } });
       const attempt = await em.findOne(TestRunAttempt, { where: { id, testRunId: runId, testRunExecutionId: executionId }, lock: { mode: 'pessimistic_write' } });

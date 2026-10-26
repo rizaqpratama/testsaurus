@@ -90,6 +90,9 @@ export const testRunsApi = {
   attemptEvidenceLinks: (id: number, executionId: number, attemptId: string) =>
     api.get<ApiResponse<Array<{ id: number; name: string; itemId: number; url: string }>>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/evidence-links`),
 
+  finishAttempt: (id: number, executionId: number, attemptId: string) =>
+    api.post<ApiResponse<{ finished: boolean }>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/finish`, {}),
+
   attemptReportLinks: (id: number, executionId: number, attemptId: string) =>
     api.get<ApiResponse<{ allure: string; junit: string } | null>>(`/test-runs/${id}/executions/${executionId}/attempts/${attemptId}/report-links`),
 

@@ -1201,6 +1201,26 @@ export class TestRunsService {
     return [...merged, ...missingRefResults];
   }
 
+  private async loadAllureEmbeddedMap(projectId: number): Promise<Map<string, string[]>> {
+    const embeddedCases = await this.testCaseRepo.find({
+      where: { projectId, isEmbedded: true },
+      select: ['title', 'content'],
+    });
+    const allureEmbeddedMap = new Map<string, string[]>();
+    const embeddedByTitle = new Map<string, TestCase[]>();
+    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
+      if (!testCase || typeof testCase.title !== 'string') continue;
+      const key = testCase.title.toLocaleLowerCase();
+      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
+    }
+    for (const [title, matches] of embeddedByTitle) {
+      if (matches.length !== 1) continue;
+      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
+    }
+
+    return allureEmbeddedMap;
+  }
+
   private getSnapshotStepCandidates(
     item: TestRunItem,
     embeddedMap: Map<string, string[]> = new Map(),
@@ -1471,7 +1491,7 @@ export class TestRunsService {
     parsed: ParsedReportsZip,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    if (dto.executionAttemptId) return this.ingestAttemptResults(dto, parsed.junitResults, parsed, idempotencyKeyHeader);
+    if (dto.executionAttemptId) return this.ingestAttemptResults(dto, parsed.junitResults, parsed);
     const allureOutlineResults = parsed.allureResults.filter((result) => {
       const ref = tryNormalizeTcRefId(result.tcRefId);
       return ref != null && parseTcRefId(ref).outlineIdx == null &&
@@ -1577,23 +1597,9 @@ export class TestRunsService {
       run.currentExecution = execution;
     }
 
-    const embeddedCases = params.results.some((result) => result.allureSteps?.length)
-      ? await this.testCaseRepo.find({
-        where: { projectId: run.projectId, isEmbedded: true },
-        select: ['title', 'content'],
-      })
-      : [];
-    const allureEmbeddedMap = new Map<string, string[]>();
-    const embeddedByTitle = new Map<string, TestCase[]>();
-    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
-      if (!testCase || typeof testCase.title !== 'string') continue;
-      const key = testCase.title.toLocaleLowerCase();
-      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
-    }
-    for (const [title, matches] of embeddedByTitle) {
-      if (matches.length !== 1) continue;
-      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
-    }
+    const allureEmbeddedMap = params.results.some((result) => result.allureSteps?.length)
+      ? await this.loadAllureEmbeddedMap(run.projectId)
+      : new Map<string, string[]>();
 
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     const reportedRefs = new Set(params.results.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
@@ -3283,7 +3289,10 @@ export class TestRunsService {
       await this.sendGithubDispatch(run, ctx, execution.executionIndex);
       if (ctx.executionAttemptId) await this.attempts!.markDispatch(ctx.executionAttemptId, 'pending');
     } catch (error) {
-      if (ctx.executionAttemptId && error instanceof BadRequestException) await this.attempts!.markDispatch(ctx.executionAttemptId, 'rejected');
+      if (ctx.executionAttemptId) {
+        if (error instanceof BadRequestException) await this.attempts!.markDispatch(ctx.executionAttemptId, 'rejected');
+        else void this.correlateGithubRun(id, execution.id, ctx);
+      }
       await this.markDispatchFailed(id, execution.id);
       throw error;
     }
@@ -3347,6 +3356,7 @@ export class TestRunsService {
     } catch (error) {
       // HTTP rejection is definite; transport timeouts may have dispatched and keep the reservation.
       if (error instanceof BadRequestException) await this.attempts!.markDispatch(attempt.id, 'rejected');
+      else void this.correlateGithubRun(id, execution.id, ctx);
       throw error;
     }
 
@@ -3476,18 +3486,21 @@ export class TestRunsService {
   }
 
   private async ingestAttemptResults(
-    dto: IngestTestRunResultsDto, results: NormalizedIngestResult[], parsed?: ParsedReportsZip, key?: string,
+    dto: IngestTestRunResultsDto, results: NormalizedIngestResult[], parsed: ParsedReportsZip,
   ): Promise<TestRun> {
     if (!dto.executionId || !dto.sourceDigest || !dto.executionAttemptId) throw new BadRequestException('Attempt callback requires executionId, executionAttemptId and sourceDigest');
     const attempt = await this.attempts!.get(dto.runId, dto.executionId, dto.executionAttemptId);
     const normalized = results.map((result) => ({ ...result, tcRefId: tryNormalizeTcRefId(result.tcRefId) ?? undefined }));
-    if (!attempt.sourceDigest && parsed) {
-      const run = await this.findOne(dto.runId, dto.executionId);
+    const run = await this.findOne(dto.runId, dto.executionId);
+    const embeddedMap = results.some((result) => result.allureSteps?.length)
+      ? await this.loadAllureEmbeddedMap(run.projectId)
+      : new Map<string, string[]>();
+    if (!attempt.sourceDigest) {
       const counts = collectDuplicateTcRefIds(normalized);
       const eligible = new Set(normalized.filter((r) => r.tcRefId && attempt.selectedRefs.includes(r.tcRefId) && !counts.has(r.tcRefId)).map((r) => r.tcRefId));
       run.items = run.items.filter((item) => eligible.has(item.tcRefId ?? ''));
       await this.attachAllureArtifactsToRun(run, parsed.allureTasks.filter((task) => eligible.has(tryNormalizeTcRefId(task.resolvedTcRefId ?? task.tcRefId) ?? '')),
-        parsed.zipByBasename, `attempt-${attempt.id}-${dto.sourceDigest}`, counts, new Map(), new Map(), undefined, attempt.id);
+        parsed.zipByBasename, `attempt-${attempt.id}-${dto.sourceDigest}`, counts, new Map(), embeddedMap, undefined, attempt.id);
     }
     const completion = await this.attempts!.complete(attempt.id, dto.runId, dto.executionId, dto.sourceDigest, normalized, dto,
       (item, result: NormalizedIngestResult) => {
@@ -3495,7 +3508,7 @@ export class TestRunsService {
         item.duration = result.durationMs ?? null;
         item.errorLog = result.errorLog ?? null;
         item.errorStack = result.errorStack ?? null;
-        item.stepStatuses = result.allureSteps?.length ? this.mapAllureStepEvidence(item, result.allureSteps, new Map()).statuses as StepStatus[] : null;
+        item.stepStatuses = result.allureSteps?.length ? this.mapAllureStepEvidence(item, result.allureSteps, embeddedMap).statuses as StepStatus[] : null;
         item.retryCount = attempt.attemptNumber;
       }, (items) => {
         for (const parent of items.filter((item) => !item.tcRefId)) {
@@ -3524,7 +3537,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    if (dto.executionAttemptId) return this.ingestAttemptResults(dto, dto.results ?? [], undefined, idempotencyKeyHeader);
+    if (dto.executionAttemptId) throw new BadRequestException('Attempt callbacks require a raw reports ZIP upload or qaReportsArtifact');
     const finalized = await this.finalizeGithubResults(dto, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;

@@ -3,7 +3,7 @@
 **Path**: `backend/src/test-runs/`  
 **Controller**: `TestRunsController`  
 **Service**: `TestRunsService`  
-**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`
+**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`, `TestRunAttempt`
 
 ---
 
@@ -447,4 +447,7 @@ Migration `1791800000000-AddBuildAttempts` adds `test_run_attempts`, artifact/in
 
 The run response includes current build attempts; historical execution detail includes its own attempts. Attempt routes under `/test-runs/:id/executions/:executionId/attempts/:attemptId` provide `report-inputs`, `raw-report`, `report-links`, and `evidence-links` with READ_TEST_RUNS; `reports` and `finish` require EXECUTE_TEST_RUNS. Every lookup validates the run/execution/attempt tuple. Report publication validates the accepted input manifest and cumulative JUnit outcomes, then switches versioned pointers only if no newer attempt exists. Report publication never executes tests.
 
-Local service verification: from `backend/`, run `npx ts-node scripts/verify-failed-rerun-local.ts`. It requires a loopback database, creates/discards an isolated schema with its own sequences, uses in-memory object storage, and verifies failed-only acceptance through public service methods and real cumulative Allure generation. The sibling runner checkout and installed Allure CLI are required; set RERUN_PYTHON if needed. Existing build rows are not changed.
+If dispatch times out, Testsaurus still tries to correlate the attempt with GitHub. After confirming
+that no workflow is queued or running, use **Mark attempt interrupted** in the current build's
+attempt history to release it. Earlier outcomes remain intact. A late callback is accepted only
+until a newer attempt exists. The workflow finalizer uses the same `finish` endpoint.

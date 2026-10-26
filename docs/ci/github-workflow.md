@@ -257,15 +257,20 @@ ambiguous explicit refs never fall through to another item's case ID or title.
 Only identity-less legacy results may match by a unique `testCaseId`, followed by a unique exact
 trimmed, case-insensitive title. No fuzzy title matching is used.
 
-When automation reports exactly one indexed row for a unique plain Testsaurus item with no
+For legacy builds without attempt identities, when automation reports exactly one indexed row for a unique plain Testsaurus item with no
 selected children in that family, its real outcome is attributed to that item and drift is recorded.
 If an exact plain result also exists, it takes precedence regardless of report order and the row
 remains unattributed. Multiple rows or equally strong competing claims stay unattributed; they
 never overwrite an item. Unresolved drift keeps the execution/check red, including passing rows.
 
-Selected items with no evidence become synthetic skips. Explicit JUnit `<skipped>` remains skipped.
+In the legacy ingest path, selected items with no evidence become synthetic skips. Explicit JUnit `<skipped>` remains skipped.
 An unreported child is still skipped when only its siblings reported. A plain family result cannot
 identify an expanded child; those children remain `not_executed`. Unselected rows are absent.
+
+Managed builds use strict attempt matching: each result must identify exactly one selected
+`tcRefId`. Missing, duplicate, or unexpected refs remain diagnostics; previous outcomes are retained.
+A callback must upload the raw reports ZIP or identify a stored `qaReportsArtifact`, so cumulative
+reports can always be rebuilt from the accepted evidence.
 
 The latest ingest diagnostics are exposed on run/execution responses and the results page.
 GitHub and notifications explain unattributed outcomes separately from selected-item counts;
@@ -311,11 +316,11 @@ network, and set `TESTSAURUS_URL` as a repo variable accordingly.
 
 - [ ] Project Settings → GitHub: `githubRepoOwner` set (`ninja-van`)
 - [ ] Suite → Plans & Workflows: repo name, workflow file path, default branch all match reality
-- [ ] Workflow file merged to the repo's default branch, declaring all five `workflow_dispatch` inputs
+- [ ] Workflow file merged to the repo's default branch, declaring all ten managed-plan `workflow_dispatch` inputs
 - [ ] `run-name:` and the input declarations present on every branch you dispatch, not just the default one
 - [ ] Triggering user's GitHub PAT set in Settings → Integrations (`repo`, plus `read:org` for an organization, when using a classic PAT)
 - [ ] `TESTSAURUS_URL` variable + `TESTSAURUS_API_KEY` secret in the automation repo
-- [ ] API key minted with `EXECUTE_TEST_RUNS` on the project
+- [ ] API key grants `READ_FOLDERS`, `READ_TEST_RUNS`, and `EXECUTE_TEST_RUNS` on the project
 - [ ] Test case `refId`s populated
 - [ ] Workflow zips JUnit XML into `reports.zip` and posts it to ingest
 - [ ] Each JUnit `<testcase>` carries `tcRefId="@REF#IDX"` from the dispatch token list
