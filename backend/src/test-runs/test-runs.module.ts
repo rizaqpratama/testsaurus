@@ -24,6 +24,8 @@ import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
+import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
+import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { TestRunNotificationService } from './test-run-notification.service';
@@ -64,6 +66,8 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
     TestRunsService,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
+    HungBuildCleanupExecutor,
+    HungBuildCleanupScheduleBootstrapService,
     ProjectGoogleChatNotificationService,
     TestRunNotificationService,
     GoogleChatNotificationService,

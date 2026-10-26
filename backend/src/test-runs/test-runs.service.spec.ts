@@ -2057,6 +2057,36 @@ describe('TestRunsService', () => {
   });
 
   describe('GitHub ingest', () => {
+    it.each([100, 200])('accepts a late report for a timed-out build with current execution %s', async (currentExecutionId) => {
+      const execution = mockExecution({ status: 'timed_out', finishedAt: FIXED_DATE, githubRunId: '999' });
+      const run = mockRun({
+        executionMode: 'automated', currentExecutionId, currentExecution: execution,
+        status: currentExecutionId === 100 ? 'timed_out' : 'running',
+        items: [mockItem({ snapshotTitle: 'Login works' } as any)],
+      });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      executionRepo.findOne.mockResolvedValue(execution);
+      ingestRepo.findOne.mockResolvedValue(null);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      itemRepo.save.mockImplementation(async (rows) => rows);
+      itemRepo.find.mockResolvedValue(run.items);
+      executionRepo.save.mockImplementation(async (value) => value);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      await service.ingestGithubResults({
+        runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-timeout-report',
+        results: [{ title: 'Login works', status: 'passed' }],
+      });
+
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'completed' }));
+      if (currentExecutionId === 100) {
+        expect(runRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'completed' }));
+      } else {
+        expect(runRepo.update).not.toHaveBeenCalled();
+        expect(run.status).toBe('running');
+      }
+    });
+
     it('derives githubWorkflowUrl from githubRunId when ingest omits the URL', async () => {
       const execution = mockExecution({
         id: 100,

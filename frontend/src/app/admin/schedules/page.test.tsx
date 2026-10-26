@@ -20,9 +20,10 @@ const {
   mockRemove: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mockReplace }),
-}));
+vi.mock('next/navigation', () => {
+  const router = { replace: mockReplace };
+  return { useRouter: () => router };
+});
 
 vi.mock('@/store', () => ({
   useAppStore: () => mockUseAppStore(),
@@ -224,6 +225,26 @@ describe('AdminSchedulesPage', () => {
         payload: { inactivityDays: 7 },
       }),
     );
+    await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());
+  });
+
+  it('edits the hung build timeout and rejects invalid values', async () => {
+    mockList.mockResolvedValue({ data: [{ ...schedule, name: 'Nightly hung build cleanup',
+      jobType: 'hung-build-cleanup', projectId: null, payload: { maxAgeHours: 24 } }] });
+    mockExecutions.mockResolvedValue({ data: [] });
+    render(<AdminSchedulesPage />);
+    expect(await screen.findByText('Build timeout: 24 hours')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const input = screen.getByLabelText('Build timeout hours');
+    fireEvent.change(input, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('maxAgeHours must be a whole number between 1 and 8760')).toBeTruthy();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '48' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('sch_1', expect.objectContaining({
+      payload: { maxAgeHours: 48 },
+    })));
     await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());
   });
 
