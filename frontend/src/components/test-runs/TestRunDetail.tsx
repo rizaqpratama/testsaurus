@@ -1823,7 +1823,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       {isResultsRoute && (
       <>
-      <IngestDiagnostics diagnostics={selectedExec?.ingestDiagnostics} />
+      <IngestDiagnostics diagnostics={selectedExec?.ingestDiagnostics} projectId={run.projectId} testRunId={run.id} items={run.items} />
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">
