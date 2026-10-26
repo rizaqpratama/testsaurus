@@ -14,6 +14,8 @@ interface AutomatedRunActionsProps {
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
   showRerun?: boolean;
+  failedCount?: number;
+  isCurrentSelected?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -25,8 +27,12 @@ export function AutomatedRunActions({
   onDispatchGithub,
   onConfirmGithubRerun,
   showRerun = true,
+  failedCount = 0,
+  isCurrentSelected = true,
 }: AutomatedRunActionsProps) {
-  const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const activeAttempt = selectedExecution?.attempts?.some((attempt) => ['reserved', 'pending'].includes(attempt.status));
+  const githubTriggerBusy = dispatchingGithub || rerunningGithub || activeAttempt;
+  const canRetry = !!selectedExecution?.commit && !!selectedExecution?.attempts?.length;
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
       <Button
@@ -40,19 +46,19 @@ export function AutomatedRunActions({
         <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {showRerun && selectedExecution && !selectedNeverTriggered && (
+      {showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
           variant="secondary"
           className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
-          disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-          title={`Re-run Build #${selectedExecution.executionIndex} using its original snapshot`}
+          disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
+          title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build to capture the source revision and rerun history'}
           data-testid="github-rerun-btn"
         >
           <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {rerunningGithub ? 'Re-running...' : `Re-run Build #${selectedExecution.executionIndex}`}
+          {rerunningGithub ? 'Re-running...' : `Re-run failed tests (${failedCount})`}
         </Button>
       )}
     </div>

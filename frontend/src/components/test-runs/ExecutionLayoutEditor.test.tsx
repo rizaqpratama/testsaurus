@@ -414,4 +414,13 @@ describe('ExecutionLayoutEditor', () => {
       expect(screen.getAllByTestId('execution-layout-test-data-select')).toHaveLength(1);
     });
   });
+  it('automatically enables reruns without exposing a setting or environment field', () => {
+    const onChange = vi.fn();
+    render(<ExecutionLayoutEditor projectId={5} layout={layout} onChange={onChange} folders={[]} testCases={testCases} selectedTestCaseIds={[10, 20]} outlineSelections={{}} showValidation={false} />);
+    expect(screen.queryByText('Failed-test reruns for new builds')).toBeNull();
+    expect(screen.queryByText('NV_QA_TESTSAURUS_ATTEMPTS')).toBeNull();
+    fireEvent.change(screen.getByDisplayValue(layout.planKey), { target: { value: 'updated-plan' } });
+    expect(onChange.mock.lastCall?.[0].planEnv).toContainEqual({ key: 'NV_QA_TESTSAURUS_ATTEMPTS', value: '1' });
+  });
+
 });

@@ -23,11 +23,9 @@ sequenceDiagram
 | Button | Endpoint | Effect |
 |---|---|---|
 | **Trigger GitHub Build** | `POST /test-runs/:id/github/dispatch` | Opens a **new** execution (#6 after #5) and dispatches into it. Earlier builds stay in history. |
-| **Re Run Build #n** | `POST /test-runs/:id/github/rerun` | Re-dispatches the **selected** execution in place. Its results are reset and overwritten; no new execution, other builds untouched. |
+| **Re-run failed tests (N)** | `POST /test-runs/:id/github/rerun` | Creates a failed-only attempt within the current build. Passing results and original evidence are retained. |
 
-Re-run targets whichever build tab is active — with the `#3` tab selected it re-runs execution #3 even
-though #5 is current. The run's own status/branch/commit mirror the *current* execution only, so
-re-running an older build never disturbs them.
+Failed-only reruns are available only on the current, completed build with a saved revision and an attempt-capable workflow. Historical builds are read-only. Use a new build when changing source or configuration.
 
 ## Scheduled GitHub CI dispatch
 
@@ -230,14 +228,12 @@ for a missing workflow.
   The default scopes for a new key do **not** include it — mint the key with explicit scopes.
 - **Idempotency**: required, via the `x-idempotency-key` header or an `idempotencyKey` field. A repeat
   of the same key returns the earlier result instead of re-applying it. Key on
-  `${{ github.run_id }}-${{ github.run_attempt }}` so a re-run ingests as a fresh attempt.
+  the report digest and execution/attempt identities. Native GitHub re-runs do not allocate another Testsaurus attempt; use the Testsaurus failed-test action.
 - **`runId` in the query string** for multipart uploads: the scope guard resolves the project from
   `runId` and runs *before* multer parses the body, so a form-field-only `runId` yields
   `403 Cannot resolve project`.
 - **`githubRunId`**: send it. Ingest routes results to the execution whose `githubRunId` matches, and
-  only falls back to the current execution otherwise. Since every dispatch now opens a new execution,
-  this is what keeps a slow job's results off a newer build — and it is what makes **Re Run Build**
-  land on the older execution being re-run rather than on the current one.
+  only falls back to the current execution for legacy builds. Attempt-capable builds require explicit executionId and executionAttemptId and never use this fallback.
 
 Transport is a **reports zip** only. Post it as multipart `file=@reports.zip` with `runId` in the
 query string, or send a `qaReportsArtifact` storage key when the zip is already in object storage.
@@ -323,3 +319,18 @@ network, and set `TESTSAURUS_URL` as a repo variable accordingly.
 - [ ] Test case `refId`s populated
 - [ ] Workflow zips JUnit XML into `reports.zip` and posts it to ingest
 - [ ] Each JUnit `<testcase>` carries `tcRefId="@REF#IDX"` from the dispatch token list
+
+
+## Failed-only build attempts (protocol v1)
+
+Failed-test reruns are automatic for new builds; there is no execution setting to enable them. Testsaurus adds the managed protocol marker `NV_QA_TESTSAURUS_ATTEMPTS=1` when compiling the dispatch plan, including for existing run configurations. Deploy the compatible runner and workflow together with this change. The qa-sort integration workflow demonstrates the complete wiring. Historical builds retain their original protocol and provenance.
+
+The workflow accepts three additional inputs: `testsaurusExecutionId`, `testsaurusExecutionAttemptId`, and `testsaurusSourceRevision`. Forward them as `NV_QA_TESTSAURUS_EXECUTION_ID`, `NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID`, and `NV_QA_TESTSAURUS_SOURCE_REVISION`. Checkout test source at the supplied revision, falling back to the workflow SHA only for the initial build. Report the actual source revision. The runner callback includes executionId, executionAttemptId, sourceDigest, GitHub provenance, and its retained raw ZIP reference.
+
+Testsaurus freezes exact refs and their original job ownership. A rerun intersects each original job's refs with current failed/error leaves, drops empty jobs/phases, and preserves surviving job configuration, phase order, and parallelism. `NV_QA_TESTSAURUS_PHASE_ORDER` carries the explicit saved order; old plans without it retain legacy P0–P4 ordering. Each attempt uses separate workspaces/storage and bypasses legacy archive restoration and skip markers.
+
+Upload attempt delta reports unchanged. The backend retains raw bytes, applies only uniquely matched selected refs, and records immutable attempt results. Missing refs retain previous outcomes; duplicate/extra refs remain visible diagnostics. A duplicate digest is idempotent; different bytes cannot replace a finalized attempt. Late attempts cannot overwrite newer attempts. The workflow finalizer calls `POST /test-runs/:id/executions/:executionId/attempts/:attemptId/finish` to close an interrupted attempt with existing outcomes intact; a delayed callback can recover it only before another attempt is reserved.
+
+After ingest succeeds, run `uv run python qa-scripts/compose_attempt_reports.py --output nv_reports/cumulative`. The command fetches accepted manifests/raw bundles, merges canonical JUnit results, combines Allure retry evidence, runs the installed Allure CLI, and publishes the cumulative report. It can be rerun independently after report-generation failure. The runner API key needs both READ_TEST_RUNS and EXECUTE_TEST_RUNS. The helper `patch_github_workflow.py` adds input declarations; source checkout, environment forwarding, cumulative publication, and finalizer steps also need the integration workflow changes.
+
+A build with 30 passes and 20 failures runs only the 20 failures. If they recover, the build and cumulative reports show 50 passes. The original attempt remains available. Cumulative JUnit contains 50 canonical refs; Allure retains the earlier 20 failures under Retries. Generated HTML is never used as a merge input. Legacy builds without raw bundles cannot reconstruct complete cumulative Allure reports; start a fresh baseline build.

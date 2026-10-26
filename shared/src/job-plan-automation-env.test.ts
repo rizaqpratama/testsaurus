@@ -121,6 +121,7 @@ describe('automation mode env templates', () => {
       { key: 'NV_QA_PARALLEL', value: '1' },
       { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
       { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+      { key: 'NV_QA_TESTSAURUS_ATTEMPTS', value: '1' },
     ]);
   });
 

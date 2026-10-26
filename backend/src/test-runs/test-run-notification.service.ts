@@ -35,6 +35,7 @@ export class TestRunNotificationService {
     summary: GoogleChatIngestNotificationContext['summary'],
     unmatchedTitleCount: number,
     ingestDiagnostics?: TestRunIngestDiagnostics,
+    attempt?: GoogleChatIngestNotificationContext['attempt'],
   ): Promise<void> {
     const config = await this.configRepo.findOne({ where: { testRunId } });
     if (!config?.enabled) {
@@ -67,8 +68,9 @@ export class TestRunNotificationService {
       executionIndex: execution.executionIndex,
       executionStatus: execution.status === 'failed' ? 'failed' : 'completed',
       branch: execution.branch,
-      githubWorkflowUrl: execution.githubWorkflowUrl,
+      githubWorkflowUrl: attempt?.githubWorkflowUrl ?? execution.githubWorkflowUrl,
       summary,
+      attempt,
       unmatchedTitleCount,
       ingestDiagnostics,
       rerunNumber: rerunNumber > 0 ? rerunNumber : 1,

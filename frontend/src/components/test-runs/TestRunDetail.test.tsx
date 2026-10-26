@@ -760,12 +760,13 @@ describe('TestRunDetail', () => {
     expect(screen.getByTestId('github-dispatch-btn')).toBeTruthy();
     expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
 
-    // Once it has been dispatched the pair is back.
+    // A dispatched build offers rerun only when it has failing scenarios.
     cleanup();
     render(
       <TestRunDetail
         run={{
           ...fresh,
+          items: makeRun().items.map((item: { executionStatus: string }) => ({ ...item, executionStatus: 'failed' })),
           currentExecution: makeExecution({
             id: 100,
             executionIndex: 1,
@@ -779,7 +780,7 @@ describe('TestRunDetail', () => {
     expect(screen.getByTestId('github-rerun-btn')).toBeTruthy();
   });
 
-  it('github rerun re-dispatches the selected historical execution without creating a new one', async () => {
+  it('does not offer failed-only rerun for a historical execution', async () => {
     // Execution #3 is selected from history while #5 is the current build.
     navState.search = 'build=3';
     const selected = makeExecution({ id: 100, executionIndex: 3, status: 'failed' });
@@ -806,14 +807,9 @@ describe('TestRunDetail', () => {
     } as any;
     render(<TestRunDetail run={automated} />);
 
-    const rerun = await screen.findByRole('button', { name: 'Re-run Build #3' });
-    fireEvent.click(rerun);
-    expect(await screen.findByText('Re-run Build #3', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByText(/original workflow, branch, commit, and test-case snapshot/)).toBeTruthy();
-    fireEvent.click(await screen.findByText('confirm'));
-
-    await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
-    // The new-execution path must not be taken.
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Build #3'));
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    expect(mockRerunGithub).not.toHaveBeenCalled();
     expect(mockDispatchGithub).not.toHaveBeenCalled();
     expect(mockStartExecution).not.toHaveBeenCalled();
   });

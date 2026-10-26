@@ -3,12 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutomatedBuildStatus, AutomatedRunActions } from './TestRunModeSections';
 
 afterEach(cleanup);
-const execution = { id: 100, executionIndex: 3, status: 'completed' } as any;
+const execution = { id: 100, executionIndex: 3, status: 'failed', commit: 'saved-sha', jobPlanYaml: 'NV_QA_TESTSAURUS_ATTEMPTS: 1', attempts: [{ status: 'completed' }] } as any;
 function actions(overrides: Record<string, unknown> = {}) {
   return {
     effectiveStatus: 'completed' as const,
     selectedExecution: execution,
     selectedNeverTriggered: false,
+    failedCount: 20,
+    isCurrentSelected: true,
     dispatchingGithub: false,
     rerunningGithub: false,
     onDispatchGithub: vi.fn(),
@@ -25,11 +27,14 @@ describe('GitHub build action group', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trigger GitHub Build' }));
     expect(props.onDispatchGithub).toHaveBeenCalledOnce();
     expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Re-run Build #3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run failed tests (20)' }));
     expect(props.onConfirmGithubRerun).toHaveBeenCalledOnce();
     view.rerender(<AutomatedRunActions {...props} selectedExecution={{ ...execution, executionIndex: 5 }} />);
-    expect(screen.queryByRole('button', { name: 'Re-run Build #3' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Re-run Build #5' }).title).toContain('original snapshot');
+    expect(screen.getByRole('button', { name: 'Re-run failed tests (20)' }).title).toContain('Build #5');
+    view.rerender(<AutomatedRunActions {...props} isCurrentSelected={false} />);
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    view.rerender(<AutomatedRunActions {...props} failedCount={0} />);
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
   });
 
   it.each(['running', 'ingesting'] as const)('blocks actions for a %s build', (effectiveStatus) => {

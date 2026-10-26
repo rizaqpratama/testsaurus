@@ -20,6 +20,7 @@ export type GoogleChatIngestNotificationContext = {
   summary: GoogleChatExecutionSummary;
   unmatchedTitleCount: number;
   ingestDiagnostics?: TestRunIngestDiagnostics;
+  attempt?: { number: number; selectedCount: number; passedCount: number; githubWorkflowUrl?: string | null };
   rerunNumber: number;
   durationMs: number | null;
 };
@@ -74,7 +75,9 @@ export function buildNotificationSubtitle(context: GoogleChatIngestNotificationC
     `Execution #${context.executionIndex}`,
   ];
 
-  if (context.rerunNumber > 1) {
+  if (context.attempt) {
+    if (context.attempt.number > 0) parts.push(`Rerun #${context.attempt.number}`);
+  } else if (context.rerunNumber > 1) {
     parts.push(`Rerun #${context.rerunNumber}`);
   }
 
@@ -157,6 +160,9 @@ export class GoogleChatNotificationService {
       },
     ];
 
+    if (context.attempt) {
+      widgets.push({ decoratedText: { topLabel: 'This attempt', text: `${context.attempt.passedCount} passed / ${context.attempt.selectedCount} selected. Build totals above include retained results.`, wrapText: true } });
+    }
     if (context.unmatchedTitleCount > 0) {
       widgets.push({
         decoratedText: {

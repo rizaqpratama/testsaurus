@@ -61,7 +61,7 @@ export default function ExecutionPlanPanel({
       </div>
 
       <div className="flex flex-col gap-4">
-        {(summary.phased
+        {(summary.phased && !summary.explicitPhaseOrder
           ? orderPhasesForExecution(summary.phases, (phase) => phase.phase)
           : summary.phases).map((phase) => (
           <div key={phase.phase} className="flex flex-col gap-2" data-testid={`execution-plan-phase-${phase.phase}`}>
@@ -112,7 +112,7 @@ export default function ExecutionPlanPanel({
 
       <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {summary.phased
-          ? PHASE_EXECUTION_HELP
+          ? summary.explicitPhaseOrder ? 'Phases run sequentially in the saved order. Jobs within a phase may run in parallel.' : PHASE_EXECUTION_HELP
           : 'Jobs run in YAML list order as one batch (legacy). Phase labels are shown for reference only.'}
       </p>
     </section>

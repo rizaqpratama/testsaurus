@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   HttpStatus,
@@ -279,6 +280,46 @@ export class TestRunsController {
       id: req.user?.id ?? null,
       sub: req.user?.auth0Sub ?? null,
     });
+  }
+
+  @Post('test-runs/:id/executions/:executionId/attempts/:attemptId/finish')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+  finishAttempt(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string) {
+    return this.service.finishAttempt(id, executionId, attemptId);
+  }
+
+  @Get('test-runs/:id/executions/:executionId/attempts/:attemptId/report-inputs')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  attemptReportInputs(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string) {
+    return this.service.attemptReportInputs(id, executionId, attemptId);
+  }
+
+  @Get('test-runs/:id/executions/:executionId/attempts/:attemptId/raw-report')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  async attemptRawReport(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string, @Res() res: Response) {
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="attempt.zip"');
+    res.send(await this.service.attemptRawReport(id, executionId, attemptId));
+  }
+
+  @Get('test-runs/:id/executions/:executionId/attempts/:attemptId/evidence-links')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  attemptEvidenceLinks(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string) {
+    return this.service.attemptEvidenceLinks(id, executionId, attemptId);
+  }
+
+  @Get('test-runs/:id/executions/:executionId/attempts/:attemptId/report-links')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  attemptReportLinks(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string) {
+    return this.service.attemptReportLinks(id, executionId, attemptId);
+  }
+
+  @Post('test-runs/:id/executions/:executionId/attempts/:attemptId/reports')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }))
+  publishAttemptReports(@Param('id', ParseIntPipe) id: number, @Param('executionId', ParseIntPipe) executionId: number, @Param('attemptId', ParseUUIDPipe) attemptId: string, @UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Report ZIP is required');
+    return this.service.publishAttemptReports(id, executionId, attemptId, file);
   }
 
   @Post('test-runs/:id/github/rerun')

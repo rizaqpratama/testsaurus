@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class IngestTestResultDto {
@@ -54,6 +54,22 @@ export class IngestTestResultDto {
 }
 
 export class IngestTestRunResultsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  executionAttemptId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  executionId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  sourceDigest?: string;
+
   @ApiProperty({ example: 15 })
   @Type(() => Number)
   @IsInt()

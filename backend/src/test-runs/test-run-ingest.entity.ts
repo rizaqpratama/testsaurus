@@ -4,6 +4,9 @@ import { TestRun } from './test-run.entity';
 
 @Entity('test_run_ingests')
 export class TestRunIngest {
+  @Column('uuid', { nullable: true })
+  executionAttemptId: string | null;
+
   @PrimaryGeneratedColumn()
   id: number;
 

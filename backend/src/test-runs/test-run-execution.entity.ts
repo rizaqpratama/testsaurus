@@ -1,3 +1,4 @@
+import type { TestRunAttempt } from './test-run-attempt.entity';
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -18,6 +19,7 @@ import { TestRunStatus, TestRunExecutionTrigger, ExecutionPlanSummary, TestRunIn
 @Index(['testRunId'])
 @Index(['testRunId', 'executionIndex'], { unique: true })
 export class TestRunExecution {
+  attempts?: TestRunAttempt[];
   @PrimaryGeneratedColumn()
   id: number;
 

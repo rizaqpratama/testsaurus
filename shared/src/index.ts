@@ -52,6 +52,7 @@ export {
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
   JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  JOB_PLAN_TESTSAURUS_ATTEMPTS_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
   analyzeRoutingGroups,
   applyAutomationModeToDocument,
@@ -368,7 +369,23 @@ export interface TestRunIngestDiagnostics {
   }>;
 }
 
+export interface TestRunAttempt {
+  id: string;
+  attemptNumber: number;
+  kind: 'initial' | 'rerun';
+  status: 'reserved' | 'pending' | 'completed' | 'incomplete' | 'rejected';
+  selectedRefs: string[];
+  results: Array<{ itemId: number; tcRefId: string; executionStatus: ExecutionStatus; errorLog?: string | null; stepStatuses?: StepStatus[] | null; artifacts?: TestRunArtifact[] }>;
+  githubWorkflowUrl: string | null;
+  createdAt: string | Date;
+  finishedAt: string | Date | null;
+  reportError?: string | null;
+  cumulativeReports: { allure: string; junit: string } | null;
+  diagnostics: TestRunIngestDiagnostics | null;
+}
+
 export interface TestRunExecution {
+  attempts?: TestRunAttempt[];
   id: number;
   testRunId: number;
   executionIndex: number;
@@ -438,6 +455,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
 }
 
 export interface TestRunItem {
+  retryCount?: number;
   id: number;
   testRunId: number;
   testRunExecutionId?: number;

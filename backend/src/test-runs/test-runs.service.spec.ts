@@ -1,3 +1,5 @@
+import { TestRunAttemptsService } from './test-run-attempts.service';
+import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
@@ -81,6 +83,15 @@ const mockExecutionLayout = (
     assignments,
   }],
 });
+
+const retryPlan = (refs = 'REF-5') => serializeJobPlanDispatchYaml('QAFM-HDFE', {
+  id: '10', name: 'QAFM-HDFE', env: [{ key: 'NV_QA_TESTSAURUS_ATTEMPTS', value: '1' }, { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' }],
+  branches: [{ branchName: 'main', automationMode: 'api', jobs: [{ name: 'Saved job', phase: 'P2', env: [
+    { key: 'NV_SYSTEM_ID', value: 'id' }, { key: 'NV_QA_TEST_DATA', value: 'all.yaml' }, { key: 'NV_QA_TESTSAURUS_REFS', value: refs },
+  ] }] }],
+}, { requireJobTags: false });
+const retryExecution = () => mockExecution({ id: 100, executionIndex: 3, status: 'failed', branch: 'main', commit: 'saved-sha', jobPlanKey: 'QAFM-HDFE', jobPlanYaml: retryPlan() });
+const attemptService = { list: vi.fn().mockResolvedValue([]), reserve: vi.fn().mockResolvedValue({ id: 'c8299b18-a892-44a5-9363-167b1238cdf0', attemptNumber: 1 }), markDispatch: vi.fn().mockResolvedValue(undefined) };
 
 const makeRepo = () => {
     const qb = {
@@ -236,9 +247,13 @@ describe('TestRunsService', () => {
     }), listBranches: vi.fn() };
     projectRepo = makeRepo();
 
+    attemptService.list.mockResolvedValue([]);
+    attemptService.reserve.mockImplementation(async (_runId: number, _executionId: number, kind: string) => ({ id: 'c8299b18-a892-44a5-9363-167b1238cdf0', attemptNumber: kind === 'initial' ? 0 : 1 }));
+    attemptService.markDispatch.mockResolvedValue(undefined);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestRunsService,
+        { provide: TestRunAttemptsService, useValue: attemptService },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },
@@ -261,6 +276,16 @@ describe('TestRunsService', () => {
     }).compile();
 
     service = module.get<TestRunsService>(TestRunsService);
+  });
+
+  it('rejects an identity-less legacy callback for an attempt-capable build before updating items', async () => {
+    const execution = retryExecution();
+    vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated', currentExecution: execution }));
+    vi.spyOn(service as any, 'resolveIngestExecution').mockResolvedValue(execution);
+    attemptService.list.mockResolvedValue([{ id: 'reserved-attempt' }]);
+    await expect(service.ingestGithubResults({ runId: 1, idempotencyKey: 'legacy', results: [{ tcRefId: 'REF-5', status: 'passed' }] }))
+      .rejects.toThrow('requires executionId and executionAttemptId');
+    expect(itemRepo.save).not.toHaveBeenCalled();
   });
 
   describe('findByProject()', () => {
@@ -1136,7 +1161,9 @@ describe('TestRunsService', () => {
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs).toMatchObject({
         testsaurusRunId: '1',
-        testsaurusRunName: 'Run — Execution #2 (Run #1)',
+        testsaurusRunName: 'Run — Execution #2 (Run #1) — Initial attempt',
+        testsaurusExecutionId: '101',
+        testsaurusExecutionAttemptId: 'c8299b18-a892-44a5-9363-167b1238cdf0',
         testsaurusProjectId: '10',
         testsaurusSuiteId: '2',
         testsaurusTestCases: 'TC-101,TC-205,TC-309',
@@ -1267,11 +1294,12 @@ describe('TestRunsService', () => {
     });
 
     it('re-run sends snapshotted job plan YAML instead of the live layout', async () => {
-      const snapshottedYaml = 'id: 9\nname: QAFM-HDFE\nenv: []\nbranches: []\n';
+      const snapshottedYaml = retryPlan('TC-101,TC-205');
       const targetExecution = mockExecution({
         id: 100,
         executionIndex: 3,
         status: 'failed',
+        branch: 'main', commit: 'saved-sha',
         jobPlanKey: 'QAFM-HDFE',
         jobPlanYaml: snapshottedYaml,
       });
@@ -1284,7 +1312,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         currentExecutionId: 100,
         currentExecution: targetExecution,
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [mockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', executionStatus: 'failed' }), mockItem({ id: 11, testCaseId: 6, tcRefId: 'TC-205', executionStatus: 'passed' })],
       } as any);
       automationConfigRepo.findOne.mockResolvedValue({
         testRunId: 1,
@@ -1300,7 +1328,6 @@ describe('TestRunsService', () => {
       });
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1319,8 +1346,12 @@ describe('TestRunsService', () => {
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs).toMatchObject({
         testsaurusJobConfigKey: 'QAFM-HDFE',
-        testsaurusJobConfig: snapshottedYaml,
+        testsaurusJobConfig: expect.stringContaining('TC-101'),
+        testsaurusExecutionId: '100',
+        testsaurusSourceRevision: 'saved-sha',
       });
+      expect(JSON.parse(request.body).inputs.testsaurusJobConfig).not.toContain('TC-205');
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
     it('rejects dispatch when configured test cases have missing or blank refs', async () => {
@@ -1405,7 +1436,6 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValue(dispatchedRun);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1428,7 +1458,7 @@ describe('TestRunsService', () => {
       // A new execution is claimed in a transaction rather than the current one
       // being wiped, so prior builds stay in history.
       expect(dataSource.transaction).toHaveBeenCalled();
-      expect(resetSpy).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
       expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 101, status: 'pending' }),
       );
@@ -1564,7 +1594,6 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       const startSpy = vi.spyOn(service, 'startNewExecution');
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1583,9 +1612,9 @@ describe('TestRunsService', () => {
 
       expect(startSpy).not.toHaveBeenCalled();
       // Nothing has run in it yet, so there are no stale results to clear.
-      expect(resetSpy).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
       const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #1 (Run #56)');
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #1 (Run #56) — Initial attempt');
       // The run's own execution #1 is the one marked pending and dispatched.
       expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 100, executionIndex: 1, status: 'pending', trigger: 'github' }),
@@ -1636,7 +1665,7 @@ describe('TestRunsService', () => {
       await service.dispatchToGithub(56, { id: 7, sub: null });
 
       const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #2 (Run #56)');
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #2 (Run #56) — Initial attempt');
     });
 
     it('labels a re-run with the execution being re-run, not a new one', async () => {
@@ -1649,12 +1678,11 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'main',
         currentExecutionId: 100,
-        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1671,7 +1699,7 @@ describe('TestRunsService', () => {
       await service.rerunGithubBuild(56, { id: 7, sub: null }, 100);
 
       const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #3 (Run #56)');
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #3 (Run #56) — Rerun #1');
     });
 
     it('returns without waiting on run correlation', async () => {
@@ -1927,7 +1955,7 @@ describe('TestRunsService', () => {
       });
     });
 
-    it('rerunGithubBuild re-dispatches the targeted execution in place', async () => {
+    it('rejects rerunning historical executions without clearing results', async () => {
       const targetExecution = mockExecution({ id: 100, executionIndex: 3, status: 'failed' });
       const run = mockRun({
         id: 1,
@@ -1943,7 +1971,6 @@ describe('TestRunsService', () => {
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1957,24 +1984,10 @@ describe('TestRunsService', () => {
       runRepo.save.mockImplementation(async (value: any) => value);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
-
-      // No new execution is claimed, and the targeted build is wiped for reuse.
-      expect(dataSource.transaction).not.toHaveBeenCalled();
-      expect(resetSpy).toHaveBeenCalledWith(targetExecution);
-      expect(executionRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 100, executionIndex: 3, status: 'pending' }),
-      );
-      // The run mirrors only its current build, so #5's run-level state is untouched.
-      expect(runRepo.update).not.toHaveBeenCalled();
-      expect(auditLog.log).toHaveBeenCalledWith(
-        'TestRun',
-        1,
-        10,
-        'updated',
-        { id: 7, sub: null },
-        expect.objectContaining({ action: 'github_rerun', executionIndex: 3 }),
-      );
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('Only the current build');
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
     });
 
     it('rerunGithubBuild leaves results intact when the dispatch is rejected', async () => {
@@ -1986,11 +1999,10 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'main',
         currentExecutionId: 100,
-        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2006,7 +2018,7 @@ describe('TestRunsService', () => {
       await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(
         /GitHub workflow dispatch failed/,
       );
-      expect(resetSpy).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
       expect(executionRepo.save).not.toHaveBeenCalled();
     });
 
