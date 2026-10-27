@@ -131,6 +131,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('TestRunDetail failure details', () => {
+  it('shows the current rerun in build controls without a separate attempt log', () => {
+    const run = makeRun();
+    run.executionMode = 'automated';
+    run.currentExecution = makeExecution({ status: 'failed', lastAcceptedGithubRunAttempt: 2, ingestHistory: [
+      { id: 1, githubRunAttempt: 1, githubRunId: '900', sourceDigest: 'first-digest', createdAt: '2026-01-01T00:00:00Z' },
+      { id: 2, githubRunAttempt: 2, githubRunId: '900', sourceDigest: 'second-digest', createdAt: '2026-01-02T00:00:00Z' },
+    ] });
+    render(<TestRunDetail run={run} />);
+    expect(within(screen.getByRole('region', { name: 'Build controls' })).getByRole('status').textContent).toBe('Re-run #2 · Failed');
+    expect(screen.queryByRole('region', { name: 'Workflow run attempts' })).toBeNull();
+    expect(screen.queryByText(/Digest:/)).toBeNull();
+  });
+
+  it('shows persisted reference drift on the automated results page', () => {
+    const run = makeRun();
+    run.executionMode = 'automated';
+    run.currentExecution = makeExecution({status: 'failed', ingestDiagnostics: {
+      driftedRefs: ['REF#0: index_mismatch'],
+      unattributedResults: [{tcRefId: 'REF#0', title: 'row', status: 'failed', reason: 'index_mismatch'}],
+    }});
+    render(<TestRunDetail run={run} />);
+    expect(screen.getByText('Results may be incomplete')).toBeTruthy();
+    expect(screen.queryByLabelText('Raw report diagnostics')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View 1 issue' }));
+    expect(screen.getByLabelText('Raw report diagnostics').textContent).toContain('REF#0: failed (index_mismatch)');
+  });
+
   it.each(['manual', 'automated'])('summarizes %s scenario failures while preserving the full diagnostics', (executionMode) => {
     const run = makeRun();
     run.executionMode = executionMode;
@@ -748,12 +775,13 @@ describe('TestRunDetail', () => {
     expect(screen.getByTestId('github-dispatch-btn')).toBeTruthy();
     expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
 
-    // Once it has been dispatched the pair is back.
+    // A dispatched build offers rerun only when it has failing scenarios.
     cleanup();
     render(
       <TestRunDetail
         run={{
           ...fresh,
+          items: makeRun().items.map((item: { executionStatus: string }) => ({ ...item, executionStatus: 'failed' })),
           currentExecution: makeExecution({
             id: 100,
             executionIndex: 1,
@@ -767,7 +795,7 @@ describe('TestRunDetail', () => {
     expect(screen.getByTestId('github-rerun-btn')).toBeTruthy();
   });
 
-  it('github rerun re-dispatches the selected historical execution without creating a new one', async () => {
+  it('does not offer failed-only rerun for a historical execution', async () => {
     // Execution #3 is selected from history while #5 is the current build.
     navState.search = 'build=3';
     const selected = makeExecution({ id: 100, executionIndex: 3, status: 'failed' });
@@ -794,14 +822,9 @@ describe('TestRunDetail', () => {
     } as any;
     render(<TestRunDetail run={automated} />);
 
-    const rerun = await screen.findByRole('button', { name: 'Re-run Build #3' });
-    fireEvent.click(rerun);
-    expect(await screen.findByText('Re-run Build #3', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByText(/original workflow, branch, commit, and test-case snapshot/)).toBeTruthy();
-    fireEvent.click(await screen.findByText('confirm'));
-
-    await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
-    // The new-execution path must not be taken.
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Build #3'));
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    expect(mockRerunGithub).not.toHaveBeenCalled();
     expect(mockDispatchGithub).not.toHaveBeenCalled();
     expect(mockStartExecution).not.toHaveBeenCalled();
   });

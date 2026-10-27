@@ -14,6 +14,8 @@ interface AutomatedRunActionsProps {
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
   showRerun?: boolean;
+  failedCount?: number;
+  isCurrentSelected?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -25,8 +27,11 @@ export function AutomatedRunActions({
   onDispatchGithub,
   onConfirmGithubRerun,
   showRerun = true,
+  failedCount = 0,
+  isCurrentSelected = true,
 }: AutomatedRunActionsProps) {
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
       <Button
@@ -40,23 +45,57 @@ export function AutomatedRunActions({
         <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {showRerun && selectedExecution && !selectedNeverTriggered && (
+      {showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
           variant="secondary"
           className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
-          disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-          title={`Re-run Build #${selectedExecution.executionIndex} using its original snapshot`}
+          disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
+          title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
           data-testid="github-rerun-btn"
         >
           <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {rerunningGithub ? 'Re-running...' : `Re-run Build #${selectedExecution.executionIndex}`}
+          {rerunningGithub ? 'Re-running...' : `Re-run failed tests (${failedCount})`}
         </Button>
       )}
     </div>
   );
+}
+
+/** Latest completed native GitHub attempt reflected in ingest (not the in-flight one). */
+function reportedRunAttempt(execution: TestRunExecution | null): number | null {
+  const accepted = execution?.lastAcceptedGithubRunAttempt;
+  if (typeof accepted === 'number' && Number.isSafeInteger(accepted) && accepted > 0) return accepted;
+  return (execution?.ingestHistory ?? []).reduce<number | null>((latest, entry) => {
+    const attempt = entry.githubRunAttempt;
+    if (typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || attempt < 1) return latest;
+    return Math.max(latest ?? 1, attempt);
+  }, null);
+}
+
+/** Prefix for the status pill — while a native rerun is active, show the *next* attempt number. */
+export function githubAttemptStatusPrefix(
+  execution: TestRunExecution | null,
+  effectiveStatus: TestRunStatus,
+  inFlight: boolean,
+): string | null {
+  const lastCompleted = reportedRunAttempt(execution);
+  if (
+    inFlight
+    && lastCompleted != null
+    && (effectiveStatus === 'pending' || effectiveStatus === 'running' || effectiveStatus === 'ingesting')
+  ) {
+    const inProgressAttempt = lastCompleted + 1;
+    return inProgressAttempt <= 1 ? 'First run' : `Re-run #${inProgressAttempt}`;
+  }
+  if (lastCompleted == null) return null;
+  return lastCompleted === 1 ? 'First run' : `Re-run #${lastCompleted}`;
+}
+
+function lastCompletedResultsHint(execution: TestRunExecution | null, inFlight: boolean): boolean {
+  return inFlight && reportedRunAttempt(execution) != null;
 }
 
 export function AutomatedBuildStatus({
@@ -74,16 +113,25 @@ export function AutomatedBuildStatus({
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
     : fallbackLabel;
+  const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
+  const statusTitle = inFlight
+    ? lastCompletedResultsHint(execution, inFlight)
+      ? 'GitHub is running again. Scenario results below stay from the last ingest until the new one lands. This page refreshes automatically.'
+      : 'Waiting for GitHub to report. This page refreshes automatically.'
+    : undefined;
 
   return (
     <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
       <span
         role="status"
         data-testid="run-status"
-        title={inFlight ? 'Waiting for GitHub to report. This page refreshes automatically.' : undefined}
+        title={statusTitle}
         className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
+        {attemptPrefix != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
+          {attemptPrefix}{' · '}
+        </span>}
         {label}
       </span>
       {execution?.githubWorkflowUrl && (
@@ -112,12 +160,11 @@ export function ManualRunActions({
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant="cta"
       onClick={onStart}
       disabled={starting}
-      data-testid="start-execution-btn"
     >
-      {starting ? 'Starting…' : 'Start New Execution'}
+      {starting ? 'Starting...' : 'Start execution'}
     </Button>
   );
 }

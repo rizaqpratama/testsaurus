@@ -489,6 +489,25 @@ describe('ProjectScopeGuard', () => {
       expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
     });
 
+    it('canonicalizes CI ingest keys whose idempotency digest was URL-decoded', async () => {
+      reflector.get.mockReturnValue(uploadsMeta);
+      const stored =
+        'test-runs/61/ingests/sha256%3A7fb7ff1c44ca7ad4a4b36ae00135a313dc6d53852c4ef49c0f8735bec0a1482c/27676919/log.txt';
+      const findOne = vi.fn().mockResolvedValue({ testRunItem: { testRun: { projectId: 10 } } });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Tester', scopes: [Scope.READ_TEST_RUNS] } as any,
+      ]);
+      const decoded =
+        'test-runs/61/ingests/sha256:7fb7ff1c44ca7ad4a4b36ae00135a313dc6d53852c4ef49c0f8735bec0a1482c/27676919/log.txt';
+      const ctx = mockContext({ user: regularUser, params: { key: decoded } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { storedName: stored } }),
+      );
+    });
+
     it('rejoins a wildcard key that Express split into segments', async () => {
       // `uploads/*key` yields an array for a nested key; the stored column holds
       // the whole path, so the segments have to go back together before lookup.

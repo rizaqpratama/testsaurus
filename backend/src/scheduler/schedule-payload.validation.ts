@@ -4,12 +4,21 @@ import {
   isGithubTestRunDispatchJobType,
   normalizeAutomationHealthCheckPayload,
   normalizeGithubTestRunDispatchPayload,
+  isHungBuildCleanupJobType,
+  parseHungBuildCleanupPayload,
 } from '@testsaurus/shared';
 
 export function validateAndNormalizeSchedulePayload(
   jobType: string,
   payload: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> | null {
+  if (isHungBuildCleanupJobType(jobType)) {
+    try {
+      return parseHungBuildCleanupPayload(payload);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Invalid cleanup payload');
+    }
+  }
   if (isAutomationHealthCheckJobType(jobType)) {
     try {
       return normalizeAutomationHealthCheckPayload(payload);

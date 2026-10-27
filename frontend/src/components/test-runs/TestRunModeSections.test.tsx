@@ -3,12 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutomatedBuildStatus, AutomatedRunActions } from './TestRunModeSections';
 
 afterEach(cleanup);
-const execution = { id: 100, executionIndex: 3, status: 'completed' } as any;
+const execution = { id: 100, executionIndex: 3, status: 'failed', commit: 'saved-sha', githubRunId: '900', jobPlanYaml: 'NV_QA_TESTSAURUS_PLAN: 1' } as any;
 function actions(overrides: Record<string, unknown> = {}) {
   return {
     effectiveStatus: 'completed' as const,
     selectedExecution: execution,
     selectedNeverTriggered: false,
+    failedCount: 20,
+    isCurrentSelected: true,
     dispatchingGithub: false,
     rerunningGithub: false,
     onDispatchGithub: vi.fn(),
@@ -25,11 +27,14 @@ describe('GitHub build action group', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trigger GitHub Build' }));
     expect(props.onDispatchGithub).toHaveBeenCalledOnce();
     expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Re-run Build #3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run failed tests (20)' }));
     expect(props.onConfirmGithubRerun).toHaveBeenCalledOnce();
     view.rerender(<AutomatedRunActions {...props} selectedExecution={{ ...execution, executionIndex: 5 }} />);
-    expect(screen.queryByRole('button', { name: 'Re-run Build #3' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Re-run Build #5' }).title).toContain('original snapshot');
+    expect(screen.getByRole('button', { name: 'Re-run failed tests (20)' }).title).toContain('Build #5');
+    view.rerender(<AutomatedRunActions {...props} isCurrentSelected={false} />);
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    view.rerender(<AutomatedRunActions {...props} failedCount={0} />);
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
   });
 
   it.each(['running', 'ingesting'] as const)('blocks actions for a %s build', (effectiveStatus) => {
@@ -66,6 +71,44 @@ describe('GitHub build action group', () => {
 });
 
 describe('Automated status pill', () => {
+  it.each([
+    [1, 'completed', 'Completed', 'First run · Completed'],
+    [2, 'failed', 'Failed', 'Re-run #2 · Failed'],
+    [2, 'running', 'Running', 'Re-run #3 · Running'],
+  ] as const)('shows native attempt %s alongside its %s status', (attempt, effectiveStatus, fallbackLabel, expected) => {
+    render(<AutomatedBuildStatus execution={{ ...execution, lastAcceptedGithubRunAttempt: attempt }} effectiveStatus={effectiveStatus} inFlight={effectiveStatus === 'running'} fallbackLabel={fallbackLabel} />);
+    expect(screen.getByRole('status').textContent).toBe(expected);
+    expect(screen.queryByText(/Digest:/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Workflow run attempts' })).toBeNull();
+  });
+
+  it('uses the accepted attempt, with native history as a fallback, for the selected build', () => {
+    const history = [{ githubRunAttempt: 3 }, { githubRunAttempt: 1 }, { githubRunAttempt: 2 }];
+    const view = render(<AutomatedBuildStatus execution={{ ...execution, ingestHistory: history }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByRole('status').textContent).toBe('Re-run #3 · Failed');
+    view.rerender(<AutomatedBuildStatus execution={{ ...execution, lastAcceptedGithubRunAttempt: 2, ingestHistory: history }} effectiveStatus="completed" inFlight={false} fallbackLabel="Completed" />);
+    expect(screen.getByRole('status').textContent).toBe('Re-run #2 · Completed');
+  });
+
+  it('does not infer an attempt number from legacy report count', () => {
+    render(<AutomatedBuildStatus execution={{ ...execution, ingestHistory: [{ githubRunAttempt: null }, { githubRunAttempt: null }] }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByRole('status').textContent).toBe('Failed');
+    expect(screen.queryByTestId('github-run-attempt')).toBeNull();
+  });
+
+  it('shows the next native attempt while a failed-only rerun is in flight', () => {
+    render(
+      <AutomatedBuildStatus
+        execution={{ ...execution, lastAcceptedGithubRunAttempt: 1, githubWorkflowUrl: 'https://github.com/example/actions/runs/1' }}
+        effectiveStatus="running"
+        inFlight
+        fallbackLabel="Running"
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe('Re-run #2 · Running');
+    expect(screen.getByRole('status').title).toContain('last ingest');
+  });
+
   it.each([
     ['pending', 'Waiting for GitHub results'],
     ['running', 'Running'],

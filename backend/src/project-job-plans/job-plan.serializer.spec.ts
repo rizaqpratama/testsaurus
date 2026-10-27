@@ -1,11 +1,13 @@
 import {
   GITHUB_DISPATCH_INPUTS_MAX_CHARS,
   importJobPlanYaml,
+  parseJobPlanDispatchYaml,
   normalizeJobPlanAutomation,
   serializeJobPlanDispatchYaml,
   serializeJobPlanYaml,
   validateJobPlanDocument,
 } from './job-plan.serializer';
+import * as yaml from 'js-yaml';
 import type { JobPlanDocument } from '@testsaurus/shared';
 import { applyCompiledRefsToDocument } from '@testsaurus/shared';
 
@@ -159,5 +161,45 @@ branches:
       }],
     };
     expect(() => validateJobPlanDocument('mobile-plan', document, { requireJobTags: false })).not.toThrow();
+  });
+});
+
+
+describe('concurrency settings', () => {
+  it('writes host concurrency on the plan and migrates workers to each job', () => {
+    const document = sampleDocument();
+    document.env.push({ key: 'MAX_PARALLEL', value: '2' });
+    document.env.find((entry) => entry.key === 'NV_QA_PARALLEL')!.value = '3';
+    document.branches[0].jobs[1].env.push({ key: 'NV_QA_PARALLEL', value: '4' });
+    const result = yaml.load(serializeJobPlanYaml(document.name!, document)) as {
+      env: Record<string, string>[]; branches: { job_configs: { env: Record<string, string>[] }[] }[];
+    };
+    expect(result.env).toContainEqual({ MAX_PARALLEL: '2' });
+    expect(result.env.some((entry) => 'NV_QA_PARALLEL' in entry)).toBe(false);
+    expect(result.branches[0].job_configs[0].env).toContainEqual({ NV_QA_PARALLEL: '3' });
+    expect(result.branches[0].job_configs[1].env).toContainEqual({ NV_QA_PARALLEL: '4' });
+  });
+
+  it('retains the settings and env placement in a frozen legacy dispatch snapshot', () => {
+    const document = sampleDocument();
+    document.env.find((entry) => entry.key === 'NV_QA_PARALLEL')!.value = '3';
+    const compiled = applyCompiledRefsToDocument(document, 'master', {
+      'Phase4 P0 API smoke': 'POC-1', 'Phase4 P2 API follow-up': 'POC-3#0',
+    });
+    const snapshot = serializeJobPlanDispatchYaml(document.name!, compiled);
+    const parsed = parseJobPlanDispatchYaml(snapshot, document.name!);
+    expect(parsed.env).toContainEqual({ key: 'NV_QA_PARALLEL', value: '3' });
+    expect(parsed.env.some((entry) => entry.key === 'MAX_PARALLEL')).toBe(false);
+    expect(parsed.branches[0].jobs[0].env.some((entry) => entry.key === 'NV_QA_PARALLEL')).toBe(false);
+    expect(serializeJobPlanDispatchYaml(document.name!, parsed, { requireJobTags: false })).toBe(snapshot);
+  });
+
+  it.each(['0', '-1', '1.5', 'auto'])('rejects invalid concurrency %s', (value) => {
+    const document = sampleDocument();
+    document.env.push({ key: 'MAX_PARALLEL', value });
+    expect(() => validateJobPlanDocument(document.name!, document)).toThrow(/MAX_PARALLEL must be a positive integer/);
+    document.env.pop();
+    document.branches[0].jobs[0].env.push({ key: 'NV_QA_PARALLEL', value });
+    expect(() => validateJobPlanDocument(document.name!, document)).toThrow(/NV_QA_PARALLEL must be a positive integer/);
   });
 });

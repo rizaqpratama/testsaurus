@@ -1,5 +1,7 @@
 'use client';
 
+import { Badge } from '@/components/ui/Badge';
+
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
   Circle,
@@ -29,6 +31,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import IngestDiagnostics from './IngestDiagnostics';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
@@ -890,6 +893,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           className="hidden sm:block w-28"
         />
 
+        {item.executionStatus === 'passed' && (item.retryCount ?? 0) > 0 && <Badge title="Earlier failure evidence is available in attempt history">Passed after rerun</Badge>}
         <StatusDropdown
           value={item.executionStatus}
           options={SUB_SCENARIO_EXEC_OPTIONS.map((opt) => ({
@@ -1211,6 +1215,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
+  const [watchingGithubRerun, setWatchingGithubRerun] = useState(false);
+  const [githubRerunWatchBaseline, setGithubRerunWatchBaseline] = useState<number | null>(null);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
@@ -1326,11 +1332,21 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTimeout(() => setToastMessage(null), 4000);
   }, [pollAutomatedRun]);
 
+  useEffect(() => {
+    if (!watchingGithubRerun || githubRerunWatchBaseline == null) return;
+    const accepted = selectedExec?.lastAcceptedGithubRunAttempt;
+    if (typeof accepted === 'number' && accepted > githubRerunWatchBaseline) {
+      setWatchingGithubRerun(false);
+      setGithubRerunWatchBaseline(null);
+    }
+  }, [githubRerunWatchBaseline, selectedExec?.lastAcceptedGithubRunAttempt, watchingGithubRerun]);
+
   useAutomatedRunPolling({
     enabled: capabilities.canTriggerBuild,
     status: selectedExec?.status ?? run.status,
     isCurrentSelected,
     onPoll: pollAutomatedRun,
+    watchGithubRerun: watchingGithubRerun && isCurrentSelected,
   });
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
@@ -1457,6 +1473,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+      await pollAutomatedRun();
     } finally {
       setDispatchingGithub(false);
     }
@@ -1464,16 +1481,26 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const handleRerunGithubConfirm = async () => {
     setRerunningGithub(true);
+    const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
       // Re-dispatches the selected build in place — no new execution.
       const res = await testRunsApi.rerunGithub(run.id, selectedExec?.id);
       setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
+      const exec = res.data.currentExecution ?? null;
+      if (exec && !['pending', 'running', 'ingesting'].includes(exec.status)) {
+        setSelectedExec({ ...exec, status: 'running', finishedAt: null });
+      } else {
+        setSelectedExec(exec);
+      }
+      setGithubRerunWatchBaseline(ingestBaseline);
+      setWatchingGithubRerun(true);
       setHistoryRefresh((n) => n + 1);
-      setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — its results will be overwritten.`);
+      void pollAutomatedRun();
+      setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — only failed scenarios will be updated.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+      await pollAutomatedRun();
     } finally {
       setRerunningGithub(false);
       setGithubRerunConfirmOpen(false);
@@ -1731,6 +1758,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 onDispatchGithub={handleDispatchGithub}
                 onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
                 showRerun={!isSettingsRoute}
+                isCurrentSelected={isCurrentSelected}
+                failedCount={selectExecutableItems(run.items).filter((item) => ['failed', 'error'].includes(item.executionStatus)).length}
               />
             )}
           </section>
@@ -1814,6 +1843,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       {isResultsRoute && (
       <>
+      <IngestDiagnostics key={selectedExec?.id ?? 'current'} diagnostics={selectedExec?.ingestDiagnostics} projectId={run.projectId} testRunId={run.id} items={run.items} />
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">
@@ -1958,8 +1988,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       <ConfirmDialog
         open={githubRerunConfirmOpen}
         title={`Re-run Build #${selectedExec?.executionIndex ?? ''}`}
-        description={`This will dispatch Execution #${selectedExec?.executionIndex ?? ''} again using its original workflow, branch, commit, and test-case snapshot. It does not use the next-execution settings. Its current results will be reset and overwritten.`}
-        confirmLabel="Re-run Build"
+        description={`This asks GitHub to re-run failed jobs for the linked workflow run of Build #${selectedExec?.executionIndex ?? ''}. Only failed/error scenarios should execute again. Existing passing results and earlier ingest history are preserved.`}
+        confirmLabel="Re-run failed tests"
         onConfirm={handleRerunGithubConfirm}
         onCancel={() => setGithubRerunConfirmOpen(false)}
       />

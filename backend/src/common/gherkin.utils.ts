@@ -152,7 +152,7 @@ function substitutePlaceholders(
 /**
  * Expands the single Scenario Outline stored by a test case into immutable,
  * regular Scenario snapshots. Examples rows are traversed across all blocks
- * in source order. `_idx` overrides the global source position when present.
+ * in source order. Row identity is always the global zero-based position.
  */
 export function expandScenarioOutline(
   content: string,
@@ -174,6 +174,9 @@ export function expandScenarioOutline(
   }
   const scenario = scenarios[0];
   const examples = scenario.examples ?? [];
+  if (examples.some((block: any) => block.tableHeader?.cells?.some((cell: any) => cell.value === '_idx'))) {
+    throw new ScenarioOutlineExpansionError('Examples _idx overrides are no longer supported. Remove _idx and use positional rows, or flatten rows into Scenario blocks tagged @REF#IDX.');
+  }
   const rowCount = examples.reduce((sum: number, block: any) => sum + (block.tableBody?.length ?? 0), 0);
   if (rowCount === 0) return { sourceTitle: scenario.name, rows: [] };
 
@@ -191,7 +194,6 @@ export function expandScenarioOutline(
   if (headingIndex < 0) throw new ScenarioOutlineExpansionError('Scenario Outline heading was not found');
 
   const rows: ExpandedOutlineRow[] = [];
-  const usedIndices = new Set<number>();
   let sourcePosition = 0;
   for (const block of examples) {
     const headers = (block.tableHeader?.cells ?? []).map((cell: any) => cell.value as string);
@@ -199,31 +201,14 @@ export function expandScenarioOutline(
     if (new Set(headers).size !== headers.length) {
       throw new ScenarioOutlineExpansionError('Examples headers must be unique within a block');
     }
-    const explicitIndexColumn = headers.indexOf('_idx');
     for (const tableRow of block.tableBody ?? []) {
       const cells = tableRow.cells ?? [];
       if (cells.length !== headers.length) {
         throw new ScenarioOutlineExpansionError('Every Examples row must have the same number of cells as its header');
       }
       const values = new Map<string, string>();
-      headers.forEach((header: string, index: number) => {
-        if (header !== '_idx') values.set(header, cells[index].value);
-      });
-      let outlineIdx = sourcePosition;
-      if (explicitIndexColumn >= 0) {
-        const rawIndex = String(cells[explicitIndexColumn].value).trim();
-        if (!/^\d+$/.test(rawIndex)) {
-          throw new ScenarioOutlineExpansionError(`Examples _idx must be a non-negative integer, received "${rawIndex}"`);
-        }
-        outlineIdx = Number(rawIndex);
-        if (!Number.isSafeInteger(outlineIdx) || outlineIdx >= rowCount) {
-          throw new ScenarioOutlineExpansionError(`Examples _idx ${rawIndex} is outside the snapshot range 0..${rowCount - 1}`);
-        }
-      }
-      if (usedIndices.has(outlineIdx)) {
-        throw new ScenarioOutlineExpansionError(`Duplicate effective Examples index ${outlineIdx}`);
-      }
-      usedIndices.add(outlineIdx);
+      headers.forEach((header: string, index: number) => values.set(header, cells[index].value));
+      const outlineIdx = sourcePosition;
 
       const resolvedLines = scenarioLines.map((line, index) => {
         const regularScenario = index === headingIndex

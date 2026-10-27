@@ -313,19 +313,15 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
     for (let j = i + 1; j < lines.length && lines[j].trim().startsWith('|'); j++) tableLines.push(lines[j]);
     if (tableLines.length < 2) continue;
     const headers = parseRow(tableLines[0]);
+    if (headers.includes('_idx')) return null;
     for (const line of tableLines.slice(1)) rows.push({ headers, values: parseRow(line) });
     i += tableLines.length;
   }
   if (!rows.length) return null;
 
-  let globalIndex = 0;
-  return rows.map(({ headers, values }) => {
+  return rows.map(({ headers, values }, outlineIdx) => {
     const rowData: Record<string, string> = {};
     headers.forEach((h, i) => { rowData[h] = values[i] ?? ''; });
-    const explicit = rowData._idx;
-    const parsedExplicit = explicit !== undefined && /^\d+$/.test(explicit) ? Number(explicit) : null;
-    const outlineIdx = parsedExplicit ?? globalIndex;
-    globalIndex++;
 
     const replace = (text: string) => headers.reduce((t, h) => t.replaceAll(`<${h}>`, rowData[h]), text);
     return { title: replace(outlineTitle), steps: stepLines.map(replace), rowData, outlineIdx };

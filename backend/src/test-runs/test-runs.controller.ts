@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   HttpStatus,
@@ -53,6 +54,7 @@ import {
   MAX_ARTIFACT_UPLOAD_BYTES,
   MAX_INGEST_UPLOAD_BYTES,
 } from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 import {
@@ -463,7 +465,7 @@ export class TestRunsController {
   @Get('uploads/*key')
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRunArtifact')
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
-    const objectKey = Array.isArray(key) ? key.join('/') : key;
+    const objectKey = canonicalArtifactStorageKey(Array.isArray(key) ? key.join('/') : key);
     const { body, contentLength } = await this.storage.getObjectStream(objectKey);
 
     // Content-Type comes from the stored key's extension, never from the

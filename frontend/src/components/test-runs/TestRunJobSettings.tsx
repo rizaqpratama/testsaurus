@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { ExecutionLayoutJob, Folder, TestCase, TestDataProfileSummary, TestRunAutomationConfiguration } from '@/types';
-import { applyAutomationModeToJobEnv, JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS, JOB_PLAN_PHASES, JOB_PLAN_REQUIRED_JOB_ENV_KEYS, readPlanAutomationMode } from '@/types';
+import { applyAutomationModeToJobEnv, normalizeExecutionLayout, JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS, JOB_PLAN_PHASES, JOB_PLAN_REQUIRED_JOB_ENV_KEYS, readPlanAutomationMode } from '@/types';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
 import { githubApi } from '@/lib/api/github';
@@ -63,6 +63,7 @@ export default function TestRunJobSettings({ projectId, runId, jobId }: { projec
       if (run.projectId !== projectId || run.executionMode !== 'automated') throw new Error('This automated test run is not available in this project.');
       const next = (await testRunsApi.getAutomationConfiguration(runId)).data;
       if (next.testRunId !== runId) throw new Error('Test run configuration is unavailable.');
+      if (next.executionLayout) next.executionLayout = normalizeExecutionLayout(next.executionLayout);
       const nextJob = next.executionLayout?.jobs.find((entry) => entry.id === jobId);
       if (!nextJob) throw new Error('Job not found. It may have been deleted.');
       const [tree, folderCounts, configuredCases] = await Promise.all([
@@ -177,7 +178,7 @@ export default function TestRunJobSettings({ projectId, runId, jobId }: { projec
           <Field><FieldLabel htmlFor="job-phase">Phase</FieldLabel><Select value={job.phase} disabled={!canEdit || saving} onValueChange={(phase) => { setJob({ ...job, phase, phaseId: undefined }); setSaved(false); }}><SelectTrigger id="job-phase"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{phases.map((phase) => <SelectItem key={phase} value={phase}>{phase}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
           <p className="text-xs text-[var(--muted-foreground)]">Automation mode: {mode}</p>
           {visibleEnv.map((entry) => <Field key={entry.key}><FieldLabel htmlFor={`job-env-${entry.key}`}>{entry.key}{JOB_PLAN_REQUIRED_JOB_ENV_KEYS.includes(entry.key as typeof JOB_PLAN_REQUIRED_JOB_ENV_KEYS[number]) ? ' *' : ''}</FieldLabel>
-            {entry.key === 'NV_QA_TEST_DATA' && repo && canEdit ? <div><TestDataEnvField id={`job-env-${entry.key}`} value={entry.value} profiles={profiles} loading={profilesLoading} usePicker manualEntry={manualTestData} repoName={repo} branchRef={branch} onChange={(value) => { setJob({ ...job, env: writeEnv(job.env, entry.key, value) }); setSaved(false); }} onManualEntryChange={setManualTestData} loadErrorMessage={profilesError} /></div> : <Input id={`job-env-${entry.key}`} className={ENV_INPUT_CLASS} value={entry.value} onChange={(event) => { setJob({ ...job, env: writeEnv(job.env, entry.key, event.target.value) }); setSaved(false); }} />}
+            {entry.key === 'NV_QA_TEST_DATA' && repo && canEdit ? <div><TestDataEnvField id={`job-env-${entry.key}`} value={entry.value} profiles={profiles} loading={profilesLoading} usePicker manualEntry={manualTestData} repoName={repo} branchRef={branch} onChange={(value) => { setJob({ ...job, env: writeEnv(job.env, entry.key, value) }); setSaved(false); }} onManualEntryChange={setManualTestData} loadErrorMessage={profilesError} /></div> : <Input id={`job-env-${entry.key}`} type={entry.key === 'NV_QA_PARALLEL' ? 'number' : 'text'} min={entry.key === 'NV_QA_PARALLEL' ? 1 : undefined} step={entry.key === 'NV_QA_PARALLEL' ? 1 : undefined} title={entry.key === 'NV_QA_PARALLEL' ? 'Concurrent pytest workers inside this job' : undefined} className={ENV_INPUT_CLASS} value={entry.value} onChange={(event) => { setJob({ ...job, env: writeEnv(job.env, entry.key, event.target.value) }); setSaved(false); }} />}
           </Field>)}
         </FieldGroup>
       </fieldset>

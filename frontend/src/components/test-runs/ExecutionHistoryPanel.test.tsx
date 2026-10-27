@@ -30,6 +30,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ExecutionHistoryPanel', () => {
+  it('does not label a failed build as passed when failures are unattributed', async () => {
+    mockListExecutions.mockResolvedValue({data: [
+      makeExecution({id: 101, executionIndex: 2, status: 'failed', summary: {total: 1, executed: 1, byExecutionStatus: {passed: 1}},
+        ingestDiagnostics: {driftedRefs: ['REF#0: conflict'], unattributedResults: [{tcRefId: 'REF#0', title: null, status: 'failed', reason: 'conflicting_results'}]}}),
+      makeExecution(),
+    ], meta: {page: 1, limit: 5, total: 2, pages: 1}});
+    render(<ExecutionHistoryPanel runId={1} currentExecutionId={101} selectedExecutionId={101} onSelect={() => {}} />);
+    expect(await screen.findByRole('tab', {name: 'Execution #2 — Report results need reconciliation'})).toBeTruthy();
+  });
+
   it('renders nothing when there is only one build', async () => {
     mockListExecutions.mockResolvedValue({ data: [makeExecution()], meta: { page: 1, limit: 5, total: 1, pages: 1, timestamp: '' } });
     const { container } = render(

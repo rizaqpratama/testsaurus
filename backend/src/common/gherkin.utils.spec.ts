@@ -42,45 +42,37 @@ describe('expandScenarioOutline', () => {
     expect(expanded?.rows[0].steps[1].docString?.content).toContain('{"name":"Ada"}');
   });
 
-  it('uses valid explicit _idx values', () => {
+  it.each(['0', '2', '-1', 'bad'])('rejects the retired _idx column with value %s', (value) => {
+    expect(() => expandScenarioOutline([
+      'Scenario Outline: row <field>',
+      '  Given <field>',
+      '  Examples:',
+      '    | _idx | field |',
+      '    | 0 | Case Number |',
+      `    | ${value} | Tracking ID |`,
+    ].join('\n'))).toThrow('_idx overrides are no longer supported');
+  });
+
+  it('rejects the retired _idx header even without data rows', () => {
+    expect(() => expandScenarioOutline('Scenario Outline: row\n Given noop\n Examples:\n | _idx | field |'))
+      .toThrow('Remove _idx and use positional rows');
+  });
+
+  it('keeps the full outline positional so rows 0 and 2 retain their identities', () => {
     const expanded = expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
+      'Scenario Outline: Verify field types have correct operators',
+      '  Given <field> is <type> with <operator_count> operators',
       '  Examples:',
-      '    | value | _idx |',
-      '    | one   | 1    |',
-      '    | two   | 0    |',
+      '    | field | type | operator_count |',
+      '    | Case Number | numeric | 2 |',
+      '    | Subject | text | 4 |',
+      '    | Tracking ID | text | 4 |',
+      '    | Status | select | 2 |',
+      '    | Queue | select | 2 |',
     ].join('\n'));
-
-    expect(expanded?.rows.map((row) => row.outlineIdx)).toEqual([1, 0]);
-    expect(expanded?.rows.map((row) => row.sourcePosition)).toEqual([0, 1]);
-    expect(expanded?.rows.map((row) => row.exampleValues)).toEqual([{ value: 'one' }, { value: 'two' }]);
-  });
-
-  it.each([
-    ['negative', '-1', 'non-negative integer'],
-    ['decimal', '1.5', 'non-negative integer'],
-    ['outside range', '2', 'outside the snapshot range'],
-  ])('rejects %s explicit indices', (_label, value, message) => {
-    expect(() => expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
-      '  Examples:',
-      '    | value | _idx |',
-      `    | one   | ${value} |`,
-      '    | two   | 0 |',
-    ].join('\n'))).toThrow(message);
-  });
-
-  it('rejects duplicate effective indices', () => {
-    expect(() => expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
-      '  Examples:',
-      '    | value | _idx |',
-      '    | one   | 0 |',
-      '    | two   | 0 |',
-    ].join('\n'))).toThrow('Duplicate effective Examples index 0');
+    expect(expanded.rows.map((row) => row.outlineIdx)).toEqual([0, 1, 2, 3, 4]);
+    expect(expanded.rows.filter((row) => [0, 2].includes(row.outlineIdx)).map((row) => row.exampleValues.field))
+      .toEqual(['Case Number', 'Tracking ID']);
   });
 
   it('rejects placeholders missing from an Examples block', () => {

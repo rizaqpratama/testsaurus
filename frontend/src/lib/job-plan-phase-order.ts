@@ -2,7 +2,7 @@ import { JOB_PLAN_PHASES, normalizeExecutionLayout } from '@/types';
 import type { ExecutionLayout } from '@/types';
 
 export const PHASE_EXECUTION_HELP =
-  'Phases run sequentially from P0 to P4, then custom phases in configured order. Jobs within a phase may run in parallel.';
+  'Phases run sequentially from P0 to P4, then custom phases in configured order. Jobs within a phase run concurrently up to MAX_PARALLEL. NV_QA_PARALLEL sets the test workers inside each job.';
 
 export function isStandardJobPhase(name: string): boolean {
   return JOB_PLAN_PHASES.some((phase) => phase === name.trim());
