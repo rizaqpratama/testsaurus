@@ -316,12 +316,6 @@ function CoverageWidget({
           earlier history is unavailable.
         </p>
       )}
-      {view === 'table' && latest?.categoryCounts.unknown ? (
-        <p role="status" className="text-xs">
-          {latest.categoryCounts.unknown} eligible test case(s) have an unknown
-          automation category. They remain in the denominator.
-        </p>
-      ) : null}
     </div>
   );
 }

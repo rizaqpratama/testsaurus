@@ -8,6 +8,8 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
+import { CoverageReportingService } from '../coverage-reporting/coverage-reporting.service';
 
 // Opt in only against a dedicated disposable PostgreSQL instance, never app data.
 describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview PostgreSQL aggregates', () => {
@@ -50,6 +52,11 @@ describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview Post
           id, projectId: number, name: text, parentId: { ...number, nullable: true }, position: number,
         } }),
         new EntitySchema<TestSuite>({ name: 'TestSuite', target: TestSuite, tableName: 'test_suites', columns: { id } }),
+        new EntitySchema<Snapshot>({ name: 'Snapshot', target: Snapshot, tableName: 'project_test_coverage_snapshots', columns: {
+          id: { ...id, generated: true }, projectId: number, captureDate: { type: 'date' }, calculatedAt: { type: 'timestamptz' },
+          definitionVersion: number, source: text, eligibleCount: number, autoCount: number, categoryCounts: { type: 'jsonb' },
+          coveragePercent: { type: 'numeric', precision: 7, scale: 4, nullable: true }, availability: text, complete: { type: Boolean },
+        } }),
       ],
     });
     await db.initialize();
@@ -121,9 +128,9 @@ describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview Post
     const mm = await service.getStats(3);
     const recovery = await service.getStats(4);
     expect(cs.testCases.total).toBe(241);
-    expect(cs.coverage).toMatchObject({ eligibleCount: 173, autoCount: 0, staleCount: 171, coveragePercent: 0 });
+    expect(cs.coverage).toMatchObject({ eligibleCount: 171, autoCount: 0, staleCount: 171, coveragePercent: 0 });
     expect(mm.testCases.total).toBe(1844);
-    expect(mm.coverage).toMatchObject({ eligibleCount: 1586, autoCount: 502, manualCount: 34, coveragePercent: 31.652 });
+    expect(mm.coverage).toMatchObject({ eligibleCount: 536, autoCount: 502, manualCount: 34, coveragePercent: 93.6567 });
     expect(recovery.testCases.total).toBe(216);
     expect(recovery.coverage).toMatchObject({ eligibleCount: 125, autoCount: 40, staleCount: 84, coveragePercent: 32 });
   });
@@ -159,5 +166,30 @@ describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview Post
     expect((await service.getStats(6)).coverage.coveragePercent).toBe(100);
     await db.query(`UPDATE test_cases SET "automationTestCoverage" = 'stale' WHERE id = (SELECT min(id) FROM test_cases WHERE "projectId" = 6)`);
     expect((await service.getStats(6)).coverage).toMatchObject({ autoCount: 4, staleCount: 1, coveragePercent: 80 });
+  });
+
+  it('agrees with a captured snapshot while retaining the overall test-case total', async () => {
+    await db.query("INSERT INTO projects VALUES (7,'Eligibility regression')");
+    await db.query(`INSERT INTO test_cases (id,"projectId",status,priority,title,"refId","automationTestCoverage","isEmbedded","createdAt") VALUES
+      (10000,7,'active','high','Auto','TC-10000','auto',false,now()),
+      (10001,7,'active','medium','Modified','TC-10001','modified',false,now()),
+      (10002,7,'active','high','Stale','TC-10002','stale',false,now()),
+      (10003,7,'active','medium','Manual','TC-10003','manual',false,now()),
+      (10004,7,'active','low','Low','TC-10004','auto',false,now()),
+      (10005,7,'active','critical','Critical','TC-10005','auto',false,now()),
+      (10006,7,'active','high','Skipped','TC-10006','skipped',false,now()),
+      (10007,7,'active','medium','Other','TC-10007','other',false,now()),
+      (10008,7,'active','medium','Legacy','TC-10008','legacy',false,now()),
+      (10009,7,'active','medium','Null','TC-10009',NULL,false,now()),
+      (10010,7,'draft','high','Draft','TC-10010','auto',false,now()),
+      (10011,7,'active','high','Embedded','TC-10011','auto',true,now())`);
+    const overview = await service.getStats(7);
+    await new CoverageReportingService(db, db.getRepository(Project)).captureProject(7);
+    const snapshot = await db.getRepository(Snapshot).findOneByOrFail({ projectId: 7 });
+    expect(overview.testCases.total).toBe(12);
+    expect(overview.coverage).toMatchObject({ eligibleCount: 4, autoCount: 1, coveragePercent: 25 });
+    expect(snapshot).toMatchObject({ definitionVersion: 2, eligibleCount: overview.coverage.eligibleCount,
+      autoCount: overview.coverage.autoCount, coveragePercent: '25.0000',
+      categoryCounts: { auto: 1, modified: 1, stale: 1, manual: 1, skipped: 0, other: 0, unknown: 0 } });
   });
 });

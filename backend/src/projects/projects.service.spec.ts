@@ -272,17 +272,20 @@ describe('ProjectsService', () => {
       expect(result.calculatedAt).toEqual(expect.any(String));
     });
 
-    it('treats stale like manual and includes every eligible coverage category', async () => {
+    it('uses only eligible categories and applies both source eligibility predicates', async () => {
       projectRepo.findOne.mockResolvedValue(mockProject());
       const builders = [tcRepo.createQueryBuilder(), tcRepo.createQueryBuilder(), tcRepo.createQueryBuilder()];
       builders[2].getRawMany.mockResolvedValue([
         { category: 'auto', count: '40' }, { category: 'stale', count: '84' }, { category: 'manual', count: '1' },
+        { category: 'skipped', count: '100' }, { category: null, count: '2' },
       ]);
       tcRepo.createQueryBuilder.mockReturnValueOnce(builders[0]).mockReturnValueOnce(builders[1]).mockReturnValueOnce(builders[2]);
       const result = await service.getStats(10);
       expect(result.coverage).toMatchObject({ autoCount: 40, staleCount: 84, manualCount: 1, eligibleCount: 125, coveragePercent: 32 });
       expect(builders[2].andWhere).toHaveBeenCalledWith('tc.status = :status', { status: 'active' });
       expect(builders[2].andWhere).toHaveBeenCalledWith('tc.isEmbedded = false');
+      expect(builders[2].andWhere).toHaveBeenCalledWith('tc.priority IN (:...priorities)', { priorities: ['high', 'medium'] });
+      expect(builders[2].andWhere).toHaveBeenCalledWith('tc.automationTestCoverage IN (:...categories)', { categories: ['auto', 'modified', 'stale', 'manual'] });
     });
 
     it('reports unavailable coverage for an empty eligible population', async () => {

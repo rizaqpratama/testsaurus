@@ -6,11 +6,15 @@ import {
 import { CoverageReportingScheduleBootstrapService } from './coverage-reporting-schedule-bootstrap.service';
 
 describe('Test Coverage source summary', () => {
-  it('counts every active source category in the denominator, including unknown legacy values', () => {
+  it('counts only the four eligible categories and ignores excluded or unknown values', () => {
     expect(
       summarizeCoverage([
         { category: 'auto', count: '2' },
         { category: 'manual', count: '1' },
+        { category: 'modified', count: '1' },
+        { category: 'stale', count: '1' },
+        { category: 'other', count: '1' },
+        { category: null, count: '1' },
         { category: 'skipped', count: '1' },
         { category: 'legacy', count: '1' },
       ]),
@@ -19,7 +23,7 @@ describe('Test Coverage source summary', () => {
       eligibleCount: 5,
       coveragePercent: '40.0000',
       availability: 'ready',
-      categoryCounts: { auto: 2, manual: 1, skipped: 1, unknown: 1 },
+      categoryCounts: { auto: 2, manual: 1, modified: 1, stale: 1, skipped: 0, other: 0, unknown: 0 },
     });
   });
   it('counts stale like manual and reaches 100% when every eligible case is auto', () => {
@@ -29,7 +33,7 @@ describe('Test Coverage source summary', () => {
       .toMatchObject({ eligibleCount: 5, coveragePercent: '100.0000' });
   });
   it('preserves the empty-population state', () => {
-    expect(summarizeCoverage([])).toMatchObject({
+    expect(summarizeCoverage([{ category: 'skipped', count: 3 }, { category: null, count: 2 }, { category: 'legacy', count: 1 }])).toMatchObject({
       eligibleCount: 0,
       autoCount: 0,
       coveragePercent: null,

@@ -30,7 +30,7 @@ export class CoverageReportingService {
       const capturedAt = now ?? new Date();
       const captureDate = capturedAt.toISOString().slice(0, 10);
       const snapshots = manager.getRepository(Snapshot);
-      if (await snapshots.exists({ where: { projectId, captureDate } }))
+      if (await snapshots.exists({ where: { projectId, captureDate, definitionVersion: TEST_COVERAGE_DEFINITION_VERSION } }))
         return 'existing';
       // One grouped statement sees a consistent source population. A scenario outline
       // is one source TestCase row, irrespective of its example rows.
