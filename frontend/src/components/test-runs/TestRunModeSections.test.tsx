@@ -74,7 +74,7 @@ describe('Automated status pill', () => {
   it.each([
     [1, 'completed', 'Completed', 'First run · Completed'],
     [2, 'failed', 'Failed', 'Re-run #2 · Failed'],
-    [3, 'running', 'Running', 'Re-run #3 · Running'],
+    [2, 'running', 'Running', 'Re-run #3 · Running'],
   ] as const)('shows native attempt %s alongside its %s status', (attempt, effectiveStatus, fallbackLabel, expected) => {
     render(<AutomatedBuildStatus execution={{ ...execution, lastAcceptedGithubRunAttempt: attempt }} effectiveStatus={effectiveStatus} inFlight={effectiveStatus === 'running'} fallbackLabel={fallbackLabel} />);
     expect(screen.getByRole('status').textContent).toBe(expected);
@@ -94,6 +94,19 @@ describe('Automated status pill', () => {
     render(<AutomatedBuildStatus execution={{ ...execution, ingestHistory: [{ githubRunAttempt: null }, { githubRunAttempt: null }] }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
     expect(screen.getByRole('status').textContent).toBe('Failed');
     expect(screen.queryByTestId('github-run-attempt')).toBeNull();
+  });
+
+  it('shows the next native attempt while a failed-only rerun is in flight', () => {
+    render(
+      <AutomatedBuildStatus
+        execution={{ ...execution, lastAcceptedGithubRunAttempt: 1, githubWorkflowUrl: 'https://github.com/example/actions/runs/1' }}
+        effectiveStatus="running"
+        inFlight
+        fallbackLabel="Running"
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe('Re-run #2 · Running');
+    expect(screen.getByRole('status').title).toContain('last ingest');
   });
 
   it.each([

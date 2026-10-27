@@ -3418,6 +3418,11 @@ export class TestRunsService {
       execution.githubRunId,
     );
 
+    execution.status = 'running';
+    execution.finishedAt = null;
+    await this.executionRepo.save(execution);
+    await this.persistCurrentExecutionMirror(run, execution);
+
     const updated = await this.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {

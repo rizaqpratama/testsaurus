@@ -1704,6 +1704,9 @@ describe('TestRunsService', () => {
       await service.rerunGithubBuild(56, { id: 7, sub: null }, 100);
 
       expect(githubService.rerunFailedJobs).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 100, status: 'running', finishedAt: null }),
+      );
     });
 
     it('returns without waiting on run correlation', async () => {

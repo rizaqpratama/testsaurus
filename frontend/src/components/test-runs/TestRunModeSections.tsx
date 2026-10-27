@@ -64,7 +64,7 @@ export function AutomatedRunActions({
   );
 }
 
-/** Use reported GitHub identity; ingest count is not a workflow attempt number. */
+/** Latest completed native GitHub attempt reflected in ingest (not the in-flight one). */
 function reportedRunAttempt(execution: TestRunExecution | null): number | null {
   const accepted = execution?.lastAcceptedGithubRunAttempt;
   if (typeof accepted === 'number' && Number.isSafeInteger(accepted) && accepted > 0) return accepted;
@@ -73,6 +73,29 @@ function reportedRunAttempt(execution: TestRunExecution | null): number | null {
     if (typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || attempt < 1) return latest;
     return Math.max(latest ?? 1, attempt);
   }, null);
+}
+
+/** Prefix for the status pill — while a native rerun is active, show the *next* attempt number. */
+export function githubAttemptStatusPrefix(
+  execution: TestRunExecution | null,
+  effectiveStatus: TestRunStatus,
+  inFlight: boolean,
+): string | null {
+  const lastCompleted = reportedRunAttempt(execution);
+  if (
+    inFlight
+    && lastCompleted != null
+    && (effectiveStatus === 'pending' || effectiveStatus === 'running' || effectiveStatus === 'ingesting')
+  ) {
+    const inProgressAttempt = lastCompleted + 1;
+    return inProgressAttempt <= 1 ? 'First run' : `Re-run #${inProgressAttempt}`;
+  }
+  if (lastCompleted == null) return null;
+  return lastCompleted === 1 ? 'First run' : `Re-run #${lastCompleted}`;
+}
+
+function lastCompletedResultsHint(execution: TestRunExecution | null, inFlight: boolean): boolean {
+  return inFlight && reportedRunAttempt(execution) != null;
 }
 
 export function AutomatedBuildStatus({
@@ -90,19 +113,24 @@ export function AutomatedBuildStatus({
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
     : fallbackLabel;
-  const attempt = reportedRunAttempt(execution);
+  const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
+  const statusTitle = inFlight
+    ? lastCompletedResultsHint(execution, inFlight)
+      ? 'GitHub is running again. Scenario results below stay from the last ingest until the new one lands. This page refreshes automatically.'
+      : 'Waiting for GitHub to report. This page refreshes automatically.'
+    : undefined;
 
   return (
     <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
       <span
         role="status"
         data-testid="run-status"
-        title={inFlight ? 'Waiting for GitHub to report. This page refreshes automatically.' : undefined}
+        title={statusTitle}
         className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
-        {attempt != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
-          {attempt === 1 ? 'First run' : `Re-run #${attempt}`}{' · '}
+        {attemptPrefix != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
+          {attemptPrefix}{' · '}
         </span>}
         {label}
       </span>
