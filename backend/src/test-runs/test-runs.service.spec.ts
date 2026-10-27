@@ -105,6 +105,9 @@ const makeRepo = () => {
       getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
       getMany: vi.fn().mockResolvedValue([]),
       getRawOne: vi.fn().mockResolvedValue({ max: '1' }),
+      update: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+      execute: vi.fn().mockResolvedValue(undefined),
     };
     return {
       find: vi.fn(),
@@ -223,6 +226,7 @@ describe('TestRunsService', () => {
     );
     executionRepo.save.mockImplementation(async (execution: any) => ({ id: 100, ...execution }));
     itemRepo.find.mockResolvedValue([]);
+    artifactRepo.find.mockResolvedValue([]);
     ingestRepo.find.mockResolvedValue([]);
     automationConfigRepo.findOne.mockResolvedValue({
       testRunId: 1,
@@ -2311,6 +2315,95 @@ describe('TestRunsService', () => {
       ]);
       expect(publishGithubCheckSpy).toHaveBeenCalled();
       expect(result.status).toBe('completed');
+    });
+
+    it('replaces prior pipeline attachments when the same item is ingested again', async () => {
+      const item = mockItem({
+        id: 10,
+        testCaseId: 5,
+        tcRefId: 'TC-101',
+        snapshotTitle: 'Login works',
+        executionStatus: 'not_executed',
+        snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+        testCase: { title: 'Login works' } as any,
+      });
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        status: 'pending',
+        items: [item],
+      } as any);
+
+      const makeZip = async (attachmentName: string, pngName: string) => {
+        const zip = new JSZip();
+        zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="Login works" tcRefId="TC-101" time="1.2" />
+  </testsuite>
+</testsuites>`);
+        zip.file(`allure/results/${pngName}`, Buffer.from('png-bytes'));
+        zip.file('allure/results/test-result.json', JSON.stringify({
+          name: 'Login works',
+          labels: [{ name: 'tcRefId', value: 'TC-101' }],
+          steps: [{
+            name: 'Given I log in',
+            status: 'passed',
+            attachments: [{ name: attachmentName, source: pngName, type: 'image/png' }],
+          }],
+        }));
+        return zip.generateAsync({ type: 'nodebuffer' });
+      };
+
+      runRepo.findOne.mockImplementation(async () => run);
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (items) => items);
+      itemRepo.find.mockResolvedValue([{ ...item, executionStatus: 'passed' }]);
+      ingestRepo.save.mockResolvedValueOnce({ id: 11 }).mockResolvedValueOnce({ id: 12 });
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      (service as any).qaReportsStorage = {
+        getObjectBuffer: vi.fn()
+          .mockResolvedValueOnce({ buffer: await makeZip('First screenshot', 'first.png') })
+          .mockResolvedValueOnce({ buffer: await makeZip('Second screenshot', 'second.png') }),
+      };
+
+      const priorArtifact = {
+        id: 99,
+        testRunItemId: 10,
+        testRunIngestId: 11,
+        storedName: 'test-runs/1/ingests/old-key/10/first.png',
+        originalName: 'First screenshot',
+        mimeType: 'image/png',
+        size: 10,
+      };
+      artifactRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([priorArtifact]);
+
+      await (service as any).ingestGithubQaArtifact({
+        runId: 1,
+        idempotencyKey: 'github-zip-attempt-1',
+        githubRunId: '456',
+        qaReportsArtifact: 'reports/a.zip',
+        githubRunAttempt: 1,
+        sourceDigest: 'digest-a',
+      });
+      await (service as any).ingestGithubQaArtifact({
+        runId: 1,
+        idempotencyKey: 'github-zip-attempt-2',
+        githubRunId: '456',
+        qaReportsArtifact: 'reports/b.zip',
+        githubRunAttempt: 2,
+        sourceDigest: 'digest-b',
+      });
+
+      expect(storage.delete).toHaveBeenCalledWith(priorArtifact.storedName);
+      expect(artifactRepo.remove).toHaveBeenCalledWith(priorArtifact);
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 10,
+        originalName: 'Second screenshot',
+      }));
     });
 
     it('routes parent-tagged outline attachments to the uniquely matched child item', async () => {

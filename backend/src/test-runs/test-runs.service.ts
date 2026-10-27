@@ -188,6 +188,8 @@ type PreparedAutomatedIngest = {
   sourceDigest?: string | null;
   githubRunId?: string | null;
   rawArtifactKey?: string | null;
+  /** Items that received a matched automated result in this ingest (CI attachments are replaced for these). */
+  matchedItemIds?: number[];
 };
 
 type FinalizedAutomatedIngest = {
@@ -1347,6 +1349,40 @@ export class TestRunsService {
     return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/${itemId}/${encodeURIComponent(source)}`;
   }
 
+  private buildIngestArtifactStoredNamePrefix(testRunId: number, idempotencyKey: string): string {
+    return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/`;
+  }
+
+  /** Drop prior pipeline-uploaded artifacts for items being re-ingested; manual uploads stay. */
+  private async replaceIngestArtifactsForItems(itemIds: number[]): Promise<void> {
+    if (!itemIds.length) return;
+    const artifacts = await this.artifactRepo.find({
+      where: {
+        testRunItemId: In(itemIds),
+        testRunIngestId: Not(IsNull()),
+      },
+    });
+    for (const artifact of artifacts) {
+      await this.storage.delete(artifact.storedName);
+      await this.artifactRepo.remove(artifact);
+    }
+  }
+
+  private async tagIngestArtifactsForKey(
+    testRunId: number,
+    idempotencyKey: string,
+    ingestId: number,
+  ): Promise<void> {
+    const prefix = this.buildIngestArtifactStoredNamePrefix(testRunId, idempotencyKey);
+    await this.artifactRepo
+      .createQueryBuilder()
+      .update(TestRunArtifact)
+      .set({ testRunIngestId: ingestId })
+      .where('storedName LIKE :prefix', { prefix: `${prefix}%` })
+      .andWhere('testRunIngestId IS NULL')
+      .execute();
+  }
+
   private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<number | null> {
     if (!prepared.idempotencyKey || prepared.existingRun || !prepared.execution) {
       return prepared.ingestId ?? null;
@@ -1542,6 +1578,10 @@ export class TestRunsService {
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
+    const matchedItemIds = finalized.prepared.matchedItemIds ?? [];
+    if (matchedItemIds.length) {
+      await this.replaceIngestArtifactsForItems(matchedItemIds);
+    }
     await this.attachAllureArtifactsToRun(
       finalized.run,
       parsed.allureTasks,
@@ -1553,8 +1593,8 @@ export class TestRunsService {
       finalized.prepared.diagnostics,
     );
     const ingestId = await this.persistIngestRecord(finalized.prepared, finalized.run.id);
-    if (ingestId) {
-      await this.artifactRepo.update({ testRunItemId: In(finalized.run.items.map((item) => item.id)) }, { testRunIngestId: ingestId });
+    if (ingestId && finalized.prepared.idempotencyKey) {
+      await this.tagIngestArtifactsForKey(finalized.run.id, finalized.prepared.idempotencyKey, ingestId);
     }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
@@ -1864,6 +1904,7 @@ export class TestRunsService {
       sourceDigest: params.sourceDigest ?? null,
       githubRunId: params.githubRunId ?? execution.githubRunId,
       rawArtifactKey: params.rawArtifactKey ?? null,
+      matchedItemIds: Array.from(matched),
     };
   }
 
