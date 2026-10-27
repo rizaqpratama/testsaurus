@@ -15,19 +15,26 @@ export function useAutomatedRunPolling({
   status,
   isCurrentSelected,
   onPoll,
+  watchGithubRerun,
 }: {
   enabled: boolean;
   status: TestRunStatus;
   isCurrentSelected: boolean;
   onPoll: () => Promise<void>;
+  /** Keep polling after a native failed-job rerun until ingest updates (status may stay failed until callback). */
+  watchGithubRerun?: boolean;
 }) {
   useEffect(() => {
-    if (!enabled || !isAutomatedRunInFlight(status, isCurrentSelected)) return;
+    const shouldPoll =
+      enabled
+      && isCurrentSelected
+      && (isAutomatedRunInFlight(status, true) || watchGithubRerun);
+    if (!shouldPoll) return;
 
     const timer = window.setInterval(() => {
       void onPoll();
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [enabled, isCurrentSelected, onPoll, status]);
+  }, [enabled, isCurrentSelected, onPoll, status, watchGithubRerun]);
 }
