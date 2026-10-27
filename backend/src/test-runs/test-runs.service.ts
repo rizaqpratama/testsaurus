@@ -43,6 +43,7 @@ import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '
 import { XMLParser } from 'fast-xml-parser';
 import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
   InvalidTestCaseReferenceError,
@@ -4094,7 +4095,8 @@ export class TestRunsService {
    * holds files written by other flows).
    */
   async resolveArtifactDownloadName(storedKey: string): Promise<string> {
-    const artifact = await this.artifactRepo.findOne({ where: { storedName: storedKey } });
+    const canonical = canonicalArtifactStorageKey(storedKey);
+    const artifact = await this.artifactRepo.findOne({ where: { storedName: canonical } });
     return artifact?.originalName || storedKey.split('/').pop() || 'download';
   }
 
