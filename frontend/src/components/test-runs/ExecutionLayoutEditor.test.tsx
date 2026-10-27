@@ -425,3 +425,27 @@ describe('ExecutionLayoutEditor', () => {
   });
 
 });
+
+
+it('edits plan concurrency and job workers independently', () => {
+  const onChange = vi.fn();
+  render(<ExecutionLayoutEditor projectId={5} layout={layout} onChange={onChange} folders={[]} testCases={testCases} selectedTestCaseIds={[]} outlineSelections={{}} />);
+  const host = screen.getByRole('spinbutton', { name: 'MAX_PARALLEL' });
+  const workers = screen.getByRole('spinbutton', { name: 'Job 1: NV_QA_PARALLEL' });
+  fireEvent.change(host, { target: { value: '2' } });
+  expect(onChange.mock.lastCall?.[0].planEnv).toContainEqual({ key: 'MAX_PARALLEL', value: '2' });
+  expect(onChange.mock.lastCall?.[0].jobs[0].env).toContainEqual({ key: 'NV_QA_PARALLEL', value: '1' });
+  fireEvent.change(workers, { target: { value: '3' } });
+  expect(onChange.mock.lastCall?.[0].jobs[0].env).toContainEqual({ key: 'NV_QA_PARALLEL', value: '3' });
+  expect(onChange.mock.lastCall?.[0].planEnv.some((entry: JobPlanEnvEntry) => entry.key === 'NV_QA_PARALLEL')).toBe(false);
+});
+
+it('shows legacy worker settings on jobs and introduces a separate host limit', () => {
+  const legacy = structuredClone(layout);
+  legacy.planEnv = legacy.planEnv.filter((entry) => entry.key !== 'MAX_PARALLEL');
+  legacy.planEnv.push({ key: 'NV_QA_PARALLEL', value: '3' });
+  legacy.jobs[0].env = legacy.jobs[0].env.filter((entry) => entry.key !== 'NV_QA_PARALLEL');
+  render(<ExecutionLayoutEditor projectId={5} layout={legacy} onChange={vi.fn()} folders={[]} testCases={testCases} selectedTestCaseIds={[]} outlineSelections={{}} />);
+  expect((screen.getByRole('spinbutton', { name: 'MAX_PARALLEL' }) as HTMLInputElement).value).toBe('1');
+  expect((screen.getByRole('spinbutton', { name: 'Job 1: NV_QA_PARALLEL' }) as HTMLInputElement).value).toBe('3');
+});

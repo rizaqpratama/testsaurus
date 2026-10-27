@@ -1215,6 +1215,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
+  const [watchingGithubRerun, setWatchingGithubRerun] = useState(false);
+  const [githubRerunWatchBaseline, setGithubRerunWatchBaseline] = useState<number | null>(null);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
@@ -1330,11 +1332,21 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTimeout(() => setToastMessage(null), 4000);
   }, [pollAutomatedRun]);
 
+  useEffect(() => {
+    if (!watchingGithubRerun || githubRerunWatchBaseline == null) return;
+    const accepted = selectedExec?.lastAcceptedGithubRunAttempt;
+    if (typeof accepted === 'number' && accepted > githubRerunWatchBaseline) {
+      setWatchingGithubRerun(false);
+      setGithubRerunWatchBaseline(null);
+    }
+  }, [githubRerunWatchBaseline, selectedExec?.lastAcceptedGithubRunAttempt, watchingGithubRerun]);
+
   useAutomatedRunPolling({
     enabled: capabilities.canTriggerBuild,
     status: selectedExec?.status ?? run.status,
     isCurrentSelected,
     onPoll: pollAutomatedRun,
+    watchGithubRerun: watchingGithubRerun && isCurrentSelected,
   });
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
@@ -1469,12 +1481,21 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const handleRerunGithubConfirm = async () => {
     setRerunningGithub(true);
+    const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
       // Re-dispatches the selected build in place — no new execution.
       const res = await testRunsApi.rerunGithub(run.id, selectedExec?.id);
       setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
+      const exec = res.data.currentExecution ?? null;
+      if (exec && !['pending', 'running', 'ingesting'].includes(exec.status)) {
+        setSelectedExec({ ...exec, status: 'running', finishedAt: null });
+      } else {
+        setSelectedExec(exec);
+      }
+      setGithubRerunWatchBaseline(ingestBaseline);
+      setWatchingGithubRerun(true);
       setHistoryRefresh((n) => n + 1);
+      void pollAutomatedRun();
       setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — only failed scenarios will be updated.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {

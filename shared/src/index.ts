@@ -72,6 +72,8 @@ export {
   executionLayoutToJobPlanDocument,
   finalizeExecutionLayoutForSave,
   normalizeExecutionLayout,
+  normalizeJobPlanConcurrency,
+  isValidJobPlanParallelism,
   executionLayoutPhaseName,
   validateExecutionLayoutAgainstSelection,
   countLayoutAssignmentSlots,

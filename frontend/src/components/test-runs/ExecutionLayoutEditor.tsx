@@ -142,7 +142,15 @@ export default function ExecutionLayoutEditor({
     });
   };
 
-  const currentLayout = useMemo(() => normalizeJobLayoutForEditor(layout), [layout]);
+  const currentLayout = useMemo(() => {
+    const normalized = normalizeJobLayoutForEditor(layout);
+    const mode = readPlanAutomationMode(normalized.planEnv);
+    return {
+      ...normalized,
+      planEnv: applyAutomationModeToPlanEnv(normalized.planEnv, mode, { projectId: String(projectId) }),
+      jobs: normalized.jobs.map((job) => ({ ...job, env: applyAutomationModeToJobEnv(job.env, mode) })),
+    };
+  }, [layout, projectId]);
 
   useEffect(() => {
     const phaseCount = normalizeExecutionLayout(layout).phases?.length ?? 0;
@@ -334,6 +342,11 @@ export default function ExecutionLayoutEditor({
                     : ''}
                 </span>
                 <Input
+                  aria-label={entry.key}
+                  type={entry.key === 'MAX_PARALLEL' ? 'number' : 'text'}
+                  min={entry.key === 'MAX_PARALLEL' ? 1 : undefined}
+                  step={entry.key === 'MAX_PARALLEL' ? 1 : undefined}
+                  title={entry.key === 'MAX_PARALLEL' ? 'Maximum concurrent job containers within a phase' : undefined}
                   className={ENV_INPUT_CLASS}
                   value={entry.value}
                   onChange={(event) => updateLayout({
@@ -463,6 +476,11 @@ export default function ExecutionLayoutEditor({
                           />
                         ) : (
                           <Input
+                            aria-label={`${job.name}: ${entry.key}`}
+                            type={entry.key === 'NV_QA_PARALLEL' ? 'number' : 'text'}
+                            min={entry.key === 'NV_QA_PARALLEL' ? 1 : undefined}
+                            step={entry.key === 'NV_QA_PARALLEL' ? 1 : undefined}
+                            title={entry.key === 'NV_QA_PARALLEL' ? 'Concurrent pytest workers inside this job' : undefined}
                             className={ENV_INPUT_CLASS}
                             value={entry.value}
                             onChange={(event) => updateJob(jobIndex, {

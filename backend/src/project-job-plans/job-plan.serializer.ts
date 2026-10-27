@@ -13,6 +13,8 @@ import {
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
   normalizeJobRoutingGroups,
+  normalizeJobPlanConcurrency,
+  isValidJobPlanParallelism,
   readPlanAutomationMode,
 } from '@testsaurus/shared';
 
@@ -129,6 +131,18 @@ function normalizeBranchAutomation(branch: JobPlanBranch, planMode: JobPlanAutom
     jobs: branch.jobs.map((job) => ({
       ...job,
       env: job.env.filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY),
+    })),
+  };
+}
+
+/** Only editable plans migrate; frozen dispatch snapshots retain their saved settings. */
+function migrateEditablePlanConcurrency(document: JobPlanDocument): JobPlanDocument {
+  return {
+    ...document,
+    env: document.env.filter((entry) => entry.key !== 'NV_QA_PARALLEL'),
+    branches: document.branches.map((branch) => ({
+      ...branch,
+      jobs: normalizeJobPlanConcurrency(document.env, branch.jobs).jobs,
     })),
   };
 }
@@ -364,7 +378,7 @@ function parsePythonDocument(
     env,
     branches: parseBranches(root.branches, options.dispatch),
   };
-  const document = normalizeJobPlanAutomation(rawDocument);
+  const document = normalizeJobPlanAutomation(options.dispatch ? rawDocument : migrateEditablePlanConcurrency(rawDocument));
   validateJobPlanDocument(expectedKey ?? name, document, {
     requireJobTags: !options.forImport && !options.dispatch,
     allowLegacyJobTags: options.forImport === true,
@@ -424,6 +438,11 @@ export function validateJobPlanDocument(
   }
   rejectLegacyTags(document.env, 'plan env');
   assertPlanEnvEntries(document.env);
+  for (const entry of document.env) {
+    if ((entry.key === 'MAX_PARALLEL' || entry.key === 'NV_QA_PARALLEL') && !isValidJobPlanParallelism(entry.value)) {
+      throw new BadRequestException(`${entry.key} must be a positive integer`);
+    }
+  }
   const branchNames = new Set<string>();
   for (const branch of document.branches) {
     const branchName = branch.branchName.trim();
@@ -455,6 +474,10 @@ export function validateJobPlanDocument(
         throw new BadRequestException(
           `Job ${job.name} must not set ${JOB_PLAN_LEGACY_TAGS_KEY}; assign Testsaurus tags on the job instead`,
         );
+      }
+      const workers = job.env.find((entry) => entry.key === 'NV_QA_PARALLEL');
+      if (workers && !isValidJobPlanParallelism(workers.value)) {
+        throw new BadRequestException(`Job ${job.name}: NV_QA_PARALLEL must be a positive integer`);
       }
       assertEnvKeyStructure(job.env, `job ${job.name} env`);
       assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: DISPATCH_ONLY_JOB_ENV_KEYS });
@@ -493,7 +516,7 @@ function formatId(value: string): string | number {
 }
 
 export function serializeJobPlanYaml(key: string, document: JobPlanDocument): string {
-  const normalized = normalizeJobPlanAutomation(document);
+  const normalized = normalizeJobPlanAutomation(migrateEditablePlanConcurrency(document));
   validateJobPlanDocument(key, normalized, { checkSerializedSize: false });
   const yamlText = buildJobPlanYaml(key, normalized);
   if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {

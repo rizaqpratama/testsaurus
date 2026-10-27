@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAutomationModeToDocument,
+  normalizeJobPlanConcurrency,
+  normalizeExecutionLayout,
+  finalizeExecutionLayoutForSave,
+  isValidJobPlanParallelism,
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
   buildPlanEnvForMode,
@@ -44,19 +48,22 @@ describe('automation mode env templates', () => {
     expect(applyAutomationModeToJobEnv([], 'api')).toEqual([
       { key: 'NV_SYSTEM_ID', value: '' },
       { key: 'NV_QA_TEST_DATA', value: '' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
     ]);
 
     expect(applyAutomationModeToJobEnv([{ key: 'NV_SYSTEM_ID', value: 'vn' }], 'api')).toEqual([
       { key: 'NV_SYSTEM_ID', value: 'vn' },
       { key: 'NV_QA_TEST_DATA', value: '' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
     ]);
   });
 
-  it('only prepopulates NV_SYSTEM_ID and NV_QA_TEST_DATA on api and web jobs', () => {
+  it('prepopulates required settings and worker counts on api and web jobs', () => {
     for (const mode of ['api', 'web'] as const) {
       expect(applyAutomationModeToJobEnv([], mode).map((entry) => entry.key)).toEqual([
         'NV_SYSTEM_ID',
         'NV_QA_TEST_DATA',
+        'NV_QA_PARALLEL',
       ]);
     }
   });
@@ -65,6 +72,7 @@ describe('automation mode env templates', () => {
     expect(applyAutomationModeToJobEnv([], 'mobile')).toEqual([
       { key: 'NV_SYSTEM_ID', value: '' },
       { key: 'NV_QA_TEST_DATA', value: '' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
       { key: 'NV_QA_MOBILE_FARM_APP_REF', value: '' },
       { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '' },
       { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '' },
@@ -81,6 +89,7 @@ describe('automation mode env templates', () => {
     ], 'mobile')).toEqual([
       { key: 'NV_SYSTEM_ID', value: 'sg' },
       { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
     ]);
 
     expect(finalizeJobEnvForSave([
@@ -92,6 +101,7 @@ describe('automation mode env templates', () => {
     ], 'mobile')).toEqual([
       { key: 'NV_SYSTEM_ID', value: 'sg' },
       { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
       { key: 'NV_QA_MOBILE_FARM_APP_REF', value: 'nv-driver-app:latest' },
       { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '7500' },
       { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '300' },
@@ -107,6 +117,7 @@ describe('automation mode env templates', () => {
     ], 'api')).toEqual([
       { key: 'NV_SYSTEM_ID', value: 'vn' },
       { key: 'NV_QA_TEST_DATA', value: 'qa-vn-config' },
+      { key: 'NV_QA_PARALLEL', value: '1' },
     ]);
   });
 
@@ -118,7 +129,7 @@ describe('automation mode env templates', () => {
       { key: 'CUSTOM', value: 'ignored' },
     ], 'api')).toEqual([
       { key: 'NV_QA_BUILD_NAME', value: 'nightly' },
-      { key: 'NV_QA_PARALLEL', value: '1' },
+      { key: 'MAX_PARALLEL', value: '1' },
       { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
       { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
     ]);
@@ -173,5 +184,44 @@ describe('automation mode env templates', () => {
     expect(planEnvSuggestionsForMode('api')).not.toContain('MYSQL_HOST');
     expect(planEnvSuggestionsForMode('mobile')).toContain('NV_QA_MOBILE_APP_URL');
     expect(planEnvSuggestionsForMode('web')).not.toContain('MYSQL_HOST');
+  });
+});
+
+
+describe('plan and job concurrency', () => {
+  it('keeps host limits on plans and worker counts on jobs in every mode', () => {
+    for (const mode of ['api', 'web', 'mobile'] as const) {
+      const planEnv = buildPlanEnvForMode(mode, '5');
+      expect(planEnv).toContainEqual({ key: 'MAX_PARALLEL', value: '1' });
+      expect(planEnv.some((entry) => entry.key === 'NV_QA_PARALLEL')).toBe(false);
+      expect(applyAutomationModeToJobEnv([], mode)).toContainEqual({ key: 'NV_QA_PARALLEL', value: '1' });
+    }
+  });
+
+  it('moves legacy defaults to jobs while preserving job overrides and the host fallback', () => {
+    const planEnv = [{ key: 'NV_QA_PARALLEL', value: '3' }];
+    const jobs = [{ env: [] }, { env: [{ key: 'NV_QA_PARALLEL', value: '2' }] }];
+    const before = structuredClone({ planEnv, jobs });
+    const result = normalizeJobPlanConcurrency(planEnv, jobs);
+    expect(result.planEnv).toEqual([]);
+    expect(result.jobs.map((job) => job.env)).toEqual([
+      [{ key: 'NV_QA_PARALLEL', value: '3' }], [{ key: 'NV_QA_PARALLEL', value: '2' }],
+    ]);
+    expect({ planEnv, jobs }).toEqual(before);
+  });
+
+  it('preserves independent values when saving an editable legacy layout', () => {
+    const layout = normalizeExecutionLayout({
+      planKey: 'plan', planEnv: [{ key: 'MAX_PARALLEL', value: '2' }, { key: 'NV_QA_PARALLEL', value: '3' }],
+      jobs: [{ name: 'Job 1', phase: 'P2', env: [], assignments: [] }],
+    });
+    const saved = finalizeExecutionLayoutForSave(layout, '5', 'api');
+    expect(saved.planEnv).toContainEqual({ key: 'MAX_PARALLEL', value: '2' });
+    expect(saved.planEnv.some((entry) => entry.key === 'NV_QA_PARALLEL')).toBe(false);
+    expect(saved.jobs[0].env).toContainEqual({ key: 'NV_QA_PARALLEL', value: '3' });
+  });
+
+  it.each(['', '0', '-1', '1.5', 'auto', '9007199254740992'])('rejects invalid worker counts %s', (value) => {
+    expect(isValidJobPlanParallelism(value)).toBe(false);
   });
 });
