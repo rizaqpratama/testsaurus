@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   HttpStatus,

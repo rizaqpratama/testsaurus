@@ -107,6 +107,16 @@ class ScheduleExecution {
 | `project-automation-failure-rate` | `automation-reporting` | Calculates daily automation failure-rate snapshots for configured projects |
 | `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `stale` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
 | `github-test-run-dispatch` | `test-runs` | Dispatches GitHub CI for one automated test run using the schedule owner's PAT and the run's latest automation configuration. Payload: `{ projectId, testRunId, actorUserId, recurrence? }`. Skips ticks when that run already has an execution in `pending`, `running`, or `ingesting`. Manage cadence on the test-run detail page (`WRITE_TEST_RUNS`); visible in `/admin/schedules` for ops history and trigger-now. |
+| `hung-build-cleanup` | `test-runs` | Times out stale automated executions, including historical builds that block scheduled dispatch. Bootstrapped globally at 01:00 `Asia/Jakarta`, with `payload.maxAgeHours = 24`. |
+
+### `hung-build-cleanup` details
+
+- **Candidates:** automated executions in `pending`, `running`, or `ingesting`, with no `finishedAt`. Both the start time (falling back to creation time) and last update must be older than `maxAgeHours`. Draft, manual, finished, and recently updated executions are preserved.
+- **Outcome:** sets the execution to `timed_out` and records `finishedAt`. Updates the parent test run only when this execution is still current. Scenario results, artifacts, callbacks, and GitHub identifiers are preserved. This job enforces a Testsaurus timeout; it does not inspect or cancel GitHub workflows.
+- **Concurrency:** locks the run before the execution, rechecks eligibility inside the transaction, and skips locked rows. Concurrent cleanups are idempotent; builds busy with another write are retried on the next tick.
+- **Audit:** the status change and a `TestRun` audit entry with action `scheduled_hung_build_cleanup` commit together. Includes the old status, execution ID/index, threshold, cutoff, schedule ID and schedule execution ID.
+- **Late reports:** normal execution-specific ingest can replace `timed_out` with the reported outcome. Reports should include `executionId` or the correlated GitHub run ID to identify historical executions.
+- **Operations:** `/admin/schedules` can edit the cadence, timezone, enabled state, and timeout hours (integer 1–8760), trigger cleanup immediately, and inspect `{ scanned, timedOut, skipped, currentRunsUpdated, maxAgeHours, cutoff }` in execution history. Bootstrap preserves existing disabled/customized schedules. Project-scoped schedules cannot execute global cleanup.
 
 ### `test-case-automation-health-check` details
 

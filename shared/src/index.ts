@@ -358,7 +358,28 @@ export interface TestRunExecutionSummary {
   byExecutionStatus: Record<string, number>;
 }
 
+export interface TestRunIngestDiagnostics {
+  driftedRefs: string[];
+  unattributedResults: Array<{
+    tcRefId: string | null;
+    title: string | null;
+    status: 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+    reason: string;
+  }>;
+}
+
+export interface TestRunIngestHistoryEntry {
+  id: number;
+  githubRunAttempt: number | null;
+  sourceDigest: string | null;
+  githubRunId: string | null;
+  createdAt: string | Date;
+}
+
 export interface TestRunExecution {
+  ingestHistory?: TestRunIngestHistoryEntry[];
+  lastAcceptedGithubRunAttempt?: number | null;
+  acceptedIngestId?: number | null;
   id: number;
   testRunId: number;
   executionIndex: number;
@@ -384,6 +405,7 @@ export interface TestRunExecution {
   startedAt: string | Date | null;
   finishedAt: string | Date | null;
   summary?: TestRunExecutionSummary;
+  ingestDiagnostics?: TestRunIngestDiagnostics | null;
   items?: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -427,6 +449,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
 }
 
 export interface TestRunItem {
+  retryCount?: number;
   id: number;
   testRunId: number;
   testRunExecutionId?: number;
@@ -955,6 +978,7 @@ export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 export * from './automation-health-check';
 export * from './github-test-run-dispatch';
+export * from './hung-build-cleanup';
 export * from './test-run-notifications';
 export * from './dashboard';
 export * from './test-case-filter';

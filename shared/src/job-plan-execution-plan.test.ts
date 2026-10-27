@@ -68,7 +68,7 @@ describe('caseMatchesRoutingGroups', () => {
 });
 
 describe('buildExecutionPlanSummary', () => {
-  it('orders phases P0 before P2 regardless of branch job list order', () => {
+  it('preserves saved phase order for managed plans', () => {
     const summary = buildExecutionPlanSummary({
       document: baseDocument(),
       planKey: 'TESTSAURUS-PLAN-POC',
@@ -78,9 +78,9 @@ describe('buildExecutionPlanSummary', () => {
 
     expect(summary).not.toBeNull();
     expect(summary!.phased).toBe(true);
-    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
-    expect(summary!.phases[0].jobs[0].routingGroupLabels).toEqual(['smoke']);
-    expect(summary!.phases[1].jobs[0].routingGroupLabels).toEqual(['follow-up']);
+    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P2', 'P0']);
+    expect(summary!.phases[0].jobs[0].routingGroupLabels).toEqual(['follow-up']);
+    expect(summary!.phases[1].jobs[0].routingGroupLabels).toEqual(['smoke']);
   });
 
   it('falls back to master branch jobs for an unknown ref', () => {
@@ -105,6 +105,7 @@ describe('buildExecutionPlanSummary', () => {
     });
 
     expect(summary!.phased).toBe(false);
+    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
   });
 
   it('returns null when branch cannot be resolved', () => {
@@ -139,8 +140,8 @@ describe('buildExecutionPlanSummary', () => {
       },
     });
 
-    expect(summary!.phases[0].jobs[0].compiledCaseCount).toBe(1);
-    expect(summary!.phases[1].jobs[0].compiledCaseCount).toBe(2);
+    expect(summary!.phases[0].jobs[0].compiledCaseCount).toBe(2);
+    expect(summary!.phases[1].jobs[0].compiledCaseCount).toBe(1);
   });
 });
 

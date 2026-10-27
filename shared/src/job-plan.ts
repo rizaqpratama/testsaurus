@@ -86,6 +86,7 @@ export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
 
 /** Export-only plan env key. Present on dispatched YAML, stripped on import. */
 export const JOB_PLAN_TESTSAURUS_PLAN_KEY = 'NV_QA_TESTSAURUS_PLAN';
+/** Managed protocol marker for new builds; not a user preference. */
 
 /** Dispatch-only per-job env key. Compiled from selected cases and job tags. */
 export const JOB_PLAN_TESTSAURUS_REFS_KEY = 'NV_QA_TESTSAURUS_REFS';
@@ -213,9 +214,7 @@ export function applyAutomationModeToPlanEnv(
     next = upsertEnvEntry(next, 'NV_QA_PROJECT_ID', options.projectId.trim());
   }
   const marker = env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
-  if (marker) {
-    next = upsertEnvEntry(next, JOB_PLAN_TESTSAURUS_PLAN_KEY, marker.value);
-  }
+  if (marker) next = upsertEnvEntry(next, marker.key, marker.value);
   return next;
 }
 
@@ -540,6 +539,7 @@ export interface ExecutionPlanPhase {
 }
 
 export interface ExecutionPlanSummary {
+  explicitPhaseOrder?: boolean;
   planKey: string;
   branchName: string;
   requestedBranch: string;
@@ -705,7 +705,13 @@ export function buildExecutionPlanSummary(input: {
     jobsByPhase.set(phase, bucket);
   }
 
-  const phases = orderedPhasesFromJobs(branch.jobs, isTestsaurusPhasedPlan(input.document.env))
+  const explicitOrder = input.document.env.find((entry) => entry.key === 'NV_QA_TESTSAURUS_PHASE_ORDER');
+  const configuredOrder: string[] | null = explicitOrder ? JSON.parse(explicitOrder.value) : null;
+  if (configuredOrder && (!Array.isArray(configuredOrder) || configuredOrder.some((phase) => typeof phase !== 'string') || new Set(configuredOrder).size !== configuredOrder.length)) throw new Error('Invalid explicit phase order');
+  const phaseOrder = configuredOrder
+    ? [...new Set([...configuredOrder, ...jobsByPhase.keys()])]
+    : orderedPhasesFromJobs(branch.jobs, isTestsaurusPhasedPlan(input.document.env));
+  const phases = phaseOrder
     .map((phase) => ({
       phase,
       jobs: jobsByPhase.get(phase) ?? [],
@@ -717,6 +723,7 @@ export function buildExecutionPlanSummary(input: {
     branchName: branch.branchName.trim(),
     requestedBranch,
     phased: input.phased ?? isTestsaurusPhasedPlan(input.document.env),
+    explicitPhaseOrder: !!configuredOrder,
     phases,
   };
 }

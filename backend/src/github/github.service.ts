@@ -245,10 +245,40 @@ export class GithubService {
     return data.map((r) => this.mapRepo(r));
   }
 
-  private async ghFetch(token: string, url: string): Promise<Response> {
-    const res = await fetch(url, { headers: this.headers(token) });
+  private async ghFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
+    const res = await fetch(url, { ...init, headers: { ...this.headers(token), ...(init?.headers ?? {}) } });
     if (res.ok) return res;
     return this.mapGithubError(res);
+  }
+
+  async getWorkflowRun(
+    owner: string,
+    repoName: string,
+    token: string,
+    githubRunId: string,
+  ): Promise<{ status: string; conclusion: string | null }> {
+    const res = await this.ghFetch(
+      token,
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}`,
+    );
+    const data = (await res.json()) as { status?: string; conclusion?: string | null };
+    return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
+  }
+
+  async rerunFailedJobs(
+    owner: string,
+    repoName: string,
+    token: string,
+    githubRunId: string,
+  ): Promise<void> {
+    const res = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/rerun-failed-jobs`,
+      { method: 'POST', headers: this.headers(token) },
+    );
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new BadRequestException(`GitHub failed-jobs rerun failed: ${errorText || res.statusText}`);
+    }
   }
 
   private async mapGithubError(res: Response): Promise<never> {

@@ -14,6 +14,8 @@ interface AutomatedRunActionsProps {
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
   showRerun?: boolean;
+  failedCount?: number;
+  isCurrentSelected?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -25,8 +27,11 @@ export function AutomatedRunActions({
   onDispatchGithub,
   onConfirmGithubRerun,
   showRerun = true,
+  failedCount = 0,
+  isCurrentSelected = true,
 }: AutomatedRunActionsProps) {
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
       <Button
@@ -40,23 +45,34 @@ export function AutomatedRunActions({
         <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {showRerun && selectedExecution && !selectedNeverTriggered && (
+      {showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
           variant="secondary"
           className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
-          disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-          title={`Re-run Build #${selectedExecution.executionIndex} using its original snapshot`}
+          disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
+          title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
           data-testid="github-rerun-btn"
         >
           <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {rerunningGithub ? 'Re-running...' : `Re-run Build #${selectedExecution.executionIndex}`}
+          {rerunningGithub ? 'Re-running...' : `Re-run failed tests (${failedCount})`}
         </Button>
       )}
     </div>
   );
+}
+
+/** Use reported GitHub identity; ingest count is not a workflow attempt number. */
+function reportedRunAttempt(execution: TestRunExecution | null): number | null {
+  const accepted = execution?.lastAcceptedGithubRunAttempt;
+  if (typeof accepted === 'number' && Number.isSafeInteger(accepted) && accepted > 0) return accepted;
+  return (execution?.ingestHistory ?? []).reduce<number | null>((latest, entry) => {
+    const attempt = entry.githubRunAttempt;
+    if (typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || attempt < 1) return latest;
+    return Math.max(latest ?? 1, attempt);
+  }, null);
 }
 
 export function AutomatedBuildStatus({
@@ -74,6 +90,7 @@ export function AutomatedBuildStatus({
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
     : fallbackLabel;
+  const attempt = reportedRunAttempt(execution);
 
   return (
     <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
@@ -84,6 +101,9 @@ export function AutomatedBuildStatus({
         className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
+        {attempt != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
+          {attempt === 1 ? 'First run' : `Re-run #${attempt}`}{' · '}
+        </span>}
         {label}
       </span>
       {execution?.githubWorkflowUrl && (
@@ -112,12 +132,11 @@ export function ManualRunActions({
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant="cta"
       onClick={onStart}
       disabled={starting}
-      data-testid="start-execution-btn"
     >
-      {starting ? 'Starting…' : 'Start New Execution'}
+      {starting ? 'Starting...' : 'Start execution'}
     </Button>
   );
 }
