@@ -151,7 +151,8 @@ export class AutomationReportingService {
   }
 
   private async candidatesForRun(testRunId: number): Promise<Candidate[]> {
-    const executions = await this.executionRepo.find({ where: { testRunId, status: 'completed' }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
+    // Overall outcome does not determine whether recorded item results qualify.
+    const executions = await this.executionRepo.find({ where: { testRunId }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
     const cutoff = Date.now() - LOOKBACK_MS;
     const candidates: Candidate[] = [];
     for (const execution of executions) {
