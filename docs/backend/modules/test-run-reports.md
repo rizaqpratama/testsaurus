@@ -218,3 +218,16 @@ External storage and GitHub are replaced with deterministic in-memory adapters. 
 requires schema/extension creation privileges on a disposable test database.
 Producer deployment and verification against a fresh real CI artifact remain
 rollout work; generated-HTML historical imports do not prove raw fixture parity.
+
+Verification of the refreshed branch used Node 24.22.0. Both backend and frontend
+production builds passed, along with the backend/frontend/shared typechecks,
+1,080 default backend tests and 21 focused report UI/API tests. The PostgreSQL
+runs covered both transport paths, fresh and historical migrations, worker
+leases, cleanup, retry rollback, stale-build reservations, header idempotency
+keys and recovery of abandoned retry reservations. Graphify was updated.
+
+Two unrelated verification limits remain. The full frontend suite has nine
+failures in `ProjectTree.test.tsx` and `TestRunMeasurement.test.tsx`, reproduced
+on unchanged `dev`. The unchanged MCP server's typecheck exhausted Node's
+default heap; an 8 GiB heap retry was stopped after several minutes without a
+result. Its source and configuration were not changed by this refresh.
