@@ -27,6 +27,11 @@ import { TestCaseTitleConflict } from '@testsaurus/shared';
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
 
+type TestCaseSearchResult = {
+  data: TestCaseSearchHit[];
+  meta: { page: number; limit: number; total: number; pages: number };
+};
+
 /** Metadata key and the values recorded against it, for filter autocomplete. */
 export interface MetadataKeySuggestion {
   key: string;
@@ -185,7 +190,7 @@ export class TestCasesService {
    * ordering away from TypeORM's skip/take two-query strategy, which cannot
    * order by a computed expression.
    */
-  async search(query: TestCaseQueryDto, currentUser: User | null) {
+  async search(query: TestCaseQueryDto, currentUser: User | null): Promise<TestCaseSearchResult> {
     const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, sortBy, sortDir, page = 1, limit = 20 } = query;
     const offset = (page - 1) * limit;
 
@@ -217,7 +222,7 @@ export class TestCasesService {
         `:sb${sortBy ?? ''}:sd${sortDir ?? ''}`
       : null;
     if (cacheKey) {
-      const hit = await this.cache.get(cacheKey);
+      const hit = await this.cache.get<TestCaseSearchResult>(cacheKey);
       if (hit) return hit;
     }
 
@@ -541,6 +546,45 @@ export class TestCasesService {
     }
   }
 
+  private gherkinIssueMatchesQuery(issue: TestCaseGherkinIssue, q: string): boolean {
+    const haystack = [issue.refId, issue.title, issue.reason, String(issue.testCaseId)]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  }
+
+  private async collectGherkinIssueForCase(projectId: number, testCaseId: number): Promise<TestCaseGherkinIssue[]> {
+    try {
+      const testCase = await this.findOne(testCaseId);
+      if (testCase.projectId !== projectId || testCase.isEmbedded) return [];
+      const reason = getTestCaseGherkinValidationMessage(testCase.content ?? '');
+      if (!reason) return [];
+      return [{
+        testCaseId: testCase.id,
+        refId: testCase.refId ?? null,
+        title: testCase.title,
+        reason,
+      }];
+    } catch {
+      return [];
+    }
+  }
+
+  private inferGherkinFocusCaseId(query: GherkinIssuesQueryDto): number | undefined {
+    if (query.testCaseId) return query.testCaseId;
+    const hasStructuralFilters =
+      (query.status?.length ?? 0) > 0
+      || (query.priority?.length ?? 0) > 0
+      || (query.automationTestCoverage?.length ?? 0) > 0
+      || (query.tags?.length ?? 0) > 0
+      || (query.metadata?.length ?? 0) > 0;
+    if (hasStructuralFilters) return undefined;
+    const trimmed = (query.q ?? '').trim();
+    if (/^\d+$/.test(trimmed)) return Number(trimmed);
+    return undefined;
+  }
+
   async scanGherkinIssues(
     projectId: number,
     query: GherkinIssuesQueryDto = new GherkinIssuesQueryDto(),
@@ -548,6 +592,22 @@ export class TestCasesService {
     const page = query.page && query.page >= 1 ? query.page : 1;
     const limit = query.limit && query.limit >= 1 && query.limit <= 200 ? query.limit : 100;
     const q = (query.q ?? '').trim().toLowerCase();
+    const focusCaseId = this.inferGherkinFocusCaseId(query);
+
+    if (focusCaseId) {
+      let issues = await this.collectGherkinIssueForCase(projectId, focusCaseId);
+      if (q && String(focusCaseId) !== (query.q ?? '').trim()) {
+        issues = issues.filter((issue) => this.gherkinIssueMatchesQuery(issue, q));
+      }
+      const total = issues.length;
+      const pages = total === 0 ? 0 : Math.ceil(total / limit);
+      const safePage = pages === 0 ? 1 : Math.min(page, pages);
+      const start = (safePage - 1) * limit;
+      return {
+        data: issues.slice(start, start + limit),
+        meta: { page: safePage, limit, total, pages },
+      };
+    }
 
     const { data: cases } = await this.search(
       {
@@ -579,13 +639,7 @@ export class TestCasesService {
     }
 
     if (q) {
-      issues = issues.filter((issue) => {
-        const haystack = [issue.refId, issue.title, issue.reason]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(q);
-      });
+      issues = issues.filter((issue) => this.gherkinIssueMatchesQuery(issue, q));
     }
 
     const total = issues.length;

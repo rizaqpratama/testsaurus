@@ -29,4 +29,11 @@ export class GherkinIssuesQueryDto extends PickType(TestCaseQueryDto, [
   @IsString()
   @MaxLength(200)
   q?: string;
+
+  /** Deep link from test-run blocks: show this case when it has invalid Gherkin. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  testCaseId?: number;
 }

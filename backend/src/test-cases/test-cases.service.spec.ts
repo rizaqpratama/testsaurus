@@ -687,6 +687,22 @@ describe('TestCasesService', () => {
       expect(filtered.data).toHaveLength(1);
       expect(filtered.data[0].testCaseId).toBe(2);
     });
+
+    it('loads a focused case by numeric id without SQL title match', async () => {
+      vi.spyOn(service, 'search').mockResolvedValue({ data: [], meta: { page: 1, limit: 100_000, total: 0, pages: 0 } });
+      vi.spyOn(service, 'findOne').mockResolvedValue({
+        id: 9970,
+        projectId: 10,
+        isEmbedded: false,
+        refId: 'PI-9970',
+        title: 'Webhook case',
+        content: 'Scenario Outline: x\n  Given <a>\n  Examples:\n    | b |\n    | c |',
+      } as any);
+
+      const focused = await service.scanGherkinIssues(10, { q: '9970' } as any);
+      expect(focused.data).toHaveLength(1);
+      expect(focused.data[0].testCaseId).toBe(9970);
+    });
   });
 
   describe('update() metadata on invalid legacy content', () => {

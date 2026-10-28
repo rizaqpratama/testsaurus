@@ -801,16 +801,25 @@ export class TestRunsService {
   }
 
   private assertTestCasesRunnable(testCases: TestCase[]): void {
+    let invalidCount = 0;
     for (const testCase of testCases) {
       try {
         validateTestCaseGherkinContent(testCase.content ?? '');
       } catch (error) {
         if (error instanceof ScenarioOutlineExpansionError) {
-          throw new BadRequestException(`Invalid Gherkin for test case #${testCase.id}: ${error.message}`);
+          invalidCount += 1;
+          continue;
         }
         throw error;
       }
     }
+    if (invalidCount === 0) return;
+
+    const caseLabel = invalidCount === 1 ? 'test case' : 'test cases';
+    const verb = invalidCount === 1 ? 'has' : 'have';
+    throw new BadRequestException(
+      `Cannot create test run: ${invalidCount} selected ${caseLabel} ${verb} invalid Gherkin. Fix them in Review Anomaly → Invalid Gherkin, then try again.`,
+    );
   }
 
   private validateOutlineSelections(

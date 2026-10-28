@@ -5,6 +5,7 @@ import type { PendingTestRunPayload } from '@/lib/api/ai-chat';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { testRunsApi } from '@/lib/api/test-runs';
 import Spinner from '@/components/ui/Spinner';
+import TestRunGherkinErrorMessage from '@/components/test-runs/TestRunGherkinErrorMessage';
 
 interface SearchableTestCase {
   id: number;
@@ -197,7 +198,7 @@ export default function TestRunReviewCard({
               placeholder="Test run name"
               className="w-full rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2.5 py-1.5 text-xs text-[var(--foreground)] outline-none focus:border-[var(--ring)]"
             />
-            {error && <p className="text-[11px] text-[var(--destructive)]">{error}</p>}
+            {error && <TestRunGherkinErrorMessage projectId={projectId} message={error} className="text-[11px]" />}
             <div className="flex items-center justify-between gap-2">
               <button
                 onClick={onDismiss}

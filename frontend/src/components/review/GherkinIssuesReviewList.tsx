@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { testCasesApi, type TestCaseGherkinIssue } from '@/lib/api/test-cases';
 import { readReviewQuery, reviewQueryString, REVIEW_PAGE_SIZE, type ReviewListQuery } from '@/lib/review-query';
+import { useAppStore } from '@/store';
 import TestCaseFilterCard from '@/components/test-cases/TestCaseFilterCard';
 import TestCaseFilterPanel from '@/components/test-cases/TestCaseFilterPanel';
 import { EMPTY_FILTER, isFilterEmpty, type TestCaseFilterValue } from '@/components/test-cases/hooks/useTestCaseFilter';
@@ -14,11 +15,22 @@ import Spinner from '@/components/ui/Spinner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
+  const openSplitView = useAppStore((state) => state.openSplitView);
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
   const queryString = params.toString();
   const query = useMemo(() => readReviewQuery(new URLSearchParams(queryString)), [queryString]);
+  const focusTestCaseId = useMemo(() => {
+    const fromParam = params.get('testCaseId');
+    if (fromParam && /^\d+$/.test(fromParam)) {
+      const id = Number(fromParam);
+      return id >= 1 ? id : undefined;
+    }
+    const trimmedQ = query.q.trim();
+    if (/^\d+$/.test(trimmedQ)) return Number(trimmedQ);
+    return undefined;
+  }, [params, query.q]);
   const [draft, setDraft] = useState<TestCaseFilterValue>(query);
   const [rows, setRows] = useState<TestCaseGherkinIssue[]>([]);
   const [meta, setMeta] = useState<{ page: number; limit: number; total: number; pages: number } | null>(null);
@@ -31,8 +43,14 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
   }, [query]);
 
   const changeQuery = useCallback(
-    (next: ReviewListQuery, replace = false) => {
-      const href = `${pathname}${reviewQueryString(queryString, next)}`;
+    (next: ReviewListQuery, replace = false, options?: { stripTestCaseId?: boolean }) => {
+      let base = queryString;
+      if (options?.stripTestCaseId) {
+        const stripped = new URLSearchParams(queryString);
+        stripped.delete('testCaseId');
+        base = stripped.toString();
+      }
+      const href = `${pathname}${reviewQueryString(base, next)}`;
       if (replace) router.replace(href, { scroll: false });
       else router.push(href, { scroll: false });
     },
@@ -49,6 +67,7 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
       automationTestCoverage: coverage,
       page: query.page,
       limit: REVIEW_PAGE_SIZE,
+      ...(focusTestCaseId ? { testCaseId: focusTestCaseId } : {}),
     };
     testCasesApi
       .listGherkinIssues(projectId, requestQuery, controller.signal)
@@ -77,14 +96,21 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, query, refresh, changeQuery]);
+  }, [projectId, query, focusTestCaseId, refresh, changeQuery]);
+
+  useEffect(() => {
+    if (loading || !focusTestCaseId || rows.length === 0) return;
+    if (rows.some((row) => row.testCaseId === focusTestCaseId)) {
+      openSplitView(focusTestCaseId, projectId);
+    }
+  }, [loading, focusTestCaseId, rows, openSplitView, projectId]);
 
   function applyFilters() {
     if (loading) return;
     const next = { ...draft, q: draft.q.trim().slice(0, 200), page: 1 };
     setDraft(next);
     if (reviewQueryString('', next) === reviewQueryString('', query)) setRefresh((v) => v + 1);
-    else changeQuery(next);
+    else changeQuery(next, false, { stripTestCaseId: true });
   }
 
   const rangeStart = rows.length && meta ? (meta.page - 1) * meta.limit + 1 : 0;
@@ -106,9 +132,9 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
             onApply={applyFilters}
             onClear={() => {
               setDraft(EMPTY_FILTER);
-              changeQuery({ ...EMPTY_FILTER, page: 1 });
+              changeQuery({ ...EMPTY_FILTER, page: 1 }, false, { stripTestCaseId: true });
             }}
-            isApplied={!isFilterEmpty(query) || !isFilterEmpty(draft)}
+            isApplied={!isFilterEmpty(query) || !isFilterEmpty(draft) || focusTestCaseId !== undefined}
             loading={loading}
             emptySearchTitle="Search all cases with invalid Gherkin in this review"
           />
@@ -134,11 +160,19 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
           <>
             {rows.length === 0 ? (
               <EmptyState
-                title={!isFilterEmpty(query) ? 'No matching cases' : 'No invalid Gherkin'}
+                title={
+                  focusTestCaseId
+                    ? `Case #${focusTestCaseId} not listed`
+                    : !isFilterEmpty(query)
+                      ? 'No matching cases'
+                      : 'No invalid Gherkin'
+                }
                 description={
-                  !isFilterEmpty(query)
-                    ? 'Try a different search or clear the filters.'
-                    : 'All non-embedded test cases in this project pass Gherkin validation.'
+                  focusTestCaseId
+                    ? 'This case may pass validation now, or it may be embedded. Clear filters or pick another case from the list.'
+                    : !isFilterEmpty(query)
+                      ? 'Try a different search or clear the filters.'
+                      : 'All non-embedded test cases in this project pass Gherkin validation.'
                 }
               />
             ) : (
@@ -156,20 +190,32 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((issue) => (
-                      <tr key={issue.testCaseId} className="border-t border-[var(--hairline)] align-top">
+                    {rows.map((issue) => {
+                      const reference = issue.refId ?? `#${issue.testCaseId}`;
+                      return (
+                      <tr key={issue.testCaseId} className="border-t border-[var(--hairline)] align-top hover:bg-[var(--canvas-soft)]">
                         <td className="px-3 py-3 text-sm">
                           <Link
                             href={`/projects/${projectId}/test-cases/${issue.testCaseId}`}
-                            className="font-medium text-[var(--accent)] hover:underline"
+                            className="flex min-w-0 items-baseline gap-3 text-[var(--foreground)] hover:underline"
+                            title={`${reference} — ${issue.title} · Open in Split View`}
+                            onClick={(event) => {
+                              if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                                return;
+                              }
+                              event.preventDefault();
+                              event.currentTarget.focus({ preventScroll: true });
+                              openSplitView(issue.testCaseId, projectId);
+                            }}
                           >
-                            {issue.refId ?? `TC-${issue.testCaseId}`}
+                            <span className="shrink-0 font-mono text-xs">{reference}</span>
+                            <span className="truncate font-medium">{issue.title}</span>
                           </Link>
-                          <p className="mt-0.5 text-[var(--muted-foreground)]">{issue.title}</p>
                         </td>
                         <td className="px-3 py-3 text-sm text-[var(--destructive)]">{issue.reason}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

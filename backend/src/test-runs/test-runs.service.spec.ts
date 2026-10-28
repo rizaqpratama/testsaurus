@@ -519,6 +519,42 @@ describe('TestRunsService', () => {
       expect(childSave?.[0].map((item: any) => item.tcRefId)).toEqual(['POC-16#0', 'POC-16#2']);
     });
 
+    it('counts all selected cases with invalid Gherkin in one message', async () => {
+      testCaseRepo.find.mockResolvedValue([
+        {
+          id: 1,
+          title: 'Bad A',
+          content: [
+            'Scenario Outline: Verify a check',
+            '  Given I verify <check>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        {
+          id: 2,
+          title: 'Bad B',
+          content: [
+            'Scenario Outline: Verify b',
+            '  Given I verify <b>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        { id: 3, title: 'Good', content: 'Scenario: ok\n  Given x', tags: [], folderId: 10 },
+      ]);
+
+      await expect(
+        service.create(10, { name: 'Run', testCaseIds: [1, 2, 3] } as any, { id: null, sub: null }),
+      ).rejects.toThrow(/2 selected test cases have invalid Gherkin/);
+    });
+
     it('rejects an unavailable Scenario Outline row during creation', async () => {
       testCaseRepo.find.mockResolvedValue([{
         id: 1,

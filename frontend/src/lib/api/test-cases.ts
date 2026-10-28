@@ -105,7 +105,7 @@ export const testCasesApi = {
 
   listGherkinIssues: (
     projectId: number,
-    query?: TestCaseQuery & { page?: number; limit?: number },
+    query?: TestCaseQuery & { page?: number; limit?: number; testCaseId?: number },
     signal?: AbortSignal,
   ) =>
     api.get<PaginatedResponse<TestCaseGherkinIssue>>(
