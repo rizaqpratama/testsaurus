@@ -23,11 +23,9 @@ sequenceDiagram
 | Button | Endpoint | Effect |
 |---|---|---|
 | **Trigger GitHub Build** | `POST /test-runs/:id/github/dispatch` | Opens a **new** execution (#6 after #5) and dispatches into it. Earlier builds stay in history. |
-| **Re Run Build #n** | `POST /test-runs/:id/github/rerun` | Re-dispatches the **selected** execution in place. Its results are reset and overwritten; no new execution, other builds untouched. |
+| **Re-run failed tests (N)** | `POST /test-runs/:id/github/rerun` | Creates a failed-only attempt within the current build. Passing results and original evidence are retained. |
 
-Re-run targets whichever build tab is active — with the `#3` tab selected it re-runs execution #3 even
-though #5 is current. The run's own status/branch/commit mirror the *current* execution only, so
-re-running an older build never disturbs them.
+Failed-only reruns are available only on the current, completed build with a saved revision and an attempt-capable workflow. Historical builds are read-only. Use a new build when changing source or configuration.
 
 ## Scheduled GitHub CI dispatch
 
@@ -170,16 +168,18 @@ the REF part while retaining the complete token list for row-aware reporting.
 
 ### Examples-row index (`REF#IDX`)
 
-`IDX` is the canonical Examples-row index. Testsaurus and the runner must apply the same
-effective-index rule so `@REF#IDX` identifies the same child in dispatch, live reporting, and JUnit.
+`IDX` is the zero-based source position across every Examples table in the outline.
+Testsaurus, the runner and JUnit emission use that same positional identity.
 
-1. Traverse every Examples block in source order and assign a global zero-based position to each row.
-2. When a row has an `_idx` column, that explicit value overrides the global position.
-3. Explicit values must be non-negative integers in `0..rowCount-1` and unique within the outline.
-   Invalid or duplicate values are rejected when the outline is expanded.
-4. When only one side has `_idx` and the effective index differs, a well-formed `tcRefId` for that
-   ref is an **index mismatch**: the result stays unmatched, does not fall through to a title-matched
-   sibling, and the selected Testsaurus child becomes `skipped` during final ingest.
+Two authoring forms are supported:
+
+- Keep the full `Scenario Outline:` and let Testsaurus select rows such as `REF#0,REF#2`.
+- Flatten the desired rows into plain `Scenario:` blocks tagged explicitly with `@REF#0`, `@REF#2`.
+
+The `_idx` Examples column is retired. Remove it from existing features. If removing it would
+change a row's identity, either restore the full positional outline or flatten the selected rows
+with their original tags. Do not remove rows from a positional outline and expect later indexes
+to stay unchanged. Features that still contain `_idx` receive a migration error.
 
 `testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so the Actions list
 shows which test run and execution each build came from:
@@ -228,14 +228,12 @@ for a missing workflow.
   The default scopes for a new key do **not** include it — mint the key with explicit scopes.
 - **Idempotency**: required, via the `x-idempotency-key` header or an `idempotencyKey` field. A repeat
   of the same key returns the earlier result instead of re-applying it. Key on
-  `${{ github.run_id }}-${{ github.run_attempt }}` so a re-run ingests as a fresh attempt.
+  the report digest and execution/attempt identities. Native GitHub re-runs do not allocate another Testsaurus attempt; use the Testsaurus failed-test action.
 - **`runId` in the query string** for multipart uploads: the scope guard resolves the project from
   `runId` and runs *before* multer parses the body, so a form-field-only `runId` yields
   `403 Cannot resolve project`.
 - **`githubRunId`**: send it. Ingest routes results to the execution whose `githubRunId` matches, and
-  only falls back to the current execution otherwise. Since every dispatch now opens a new execution,
-  this is what keeps a slow job's results off a newer build — and it is what makes **Re Run Build**
-  land on the older execution being re-run rather than on the current one.
+  only falls back to the current execution for legacy builds. Attempt-capable builds require explicit executionId and executionAttemptId and never use this fallback.
 
 Transport is a **reports zip** only. Post it as multipart `file=@reports.zip` with `runId` in the
 query string, or send a `qaReportsArtifact` storage key when the zip is already in object storage.
@@ -252,28 +250,45 @@ Valid result statuses inside the JUnit XML: `passed`, `failed`, `skipped`, `erro
 
 ## 3. How results match test cases
 
-For each incoming JUnit `<testcase>`, match in this order:
+An explicit `tcRefId` is authoritative: `@REF#IDX` identifies an outline child and `@REF`
+identifies a plain item. Testsaurus strips the leading `@`. Invalid, foreign, duplicate and
+ambiguous explicit refs never fall through to another item's case ID or title.
 
-1. **`tcRefId`** — optional attribute on the testcase, form `@REF#IDX` for an outline child or `@REF`
-   for a regular case. Testsaurus strips the leading `@` before resolving the canonical row token.
-   A valid id directly identifies the selected outline child in the routed execution.
-2. **`testCaseId`** — fallback when `tcRefId` is missing, malformed, foreign, or duplicated in the
-   same ingest. Must identify exactly one leaf item.
-3. **`title`** — resolved child title, trimmed and case-insensitive. Used only when `testCaseId` does
-   not identify one leaf, or when it narrows multiple candidates to one.
+Only identity-less legacy results may match by a unique `testCaseId`, followed by a unique exact
+trimmed, case-insensitive title. No fuzzy title matching is used.
 
-Fallback rules:
+For legacy builds without attempt identities, when automation reports exactly one indexed row for a unique plain Testsaurus item with no
+selected children in that family, its real outcome is attributed to that item and drift is recorded.
+If an exact plain result also exists, it takes precedence regardless of report order and the row
+remains unattributed. Multiple rows or equally strong competing claims stay unattributed; they
+never overwrite an item. Unresolved drift keeps the execution/check red, including passing rows.
 
-- Missing, malformed, foreign, or duplicate `tcRefId` may fall through to `testCaseId`, then title.
-- A well-formed `tcRefId` whose ref is present in the execution but whose index is not a selected
-  child is an **index mismatch** and does **not** fall through.
-- A title-only fallback must identify exactly one leaf item.
-- Unmatched results never update an arbitrary child.
+In the legacy ingest path, selected items with no evidence become synthetic skips. Explicit JUnit `<skipped>` remains skipped.
+An unreported child is still skipped when only its siblings reported. A plain family result cannot
+identify an expanded child; those children remain `not_executed`. Unselected rows are absent.
 
-After matching, selected children that receive no result become `skipped`. An unselected row is
-absent from the execution and has no result item. Unmatched titles are recorded on the ingest
-record and shown in the UI. The execution flips to `failed` if any item failed or errored, otherwise
-`completed`. A local runner override parameter is not part of this contract.
+Managed builds use strict attempt matching: each result must identify exactly one selected
+`tcRefId`. Missing, duplicate, or unexpected refs remain diagnostics; previous outcomes are retained.
+A callback must upload the raw reports ZIP or identify a stored `qaReportsArtifact`, so cumulative
+reports can always be rebuilt from the accepted evidence.
+
+The latest ingest diagnostics are exposed on run/execution responses and the results page.
+GitHub and notifications explain unattributed outcomes separately from selected-item counts;
+failed/error evidence is retained in the conclusion without inventing failed or skipped items.
+Same-key replay preserves the completed ingest rather than applying outcomes again.
+
+### Selection and emission prerequisites
+
+Use common-base 0.3.49 with the updated runner for positional row selection. The catalog and
+selected YAML carry `feature_file`, `pytest_func_name` and `outline_idx`; pytest consumes that
+identity so duplicate rendered titles and identical Examples rows remain separately selectable.
+The producer resolves positional identity from pytest's parameter index. The internal `outline_idx`
+metadata remains; it is separate from the retired `_idx` Examples column.
+
+Automation may also flatten rows into plain `Scenario:` blocks tagged with the complete `@REF#IDX`.
+When no positional outline rows exist for a base ref, the runner selects the unique exact row tag.
+Duplicate exact tags and mixed plain/outline base families are reported as drift. Valid tokens from
+other families can still run during partial selection.
 
 ### JUnit identity example
 
@@ -301,11 +316,22 @@ network, and set `TESTSAURUS_URL` as a repo variable accordingly.
 
 - [ ] Project Settings → GitHub: `githubRepoOwner` set (`ninja-van`)
 - [ ] Suite → Plans & Workflows: repo name, workflow file path, default branch all match reality
-- [ ] Workflow file merged to the repo's default branch, declaring all five `workflow_dispatch` inputs
+- [ ] Workflow file merged to the repo's default branch, declaring all ten managed-plan `workflow_dispatch` inputs
 - [ ] `run-name:` and the input declarations present on every branch you dispatch, not just the default one
 - [ ] Triggering user's GitHub PAT set in Settings → Integrations (`repo`, plus `read:org` for an organization, when using a classic PAT)
 - [ ] `TESTSAURUS_URL` variable + `TESTSAURUS_API_KEY` secret in the automation repo
-- [ ] API key minted with `EXECUTE_TEST_RUNS` on the project
+- [ ] API key grants `READ_FOLDERS`, `READ_TEST_RUNS`, and `EXECUTE_TEST_RUNS` on the project
 - [ ] Test case `refId`s populated
 - [ ] Workflow zips JUnit XML into `reports.zip` and posts it to ingest
 - [ ] Each JUnit `<testcase>` carries `tcRefId="@REF#IDX"` from the dispatch token list
+
+
+## Failed-only retries (native GitHub attempts)
+
+Failed-test reruns use GitHub's **Re-run failed jobs** on the same workflow run (`BUILD_NUMBER=github.run_id`, identity via `GITHUB_RUN_ATTEMPT`). Testsaurus **Re-run failed tests** calls the same GitHub API; it does not dispatch a new workflow or reset execution items.
+
+Forward `testsaurusExecutionId` as `NV_QA_TESTSAURUS_EXECUTION_ID` and `GITHUB_RUN_ATTEMPT` into the runner/container. Checkout test source at `github.sha` for the workflow run. The runner restores prior MinIO job artifacts, skips passed jobs, executes cumulative failures through common-base, merges JUnit/Allure, and ingests the cumulative zip with `executionId`, `githubRunId`, `githubRunAttempt`, and `sourceDigest`.
+
+Testsaurus routes ingest to the execution that owns `githubRunId`; stale or conflicting callbacks are rejected. Issue #186 matching, diagnostics, and count rules apply to the cumulative report. See `docs/superpowers/plans/2026-10-26-reuse-runner-failed-retries.md` for the full contract.
+
+A build with 30 passes and 20 failures runs only the 20 failures. If they recover, the build and cumulative reports show 50 passes. The original attempt remains available. Cumulative JUnit contains 50 canonical refs; Allure retains the earlier 20 failures under Retries. Generated HTML is never used as a merge input. Legacy builds without raw bundles cannot reconstruct complete cumulative Allure reports; start a fresh baseline build.

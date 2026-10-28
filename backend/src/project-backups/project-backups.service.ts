@@ -1,7 +1,8 @@
+import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { WidgetRegistry } from '../dashboards/widget.registry';
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
 import JSZip = require('jszip');
@@ -87,6 +88,7 @@ export class ProjectBackupsService {
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly embeddingService: EmbeddingService,
     private readonly widgetRegistry: WidgetRegistry,
+    @Optional() private readonly reports?: TestRunReportsService,
   ) {}
 
   async list(projectId: number): Promise<ProjectBackupRecord[]> {
@@ -735,6 +737,10 @@ export class ProjectBackupsService {
     // not imported from a backup; a restored selection waits for a fresh daily run.
     await em.query(`DELETE FROM project_automation_failure_rate_snapshots WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM project_automation_reporting_settings WHERE "projectId" = $1`, [projectId]);
+    if (this.reports) {
+      const runs = await em.query(`SELECT id FROM test_runs WHERE "projectId" = $1 ORDER BY id FOR UPDATE`, [projectId]);
+      for (const run of runs) await this.reports.deleteRunReports(run.id, em);
+    }
     await em.query(`DELETE FROM test_runs WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_case_tags WHERE "testCaseId" IN (SELECT id FROM test_cases WHERE "projectId" = $1)`, [projectId]);
     await em.query(`DELETE FROM test_cases WHERE "projectId" = $1`, [projectId]);

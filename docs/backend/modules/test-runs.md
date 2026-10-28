@@ -6,7 +6,7 @@ lifecycle, see [Native test run reports](test-run-reports.md).
 **Path**: `backend/src/test-runs/`  
 **Controller**: `TestRunsController`  
 **Service**: `TestRunsService`  
-**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`
+**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`, `TestRunAttempt`
 
 ---
 
@@ -140,7 +140,7 @@ class TestRunArtifact {
 | `POST` | `/test-runs/:runId/executions/:executionId/outline-items` | `WRITE_TEST_RUNS` | Include one immutable Scenario Outline Examples row in an untriggered automated execution; body: `{ rowRef: "REF#IDX" }` |
 | `DELETE` | `/test-runs/:runId/executions/:executionId/outline-items/:itemId` | `WRITE_TEST_RUNS` | Remove one outline child from an untriggered automated execution; the structural parent remains |
 | `POST` | `/test-runs/:id/github/dispatch` | `WRITE_TEST_RUNS` | Dispatch GitHub workflow as a new execution (or fill pristine execution #1) |
-| `POST` | `/test-runs/:id/github/rerun` | `WRITE_TEST_RUNS` | Re-dispatch the selected execution in place |
+| `POST` | `/test-runs/:id/github/rerun` | `WRITE_TEST_RUNS` | Retry only failed/error leaves in the current build; preserve original evidence |
 | `GET` | `/test-runs/:id/github/schedule` | `READ_TEST_RUNS` | Read the run's GitHub CI dispatch schedule (404 when none) |
 | `PUT` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Create or replace schedule recurrence for an automated run |
 | `PATCH` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Update enable/disable or recurrence; re-enabling sets the current user as PAT owner |
@@ -221,9 +221,7 @@ on `TestRunAutomationConfig`, so editing them never rewrites the current or hist
 When the current execution is still a pristine, undispatched draft, its rows are synchronized to the
 new configuration so the detail screen does not show a misleading empty build. Once an execution has
 been triggered, its workflow/repository/branch/commit and case membership are never rewritten.
-Triggering a new build snapshots the current configuration into the new execution. Re-running a
-historical execution deliberately dispatches that execution's original snapshot, not today's
-next-execution configuration.
+Triggering a new build snapshots the current configuration into the new execution. Failed-only reruns are restricted to the current build and derive a subset from its frozen job plan and pinned source revision. Each attempt keeps immutable results and artifacts; historical builds cannot be rerun.
 
 An automated execution draft initially contains every valid Examples row as a child item. Its child
 items are the execution membership: removing a child deselects that row, and adding the same
@@ -242,21 +240,35 @@ creating an automated run that cannot dispatch.
 storage key. The zip must contain JUnit XML with at least one result; a zip with no results is
 rejected. Optional Allure `*-result.json` files are attached to matched items.
 
-For each JUnit result, match order is:
+Explicit `tcRefId` values are authoritative (the optional leading `@` is stripped).
+Malformed, foreign, duplicated, or ambiguous explicit refs never fall through to a case ID or title.
+Only legacy results without a ref may use a unique case ID, followed by an exact trimmed,
+case-insensitive title match.
 
-1. `tcRefId` — optional attribute `@REF#IDX` (leading `@` stripped). A valid id selects that child.
-2. `testCaseId` — when `tcRefId` is missing, malformed, foreign, or duplicated. It must identify one
-   leaf, or title must uniquely disambiguate the candidates.
-3. `title` — resolved child title. A title-only fallback must identify exactly one leaf.
+A single indexed result may be attributed to a unique plain item in the same ref family when
+there are no selected child items. This records contract drift. An exact plain result wins over
+that fallback regardless of report order; the competing row remains unattributed. Multiple equally
+strong claims never overwrite an item. Duplicate refs and unresolved drift keep the execution and
+GitHub check failed even when all ambiguous results passed.
 
-A well-formed `tcRefId` whose ref is in the execution but whose index is not a selected child is an
-index mismatch: unmatched, no title fallback, and the expected selected child becomes `skipped`.
-Unmatched results never update an arbitrary child. Selected children with no result become `skipped`;
-unselected rows are absent and have no result item. Parent outline status is derived from child
-statuses after ingest completes.
+A selected item becomes a synthetic `skipped` only when there is no reported evidence for its
+identity. Explicit JUnit skips stay skipped. Unreported children become skipped when only sibling
+rows were reported; an unindexed family result cannot identify an expanded child, so those children
+remain `not_executed`. Structural outline parents derive their status from their children and are
+excluded from counts.
 
-See [github-workflow.md](../../ci/github-workflow.md) for the full CI contract, `_idx` effective-index
-rules, and the reference workflow example.
+Each execution saves `ingestDiagnostics` (nullable JSONB) with its outcome, so polling cannot
+finish before the warning is available while attachments upload. Each completed ingest also stores
+`diagnostics` (nullable JSONB) containing `driftedRefs` and
+`unattributedResults` with ref, title, actual status and reason. Run detail, execution detail and
+execution history expose the latest ingest diagnostics for that execution as `ingestDiagnostics`.
+A later corrected report replaces the displayed warnings; historical executions retain their own
+warnings. The results page, GitHub summary and optional notification show drift separately from
+selected-item counts. Unattributed failures/errors affect the conclusion without being counted as
+failed selected items.
+
+See [github-workflow.md](../../ci/github-workflow.md) for the full positional-row CI contract, `_idx` retirement
+guidance, and the reference workflow example.
 
 ### `updateItem(id, dto): TestRunItem`
 
@@ -430,3 +442,15 @@ Migration regression tests use temporary tables in a disposable PostgreSQL DB:
 ```bash
 MIGRATION_TEST_DATABASE_URL=postgres://... npm run test --workspace=backend -- src/database/migrations/job-identities.postgres.spec.ts
 ```
+
+
+### Failed-only attempt persistence
+
+Migration `1791800000000-AddBuildAttempts` adds `test_run_attempts`, artifact/ingest attempt ownership, an effective-attempt pointer on items, and a unique active-attempt constraint. Initial and rerun outcomes are stored on attempts; execution items remain the cumulative current-result projection. Result acceptance locks the run/attempt and commits history, pointers, parent statuses, diagnostics, and totals together. Attachment uploads are staged first and deduplicated by attempt/item/storage key. Current-item details filter by effective attempt; earlier evidence stays available through attempt-scoped links.
+
+The run response includes current build attempts; historical execution detail includes its own attempts. Attempt routes under `/test-runs/:id/executions/:executionId/attempts/:attemptId` provide `report-inputs`, `raw-report`, `report-links`, and `evidence-links` with READ_TEST_RUNS; `reports` and `finish` require EXECUTE_TEST_RUNS. Every lookup validates the run/execution/attempt tuple. Report publication validates the accepted input manifest and cumulative JUnit outcomes, then switches versioned pointers only if no newer attempt exists. Report publication never executes tests.
+
+If dispatch times out, Testsaurus still tries to correlate the attempt with GitHub. After confirming
+that no workflow is queued or running, use **Mark attempt interrupted** in the current build's
+attempt history to release it. Earlier outcomes remain intact. A late callback is accepted only
+until a newer attempt exists. The workflow finalizer uses the same `finish` endpoint.

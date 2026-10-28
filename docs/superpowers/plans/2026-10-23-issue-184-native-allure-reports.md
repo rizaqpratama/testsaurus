@@ -126,9 +126,11 @@ Findings that affect implementation:
 Use four identities:
 
 1. **Build:** `(testRunId, executionIndex)`, the public URL identity.
-2. **Execution attempt:** a backend-created immutable identifier, rotated on
-   every dispatch/rerun of that build. Bind the GitHub run ID and GitHub
-   `run_attempt` to it; they are correlation metadata, not build numbers.
+2. **Execution attempt:** the backend dispatch fence plus native GitHub
+   `run_attempt`. Rotate the fence for a new full dispatch; preserve it for a
+   native failed-job rerun, whose frozen producer inputs cannot change. GitHub
+   run IDs and attempt numbers remain distinct from the public build number.
+   See the 2026-10-28 integration update below.
 3. **Source revision:** the digest of the retained ZIP plus manifest version,
    bound to an execution attempt. A replacement input creates a new revision.
 4. **Generation:** source revision plus parser/generation version and generation
@@ -453,6 +455,34 @@ Run focused repository tests/typechecks for changed modules, producer tests,
 PostgreSQL persistence/race coverage, frontend build, then the relevant E2E
 flows. Resolve failures before widening the checks. Update the knowledge graph
 with `graphify update .` after implementation changes.
+
+## Integration update — 2026-10-28
+
+The native GitHub failed-job retry work now on `dev` supersedes the original
+full-redispatch assumptions in this plan. `reportAttemptId` is a backend dispatch
+fence rotated for a new full dispatch; it remains stable across native GitHub
+retries because GitHub reuses frozen job-plan environment variables. Each native
+attempt has a distinct `(executionId, reportAttemptId, githubRunAttempt)` identity,
+and each retained source adds its byte digest. Report source and generation
+pointers plus worker leases fence publication independently of the producer token.
+The external callback still accepts `executionAttemptId` as the legacy name for
+that dispatch token, and the ingest table stores it as `reportAttemptId` so the
+retired dev build-attempt FK cannot erase report correlation.
+
+Reserve the native retry and invalidate the report transactionally **before**
+calling GitHub. A rejected request restores the prior report or queues a fresh
+worker lease for previously pending evidence; it does not revive superseded
+workers or erase accepted Results. A callback completing during the external
+request remains current. Results remain cumulative, with attempt/digest checks,
+drift diagnostics and ingest-owned attachment replacement from `dev`.
+
+Preflight both ZIP transports against run/execution ownership and provenance
+before retaining bytes, then revalidate under the acceptance lock. The registered
+migration is now `CreateNativeAllureReports1793300000000`; both a fresh migration
+chain and a database recording the original feature migration are covered in
+`test-run-reports.ingest.postgres.spec.ts`. The original migration is a fixture,
+not a registered migration. See `docs/backend/modules/test-run-reports.md` for the
+current contract and verification commands.
 
 ## Rollout and implementation checkpoints
 

@@ -101,6 +101,7 @@ function overview(overrides: Partial<TestRunReportOverview> = {}): TestRunReport
       muted: 0,
       byOutcome: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0 },
       durationMs: 120,
+      scenarioDurationMs: 120,
     },
     progress: null,
     suites: ['Billing'],
@@ -174,11 +175,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('native test-run report page', () => {
+  it('distinguishes parallel scenario duration totals from the elapsed report span', async () => {
+    mocks.overview.mockResolvedValue({ data: overview({ summary: {
+      total: 2, attempts: 2, muted: 0,
+      byOutcome: { passed: 2, failed: 0, broken: 0, skipped: 0, unknown: 0 },
+      durationMs: 1000, scenarioDurationMs: 2000,
+    } }) });
+    render(<TestRunReportsPage projectId={1} runId={10} />);
+    expect(await screen.findByText('Muted · summed scenario duration')).toBeTruthy();
+    expect(screen.getByText(/Report elapsed span: 1\.00 s/)).toBeTruthy();
+    expect(screen.getByText(/· 2\.00 s/)).toBeTruthy();
+  });
+
   it('waits for the same generation to be ready before fetching scenarios and selected detail', async () => {
     const sameGeneration = 'generation-current';
     mocks.navigation.search = 'scenario=scenario-1';
     mocks.overview
-      .mockResolvedValueOnce({ data: overview({ status: 'queued', generation: sameGeneration, summary: { total: 0, attempts: 0, muted: 0, byOutcome: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 }, durationMs: null } }) })
+      .mockResolvedValueOnce({ data: overview({ status: 'queued', generation: sameGeneration, summary: { total: 0, attempts: 0, muted: 0, byOutcome: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 }, durationMs: null, scenarioDurationMs: null } }) })
       .mockResolvedValueOnce({ data: overview({ status: 'ready', generation: sameGeneration }) });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -358,6 +371,7 @@ describe('native test-run report page', () => {
           muted: 2,
           byOutcome: { passed: 15, failed: 5, broken: 1, skipped: 1, unknown: 1 },
           durationMs: 99_000,
+          scenarioDurationMs: 180_000,
         },
       }),
     });

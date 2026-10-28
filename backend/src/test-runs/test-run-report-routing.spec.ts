@@ -47,20 +47,21 @@ describe('report ingestion attempt routing', () => {
     service.getExecutionOrCurrent.mockResolvedValue({ id: 999, jobPlanYaml: 'NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID: token' });
     await expect(service.resolveIngestExecution(run, {})).rejects.toBeInstanceOf(ConflictException);
   });
-  it('advances the GitHub attempt fence even when a newer attempt reuses identical ZIP bytes', async () => {
-    const execution = { id: 322, reportAttemptId: token, githubRunId: '39196888994', reportGithubAttempt: 1 };
+  it('treats identical bytes from a newer GitHub attempt as a new acceptance', async () => {
+    const execution = { id: 322, reportAttemptId: token, githubRunId: '39196888994', reportGithubAttempt: 1, lastAcceptedGithubRunAttempt: 1 };
     const service = subject(execution);
-    const digest = 'a'.repeat(64);
-    const current = { ...run, executionMode: 'automated', currentExecutionId: 322 };
+    const current = { ...run, items: [], executionMode: 'automated', currentExecutionId: 322 };
     service.findOne = vi.fn().mockResolvedValue(current);
-    service.ingestRepo = { findOne: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ idempotencyKey: 'original' }) };
-    service.executionRepo.save = vi.fn().mockResolvedValue(execution);
+    service.ingestRepo = { findOne: vi.fn().mockResolvedValue(null) };
+    service.itemRepo = { save: vi.fn(), find: vi.fn().mockResolvedValue([]) };
+    service.deriveExecutionSummary = vi.fn().mockResolvedValue({});
     const result = await service.prepareAutomatedIngest({
-      runId: 142, idempotencyKey: 'new-delivery', results: [], sourceDigest: digest,
+      runId: 142, idempotencyKey: 'new-delivery', results: [], sourceDigest: 'a'.repeat(64),
       executionAttemptId: token, githubRunId: '39196888994', githubRunAttempt: 2,
     });
-    expect(result.existingRun).toBe(current);
-    expect(service.executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ reportGithubAttempt: 2 }));
+    expect(result.existingRun).toBeUndefined();
+    expect(result.githubRunAttempt).toBe(2);
+    expect(execution.reportGithubAttempt).toBe(2);
     await expect(service.resolveIngestExecution(run, { executionAttemptId: token, githubRunAttempt: 1 })).rejects.toBeInstanceOf(ConflictException);
   });
   it('rejects cross-run idempotency key reuse before loading another run', async () => {

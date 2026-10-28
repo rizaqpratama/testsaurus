@@ -46,7 +46,7 @@ export const JOB_PLAN_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const JOB_PLAN_PLAN_ENV_SUGGESTIONS = [
   'NV_QA_BUILD_NAME',
   'NV_QA_PROJECT_ID',
-  'NV_QA_PARALLEL',
+  'MAX_PARALLEL',
   'NV_QA_PRIORITY',
   'NV_QA_AUTOMATION_MODE',
   'NV_QA_FORCE_RERUN',
@@ -58,6 +58,7 @@ export const JOB_PLAN_PLAN_ENV_SUGGESTIONS = [
 ] as const;
 
 export const JOB_PLAN_JOB_ENV_SUGGESTIONS = [
+  'NV_QA_PARALLEL',
   'NV_QA_TEST_DATA',
   'NV_SYSTEM_ID',
   'NV_QA_MOBILE_FARM_APP_REF',
@@ -86,6 +87,7 @@ export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
 
 /** Export-only plan env key. Present on dispatched YAML, stripped on import. */
 export const JOB_PLAN_TESTSAURUS_PLAN_KEY = 'NV_QA_TESTSAURUS_PLAN';
+/** Managed protocol marker for new builds; not a user preference. */
 
 /** Dispatch-only per-job env key. Compiled from selected cases and job tags. */
 export const JOB_PLAN_TESTSAURUS_REFS_KEY = 'NV_QA_TESTSAURUS_REFS';
@@ -109,17 +111,17 @@ export function isJobPlanAutomationMode(value: string): value is JobPlanAutomati
 const PLAN_ENV_KEYS_BY_MODE: Record<JobPlanAutomationMode, readonly string[]> = {
   api: [
     'NV_QA_BUILD_NAME',
-    'NV_QA_PARALLEL',
+    'MAX_PARALLEL',
     'NV_QA_PRIORITY',
   ],
   web: [
     'NV_QA_BUILD_NAME',
-    'NV_QA_PARALLEL',
+    'MAX_PARALLEL',
     'NV_QA_PRIORITY',
   ],
   mobile: [
     'NV_QA_BUILD_NAME',
-    'NV_QA_PARALLEL',
+    'MAX_PARALLEL',
     'NV_QA_PRIORITY',
     'NV_QA_FORCE_RERUN',
     'NV_QA_MAESTRO_HTML_REPORT',
@@ -133,17 +135,17 @@ const PLAN_ENV_KEYS_BY_MODE: Record<JobPlanAutomationMode, readonly string[]> = 
 const PLAN_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanEnvEntry[]> = {
   api: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
-    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'MAX_PARALLEL', value: '1' },
     { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
   ],
   web: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
-    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'MAX_PARALLEL', value: '1' },
     { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
   ],
   mobile: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
-    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'MAX_PARALLEL', value: '1' },
     { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
     { key: 'NV_QA_FORCE_RERUN', value: '1' },
     { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
@@ -158,14 +160,17 @@ const JOB_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanEn
   api: [
     { key: 'NV_SYSTEM_ID', value: '' },
     { key: 'NV_QA_TEST_DATA', value: '' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
   ],
   web: [
     { key: 'NV_SYSTEM_ID', value: '' },
     { key: 'NV_QA_TEST_DATA', value: '' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
   ],
   mobile: [
     { key: 'NV_SYSTEM_ID', value: '' },
     { key: 'NV_QA_TEST_DATA', value: '' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
     { key: 'NV_QA_MOBILE_FARM_APP_REF', value: '' },
     { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '' },
     { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '' },
@@ -180,6 +185,29 @@ function upsertEnvEntry(env: JobPlanEnvEntry[], key: string, value: string): Job
     return next;
   }
   return [...env, { key, value }];
+}
+
+export function isValidJobPlanParallelism(value: string): boolean {
+  return /^[1-9][0-9]*$/.test(value.trim()) && Number.isSafeInteger(Number(value));
+}
+
+/** Move legacy plan-wide worker defaults to jobs without treating them as host concurrency. */
+export function normalizeJobPlanConcurrency<T extends { env: JobPlanEnvEntry[] }>(
+  planEnv: JobPlanEnvEntry[],
+  jobs: T[],
+): { planEnv: JobPlanEnvEntry[]; jobs: T[] } {
+  const legacyWorkers = planEnv.find((entry) => entry.key === 'NV_QA_PARALLEL');
+  if (!legacyWorkers) return { planEnv, jobs };
+  const env = planEnv.filter((entry) => entry.key !== 'NV_QA_PARALLEL');
+  return {
+    planEnv: env,
+    jobs: jobs.map((job) => ({
+      ...job,
+      env: job.env.some((entry) => entry.key === 'NV_QA_PARALLEL')
+        ? job.env
+        : [...job.env, { key: 'NV_QA_PARALLEL', value: legacyWorkers.value }],
+    })),
+  };
 }
 
 /** Env keys typically used for the selected runner mode (plan-level defaults). */
@@ -213,9 +241,7 @@ export function applyAutomationModeToPlanEnv(
     next = upsertEnvEntry(next, 'NV_QA_PROJECT_ID', options.projectId.trim());
   }
   const marker = env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
-  if (marker) {
-    next = upsertEnvEntry(next, JOB_PLAN_TESTSAURUS_PLAN_KEY, marker.value);
-  }
+  if (marker) next = upsertEnvEntry(next, marker.key, marker.value);
   return next;
 }
 
@@ -258,7 +284,10 @@ export function applyAutomationModeToDocument(
   document: JobPlanDocument,
   mode: JobPlanAutomationMode,
 ): JobPlanDocument {
-  const branch = document.branches[0];
+  const sourceBranch = document.branches[0];
+  const concurrency = normalizeJobPlanConcurrency(document.env, sourceBranch?.jobs ?? []);
+  document = { ...document, env: concurrency.planEnv };
+  const branch = sourceBranch ? { ...sourceBranch, jobs: concurrency.jobs } : undefined;
   if (!branch) {
     return {
       ...document,
@@ -282,7 +311,10 @@ export function applyAutomationModeToDocument(
 
 /** Drop legacy JSON fields and keep exactly one git branch per plan. */
 export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocument {
-  const branch = selectPrimaryJobPlanBranch(document);
+  const selectedBranch = selectPrimaryJobPlanBranch(document);
+  const concurrency = normalizeJobPlanConcurrency(document.env, selectedBranch.jobs);
+  const branch = { ...selectedBranch, jobs: concurrency.jobs };
+  document = { ...document, env: concurrency.planEnv };
   return {
     dialect: document.dialect,
     id: document.id,
@@ -528,7 +560,8 @@ export interface LayoutValidationIssue {
     | 'invalid-assignment'
     | 'duplicate-assignment'
     | 'unassigned'
-    | 'missing-job-env';
+    | 'missing-job-env'
+    | 'invalid-env';
   message: string;
   jobName?: string;
   testCaseId?: number;
@@ -540,6 +573,7 @@ export interface ExecutionPlanPhase {
 }
 
 export interface ExecutionPlanSummary {
+  explicitPhaseOrder?: boolean;
   planKey: string;
   branchName: string;
   requestedBranch: string;
@@ -570,6 +604,8 @@ function legacyPhaseId(name: string): string {
 
 /** Normalize older layouts that stored phase labels directly on jobs. */
 export function normalizeExecutionLayout(layout: ExecutionLayout): ExecutionLayout {
+  const concurrency = normalizeJobPlanConcurrency(layout.planEnv, layout.jobs);
+  layout = { ...layout, ...concurrency };
   const legacyNames = orderedPhasesFromJobs(layout.jobs);
   const phases = layout.phases?.length
     ? layout.phases.map((phase) => ({ id: phase.id, name: phase.name.trim() }))
@@ -705,7 +741,13 @@ export function buildExecutionPlanSummary(input: {
     jobsByPhase.set(phase, bucket);
   }
 
-  const phases = orderedPhasesFromJobs(branch.jobs, isTestsaurusPhasedPlan(input.document.env))
+  const explicitOrder = input.document.env.find((entry) => entry.key === 'NV_QA_TESTSAURUS_PHASE_ORDER');
+  const configuredOrder: string[] | null = explicitOrder ? JSON.parse(explicitOrder.value) : null;
+  if (configuredOrder && (!Array.isArray(configuredOrder) || configuredOrder.some((phase) => typeof phase !== 'string') || new Set(configuredOrder).size !== configuredOrder.length)) throw new Error('Invalid explicit phase order');
+  const phaseOrder = configuredOrder
+    ? [...new Set([...configuredOrder, ...jobsByPhase.keys()])]
+    : orderedPhasesFromJobs(branch.jobs, isTestsaurusPhasedPlan(input.document.env));
+  const phases = phaseOrder
     .map((phase) => ({
       phase,
       jobs: jobsByPhase.get(phase) ?? [],
@@ -717,6 +759,7 @@ export function buildExecutionPlanSummary(input: {
     branchName: branch.branchName.trim(),
     requestedBranch,
     phased: input.phased ?? isTestsaurusPhasedPlan(input.document.env),
+    explicitPhaseOrder: !!configuredOrder,
     phases,
   };
 }
@@ -951,7 +994,7 @@ export function finalizeExecutionLayoutForSave(
   const normalized = normalizeExecutionLayout(layout);
   const phases = normalized.phases ?? [];
   const phaseNameById = new Map(phases.map((phase) => [phase.id, phase.name]));
-  const planEnv = finalizePlanEnvForSave(layout.planEnv, mode, projectId);
+  const planEnv = finalizePlanEnvForSave(normalized.planEnv, mode, projectId);
   const hasMarker = planEnv.some((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
   const nextPlanEnv = hasMarker
     ? planEnv
@@ -984,7 +1027,7 @@ export function executionLayoutToJobPlanDocument(
     dialect: 'python',
     id: projectId,
     name: layout.planKey.trim(),
-    env: layout.planEnv.map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
+    env: normalized.planEnv.map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
     branches: [{
       branchName: branch.trim() || 'master',
       automationMode: mode,
@@ -1083,6 +1126,10 @@ export function validateExecutionLayoutAgainstSelection(input: {
 
   const normalized = normalizeExecutionLayout(layout);
   const phases = normalized.phases ?? [];
+  const maxParallel = normalized.planEnv.find((entry) => entry.key === 'MAX_PARALLEL');
+  if (maxParallel && !isValidJobPlanParallelism(maxParallel.value)) {
+    issues.push({ kind: 'invalid-env', message: 'MAX_PARALLEL must be a positive integer.' });
+  }
   if (!phases.length) {
     issues.push({ kind: 'no-phases', message: 'At least one phase is required.' });
   }
@@ -1136,6 +1183,10 @@ export function validateExecutionLayoutAgainstSelection(input: {
           jobName: name,
         });
       }
+    }
+    const workers = job.env.find((entry) => entry.key === 'NV_QA_PARALLEL');
+    if (workers && !isValidJobPlanParallelism(workers.value)) {
+      issues.push({ kind: 'invalid-env', message: `${name}: NV_QA_PARALLEL must be a positive integer.`, jobName: name });
     }
     void mode;
   }

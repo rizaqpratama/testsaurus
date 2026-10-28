@@ -34,7 +34,7 @@ export interface TestRunReportOverview {
   previousGeneration: string | null; sourceRevision: string | null; generationVersion: number;
   workflowName: string | null; branch: string | null; commit: string | null; githubWorkflowUrl: string | null;
   startedAt: string | null; finishedAt: string | null;
-  summary: { total: number; attempts: number; muted: number; byOutcome: Record<AllureOutcome, number>; durationMs: number | null };
+  summary: { total: number; attempts: number; muted: number; byOutcome: Record<AllureOutcome, number>; durationMs: number | null; scenarioDurationMs: number | null };
   progress: { completed: number; total: number } | null;
   suites: string[]; tags: string[]; diagnostics: string[]; canRegenerate: boolean;
 }

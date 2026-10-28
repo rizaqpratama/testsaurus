@@ -15,13 +15,14 @@ const TRIGGER_LABELS: Record<string, string> = {
 // Statuses where the build itself is still moving, regardless of item counts.
 const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'in_progress']);
 
-type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run';
+type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run' | 'drift';
 
 const OUTCOME_CONFIG: Record<Outcome, {
   Icon: React.ComponentType<{ className?: string }>;
   className: string;
   label: string;
 }> = {
+  drift:        { Icon: AlertTriangle, className: 'text-[var(--destructive)]', label: 'Report results need reconciliation' },
   passed:        { Icon: CheckCircle2,   className: 'text-[#1f8a65]',                  label: 'All scenarios passed' },
   partial_failed:{ Icon: AlertTriangle,  className: 'text-[#c08532]',                  label: 'Some scenarios failed' },
   failed:        { Icon: XCircle,        className: 'text-[#cf2d56]',                  label: 'All scenarios failed' },
@@ -41,6 +42,7 @@ function tally(summary?: TestRunExecutionSummary) {
 }
 
 function outcomeOf(execution: TestRunExecution): Outcome {
+  if (execution.status === 'failed' && execution.ingestDiagnostics?.unattributedResults.length) return 'drift';
   const { failed, executed, total } = tally(execution.summary);
   if (total === 0 || executed === 0) {
     return IN_FLIGHT_STATUSES.has(execution.status) ? 'in_progress' : 'not_run';

@@ -13,24 +13,31 @@ creation commit together. Legacy Results attachment enrichment is idempotent
 and records its completion separately. Generation failure does not erase
 accepted Results.
 
-The producer callback accepts `executionAttemptId`, `githubRunId`,
-`githubRunAttempt` and an optional lowercase SHA-256 `sourceDigest`. The digest
-must match the retained ZIP. Correlated callbacks cannot silently fall back to
-another build. Dispatch and rerun inject
-`NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID` into the existing job-plan YAML; no new
-GitHub workflow input is required. The upgraded runner must export that plan
-environment entry before its final callback.
+The producer callback accepts `executionId` (the database execution ID),
+`githubRunId`, `githubRunAttempt` and an optional lowercase SHA-256
+`sourceDigest`. Both ZIP transports calculate the hash from actual bytes and
+reject a supplied mismatch. The legacy `executionAttemptId` dispatch token is
+also accepted and checked against the execution's report fence; it is stored as
+`test_run_ingests.reportAttemptId`, separately from the retired build-attempt FK.
+Correlated callbacks cannot silently fall back to another build.
 
-Legacy ZIP callbacks without `executionAttemptId` or `githubRunId` can still
-finalize Results for older plans. Their source is not published as a native
-report: Reports shows `uncorrelated_evidence`, retaining a published older
-generation only as previous evidence. New token-bearing plans require
-correlation. After observing a GitHub rerun (`githubRunAttempt` greater than 1),
-callbacks must include the attempt number; older or unspecified attempts are
-rejected. A newly accepted GitHub attempt clears prior item evidence before
-applying its results, including when its callback arrives during dispatch.
-A correlated retry of identical bytes can recover an `uncorrelated_evidence`
-slot. It cannot replace an already-bound source revision.
+A new full dispatch injects `NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID` into its job
+plan. Native failed-job retries reuse the existing GitHub run and frozen plan;
+they preserve cumulative Results and immediately mark the prior report as
+previous evidence before calling GitHub. Rejected requests restore prior
+evidence or requeue previously pending work with a new worker lease. Sources distinguish native
+GitHub attempts even if two attempts deliver identical ZIP bytes. Report workers
+must still own the active source, generation and lease before publishing.
+Callbacks include `githubRunAttempt` after any rerun; older or unspecified
+attempts are rejected. A fast callback accepted before the rerun API returns
+must not be invalidated by the returning request.
+
+Legacy ZIP callbacks without an explicit execution ID, dispatch token or GitHub
+run ID can finalize Results for older plans. Their source is not published as a
+native report: Reports shows `uncorrelated_evidence`, retaining an older report
+only as previous evidence. New token-bearing plans require correlation. A
+correlated replay can recover an explicitly uncorrelated slot, but cannot
+replace an already-bound newer source.
 
 Idempotency keys cannot be reused for different bytes or to turn a JSON/JUnit
 delivery into a ZIP delivery. Send a new content-based key for a different
@@ -51,7 +58,10 @@ bounded backoff. Publication checks attempt, source, generation and lease
 ownership before switching the published pointer. Scenario and attachment IDs
 remain stable when regenerating the same source. Pending generations cannot be
 read as published reports. Run deletion/archival queues owned-object cleanup in
-the deletion transaction; the cleanup queue survives cascades.
+the deletion transaction; the cleanup queue survives cascades. Project restore
+uses the same cleanup path. Publication and cleanup lock object rows so slow
+attachment uploads cannot be published after deletion; an orphan sweep also
+recovers objects left by older direct restore paths.
 
 Worker concurrency defaults to 1 and is bounded to 1–4 through
 `TEST_RUN_REPORT_WORKER_CONCURRENCY`. Polling, lease expiry, heartbeat and retry
@@ -64,7 +74,10 @@ requires regenerating retained evidence.
 Reports preserve Passed, Failed, Broken, Skipped and Unknown. Existing Results
 maps Broken to failed and Unknown to error. The overview counts final scenario
 groups and separately counts raw attempts; outline parents are not executions.
-Retry grouping requires reliable original identity and parameter consistency.
+The overview reports elapsed span (`summary.durationMs`, earliest start to
+latest stop) separately from summed scenario durations
+(`summary.scenarioDurationMs`). Parallel work can make the sum larger than the
+elapsed span. Retry grouping requires reliable original identity and parameter consistency.
 Missing or ambiguous mappings remain visible without arbitrary source-case
 links. Grouping uses suite labels, falling back to feature labels for pytest-bdd.
 
@@ -152,8 +165,14 @@ evidence but does not establish raw fixture/container coverage.
 
 ## Migration and producer rollout
 
-`CreateNativeAllureReports1791800000000` adds report tables and execution/ingest
-fences. Run it using a database owner/migration role. A runtime role with DML
+`CreateNativeAllureReports1793300000000` runs after the current native-ingest
+and dashboard migrations. It adds report tables and fences on current `dev`,
+or upgrades existing report tables from the original #184 migration. The old
+migration is retained only as a test fixture. The compatibility prelude in
+`AddBuildAttempts1791800000000` preserves an old report token as
+`test_run_ingests.reportAttemptId` before the historical build-attempt column
+is added and subsequently retired. Existing source IDs and snapshots survive.
+The new migration does not own or drop native-ingest `sourceDigest`. Run it using a database owner/migration role. A runtime role with DML
 grants on restored tables may still lack permission to alter them; PostgreSQL
 reports `must be owner of table test_run_executions`. Apply the migration with
 the existing owner and grant runtime DML on the new report tables. Do not solve
@@ -172,3 +191,23 @@ version. The consuming `qa-cs---py` lockfile still uses 0.3.46. Producer rollout
 and the consumer dependency update remain necessary. Deploy backend
 compatibility first, then deploy the runner and a common-base release containing
 these changes before validating a fresh full CI run.
+
+## Branch refresh verification (2026-10-28)
+
+The full-schema PostgreSQL ingestion suite supplements the isolated report
+persistence suite. Run both with a dedicated PostgreSQL URL:
+
+```bash
+REPORT_TEST_DATABASE_URL='postgresql://user:password@127.0.0.1:5432/testdb' npm run test --workspace=backend -- src/test-run-reports
+```
+
+The ingestion suite migrates uniquely named schemas through the registered
+migration chain and exercises real Results ingestion, report source retention,
+worker publication and protected attachment reads for both multipart and
+storage-key ZIPs. It covers native rerun invalidation, identical ZIP bytes on a
+newer attempt, stale workers/callbacks, fast callback completion, replay and
+upgrading a database that recorded the original feature migration. External
+storage and GitHub are replaced with deterministic in-memory adapters. This
+requires schema/extension creation privileges on a disposable test database.
+Producer deployment and verification against a fresh real CI artifact remain
+rollout work; generated-HTML historical imports do not prove raw fixture parity.

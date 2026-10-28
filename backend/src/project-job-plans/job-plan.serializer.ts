@@ -13,6 +13,8 @@ import {
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
   normalizeJobRoutingGroups,
+  normalizeJobPlanConcurrency,
+  isValidJobPlanParallelism,
   readPlanAutomationMode,
 } from '@testsaurus/shared';
 
@@ -133,6 +135,18 @@ function normalizeBranchAutomation(branch: JobPlanBranch, planMode: JobPlanAutom
   };
 }
 
+/** Only editable plans migrate; frozen dispatch snapshots retain their saved settings. */
+function migrateEditablePlanConcurrency(document: JobPlanDocument): JobPlanDocument {
+  return {
+    ...document,
+    env: document.env.filter((entry) => entry.key !== 'NV_QA_PARALLEL'),
+    branches: document.branches.map((branch) => ({
+      ...branch,
+      jobs: normalizeJobPlanConcurrency(document.env, branch.jobs).jobs,
+    })),
+  };
+}
+
 export function normalizeJobPlanAutomation(document: JobPlanDocument): JobPlanDocument {
   const planMode = readPlanAutomationMode(document.env);
   const branches = document.branches.map((branch) => normalizeBranchAutomation(branch, planMode));
@@ -247,7 +261,7 @@ function parseRoutingGroups(raw: unknown, legacyTagIds: number[]): number[][] {
   return [];
 }
 
-function parseJob(raw: unknown): JobPlanJob {
+function parseJob(raw: unknown, dispatch = false): JobPlanJob {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new BadRequestException('Each job_configs entry must be a map');
   }
@@ -257,7 +271,7 @@ function parseJob(raw: unknown): JobPlanJob {
   const queue = String(job.queue ?? '').trim();
   if (!name) throw new BadRequestException('Each job must have a name');
   const env = parseEnvList(job.env, `job ${name} env`).filter(
-    (entry) => entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
+    (entry) => dispatch || entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
   );
   assertEnvKeyStructure(env, `job ${name} env`);
   const legacyTagIds = job.tagIds != null || job.tag_ids != null
@@ -269,7 +283,7 @@ function parseJob(raw: unknown): JobPlanJob {
     : { name, phase, routingGroups, env };
 }
 
-function parseBranches(raw: unknown): JobPlanBranch[] {
+function parseBranches(raw: unknown, dispatch = false): JobPlanBranch[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new BadRequestException('Job plan YAML must include at least one branch');
   }
@@ -284,7 +298,7 @@ function parseBranches(raw: unknown): JobPlanBranch[] {
     if (!Array.isArray(rawJobs) || rawJobs.length === 0) {
       throw new BadRequestException(`Branch ${branchName} must contain at least one job`);
     }
-    const jobs = rawJobs.map(parseJob);
+    const jobs = rawJobs.map((job) => parseJob(job, dispatch));
     const names = new Set<string>();
     for (const job of jobs) {
       if (names.has(job.name)) {
@@ -340,7 +354,7 @@ function syncProjectId(env: JobPlanEnvEntry[], projectId: string): JobPlanEnvEnt
 function parsePythonDocument(
   root: Record<string, unknown>,
   expectedKey?: string,
-  options: { forImport?: boolean } = {},
+  options: { forImport?: boolean; dispatch?: boolean } = {},
 ): JobPlanDocument {
   if ('project_id' in root) {
     throw new BadRequestException('Job plan YAML must use id and name. project_id files are not supported');
@@ -362,13 +376,23 @@ function parsePythonDocument(
     id: projectId,
     name,
     env,
-    branches: parseBranches(root.branches),
+    branches: parseBranches(root.branches, options.dispatch),
   };
-  const document = normalizeJobPlanAutomation(rawDocument);
+  const document = normalizeJobPlanAutomation(options.dispatch ? rawDocument : migrateEditablePlanConcurrency(rawDocument));
   validateJobPlanDocument(expectedKey ?? name, document, {
-    requireJobTags: !options.forImport,
+    requireJobTags: !options.forImport && !options.dispatch,
     allowLegacyJobTags: options.forImport === true,
   });
+  return document;
+}
+
+/** Read a frozen dispatch snapshot without stripping its compiled job refs. */
+export function parseJobPlanDispatchYaml(source: string, expectedKey?: string): JobPlanDocument {
+  const document = parsePythonDocument(parseRootYaml(source), expectedKey, { dispatch: true });
+  if (document.branches.some((branch) => branch.jobs.some((job) =>
+    !job.env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_REFS_KEY)?.value.trim()))) {
+    throw new BadRequestException('Saved dispatch plan is missing compiled job refs');
+  }
   return document;
 }
 
@@ -414,6 +438,11 @@ export function validateJobPlanDocument(
   }
   rejectLegacyTags(document.env, 'plan env');
   assertPlanEnvEntries(document.env);
+  for (const entry of document.env) {
+    if ((entry.key === 'MAX_PARALLEL' || entry.key === 'NV_QA_PARALLEL') && !isValidJobPlanParallelism(entry.value)) {
+      throw new BadRequestException(`${entry.key} must be a positive integer`);
+    }
+  }
   const branchNames = new Set<string>();
   for (const branch of document.branches) {
     const branchName = branch.branchName.trim();
@@ -445,6 +474,10 @@ export function validateJobPlanDocument(
         throw new BadRequestException(
           `Job ${job.name} must not set ${JOB_PLAN_LEGACY_TAGS_KEY}; assign Testsaurus tags on the job instead`,
         );
+      }
+      const workers = job.env.find((entry) => entry.key === 'NV_QA_PARALLEL');
+      if (workers && !isValidJobPlanParallelism(workers.value)) {
+        throw new BadRequestException(`Job ${job.name}: NV_QA_PARALLEL must be a positive integer`);
       }
       assertEnvKeyStructure(job.env, `job ${job.name} env`);
       assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: DISPATCH_ONLY_JOB_ENV_KEYS });
@@ -483,7 +516,7 @@ function formatId(value: string): string | number {
 }
 
 export function serializeJobPlanYaml(key: string, document: JobPlanDocument): string {
-  const normalized = normalizeJobPlanAutomation(document);
+  const normalized = normalizeJobPlanAutomation(migrateEditablePlanConcurrency(document));
   validateJobPlanDocument(key, normalized, { checkSerializedSize: false });
   const yamlText = buildJobPlanYaml(key, normalized);
   if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {

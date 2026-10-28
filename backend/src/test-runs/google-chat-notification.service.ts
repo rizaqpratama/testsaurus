@@ -1,3 +1,4 @@
+import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -18,6 +19,8 @@ export type GoogleChatIngestNotificationContext = {
   githubWorkflowUrl: string | null;
   summary: GoogleChatExecutionSummary;
   unmatchedTitleCount: number;
+  ingestDiagnostics?: TestRunIngestDiagnostics;
+  attempt?: { number: number; selectedCount: number; passedCount: number; githubWorkflowUrl?: string | null };
   rerunNumber: number;
   durationMs: number | null;
 };
@@ -72,7 +75,9 @@ export function buildNotificationSubtitle(context: GoogleChatIngestNotificationC
     `Execution #${context.executionIndex}`,
   ];
 
-  if (context.rerunNumber > 1) {
+  if (context.attempt) {
+    if (context.attempt.number > 0) parts.push(`Rerun #${context.attempt.number}`);
+  } else if (context.rerunNumber > 1) {
     parts.push(`Rerun #${context.rerunNumber}`);
   }
 
@@ -155,11 +160,26 @@ export class GoogleChatNotificationService {
       },
     ];
 
+    if (context.attempt) {
+      widgets.push({ decoratedText: { topLabel: 'This attempt', text: `${context.attempt.passedCount} passed / ${context.attempt.selectedCount} selected. Build totals above include retained results.`, wrapText: true } });
+    }
     if (context.unmatchedTitleCount > 0) {
       widgets.push({
         decoratedText: {
           topLabel: 'Unmatched titles',
           text: `${context.unmatchedTitleCount} result title(s) could not be matched to configured test cases.`,
+          wrapText: true,
+        },
+      });
+    }
+
+    const diagnostics = context.ingestDiagnostics;
+    if (diagnostics?.driftedRefs.length || diagnostics?.unattributedResults.length) {
+      const unattributed = diagnostics.unattributedResults;
+      widgets.push({
+        decoratedText: {
+          topLabel: 'Automation report drift',
+          text: `${diagnostics.driftedRefs.length} reference warning(s). ${unattributed.length} unattributed result(s), including ${unattributed.filter((result) => result.status === 'failed' || result.status === 'error').length} failed/error result(s). Compare automation tags with the selected test case references in Testsaurus.`,
           wrapText: true,
         },
       });

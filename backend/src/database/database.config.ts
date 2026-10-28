@@ -1,5 +1,4 @@
-import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
-import { CreateNativeAllureReports1791800000000 } from './migrations/1791800000000-CreateNativeAllureReports';
+import { CreateNativeAllureReports1793300000000 } from './migrations/1793300000000-CreateNativeAllureReports';
 import { TestRunReportSource } from '../test-run-reports/test-run-report-source.entity';
 import { TestRunReportGeneration } from '../test-run-reports/test-run-report-generation.entity';
 import { TestRunReportState } from '../test-run-reports/test-run-report-state.entity';
@@ -7,6 +6,13 @@ import { TestRunReportScenario } from '../test-run-reports/test-run-report-scena
 import { TestRunReportAttachment } from '../test-run-reports/test-run-report-attachment.entity';
 import { TestRunReportObject } from '../test-run-reports/test-run-report-object.entity';
 import { TestRunReportCleanupTask } from '../test-run-reports/test-run-report-cleanup.entity';
+import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
+import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
+import { TrackAttemptReportFailures1793000000000 } from './migrations/1793000000000-TrackAttemptReportFailures';
+import { AddBuildAttempts1791800000000 } from './migrations/1791800000000-AddBuildAttempts';
+import { AddIngestDiagnostics1791700000002 } from './migrations/1791700000002-AddIngestDiagnostics';
+import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
+import { AddDriftedRefsToTestRunIngests1791700000001 } from './migrations/1791700000001-AddDriftedRefsToTestRunIngests';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
@@ -228,7 +234,13 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
   PersistExecutionLayoutJobIds1791700000000,
-  CreateNativeAllureReports1791800000000,
+  AddDriftedRefsToTestRunIngests1791700000001,
+  AddIngestDiagnostics1791700000002,
+  AddBuildAttempts1791800000000,
+  TrackAttemptReportFailures1793000000000,
+  NativeGithubIngestProvenance1793100000000,
+  VersionCoverageSnapshots1793200000000,
+  CreateNativeAllureReports1793300000000,
 ];
 
 export function createDatabaseOptions(

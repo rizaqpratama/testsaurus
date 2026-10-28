@@ -11,7 +11,7 @@ import {
 import { TestRun } from '../test-runs/test-run.entity';
 
 @Entity('test_run_report_sources')
-@Index('UQ_test_run_report_sources_revision', ['testRunExecutionId', 'attemptId', 'digest'], { unique: true })
+@Index('UQ_test_run_report_sources_revision', ['testRunExecutionId', 'attemptId', 'githubRunAttempt', 'digest'], { unique: true })
 @Index('IDX_test_run_report_sources_run', ['testRunId'])
 export class TestRunReportSource {
   @PrimaryGeneratedColumn('uuid')
@@ -35,6 +35,9 @@ export class TestRunReportSource {
 
   @Column({ type: 'text' })
   storageKey: string;
+
+  @Column({ type: 'integer', default: 1 })
+  githubRunAttempt: number;
 
   @Column({ type: 'boolean', default: false })
   hasAllure: boolean;

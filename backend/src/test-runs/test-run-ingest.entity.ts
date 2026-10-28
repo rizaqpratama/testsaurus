@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { TestRun } from './test-run.entity';
 
 @Entity('test_run_ingests')
@@ -17,16 +18,32 @@ export class TestRunIngest {
   testRunExecutionId: number | null;
 
   @Column({ type: 'uuid', nullable: true })
-  executionAttemptId: string | null;
-
-  @Column({ nullable: true })
-  sourceDigest: string | null;
+  reportAttemptId: string | null;
 
   @Column({ default: false })
   artifactsComplete: boolean;
 
+  @Column({ type: 'int', nullable: true })
+  githubRunAttempt: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  sourceDigest: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  githubRunId: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  rawArtifactKey: string | null;
+
   @Column({ type: 'jsonb', nullable: true })
   unmatchedTitles: string[] | null;
+
+  /** Outline-row results attributed under tag-drift between Testsaurus and automation, kept visible instead of folded into skips. */
+  @Column({ type: 'jsonb', nullable: true })
+  driftedRefs: string[] | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  diagnostics: TestRunIngestDiagnostics | null;
 
   @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })

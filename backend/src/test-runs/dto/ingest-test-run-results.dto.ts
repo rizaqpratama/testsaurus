@@ -13,7 +13,7 @@ export class IngestTestResultDto {
   tcRefId?: string;
 
   @ApiPropertyOptional({
-    description: 'Fallback test-case id used only when tcRefId is missing, malformed, foreign, or duplicate, and only when it identifies one leaf item.',
+    description: 'Legacy fallback test-case id used only when tcRefId is absent, and only when it identifies one leaf item.',
     example: 42,
   })
   @IsOptional()
@@ -22,7 +22,7 @@ export class IngestTestResultDto {
   testCaseId?: number;
 
   @ApiPropertyOptional({
-    description: 'Resolved child title used as a unique-only fallback after tcRefId and testCaseId.',
+    description: 'Exact normalized title used only for identity-less legacy results, after testCaseId.',
     example: 'feed apple',
   })
   @IsOptional()
@@ -54,6 +54,27 @@ export class IngestTestResultDto {
 }
 
 export class IngestTestRunResultsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  executionId?: number;
+
+  @ApiPropertyOptional({
+    description: 'Native GitHub workflow run attempt (GITHUB_RUN_ATTEMPT). Initial execution is 1.',
+    example: 2,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  githubRunAttempt?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  sourceDigest?: string;
+
   @ApiProperty({ example: 15 })
   @Type(() => Number)
   @IsInt()
@@ -68,18 +89,6 @@ export class IngestTestRunResultsDto {
   @IsOptional()
   @IsUUID()
   executionAttemptId?: string;
-
-  @ApiPropertyOptional({ description: 'GitHub run_attempt, distinct from the Testsaurus build number.' })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  githubRunAttempt?: number;
-
-  @ApiPropertyOptional({ description: 'SHA-256 of the uploaded ZIP; checked against retained source bytes.' })
-  @IsOptional()
-  @Matches(/^[a-f0-9]{64}$/)
-  sourceDigest?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -128,4 +137,11 @@ export class IngestTestRunResultsDto {
   @IsString()
   @IsNotEmpty()
   qaReportsArtifact?: string;
+
+  @ApiPropertyOptional({
+    description: 'Internal storage key for retained raw report bytes (set during zip ingest).',
+  })
+  @IsOptional()
+  @IsString()
+  rawArtifactKey?: string;
 }

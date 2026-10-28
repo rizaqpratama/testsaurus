@@ -23,6 +23,7 @@ import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decor
 import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.guard';
 import { ApiKey } from '../../users/api-key.entity';
 import { Scope } from '../scopes';
+import { canonicalArtifactStorageKey } from '../../test-runs/artifact-storage-key';
 
 @Injectable()
 export class ProjectScopeGuard implements CanActivate {
@@ -187,9 +188,10 @@ export class ProjectScopeGuard implements CanActivate {
    * shared bucket.
    */
   private async resolveByStoredName(storedName: string): Promise<number | null> {
+    const canonical = canonicalArtifactStorageKey(storedName);
     const artifact = await this.dataSource
       .getRepository(TestRunArtifact)
-      .findOne({ where: { storedName }, relations: ['testRunItem', 'testRunItem.testRun'] });
+      .findOne({ where: { storedName: canonical }, relations: ['testRunItem', 'testRunItem.testRun'] });
     return artifact?.testRunItem?.testRun?.projectId ?? null;
   }
 

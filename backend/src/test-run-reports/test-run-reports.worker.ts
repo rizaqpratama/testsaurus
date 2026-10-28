@@ -269,6 +269,17 @@ export class TestRunReportsWorker implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
+      // Serialize publication with orphan cleanup, including slow uploads whose
+      // staging rows have aged past the sweep threshold. A deletion claim must
+      // finish before a retry uploads again; never publish deleted object bytes.
+      for (const storageKey of [...new Set(assets.map((asset) => (asset as any).storageKey as string))].sort()) {
+        const objects = await manager.query(
+          'SELECT state FROM test_run_report_objects WHERE "storageKey" = $1 FOR UPDATE', [storageKey],
+        ) as Array<{ state: string }>;
+        if (!objects[0] || objects[0].state === 'deleting') {
+          throw new Error('Attachment cleanup raced publication; generation will retry.');
+        }
+      }
       await manager.query('DELETE FROM test_run_report_scenarios WHERE "generationId" = $1', [job.id]);
       await manager.query('DELETE FROM test_run_report_attachments WHERE "generationId" = $1', [job.id]);
       for (const scenario of scenarios) {
@@ -366,7 +377,7 @@ export class TestRunReportsWorker implements OnModuleInit, OnModuleDestroy {
     await this.dataSource.query(`
       WITH orphaned AS (
         SELECT o."storageKey" FROM test_run_report_objects o
-        WHERE o.state = 'staging' AND o."updatedAt" < now() - interval '1 hour'
+        WHERE o.state IN ('staging', 'owned') AND o."updatedAt" < now() - interval '1 hour'
           AND NOT EXISTS (SELECT 1 FROM test_run_report_sources s WHERE s."storageKey" = o."storageKey")
           AND NOT EXISTS (SELECT 1 FROM test_run_report_attachments a WHERE a."storageKey" = o."storageKey")
           AND NOT EXISTS (SELECT 1 FROM test_run_report_cleanup_tasks c WHERE c."storageKey" = o."storageKey")
@@ -398,6 +409,7 @@ export class TestRunReportsWorker implements OnModuleInit, OnModuleDestroy {
       );
       const rows = this.mutationRows<{ id: number; storageKey: string }>(result);
       if (!rows[0]) return null;
+      await manager.query('SELECT "storageKey" FROM test_run_report_objects WHERE "storageKey" = $1 FOR UPDATE', [rows[0].storageKey]);
       const referenced = await manager.query(
         `SELECT EXISTS(SELECT 1 FROM test_run_report_sources WHERE "storageKey" = $1)
            OR EXISTS(SELECT 1 FROM test_run_report_attachments WHERE "storageKey" = $1) AS referenced`,

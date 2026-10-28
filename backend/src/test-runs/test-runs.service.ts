@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import {
   Injectable,
   NotFoundException,
@@ -42,8 +43,9 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType, MAX_INGEST_UPLOAD_BYTES } from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
   InvalidTestCaseReferenceError,
@@ -53,11 +55,12 @@ import {
   parseOutlineRowRef,
   buildRowTcRefId,
 } from './test-run-reference';
+import { TestRunReportsService, type ReportRetryState } from '../test-run-reports/test-run-reports.service';
 import { TestRunNotificationService } from './test-run-notification.service';
-import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
-import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
+  collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
 } from './test-run-ingest-match';
@@ -172,6 +175,7 @@ type GithubDispatchContext = {
   outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
   jobPlanKey: string | null;
   jobPlanYaml: string | null;
+  executionId?: number;
   reportAttemptId?: string;
 };
 
@@ -182,8 +186,19 @@ type PreparedAutomatedIngest = {
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
+  driftedRefs?: string[];
+  /** Failed/error results that clearly occurred but could not be attributed to an item (drift); keeps execution/check outcomes red without fabricating item statuses. */
+  driftedFailureCount?: number;
+  unresolvedDrift?: boolean;
+  diagnostics?: TestRunIngestDiagnostics;
   allureEmbeddedMap?: Map<string, string[]>;
-  sourceDigest?: string;
+  ingestId?: number;
+  githubRunAttempt?: number;
+  sourceDigest?: string | null;
+  githubRunId?: string | null;
+  rawArtifactKey?: string | null;
+  /** Items that received a matched automated result in this ingest (CI attachments are replaced for these). */
+  matchedItemIds?: number[];
 };
 
 type FinalizedAutomatedIngest = {
@@ -371,6 +386,7 @@ export class TestRunsService {
     return execution;
   }
 
+
   private isDispatchJobPlanYaml(yaml: string): boolean {
     return /NV_QA_TESTSAURUS_PLAN:\s*["']?1["']?/.test(yaml);
   }
@@ -384,7 +400,7 @@ export class TestRunsService {
   ): ExecutionPlanSummary | null {
     if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
     try {
-      const parsedYaml = parseJobPlanYaml(yaml, key);
+      const parsedYaml = this.isDispatchJobPlanYaml(yaml) ? parseJobPlanDispatchYaml(yaml, key) : parseJobPlanYaml(yaml, key);
       const document = storedDocument ?? parsedYaml;
       const compiledRefsByJobName: Record<string, string> = {};
       const branchEntry = resolveJobPlanBranch(parsedYaml, branch);
@@ -483,6 +499,7 @@ export class TestRunsService {
       readPlanAutomationMode(layout.planEnv),
     );
     const document = executionLayoutToJobPlanDocument(finalized, String(projectId), branch);
+    document.env.push({ key: 'NV_QA_TESTSAURUS_PHASE_ORDER', value: JSON.stringify([...new Set(document.branches[0].jobs.map((job) => job.phase))]) });
     const branchEntry = resolveJobPlanBranch(document, branch);
     if (!branchEntry) return serializeJobPlanDispatchYaml(finalized.planKey, document);
 
@@ -578,8 +595,8 @@ export class TestRunsService {
     return true;
   }
 
-  private loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
-    return this.itemRepo.find({
+  private async loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
+    const items = await this.itemRepo.find({
       where: { testRunExecutionId: executionId },
       relations: [
         'testCase',
@@ -590,6 +607,16 @@ export class TestRunsService {
       ],
       order: { id: 'ASC' },
     });
+    const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
+    const acceptedIngestId = execution?.acceptedIngestId ?? null;
+    for (const item of items) {
+      item.artifacts = (item.artifacts ?? []).filter((artifact) =>
+        acceptedIngestId == null
+          ? artifact.testRunIngestId == null
+          : artifact.testRunIngestId === acceptedIngestId || artifact.testRunIngestId == null,
+      );
+    }
+    return items;
   }
 
   private assertDraftExecution(execution: TestRunExecution): void {
@@ -815,42 +842,6 @@ export class TestRunsService {
     return result;
   }
 
-  /**
-   * Wipes an execution's results (statuses, notes, errors, jira refs) and its
-   * artifact files/rows, keeping the snapshot content untouched. Used before a
-   * build is re-run against the execution.
-   */
-  private async resetExecutionItems(execution: TestRunExecution): Promise<TestRunItem[]> {
-    const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
-    const itemIds = items.map((item) => item.id);
-    if (itemIds.length) {
-      const artifacts = await this.artifactRepo.find({ where: { testRunItemId: In(itemIds) } });
-      for (const artifact of artifacts) {
-        await this.storage.delete(artifact.storedName);
-      }
-      if (artifacts.length) {
-        await this.artifactRepo.remove(artifacts);
-      }
-    }
-    for (const item of items) {
-      item.executionStatus = 'not_executed';
-      item.stepStatuses = null;
-      item.notes = null;
-      item.duration = null;
-      item.errorLog = null;
-      item.errorStack = null;
-      item.retryCount = 0;
-      item.attachments = null;
-      item.jiraTicketId = null;
-      item.jiraCommentId = null;
-      item.jiraPostedAt = null;
-    }
-    if (items.length) {
-      await this.itemRepo.save(items);
-    }
-    return items;
-  }
-
   private pickWorseStatus(
     left: NormalizedIngestResult['status'],
     right: NormalizedIngestResult['status'],
@@ -1023,7 +1014,7 @@ export class TestRunsService {
       ...this.asArray(data.parameters as unknown),
     ]) {
       const item = entry as Record<string, unknown>;
-      if (item?.name === 'tcRefId' && typeof item.value === 'string' && item.value.trim()) {
+      if (['tcRefId', 'testsaurus.ref'].includes(String(item?.name)) && typeof item.value === 'string' && item.value.trim()) {
         tcRefId = item.value.trim();
       }
       if (
@@ -1058,13 +1049,13 @@ export class TestRunsService {
       const identity = this.extractAllureIdentity(data);
       const outlineParameters = this.asArray(data.parameters as unknown)
         .map((value) => value as Record<string, unknown>)
-        .filter((value) => !['nv_context', 'tcRefId', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
+        .filter((value) => !['nv_context', 'tcRefId', 'testsaurus.ref', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
         .map((value) => (value.value as string).trim())
         .filter((value) => value.length > 0 && value.length <= 200);
       const outlineParameterValues = Object.fromEntries(this.asArray(data.parameters as unknown)
         .map((value) => value as Record<string, unknown>)
         .filter((value) => typeof value?.name === 'string' && typeof value.value === 'string'
-          && !['nv_context', 'tcRefId', 'testCaseId'].includes(value.name))
+          && !['nv_context', 'tcRefId', 'testsaurus.ref', 'testCaseId'].includes(value.name))
         .map((value) => [value.name as string, value.value as string]));
       const outcome = typeof data.status === 'string' ? data.status : 'unknown';
       const result: NormalizedIngestResult = {
@@ -1167,8 +1158,7 @@ export class TestRunsService {
       const expanded = expandScenarioOutline(extractRawContent(parent.snapshotSteps));
       for (const row of expanded?.rows ?? []) {
         const expected = Object.entries(row.exampleValues);
-        if (expected.length && expected.every(([key, value]) => values[key] === value) &&
-          (values._idx === undefined || values._idx === String(row.outlineIdx))) {
+        if (expected.length && expected.every(([key, value]) => values[key] === value)) {
           matches.push({ parentId: parent.id, outlineIdx: row.outlineIdx });
         }
       }
@@ -1224,6 +1214,26 @@ export class TestRunsService {
       return ref != null && !reportedRefs.has(ref) && !outlineTargets.has(result);
     });
     return [...merged, ...missingRefResults];
+  }
+
+  private async loadAllureEmbeddedMap(projectId: number): Promise<Map<string, string[]>> {
+    const embeddedCases = await this.testCaseRepo.find({
+      where: { projectId, isEmbedded: true },
+      select: ['title', 'content'],
+    });
+    const allureEmbeddedMap = new Map<string, string[]>();
+    const embeddedByTitle = new Map<string, TestCase[]>();
+    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
+      if (!testCase || typeof testCase.title !== 'string') continue;
+      const key = testCase.title.toLocaleLowerCase();
+      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
+    }
+    for (const [title, matches] of embeddedByTitle) {
+      if (matches.length !== 1) continue;
+      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
+    }
+
+    return allureEmbeddedMap;
   }
 
   private getSnapshotStepCandidates(
@@ -1349,18 +1359,85 @@ export class TestRunsService {
     return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/${itemId}/${encodeURIComponent(source)}`;
   }
 
-  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<void> {
-    if (!prepared.idempotencyKey || prepared.existingRun) {
-      return;
+  private buildIngestArtifactStoredNamePrefix(testRunId: number, idempotencyKey: string): string {
+    return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/`;
+  }
+
+  /** Drop prior pipeline-uploaded artifacts for items being re-ingested; manual uploads stay. */
+  private async replaceIngestArtifactsForItems(itemIds: number[]): Promise<void> {
+    if (!itemIds.length) return;
+    const artifacts = await this.artifactRepo.find({
+      where: {
+        testRunItemId: In(itemIds),
+        testRunIngestId: Not(IsNull()),
+      },
+    });
+    for (const artifact of artifacts) {
+      await this.storage.delete(artifact.storedName);
+      await this.artifactRepo.remove(artifact);
     }
-    await this.ingestRepo.save(this.ingestRepo.create({
+  }
+
+  private async tagIngestArtifactsForKey(
+    testRunId: number,
+    idempotencyKey: string,
+    ingestId: number,
+  ): Promise<void> {
+    const prefix = this.buildIngestArtifactStoredNamePrefix(testRunId, idempotencyKey);
+    await this.artifactRepo
+      .createQueryBuilder()
+      .update(TestRunArtifact)
+      .set({ testRunIngestId: ingestId })
+      .where('storedName LIKE :prefix', { prefix: `${prefix}%` })
+      .andWhere('testRunIngestId IS NULL')
+      .execute();
+  }
+
+  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<number | null> {
+    if (!prepared.idempotencyKey || prepared.existingRun || !prepared.execution) {
+      return prepared.ingestId ?? null;
+    }
+    const saved = await this.ingestRepo.save(this.ingestRepo.create({
       idempotencyKey: prepared.idempotencyKey,
       testRunId,
-      testRunExecutionId: prepared.execution?.id ?? null,
-      executionAttemptId: prepared.execution?.reportAttemptId ?? null,
+      testRunExecutionId: prepared.execution.id,
+      reportAttemptId: prepared.execution.reportAttemptId ?? null,
+      artifactsComplete: false,
+      githubRunAttempt: prepared.githubRunAttempt ?? null,
       sourceDigest: prepared.sourceDigest ?? null,
+      githubRunId: prepared.githubRunId ?? null,
+      rawArtifactKey: prepared.rawArtifactKey ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
+      driftedRefs: prepared.driftedRefs?.length ? prepared.driftedRefs : null,
+      diagnostics: prepared.diagnostics ?? null,
     }));
+    if (prepared.githubRunAttempt != null) {
+      prepared.execution.lastAcceptedGithubRunAttempt = prepared.githubRunAttempt;
+      prepared.execution.acceptedIngestId = saved.id;
+      await this.executionRepo.save(prepared.execution);
+    }
+    prepared.ingestId = saved.id;
+    return saved.id;
+  }
+
+  private async attachIngestHistory(executions: TestRunExecution[]): Promise<void> {
+    const ids = executions.map((execution) => execution.id);
+    if (!ids.length) return;
+    const ingests = (await this.ingestRepo.find({
+      where: { testRunExecutionId: In(ids) },
+      order: { githubRunAttempt: 'ASC', createdAt: 'ASC', id: 'ASC' },
+    })) ?? [];
+    for (const execution of executions) {
+      execution.ingestHistory = ingests
+        .filter((ingest) => ingest.testRunExecutionId === execution.id)
+        .map((ingest) => ({
+          id: ingest.id,
+          githubRunAttempt: ingest.githubRunAttempt,
+          sourceDigest: ingest.sourceDigest,
+          githubRunId: ingest.githubRunId,
+          createdAt: ingest.createdAt,
+        }));
+    }
   }
 
   private async attachAllureArtifactsToRun(
@@ -1369,7 +1446,10 @@ export class TestRunsService {
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
     duplicateTcRefIds: Set<string> = new Set(),
+    rowTcRefIdCounts: Map<string, number> = new Map(),
     embeddedMap: Map<string, string[]> = new Map(),
+    diagnostics?: TestRunIngestDiagnostics,
+    testRunIngestId?: number | null,
   ): Promise<void> {
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     this.logger.log(
@@ -1378,6 +1458,8 @@ export class TestRunsService {
 
     for (const [taskIdx, task] of tasks.entries()) {
       const normalizedTaskRef = tryNormalizeTcRefId(task.resolvedTcRefId ?? task.tcRefId);
+      if (normalizedTaskRef && diagnostics?.unattributedResults.some((result) =>
+        tryNormalizeTcRefId(result.tcRefId) === normalizedTaskRef)) continue;
       const hasOutlineChildren = !!normalizedTaskRef && !/#\d+$/.test(normalizedTaskRef) && executableItems.some((candidate) => {
         const childRef = tryNormalizeTcRefId(candidate.tcRefId);
         return !!childRef && childRef.replace(/#\d+$/, '') === normalizedTaskRef && /#\d+$/.test(childRef);
@@ -1397,6 +1479,7 @@ export class TestRunsService {
           { tcRefId: task.resolvedTcRefId ?? task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
           executableItems,
           duplicateTcRefIds,
+          rowTcRefIdCounts,
         );
       const item = match.item as TestRunItem | null;
       if (!item) {
@@ -1439,18 +1522,12 @@ export class TestRunsService {
       });
       if (existingArtifact) continue;
       await this.storage.upload(fileBuffer, key, task.mimeType);
-      await this.artifactRepo.save(
-        this.artifactRepo.create({
-          testRunItemId: item.id,
-          originalName: task.displayName,
-          storedName: key,
-          mimeType: task.mimeType,
-          size: fileBuffer.length,
-          stepIndex,
-          stepKey,
-          stepIdentityCount,
-        }),
-      );
+      const record = this.artifactRepo.create({
+        testRunItemId: item.id, originalName: task.displayName, storedName: key,
+        mimeType: task.mimeType, size: fileBuffer.length, stepIndex, stepKey, stepIdentityCount,
+        testRunIngestId: testRunIngestId ?? null,
+      });
+      await this.artifactRepo.save(record);
     }
   }
 
@@ -1560,13 +1637,14 @@ export class TestRunsService {
       ...dto,
       results: parsed.junitResults,
       allureOutlineResults,
-      sourceDigest: source?.digest,
+      sourceDigest: source?.digest ?? dto.sourceDigest,
+      rawArtifactKey: source?.hasAllure ? source.key : dto.rawArtifactKey ?? dto.qaReportsArtifact,
     };
     const finalize = async (service: TestRunsService, manager?: EntityManager) => {
       const finalized = await service.finalizeGithubResults(input, idempotencyKeyHeader, !!manager);
       const execution = finalized.prepared.execution;
       if (source && execution && this.reports && !finalized.prepared.existingRun) {
-        if (dto.executionAttemptId || dto.githubRunId) {
+        if (dto.executionId || dto.executionAttemptId || dto.githubRunId) {
           await this.reports.acceptSource(execution.id, execution.reportAttemptId, source, manager);
         } else {
           // Legacy callers can still finalize Results. Their ZIP cannot prove
@@ -1574,7 +1652,7 @@ export class TestRunsService {
           await this.reports.markUncorrelatedEvidence(execution.id, execution.reportAttemptId, manager);
         }
       } else if (source && execution && this.reports && manager &&
-          (dto.executionAttemptId || dto.githubRunId)) {
+          (dto.executionId || dto.executionAttemptId || dto.githubRunId)) {
         await this.reports.recoverCorrelatedSource(execution.id, execution.reportAttemptId, source, manager);
       }
       if (manager) await service.persistIngestRecord(finalized.prepared, finalized.run.id);
@@ -1597,7 +1675,12 @@ export class TestRunsService {
       return finalized.run;
     }
     await this.enrichAcceptedZip(finalized, parsed);
-    if (!this.reports || !source) await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (!this.reports || !source) {
+      const ingestId = await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+      if (ingestId && finalized.prepared.idempotencyKey) {
+        await this.tagIngestArtifactsForKey(finalized.run.id, finalized.prepared.idempotencyKey, ingestId);
+      }
+    }
     if (this.reports && source) {
       await this.publishAcceptedIngestCheck(finalized);
     }
@@ -1608,16 +1691,23 @@ export class TestRunsService {
   private async enrichAcceptedZip(finalized: FinalizedAutomatedIngest, parsed: ParsedReportsZip): Promise<void> {
     const attach = async (service: TestRunsService, run: TestRun) => service.attachAllureArtifactsToRun(
       run, parsed.allureTasks, parsed.zipByBasename, finalized.prepared.idempotencyKey!,
-      collectDuplicateTcRefIds(parsed.junitResults), finalized.prepared.allureEmbeddedMap,
+      collectDuplicateTcRefIds(parsed.junitResults), collectRowTcRefIdCounts(parsed.junitResults),
+      finalized.prepared.allureEmbeddedMap, finalized.prepared.diagnostics, finalized.prepared.ingestId,
     );
-    if (!this.reports || !finalized.prepared.execution) return attach(this, finalized.run);
+    if (!this.reports || !finalized.prepared.execution) {
+      await this.replaceIngestArtifactsForItems(finalized.prepared.matchedItemIds ?? []);
+      await attach(this, finalized.run);
+      return;
+    }
     const execution = finalized.prepared.execution;
     await this.dataSource.transaction(async (manager) => {
       const run = await manager.findOne(TestRun, { where: { id: finalized.run.id }, lock: { mode: 'pessimistic_write' } });
       const current = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: finalized.run.id }, lock: { mode: 'pessimistic_write' } });
-      if (!run || current?.reportAttemptId !== execution.reportAttemptId) return;
+      if (!run || !current || current.reportAttemptId !== execution.reportAttemptId ||
+          current.acceptedIngestId !== finalized.prepared.ingestId) return;
       const service = this.withIngestManager(manager);
       const historical = await service.findOne(run.id, execution.id);
+      await service.replaceIngestArtifactsForItems(finalized.prepared.matchedItemIds ?? []);
       await attach(service, historical);
       await manager.update(TestRunIngest, { idempotencyKey: finalized.prepared.idempotencyKey }, { artifactsComplete: true });
     });
@@ -1643,8 +1733,9 @@ export class TestRunsService {
     if (!prepared.execution || !prepared.summary || prepared.existingRun) return;
     try {
       const execution = prepared.execution;
-      const failed = (prepared.summary.byExecutionStatus.failed ?? 0) + (prepared.summary.byExecutionStatus.error ?? 0);
-      await this.publishGithubCheck(run, execution, prepared.summary, failed ? 'failure' : 'success');
+      const failed = (prepared.summary.byExecutionStatus.failed ?? 0) + (prepared.summary.byExecutionStatus.error ?? 0)
+        + (prepared.driftedFailureCount ?? 0);
+      await this.publishGithubCheck(run, execution, prepared.summary, failed || prepared.unresolvedDrift ? 'failure' : 'success', prepared.githubRunAttempt);
       if (execution.githubCheckRunId) {
         await this.executionRepo.update({ id: execution.id, reportAttemptId: execution.reportAttemptId }, {
           githubCheckRunId: execution.githubCheckRunId,
@@ -1652,6 +1743,28 @@ export class TestRunsService {
       }
     } catch (error) {
       this.logger.warn(`Accepted ingest GitHub check update failed: ${error instanceof Error ? error.message : 'unknown'}`);
+    }
+  }
+
+  private async validateZipIngestTarget(dto: IngestTestRunResultsDto, digest: string): Promise<void> {
+    if (dto.sourceDigest && dto.sourceDigest !== digest) {
+      throw new BadRequestException('Report source digest does not match the uploaded ZIP');
+    }
+    if (!this.reports) return;
+    const run = await this.findOne(dto.runId);
+    if (run.executionMode !== 'automated') throw new BadRequestException('Ingest is only supported for automated runs');
+    const execution = await this.resolveIngestExecution(run, dto);
+    await this.assertGithubIngestProvenance(execution, {
+      githubRunId: dto.githubRunId, githubRunAttempt: dto.githubRunAttempt, sourceDigest: digest,
+    });
+    const idempotencyKey = dto.idempotencyKey?.trim();
+    if (idempotencyKey) {
+      const prior = await this.ingestRepo.findOne({ where: { idempotencyKey } });
+      if (prior && (prior.testRunId !== dto.runId || prior.testRunExecutionId !== execution.id ||
+          prior.sourceDigest !== digest || (prior.githubRunAttempt != null && dto.githubRunAttempt != null &&
+          prior.githubRunAttempt !== dto.githubRunAttempt))) {
+        throw new ConflictException('Idempotency key already identifies a different ingest');
+      }
     }
   }
 
@@ -1680,53 +1793,104 @@ export class TestRunsService {
     }
 
     const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact, MAX_INGEST_UPLOAD_BYTES);
+    const digest = createHash('sha256').update(buffer).digest('hex');
+    await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey ?? idempotencyKeyHeader }, digest);
     const source = await this.reports?.stageSource(buffer);
-    if (dto.sourceDigest && source && dto.sourceDigest !== source.digest) {
-      throw new BadRequestException('Report source digest does not match the uploaded ZIP');
-    }
-    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader, source);
+    return this.completeGithubZipIngest({ ...dto, sourceDigest: digest }, await this.parseReportsZip(buffer), idempotencyKeyHeader, source);
   }
 
   /** Correlated callbacks may target history; conflicting identities must never fall back. */
   private async resolveIngestExecution(
     run: TestRun,
-    hints: { githubRunId?: string; executionAttemptId?: string; githubRunAttempt?: number },
+    hints: { githubRunId?: string; executionId?: number; executionAttemptId?: string; githubRunAttempt?: number },
   ): Promise<TestRunExecution> {
-    const assertGithubAttempt = (execution: TestRunExecution) => {
+    const check = (execution: TestRunExecution) => {
+      if (hints.executionAttemptId && hints.executionAttemptId !== execution.reportAttemptId) {
+        throw new ConflictException('Execution attempt was superseded or does not belong to this run');
+      }
       if ((execution.reportGithubAttempt ?? 0) > 1 && !hints.githubRunAttempt) {
         throw new ConflictException('githubRunAttempt is required after a GitHub rerun');
       }
-      if (hints.githubRunAttempt && execution.reportGithubAttempt && hints.githubRunAttempt < execution.reportGithubAttempt) {
+      if (hints.githubRunAttempt && hints.githubRunAttempt < (execution.reportGithubAttempt ?? 0)) {
         throw new ConflictException('GitHub run attempt was superseded');
       }
+      return execution;
     };
-    if (hints.executionAttemptId) {
-      const execution = await this.executionRepo.findOne({
-        where: { testRunId: run.id, reportAttemptId: hints.executionAttemptId },
-      });
+    if (hints.executionAttemptId && hints.executionId == null) {
+      const execution = await this.executionRepo.findOne({ where: { testRunId: run.id, reportAttemptId: hints.executionAttemptId } });
       if (!execution) throw new ConflictException('Execution attempt was superseded or does not belong to this run');
-      if (execution.githubRunId && hints.githubRunId && execution.githubRunId !== hints.githubRunId) {
+      if (hints.githubRunId && execution.githubRunId && hints.githubRunId !== execution.githubRunId) {
         throw new ConflictException('GitHub run does not match the execution attempt');
       }
-      assertGithubAttempt(execution);
-      return execution;
+      return check(execution);
+    }
+    if (hints.executionId != null) {
+      const execution = await this.executionRepo.findOne({
+        where: { id: hints.executionId, testRunId: run.id },
+      });
+      if (!execution) {
+        throw new BadRequestException(`Execution #${hints.executionId} not found for test run #${run.id}`);
+      }
+      if (hints.githubRunId && execution.githubRunId && execution.githubRunId !== hints.githubRunId) {
+        throw new BadRequestException('GitHub run id does not match the routed execution');
+      }
+      return check(execution);
     }
     if (hints.githubRunId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
       });
-      if (execution) {
-        assertGithubAttempt(execution);
-        return execution;
+      if (!execution) {
+        throw new ConflictException(`No execution is linked to GitHub run ${hints.githubRunId} for test run #${run.id}`);
       }
-      throw new ConflictException('GitHub run is not associated with an execution; send its executionAttemptId');
+      return check(execution);
     }
     const current = await this.getExecutionOrCurrent(run);
     if (this.reports && current.jobPlanYaml?.includes('NV_QA_TESTSAURUS_EXECUTION_ATTEMPT_ID')) {
-      throw new ConflictException('This build requires the executionAttemptId supplied in its job plan');
+      throw new ConflictException('This build requires its dispatched execution identity');
     }
-    assertGithubAttempt(current);
-    return current;
+    return check(current);
+  }
+
+  private async assertGithubIngestProvenance(
+    execution: TestRunExecution,
+    provenance: { githubRunAttempt?: number; sourceDigest?: string; githubRunId?: string },
+  ): Promise<'apply' | 'replay'> {
+    const attempt = provenance.githubRunAttempt ?? 1;
+    const requiresDigest = provenance.githubRunAttempt != null || execution.lastAcceptedGithubRunAttempt != null;
+    if (requiresDigest && !provenance.sourceDigest) {
+      throw new BadRequestException('sourceDigest is required for cumulative GitHub ingest');
+    }
+    if (provenance.githubRunId && execution.githubRunId && execution.githubRunId !== provenance.githubRunId) {
+      throw new ConflictException('GitHub run does not own this execution');
+    }
+
+    const existing = await this.ingestRepo.findOne({
+      where: { testRunExecutionId: execution.id, githubRunAttempt: attempt },
+    });
+    if (existing) {
+      if (provenance.sourceDigest && existing.sourceDigest === provenance.sourceDigest) {
+        return 'replay';
+      }
+      if (existing.sourceDigest) {
+        throw new ConflictException('GitHub run attempt already accepted with a different report digest');
+      }
+    }
+
+    const lastAccepted = execution.lastAcceptedGithubRunAttempt;
+    if (lastAccepted != null && attempt < lastAccepted) {
+      throw new ConflictException('Stale GitHub run attempt callback');
+    }
+    return 'apply';
+  }
+
+  private buildRawIngestArtifactKey(
+    runId: number,
+    executionId: number,
+    githubRunAttempt: number,
+    digest: string,
+  ): string {
+    return `test-runs/${runId}/executions/${executionId}/github-attempts/${githubRunAttempt}/${digest}/raw.zip`;
   }
 
   private async prepareAutomatedIngest(
@@ -1737,9 +1901,11 @@ export class TestRunsService {
       unmatchedTitles?: string[];
       idempotencyKey?: string;
       githubRunId?: string;
+      executionId?: number;
       executionAttemptId?: string;
       githubRunAttempt?: number;
       sourceDigest?: string;
+      rawArtifactKey?: string;
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -1752,7 +1918,7 @@ export class TestRunsService {
     if (existingIngest) {
       if (existingIngest.testRunId !== params.runId ||
           (params.sourceDigest && params.sourceDigest !== existingIngest.sourceDigest) ||
-          (params.executionAttemptId && existingIngest.executionAttemptId && params.executionAttemptId !== existingIngest.executionAttemptId)) {
+          (params.executionAttemptId && existingIngest.reportAttemptId && params.executionAttemptId !== existingIngest.reportAttemptId)) {
         throw new ConflictException('Idempotency key already identifies a different ingest');
       }
       const existingRun = await this.findOne(params.runId);
@@ -1760,14 +1926,15 @@ export class TestRunsService {
       if (existingIngest.testRunExecutionId && existingIngest.testRunExecutionId !== execution.id) {
         throw new ConflictException('Idempotency key belongs to a different execution');
       }
-      if (existingIngest.executionAttemptId && existingIngest.executionAttemptId !== execution.reportAttemptId) {
+      if (existingIngest.reportAttemptId && existingIngest.reportAttemptId !== execution.reportAttemptId) {
         throw new ConflictException('Idempotency key belongs to a superseded attempt');
       }
-      if (params.githubRunAttempt && params.githubRunAttempt > (execution.reportGithubAttempt ?? 0)) {
-        execution.reportGithubAttempt = params.githubRunAttempt;
-        await this.executionRepo.save(execution);
+      if (params.githubRunAttempt != null && existingIngest.githubRunAttempt != null &&
+          params.githubRunAttempt !== existingIngest.githubRunAttempt) {
+        throw new ConflictException('Idempotency key belongs to a different GitHub run attempt');
       }
-      return { existingRun, execution, idempotencyKey, sourceDigest: params.sourceDigest };
+      return { existingRun, execution, idempotencyKey, sourceDigest: params.sourceDigest,
+        ingestId: existingIngest.id, githubRunAttempt: existingIngest.githubRunAttempt ?? undefined };
     }
 
     const run = await this.findOne(params.runId);
@@ -1776,52 +1943,29 @@ export class TestRunsService {
     }
 
     const execution = await this.resolveIngestExecution(run, params);
-    if (params.sourceDigest) {
-      const duplicate = await this.ingestRepo.findOne({ where: {
-        testRunId: run.id, testRunExecutionId: execution.id,
-        executionAttemptId: execution.reportAttemptId, sourceDigest: params.sourceDigest,
+    const provenanceMode = await this.assertGithubIngestProvenance(execution, {
+      githubRunAttempt: params.githubRunAttempt,
+      sourceDigest: params.sourceDigest,
+      githubRunId: params.githubRunId,
+    });
+    if (provenanceMode === 'replay') {
+      const accepted = await this.ingestRepo.findOne({ where: {
+        testRunExecutionId: execution.id, githubRunAttempt: params.githubRunAttempt ?? 1,
       } });
-      if (duplicate) {
-        if (params.githubRunAttempt && params.githubRunAttempt > (execution.reportGithubAttempt ?? 0)) {
-          execution.reportGithubAttempt = params.githubRunAttempt;
-          await this.executionRepo.save(execution);
-        }
-        return { existingRun: run, execution, idempotencyKey: duplicate.idempotencyKey, sourceDigest: params.sourceDigest };
-      }
+      return { existingRun: await this.findOne(run.id, execution.id), execution,
+        idempotencyKey: accepted?.idempotencyKey ?? idempotencyKey,
+        ingestId: accepted?.id, githubRunAttempt: accepted?.githubRunAttempt ?? undefined,
+        sourceDigest: params.sourceDigest };
     }
-    const newerGithubAttempt = params.githubRunAttempt != null &&
-      params.githubRunAttempt > (execution.reportGithubAttempt ?? 1);
     if (params.githubRunAttempt) execution.reportGithubAttempt = params.githubRunAttempt;
-    if (newerGithubAttempt || (params.executionAttemptId && !execution.callbackReceivedAt &&
-        (execution.status === 'pending' || execution.status === 'running'))) {
-      // Dispatch can deliver its callback before the HTTP dispatch call returns.
-      // A GitHub rerun can also arrive after completion without a new dispatch.
-      // Clear prior-attempt state before matching either partial report.
-      await this.resetExecutionItems(execution);
-      run.items = await this.loadExecutionItems(execution.id);
-    }
     if (execution.id !== run.currentExecutionId) {
       run.items = await this.loadExecutionItems(execution.id);
       run.currentExecution = execution;
     }
 
-    const embeddedCases = params.results.some((result) => result.allureSteps?.length)
-      ? await this.testCaseRepo.find({
-        where: { projectId: run.projectId, isEmbedded: true },
-        select: ['title', 'content'],
-      })
-      : [];
-    const allureEmbeddedMap = new Map<string, string[]>();
-    const embeddedByTitle = new Map<string, TestCase[]>();
-    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
-      if (!testCase || typeof testCase.title !== 'string') continue;
-      const key = testCase.title.toLocaleLowerCase();
-      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
-    }
-    for (const [title, matches] of embeddedByTitle) {
-      if (matches.length !== 1) continue;
-      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
-    }
+    const allureEmbeddedMap = params.results.some((result) => result.allureSteps?.length)
+      ? await this.loadAllureEmbeddedMap(run.projectId)
+      : new Map<string, string[]>();
 
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     const reportedRefs = new Set(params.results.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
@@ -1832,19 +1976,71 @@ export class TestRunsService {
     });
     const results = [...params.results, ...resolvedOutlines];
     const duplicateTcRefIds = collectDuplicateTcRefIds(results);
+    const rowTcRefIdCounts = collectRowTcRefIdCounts(results);
+    const reportedResultTokens = new Set<string>();
+    const reportedResultBaseRefs = new Set<string>();
+    for (const result of results) {
+      const normalized = tryNormalizeTcRefId(result.tcRefId);
+      if (!normalized) continue;
+      reportedResultTokens.add(normalized);
+      try {
+        reportedResultBaseRefs.add(parseTcRefId(normalized).refId);
+      } catch {
+        continue;
+      }
+    }
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
-    for (const result of results) {
-      const match = matchIngestResult(result, executableItems, duplicateTcRefIds);
-      const item = match.item as TestRunItem | null;
+    const driftedRefs: string[] = [];
+    const unattributedResults: TestRunIngestDiagnostics['unattributedResults'] = [];
+    const matches = results.map((result) => ({
+      result,
+      match: matchIngestResult(result, executableItems, duplicateTcRefIds, rowTcRefIdCounts),
+    }));
+    const claims = new Map<number, typeof matches>();
+    for (const entry of matches) {
+      if (entry.match.item) {
+        const id = entry.match.item.id;
+        claims.set(id, [...(claims.get(id) ?? []), entry]);
+      }
+    }
+    for (const { result, match } of matches) {
+      const normalizedRef = tryNormalizeTcRefId(result.tcRefId);
+      let item = match.item as TestRunItem | null;
+      let reason: string = match.reason;
+      if (item) {
+        const competing = claims.get(item.id)!;
+        // A verbatim plain result takes precedence over a drift row, regardless of
+        // report order. Multiple equally strong claims remain unattributed.
+        const exact = competing.filter((entry) =>
+          tryNormalizeTcRefId(entry.result.tcRefId) === item.tcRefId);
+        if (competing.length > 1 && !(exact.length === 1 && exact[0].result === result)) {
+          reason = 'conflicting_results';
+          item = null;
+        }
+      }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        unattributedResults.push({
+          tcRefId: normalizedRef ?? result.tcRefId?.trim() ?? null,
+          title: result.title?.trim() || null,
+          status: result.status,
+          reason,
+        });
+        if (reason !== 'unmatched') {
+          driftedRefs.push(`${normalizedRef ?? result.tcRefId ?? result.title ?? 'Unknown result'}: ${reason}${reason === 'conflicting_results' ? ' (conflicts with another reported result)' : ''}; result could not be attributed to a selected Testsaurus item`);
+        }
         this.logger.warn(
-          `prepareAutomatedIngest run#${run.id} ${match.reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+          `prepareAutomatedIngest run#${run.id} ${reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
         );
         continue;
       }
 
+      if (match.reason === 'drift_index_fallback') {
+        driftedRefs.push(
+          `${normalizedRef} -> ${item.tcRefId}: outline-row result attributed to the plain scenario item (contract drift between Testsaurus and automation gherkin)`,
+        );
+      }
       this.logger.log(
         `prepareAutomatedIngest run#${run.id} MATCHED result tcRefId=${result.tcRefId ?? item.tcRefId} "${(result.title ?? '').trim()}" -> item#${item.id} (${item.tcRefId})`,
       );
@@ -1871,9 +2067,32 @@ export class TestRunsService {
 
     const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
-      if (item.executionStatus === 'not_executed') {
-        item.executionStatus = 'skipped';
+      if (item.executionStatus !== 'not_executed') continue;
+      // A selected item only becomes a synthetic skip when the report contains no evidence
+      // at all for its identity. When the report carries row-indexed results under the same
+      // ref but none could be attributed (contract drift), the evidence clearly exists —
+      // leave the status untouched and record the drift instead of laundering the row into
+      // a skipped outcome.
+      const itemRef = tryNormalizeTcRefId(item.tcRefId);
+      let hasReportedEvidence = claims.has(item.id) || (itemRef != null && reportedResultTokens.has(itemRef));
+      if (itemRef && !hasReportedEvidence) {
+        try {
+          const parsedItemRef = parseTcRefId(itemRef);
+          if (parsedItemRef.outlineIdx == null) {
+            // Plain scenario: any row-indexed result under the same ref is evidence of an
+            // execution that could only have been the unexpanded item itself.
+            hasReportedEvidence = reportedResultBaseRefs.has(parsedItemRef.refId);
+          } else {
+            // A plain result cannot identify which expanded row ran. Sibling row
+            // evidence alone still leaves an unreported child as a genuine skip.
+            hasReportedEvidence = reportedResultTokens.has(parsedItemRef.refId);
+          }
+        } catch {
+          // Unparseable item refs keep the verbatim-token check only.
+        }
       }
+      if (hasReportedEvidence) continue;
+      item.executionStatus = 'skipped';
     }
     await this.itemRepo.save(executableItems);
 
@@ -1894,8 +2113,30 @@ export class TestRunsService {
         ...unmatchedFromResults,
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
+    const driftedRefsSummary = Array.from(
+      new Set(driftedRefs.map((ref) => ref.trim()).filter((ref) => ref.length > 0)),
+    );
 
-    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap, sourceDigest: params.sourceDigest };
+    const diagnostics = { driftedRefs: driftedRefsSummary, unattributedResults };
+    execution.ingestDiagnostics = diagnostics;
+    const githubRunAttempt = params.githubRunAttempt ?? (execution.lastAcceptedGithubRunAttempt == null ? 1 : undefined);
+    return {
+      run,
+      execution,
+      idempotencyKey,
+      summary,
+      unmatchedTitles,
+      diagnostics,
+      unresolvedDrift: unattributedResults.some((result) => result.reason !== 'unmatched'),
+      driftedRefs: driftedRefsSummary.length ? driftedRefsSummary : undefined,
+      driftedFailureCount: unattributedResults.filter((result) => result.status === 'failed' || result.status === 'error').length,
+      allureEmbeddedMap,
+      githubRunAttempt,
+      sourceDigest: params.sourceDigest ?? null,
+      githubRunId: params.githubRunId ?? execution.githubRunId,
+      rawArtifactKey: params.rawArtifactKey ?? null,
+      matchedItemIds: Array.from(matched),
+    };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -1972,6 +2213,23 @@ export class TestRunsService {
     }));
   }
 
+  private async attachIngestDiagnostics(executions: TestRunExecution[]): Promise<void> {
+    const legacyExecutions = executions.filter((execution) => execution.ingestDiagnostics == null);
+    if (!legacyExecutions.length) return;
+    const ingests = await this.ingestRepo.find({
+      where: { testRunExecutionId: In(legacyExecutions.map((execution) => execution.id)) },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    for (const execution of executions) {
+      // Modern outcomes persist their diagnostics with execution.status. Do not
+      // replace them with an older ingest while attachment persistence is pending.
+      if (execution.ingestDiagnostics != null) continue;
+      const latest = (ingests ?? []).find((ingest) => ingest.testRunExecutionId === execution.id);
+      execution.ingestDiagnostics = latest?.diagnostics ?? (latest?.driftedRefs?.length
+        ? { driftedRefs: latest.driftedRefs, unattributedResults: [] } : null);
+    }
+  }
+
   async findOne(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
@@ -1982,6 +2240,8 @@ export class TestRunsService {
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
+      await this.attachIngestDiagnostics([execution]);
+      await this.attachIngestHistory([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
@@ -2729,6 +2989,7 @@ export class TestRunsService {
       const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
       execution.summary = this.computeExecutionSummary(items);
     }
+    await this.attachIngestDiagnostics(data);
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -2743,6 +3004,8 @@ export class TestRunsService {
     }
     execution.items = await this.loadExecutionItems(execution.id);
     execution.summary = this.computeExecutionSummary(execution.items);
+    await this.attachIngestDiagnostics([execution]);
+    await this.attachIngestHistory([execution]);
     await this.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
@@ -3122,6 +3385,7 @@ export class TestRunsService {
       testsaurusProjectId: String(run.projectId),
       testsaurusSuiteId: String(ctx.suiteId),
       testsaurusTestCases,
+      testsaurusExecutionId: String(ctx.executionId ?? run.currentExecutionId ?? ''),
     };
     if (ctx.jobPlanYaml && ctx.jobPlanKey) {
       inputs.testsaurusJobConfig = ctx.jobPlanYaml;
@@ -3398,6 +3662,7 @@ export class TestRunsService {
     ctx = this.bindReportAttempt(ctx, uuidv4());
     if (reuseExisting) execution.trigger = trigger;
     await this.freezeExecutionForDispatch(id, execution.id, ctx, actor, trigger);
+    ctx.executionId = execution.id;
     try {
       await this.sendGithubDispatch(run, ctx, execution.executionIndex);
     } catch (error) {
@@ -3429,11 +3694,7 @@ export class TestRunsService {
     return updated;
   }
 
-  /**
-   * Re-dispatches the workflow for the targeted execution (default: current) IN
-   * PLACE — its previous results are wiped and the incoming ingest overwrites
-   * them. No new execution is created and other executions are untouched.
-   */
+  /** Retry only current failures via GitHub's native failed-jobs rerun API. */
   async rerunGithubBuild(
     id: number,
     actor: AuditActor = { id: null, sub: null },
@@ -3444,41 +3705,75 @@ export class TestRunsService {
     if (!execution) {
       throw new BadRequestException('Test run has no execution to re-run');
     }
-    const ctx = this.bindReportAttempt(await this.resolveGithubDispatchContext(run, actor, execution), uuidv4());
-
+    if (execution.id !== run.currentExecutionId) throw new BadRequestException('Only the current build can retry failures');
+    if (!execution.commit || !execution.jobPlanYaml) {
+      throw new BadRequestException('This build has no saved plan or source revision. Start a new build before retrying failures.');
+    }
+    if (!execution.githubRunId) {
+      throw new BadRequestException('This build is not linked to a GitHub workflow run yet. Trigger a build or wait for correlation.');
+    }
+    const failedCount = run.items.filter((item) => item.tcRefId && ['failed', 'error'].includes(item.executionStatus)).length;
+    if (!failedCount) throw new BadRequestException('No failed scenarios to retry');
+    const ctx = await this.resolveGithubDispatchContext(run, actor, execution);
+    const githubRun = await this.githubService.getWorkflowRun(
+      ctx.repoOwner,
+      ctx.repoName,
+      ctx.githubToken,
+      execution.githubRunId,
+    );
+    if (['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(githubRun.status)) {
+      throw new BadRequestException('GitHub workflow run is still in progress');
+    }
     const before = snapshotTestRun(run);
-    // Reserve this attempt before dispatch can deliver a callback. The run lock
-    // is also held by ingestion/deletion, fencing old results and report workers.
-    await this.dataSource.transaction(async (manager) => {
-      const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
-      const locked = await manager.findOne(TestRunExecution, {
-        where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' },
+    const nextGithubAttempt = Math.max(Number(githubRun.run_attempt ?? 1), execution.lastAcceptedGithubRunAttempt ?? 1) + 1;
+    let reservation: { report: ReportRetryState | null; status: TestRunExecution['status']; finishedAt: Date | null; githubAttempt: number | null } | null = null;
+    if (this.reports) {
+      reservation = await this.dataSource.transaction(async (manager) => {
+        const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+        const locked = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' } });
+        if (!lockedRun || !locked) throw new NotFoundException('Execution no longer exists');
+        if (locked.reportAttemptId !== execution.reportAttemptId || locked.githubRunId !== execution.githubRunId ||
+            (locked.reportGithubAttempt ?? 0) >= nextGithubAttempt ||
+            (locked.lastAcceptedGithubRunAttempt ?? 0) >= nextGithubAttempt) {
+          throw new ConflictException('This build has already advanced to another GitHub attempt');
+        }
+        const prior = { status: locked.status, finishedAt: locked.finishedAt, githubAttempt: locked.reportGithubAttempt };
+        locked.reportGithubAttempt = nextGithubAttempt;
+        locked.status = 'running';
+        locked.finishedAt = null;
+        await manager.save(locked);
+        const report = await this.reports.reserveGithubRetry(locked.id, locked.reportAttemptId, manager);
+        await this.withIngestManager(manager).persistCurrentExecutionMirror(lockedRun, locked);
+        return { ...prior, report };
       });
-      if (!lockedRun || !locked) throw new NotFoundException('Execution no longer exists');
-      if (locked.status === 'pending' || locked.status === 'running' || locked.status === 'ingesting') {
-        throw new ConflictException('This execution already has an active build');
-      }
-      const service = this.withIngestManager(manager);
-      // Correlation starts only after commit and the GitHub request below.
-      await service.markExecutionDispatched(lockedRun, locked, ctx, actor, false);
-      await this.reports?.beginAttempt(locked.id, locked.reportAttemptId, manager);
-    });
+    }
     try {
-      await this.sendGithubDispatch(run, ctx, execution.executionIndex);
+      await this.githubService.rerunFailedJobs(ctx.repoOwner, ctx.repoName, ctx.githubToken, execution.githubRunId);
     } catch (error) {
-      await this.markDispatchFailed(id, execution.id);
+      if (reservation) {
+        const prior = reservation;
+        await this.dataSource.transaction(async (manager) => {
+          const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+          const locked = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' } });
+          if (!lockedRun || !locked || locked.reportAttemptId !== execution.reportAttemptId ||
+              locked.reportGithubAttempt !== nextGithubAttempt ||
+              (locked.lastAcceptedGithubRunAttempt ?? 0) >= nextGithubAttempt) return;
+          locked.status = prior.status;
+          locked.finishedAt = prior.finishedAt;
+          locked.reportGithubAttempt = prior.githubAttempt;
+          await manager.save(locked);
+          await this.reports.cancelGithubRetry(locked.id, prior.report, manager);
+          await this.withIngestManager(manager).persistCurrentExecutionMirror(lockedRun, locked);
+        });
+      }
       throw error;
     }
-    await this.dataSource.transaction(async (manager) => {
-      const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
-      if (!lockedRun) return;
-      const locked = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' } });
-      // A very fast callback can already have finalized this reserved attempt.
-      if (locked?.reportAttemptId === ctx.reportAttemptId && !locked.callbackReceivedAt && locked.status === 'pending') {
-        await this.withIngestManager(manager).resetExecutionItems(locked);
-      }
-    });
-    void this.correlateGithubRun(id, execution.id, ctx);
+    if (!this.reports) {
+      execution.status = 'running';
+      execution.finishedAt = null;
+      await this.executionRepo.save(execution);
+      await this.persistCurrentExecutionMirror(run, execution);
+    }
 
     const updated = await this.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
@@ -3505,9 +3800,14 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
     if (this.isZipIngestFile(file)) {
+      const digest = createHash('sha256').update(file.buffer).digest('hex');
+      await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey ?? idempotencyKeyHeader }, digest);
       const source = await this.reports?.stageSource(file.buffer);
-      if (dto.sourceDigest && source && dto.sourceDigest !== source.digest) {
-        throw new BadRequestException('Report source digest does not match the uploaded ZIP');
+      dto = { ...dto, sourceDigest: digest };
+      if (!source?.hasAllure && dto.executionId && dto.githubRunAttempt) {
+        const rawKey = this.buildRawIngestArtifactKey(dto.runId, dto.executionId, dto.githubRunAttempt, digest);
+        await this.storage.upload(file.buffer, rawKey, 'application/zip');
+        dto = { ...dto, qaReportsArtifact: rawKey };
       }
       return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader, source);
     }
@@ -3527,12 +3827,13 @@ export class TestRunsService {
     return this.ingestQaArtifact(dto, idempotencyKeyHeader);
   }
 
+
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    // A client hash without retained bytes is not a source identity.
-    const input = { ...dto, sourceDigest: undefined };
+    // JSON callbacks retain native ingest provenance; only ZIP transports bind a report source.
+    const input = dto;
     const finalized = this.reports
       ? await this.dataSource.transaction(async (manager) => {
           const lockedRun = await manager.findOne(TestRun, { where: { id: dto.runId }, lock: { mode: 'pessimistic_write' } });
@@ -3563,6 +3864,7 @@ export class TestRunsService {
       prepared.execution.id,
       prepared.summary,
       prepared.unmatchedTitles?.length ?? 0,
+      prepared.diagnostics,
     );
   }
 
@@ -3581,9 +3883,11 @@ export class TestRunsService {
       allureOutlineResults: dto.allureOutlineResults,
       unmatchedTitles: dto.unmatchedTitles,
       githubRunId: dto.githubRunId,
+      executionId: dto.executionId,
       executionAttemptId: dto.executionAttemptId,
       githubRunAttempt: dto.githubRunAttempt,
       sourceDigest: dto.sourceDigest,
+      rawArtifactKey: (dto as { rawArtifactKey?: string }).rawArtifactKey ?? dto.qaReportsArtifact,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
@@ -3592,9 +3896,14 @@ export class TestRunsService {
     const run = prepared.run!;
     const execution = prepared.execution!;
     const summary = prepared.summary!;
-    const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
+    const failCount = (summary.byExecutionStatus.failed ?? 0)
+      + (summary.byExecutionStatus.error ?? 0)
+      // Drifted evidence (an execution clearly happened but no selected item could carry it)
+      // must keep the execution and its GitHub check red while the summary stays honest.
+      + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
-    execution.status = failCount > 0 ? 'failed' : 'completed';
+    const failed = failCount > 0 || prepared.unresolvedDrift;
+    execution.status = failed ? 'failed' : 'completed';
     if (dto.githubRunId) {
       execution.githubRunId = dto.githubRunId;
       execution.githubWorkflowUrl = dto.githubWorkflowUrl
@@ -3608,7 +3917,7 @@ export class TestRunsService {
     execution.startedAt = execution.startedAt ?? now;
     execution.callbackReceivedAt = now;
     execution.finishedAt = now;
-    if (!deferGithubCheck) await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
+    if (!deferGithubCheck) await this.publishGithubCheck(run, execution, summary, failed ? 'failure' : 'success', prepared.githubRunAttempt);
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };
@@ -3873,6 +4182,7 @@ export class TestRunsService {
     execution: TestRunExecution,
     summary: TestRunExecutionSummary,
     conclusion: 'success' | 'failure',
+    githubRunAttempt?: number | null,
   ): Promise<void> {
     if (!execution?.commit) {
       return;
@@ -3904,6 +4214,16 @@ export class TestRunsService {
       return;
     }
 
+    const diagnostics = execution.ingestDiagnostics;
+    const unattributed = diagnostics?.unattributedResults ?? [];
+    const driftLines = diagnostics?.driftedRefs ?? [];
+    const byStatus = (status: string) => unattributed.filter((result) => result.status === status).length;
+    const diagnosticSummary = [
+      ...(unattributed.length ? [`Unattributed report outcomes: ${unattributed.length}. Passed: ${byStatus('passed')}, Failed: ${byStatus('failed')}, Errors: ${byStatus('error')}, Skipped: ${byStatus('skipped')}, Other: ${byStatus('other')}.`] : []),
+      ...(driftLines.length ? ['Contract drift:', ...driftLines.slice(0, 50).map((line) => `- ${line.slice(0, 1000)}`)] : []),
+      ...(driftLines.length > 50 ? [`${driftLines.length - 50} more reference warning(s). See Testsaurus for full details.`] : []),
+      ...(!driftLines.length && unattributed.length ? unattributed.slice(0, 50).map((result) => `- ${(result.tcRefId ?? result.title ?? 'Unknown result').slice(0, 1000)}: ${result.reason}`) : []),
+    ].join('\n');
     const check = await this.createOrUpdateGithubCheck(
       {
         owner: repoOwner,
@@ -3917,7 +4237,7 @@ export class TestRunsService {
         completedAt: new Date().toISOString(),
         detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
-        outputSummary: `Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`,
+        outputSummary: [`Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
       },
       execution.githubCheckRunId ?? undefined,
     );
@@ -3942,28 +4262,18 @@ export class TestRunsService {
     const url = existingCheckRunId
       ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
       : `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs`;
-    const payload = existingCheckRunId
-      ? {
-          name: 'Testsaurus',
-          status: state.status,
-          conclusion: state.conclusion,
-          completed_at: state.completedAt,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        }
-      : {
-          name: 'Testsaurus',
-          head_sha: target.headSha,
-          status: state.status,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        };
+    const payload = {
+      name: 'Testsaurus',
+      ...(!existingCheckRunId ? { head_sha: target.headSha } : {}),
+      status: state.status,
+      conclusion: state.conclusion,
+      completed_at: state.completedAt,
+      details_url: state.detailsUrl,
+      output: {
+        title: state.outputTitle,
+        summary: state.outputSummary,
+      },
+    };
     const res = await fetch(url, {
       method,
       headers: this.githubService.headers(target.token),
@@ -4042,6 +4352,7 @@ export class TestRunsService {
 
     const artifact = this.artifactRepo.create({
       testRunItemId: itemId,
+      testRunIngestId: null,
       originalName: file.originalname,
       storedName: key,
       mimeType,
@@ -4109,7 +4420,8 @@ export class TestRunsService {
    * holds files written by other flows).
    */
   async resolveArtifactDownloadName(storedKey: string): Promise<string> {
-    const artifact = await this.artifactRepo.findOne({ where: { storedName: storedKey } });
+    const canonical = canonicalArtifactStorageKey(storedKey);
+    const artifact = await this.artifactRepo.findOne({ where: { storedName: canonical } });
     return artifact?.originalName || storedKey.split('/').pop() || 'download';
   }
 

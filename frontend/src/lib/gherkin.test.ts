@@ -433,6 +433,16 @@ Scenario: second
   // ─── compileScenarioOutline ───────────────────────────────────────────────
 
   describe("compileScenarioOutline", () => {
+    it("does not compile retired _idx overrides", () => {
+      expect(compileScenarioOutline('Scenario Outline: field\n Given <field>\nExamples:\n | _idx | field |\n | 0 | Case Number |\n | 2 | Tracking ID |')).toBeNull();
+    });
+
+    it("preserves positional indexes across Examples blocks", () => {
+      const rows = compileScenarioOutline('Scenario Outline: field\n Given <field>\nExamples:\n | field |\n | Case Number |\n | Subject |\nExamples: more\n | field |\n | Tracking ID |');
+      expect(rows!.map((row) => row.outlineIdx)).toEqual([0, 1, 2]);
+      expect(rows![2].rowData.field).toBe('Tracking ID');
+    });
+
     it("returns null for regular scenario", () => {
       const content = `Scenario: basic
   Given a`;

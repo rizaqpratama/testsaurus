@@ -3,7 +3,7 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 import { DataSource, type QueryRunner } from 'typeorm';
 import type { ReportScenarioDetail } from '@testsaurus/shared';
-import { CreateNativeAllureReports1791800000000 } from '../database/migrations/1791800000000-CreateNativeAllureReports';
+import { CreateNativeAllureReports1793300000000 } from '../database/migrations/1793300000000-CreateNativeAllureReports';
 import { TestRunReportsService } from './test-run-reports.service';
 import { TestRunReportsWorker } from './test-run-reports.worker';
 
@@ -70,7 +70,7 @@ describePostgres('native Allure persistence (isolated PostgreSQL schema)', () =>
     await db.query('CREATE TABLE test_run_ingests (id integer PRIMARY KEY)');
     runner = db.createQueryRunner();
     await runner.connect();
-    await new CreateNativeAllureReports1791800000000().up(runner);
+    await new CreateNativeAllureReports1793300000000().up(runner);
     await runner.release();
 
     storage = { upload: vi.fn(), delete: vi.fn() };
@@ -308,6 +308,33 @@ describePostgres('native Allure persistence (isolated PostgreSQL schema)', () =>
     expect(await db.query('SELECT "storageKey" FROM test_run_report_objects')).toHaveLength(1);
     expect((await db.query('SELECT "storageKey" FROM test_run_report_objects'))[0].storageKey)
       .toBe('native-allure/assets/first/attachment');
+  });
+
+  it('retries publication when cleanup claims a slow generation attachment', async () => {
+    const job = await (worker as any).claimGeneration();
+    const asset = { id: 'slow-asset', sourcePath: 'evidence.txt', mimeType: 'text/plain', buffer: Buffer.from('slow upload') };
+    await (worker as any).persistAssetObjects(job, [asset], () => false);
+    const storageKey = (asset as any).storageKey;
+    await db.query(`UPDATE test_run_report_objects SET "updatedAt" = now() - interval '2 hours' WHERE "storageKey" = $1`, [storageKey]);
+    await (worker as any).sweepStagedOrphans();
+    await expect((worker as any).publish(job, [], [asset], [], () => false)).rejects.toThrow(/cleanup raced publication/);
+    expect((await db.query('SELECT status FROM test_run_report_generations WHERE id = $1', [job.id]))[0].status).toBe('processing');
+    await (worker as any).processOneCleanup();
+    expect(storage.delete).toHaveBeenCalledWith(storageKey);
+    await (worker as any).persistAssetObjects(job, [asset], () => false);
+    await (worker as any).publish(job, [], [asset], [], () => false);
+    expect((await db.query('SELECT status FROM test_run_report_generations WHERE id = $1', [job.id]))[0].status).toBe('ready');
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it('sweeps owned objects orphaned by an older direct project restore', async () => {
+    await db.query(`INSERT INTO test_run_report_objects ("storageKey", digest, "objectType", state, "updatedAt")
+      VALUES ('native-allure/assets/orphan', $1, 'attachment', 'owned', now() - interval '2 hours')`, ['f'.repeat(64)]);
+    await (worker as any).sweepStagedOrphans();
+    await (worker as any).processOneCleanup();
+    expect(storage.delete).toHaveBeenCalledWith('native-allure/assets/orphan');
+    expect(await db.query(`SELECT "storageKey" FROM test_run_report_objects WHERE "storageKey" = 'native-allure/assets/orphan'`)).toEqual([]);
+    expect(await db.query('SELECT id FROM test_run_report_sources')).toHaveLength(1);
   });
 
   it('preserves shared source and attachment objects still referenced by another run', async () => {

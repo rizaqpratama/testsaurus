@@ -398,7 +398,8 @@ function TestRunReportsPageContent({ projectId, runId }: { projectId: number; ru
   };
 
   const isReportLoading = overviewLoading && !overview;
-  const summaryDurationLabel = formatDuration(overview?.summary.durationMs);
+  const summaryDurationLabel = formatDuration(overview?.summary.scenarioDurationMs);
+  const reportSpanLabel = formatDuration(overview?.summary.durationMs);
   const elapsedWindow = overview?.startedAt && overview.finishedAt
     ? `${formatTimestamp(overview.startedAt)} – ${formatTimestamp(overview.finishedAt)}`
     : null;
@@ -535,10 +536,11 @@ function TestRunReportsPageContent({ projectId, runId }: { projectId: number; ru
                         <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{overview.summary.attempts.toLocaleString()}</p>
                       </div>
                       <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] p-3">
-                        <p className="text-xs text-[var(--muted-foreground)]">Muted · scenario duration total</p>
+                        <p className="text-xs text-[var(--muted-foreground)]">Muted · summed scenario duration</p>
                         <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{overview.summary.muted.toLocaleString()} <span className="text-sm font-normal text-[var(--muted-foreground)]">· {summaryDurationLabel}</span></p>
                       </div>
                     </div>
+                    <p className="text-xs text-[var(--muted-foreground)]">Report elapsed span: {reportSpanLabel}. Summed scenario durations can overlap when jobs run in parallel.</p>
                   </section>
 
                   {overview.summary.total === 0 && (

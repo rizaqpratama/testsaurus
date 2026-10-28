@@ -38,6 +38,17 @@ export interface SafeAttachment {
   inline: boolean;
 }
 
+export interface ReportRetryState {
+  attemptId: string;
+  sourceId: string | null;
+  currentGenerationId: string | null;
+  previousGenerationId: string | null;
+  pendingGenerationId: string | null;
+  pendingStatus: string | null;
+  status: string;
+  reason: string | null;
+}
+
 type InventoryEntry = { path: string; compressedSize: number; uncompressedSize: number };
 type ExecutionContextRow = {
   projectId: number;
@@ -187,13 +198,13 @@ export class TestRunReportsService {
       const sourceRows = await transaction.query(
         `INSERT INTO test_run_report_sources
           ("testRunId", "testRunExecutionId", "attemptId", digest, "storageKey", "hasAllure",
-           "manifestVersion", "entryInventory", diagnostics, "executionSnapshot", "mappingItems")
-         VALUES ($1, $2, $3::uuid, $4, $5, $6, 1, $7::jsonb, '[]'::jsonb, $8::jsonb, $9::jsonb)
-         ON CONFLICT ("testRunExecutionId", "attemptId", digest)
+           "manifestVersion", "entryInventory", diagnostics, "executionSnapshot", "mappingItems", "githubRunAttempt")
+         VALUES ($1, $2, $3::uuid, $4, $5, $6, 1, $7::jsonb, '[]'::jsonb, $8::jsonb, $9::jsonb, $10)
+         ON CONFLICT ("testRunExecutionId", "attemptId", "githubRunAttempt", digest)
          DO UPDATE SET "updatedAt" = now()
          RETURNING id::text AS id`,
         [execution.testRunId, execution.id, attemptId, source.digest, source.key, source.hasAllure,
-          JSON.stringify(inventory), JSON.stringify(executionSnapshot), JSON.stringify(mappingItems)],
+          JSON.stringify(inventory), JSON.stringify(executionSnapshot), JSON.stringify(mappingItems), execution.reportGithubAttempt ?? 1],
       ) as Array<{ id: string }>;
       const sourceId = sourceRows[0].id;
       if (source.hasAllure) {
@@ -269,7 +280,7 @@ export class TestRunReportsService {
   }
 
   /** Rotate the report fence as soon as a build is dispatched again. */
-  async beginAttempt(executionId: number, attemptId: string, manager?: EntityManager): Promise<void> {
+  async beginAttempt(executionId: number, attemptId: string, manager?: EntityManager, force = false): Promise<void> {
     const rotate = async (transaction: EntityManager) => {
       const rows = await transaction.query(
         `SELECT id, "testRunId", "reportAttemptId"::text AS "attemptId"
@@ -285,7 +296,7 @@ export class TestRunReportsService {
         [executionId],
       ) as Array<Record<string, unknown>>;
       const prior = stateRows[0];
-      if (prior?.attemptId === attemptId) return;
+      if (prior?.attemptId === attemptId && !force) return;
       const previous = (prior?.currentGenerationId as string | null) ??
         (prior?.previousGenerationId as string | null) ?? null;
       await transaction.query(
@@ -302,12 +313,49 @@ export class TestRunReportsService {
       await transaction.query(
         `UPDATE test_run_report_generations SET status = 'superseded', "leaseToken" = NULL,
            "leaseExpiresAt" = NULL, "updatedAt" = now()
-         WHERE "testRunExecutionId" = $1 AND "attemptId" <> $2::uuid AND status IN ('queued', 'processing')`,
-        [executionId, attemptId],
+         WHERE "testRunExecutionId" = $1 AND ("attemptId" <> $2::uuid OR $3) AND status IN ('queued', 'processing')`,
+        [executionId, attemptId, force],
       );
     };
     if (manager) return rotate(manager);
     return this.dataSource.transaction(rotate);
+  }
+
+  async reserveGithubRetry(executionId: number, attemptId: string, manager: EntityManager): Promise<ReportRetryState | null> {
+    const states = await manager.query(
+      `SELECT s.*, g.status AS "pendingStatus" FROM test_run_report_states s
+       LEFT JOIN test_run_report_generations g ON g.id = s."pendingGenerationId"
+       WHERE s."testRunExecutionId" = $1 FOR UPDATE OF s`, [executionId],
+    ) as ReportRetryState[];
+    await this.beginAttempt(executionId, attemptId, manager, true);
+    return states[0] ?? null;
+  }
+
+  /** A rejected GitHub request restores evidence, without reviving an old worker lease. */
+  async cancelGithubRetry(executionId: number, previous: ReportRetryState | null, manager: EntityManager): Promise<void> {
+    if (!previous) {
+      await manager.query('DELETE FROM test_run_report_states WHERE "testRunExecutionId" = $1', [executionId]);
+      return;
+    }
+    let pending = previous.pendingGenerationId;
+    let status = previous.status;
+    if (pending && (previous.pendingStatus === 'queued' || previous.pendingStatus === 'processing')) {
+      const jobs = await manager.query(
+        `INSERT INTO test_run_report_generations
+          ("sourceId", "testRunId", "testRunExecutionId", "attemptId", "parserVersion", status)
+         SELECT "sourceId", "testRunId", "testRunExecutionId", "attemptId", "parserVersion", 'queued'
+         FROM test_run_report_generations WHERE id = $1 RETURNING id`, [pending],
+      ) as Array<{ id: string }>;
+      pending = jobs[0]?.id ?? null;
+      status = pending ? 'queued' : previous.currentGenerationId ? 'ready' : 'unavailable';
+    }
+    await manager.query(
+      `UPDATE test_run_report_states SET "attemptId" = $2, "sourceId" = $3,
+         "currentGenerationId" = $4, "previousGenerationId" = $5, "pendingGenerationId" = $6,
+         status = $7, reason = $8, "updatedAt" = now() WHERE "testRunExecutionId" = $1`,
+      [executionId, previous.attemptId, previous.sourceId, previous.currentGenerationId,
+        previous.previousGenerationId, pending, status, previous.reason],
+    );
   }
 
   /** A correlated retry may recover a previously uncorrelated slot, without rebinding a newer source. */
@@ -705,6 +753,7 @@ export class TestRunReportsService {
       total: 0, attempts: 0, muted: 0,
       byOutcome: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
       durationMs: null,
+      scenarioDurationMs: null,
     };
     if (!generationId) return empty;
     const rows = await this.dataSource.query(
@@ -715,7 +764,7 @@ export class TestRunReportsService {
               count(*) FILTER (WHERE status = 'broken')::int AS broken,
               count(*) FILTER (WHERE status = 'skipped')::int AS skipped,
               count(*) FILTER (WHERE status = 'unknown')::int AS unknown,
-              min(start) AS first_start, max(stop) AS last_stop
+              min(start) AS first_start, max(stop) AS last_stop, sum("durationMs") AS scenario_duration
        FROM test_run_report_scenarios WHERE "generationId" = $1`,
       [generationId],
     ) as Array<Record<string, any>>;
@@ -732,6 +781,7 @@ export class TestRunReportsService {
         skipped: Number(row.skipped ?? 0), unknown: Number(row.unknown ?? 0),
       },
       durationMs: first == null || last == null ? null : Math.max(0, last - first),
+      scenarioDurationMs: row.scenario_duration == null ? null : Number(row.scenario_duration),
     };
   }
 
