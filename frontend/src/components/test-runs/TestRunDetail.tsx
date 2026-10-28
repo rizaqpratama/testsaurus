@@ -37,6 +37,7 @@ import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunMeasurement from './TestRunMeasurement';
 import TestRunPageTabs from './TestRunPageTabs';
+import TestCaseRefTitle, { formatTestCaseRefTitle } from '@/components/test-cases/TestCaseRefTitle';
 import {
   AutomatedBuildStatus,
   AutomatedRunActions,
@@ -847,7 +848,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   return (
     <div className={`border border-[var(--border)] rounded-lg overflow-visible ${nested ? 'ml-4' : ''}`}>
       {/* Collapsed row */}
-      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
+      <div className="flex items-start gap-3 px-3 py-2 bg-[var(--card)]">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -861,23 +862,28 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           </svg>
         </button>
         {tc ? (
-          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            {isOutlineChild && rowRefId ? (
-              <>
-                <span className="text-xs font-mono text-[var(--foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
-                <span className="text-sm text-[var(--muted-foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
-                <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
-              </>
-            )}
+          <Link
+            href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
+            className="flex flex-1 min-w-0 group"
+            title={formatTestCaseRefTitle(rowRefId ?? `#${tc.id}`, displayTitle)}
+          >
+            <TestCaseRefTitle
+              reference={rowRefId ?? `#${tc.id}`}
+              title={displayTitle}
+              titleLines="full"
+              showTooltip={false}
+              referenceClassName={`transition-colors group-hover:text-[var(--accent)] ${isOutlineChild ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`}
+              titleClassName={`text-sm transition-colors group-hover:text-[var(--accent)] ${isOutlineChild ? 'text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}`}
+            />
           </Link>
         ) : (
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">{rowRefId ?? 'Unknown'}</span>
-            <span className={`text-sm truncate ${isOutlineChild ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)]'}`}>{displayTitle}</span>
+          <div className="flex flex-1 min-w-0">
+            <TestCaseRefTitle
+              reference={rowRefId ?? 'Unknown'}
+              title={displayTitle}
+              titleLines="full"
+              titleClassName="text-sm text-[var(--muted-foreground)]"
+            />
           </div>
         )}
         {totalSteps > 0 && (
@@ -1133,7 +1139,7 @@ function OutlineGroupRow({
 
   return (
     <div className="space-y-1.5" data-testid={`outline-group-${parent.id}`}>
-      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg">
+      <div className="flex items-start gap-3 px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg">
         <button
           type="button"
           onClick={() => setExpanded((value) => !value)}
@@ -1147,14 +1153,23 @@ function OutlineGroupRow({
           </svg>
         </button>
         {tc ? (
-          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
-            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+          <Link
+            href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
+            className="flex flex-1 min-w-0 group"
+            title={formatTestCaseRefTitle(tc.refId ?? `#${tc.id}`, displayTitle)}
+          >
+            <TestCaseRefTitle
+              reference={tc.refId ?? `#${tc.id}`}
+              title={displayTitle}
+              titleLines="full"
+              showTooltip={false}
+              referenceClassName="transition-colors group-hover:text-[var(--accent)]"
+              titleClassName="text-sm transition-colors group-hover:text-[var(--accent)]"
+            />
           </Link>
         ) : (
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
-            <span className="text-sm text-[var(--muted-foreground)] truncate">{displayTitle}</span>
+          <div className="flex flex-1 min-w-0">
+            <TestCaseRefTitle reference="Unknown" title={displayTitle} titleLines="full" titleClassName="text-sm text-[var(--muted-foreground)]" />
           </div>
         )}
         <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">

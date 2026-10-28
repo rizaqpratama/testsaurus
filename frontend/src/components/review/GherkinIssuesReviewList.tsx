@@ -11,6 +11,7 @@ import TestCaseFilterPanel from '@/components/test-cases/TestCaseFilterPanel';
 import { EMPTY_FILTER, isFilterEmpty, type TestCaseFilterValue } from '@/components/test-cases/hooks/useTestCaseFilter';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import TestCaseRefTitle from '@/components/test-cases/TestCaseRefTitle';
 import Spinner from '@/components/ui/Spinner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
@@ -177,11 +178,11 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
               />
             ) : (
               <div className="overflow-x-auto rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--card)]">
-                <table className="w-full min-w-[640px] table-fixed text-left">
+                <table className="w-full min-w-[640px] text-left">
                   <caption className="sr-only">Test cases with invalid Gherkin</caption>
                   <thead className="bg-[var(--canvas-soft)] text-xs text-[var(--muted-foreground)]">
                     <tr>
-                      <th scope="col" className="w-[40%] px-3 py-2 font-medium">
+                      <th scope="col" className="min-w-[14rem] w-[45%] px-3 py-2 font-medium">
                         Case
                       </th>
                       <th scope="col" className="px-3 py-2 font-medium">
@@ -197,7 +198,7 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
                         <td className="px-3 py-3 text-sm">
                           <Link
                             href={`/projects/${projectId}/test-cases/${issue.testCaseId}`}
-                            className="flex min-w-0 items-baseline gap-3 text-[var(--foreground)] hover:underline"
+                            className="block min-w-0 text-[var(--foreground)] hover:underline"
                             title={`${reference} — ${issue.title} · Open in Split View`}
                             onClick={(event) => {
                               if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -208,8 +209,14 @@ function GherkinIssuesReviewListContent({ projectId }: { projectId: number }) {
                               openSplitView(issue.testCaseId, projectId);
                             }}
                           >
-                            <span className="shrink-0 font-mono text-xs">{reference}</span>
-                            <span className="truncate font-medium">{issue.title}</span>
+                            <TestCaseRefTitle
+                              reference={reference}
+                              title={issue.title}
+                              titleLines="full"
+                              showTooltip={false}
+                              referenceClassName="text-[var(--foreground)]"
+                              titleClassName="font-medium"
+                            />
                           </Link>
                         </td>
                         <td className="px-3 py-3 text-sm text-[var(--destructive)]">{issue.reason}</td>

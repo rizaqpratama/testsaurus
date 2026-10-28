@@ -9,6 +9,7 @@ import { useAppStore } from '@/store';
 import Button from '@/components/ui/Button';
 import { Separator } from '@/components/ui/Separator';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import TestCaseRefTitle from '@/components/test-cases/TestCaseRefTitle';
 
 function RunLinks({ projectId, runs }: { projectId: number; runs: ReviewRun[] }) {
   return <ul className="flex flex-col">{runs.map((run, index) => (
@@ -86,19 +87,26 @@ export default function ReviewCaseRow({ projectId, queue, tc, showRuns, editable
   const columnCount = 2 + Number(showRuns) + (editable ? 2 : 0);
 
   return <>
-    <tr className="border-t border-[var(--hairline)] hover:bg-[var(--canvas-soft)]" data-testid="review-case-row">
+    <tr className="border-t border-[var(--hairline)] align-top hover:bg-[var(--canvas-soft)]" data-testid="review-case-row">
       {editable && <td className="w-10 px-3 py-2">
         <input type="checkbox" aria-label={`Select ${tc.refId || tc.id}`} disabled={busy} checked={selected} onChange={(event) => onSelect(event.target.checked)} />
       </td>}
       <td className="px-3 py-2">
-        <Link className="flex min-w-0 items-baseline gap-3 text-sm text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title} · Open in Split View`}
+        <Link className="block min-w-0 text-sm text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-cases/${tc.id}`} title={`${reference} — ${tc.title} · Open in Split View`}
           onClick={(event) => {
             if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             event.currentTarget.focus({ preventScroll: true });
             openSplitView(tc.id, projectId);
           }}>
-          <span className="shrink-0 font-mono text-xs">{reference}</span><span className="truncate font-medium">{tc.title}</span>
+          <TestCaseRefTitle
+            reference={reference}
+            title={tc.title}
+            titleLines="full"
+            showTooltip={false}
+            referenceClassName="text-[var(--foreground)]"
+            titleClassName="font-medium"
+          />
         </Link>
       </td>
       <td className="w-28 px-3 py-2 text-sm text-[var(--muted-foreground)]">{tc.automationTestCoverage}</td>
