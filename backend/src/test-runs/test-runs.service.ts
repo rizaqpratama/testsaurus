@@ -1751,20 +1751,22 @@ export class TestRunsService {
       throw new BadRequestException('Report source digest does not match the uploaded ZIP');
     }
     if (!this.reports) return;
+    const idempotencyKey = dto.idempotencyKey?.trim();
+    if (!idempotencyKey) {
+      throw new BadRequestException('Idempotency key is required (x-idempotency-key header or payload idempotencyKey)');
+    }
     const run = await this.findOne(dto.runId);
     if (run.executionMode !== 'automated') throw new BadRequestException('Ingest is only supported for automated runs');
     const execution = await this.resolveIngestExecution(run, dto);
     await this.assertGithubIngestProvenance(execution, {
       githubRunId: dto.githubRunId, githubRunAttempt: dto.githubRunAttempt, sourceDigest: digest,
     });
-    const idempotencyKey = dto.idempotencyKey?.trim();
-    if (idempotencyKey) {
-      const prior = await this.ingestRepo.findOne({ where: { idempotencyKey } });
-      if (prior && (prior.testRunId !== dto.runId || prior.testRunExecutionId !== execution.id ||
-          prior.sourceDigest !== digest || (prior.githubRunAttempt != null && dto.githubRunAttempt != null &&
-          prior.githubRunAttempt !== dto.githubRunAttempt))) {
-        throw new ConflictException('Idempotency key already identifies a different ingest');
-      }
+    const prior = await this.ingestRepo.findOne({ where: { idempotencyKey } });
+    if (prior && (prior.testRunId !== dto.runId || prior.testRunExecutionId !== execution.id ||
+        (prior.reportAttemptId && prior.reportAttemptId !== execution.reportAttemptId) ||
+        prior.sourceDigest !== digest || (prior.githubRunAttempt != null && dto.githubRunAttempt != null &&
+        prior.githubRunAttempt !== dto.githubRunAttempt))) {
+      throw new ConflictException('Idempotency key already identifies a different ingest');
     }
   }
 
@@ -1794,7 +1796,7 @@ export class TestRunsService {
 
     const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact, MAX_INGEST_UPLOAD_BYTES);
     const digest = createHash('sha256').update(buffer).digest('hex');
-    await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey ?? idempotencyKeyHeader }, digest);
+    await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey?.trim() || idempotencyKeyHeader?.trim() }, digest);
     const source = await this.reports?.stageSource(buffer);
     return this.completeGithubZipIngest({ ...dto, sourceDigest: digest }, await this.parseReportsZip(buffer), idempotencyKeyHeader, source);
   }
@@ -3732,8 +3734,16 @@ export class TestRunsService {
         const lockedRun = await manager.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
         const locked = await manager.findOne(TestRunExecution, { where: { id: execution.id, testRunId: id }, lock: { mode: 'pessimistic_write' } });
         if (!lockedRun || !locked) throw new NotFoundException('Execution no longer exists');
-        if (locked.reportAttemptId !== execution.reportAttemptId || locked.githubRunId !== execution.githubRunId ||
-            (locked.reportGithubAttempt ?? 0) >= nextGithubAttempt ||
+        // A restart can leave a reservation whose GitHub request never ran.
+        // Once cleanup has failed that build and GitHub confirms the preceding
+        // completed attempt, reuse the reserved number rather than skipping it.
+        const abandonedReservation = locked.status === 'failed' &&
+          locked.reportGithubAttempt === nextGithubAttempt &&
+          Number(githubRun.run_attempt) === nextGithubAttempt - 1 &&
+          (locked.lastAcceptedGithubRunAttempt ?? 0) < nextGithubAttempt;
+        if (lockedRun.currentExecutionId !== locked.id ||
+            locked.reportAttemptId !== execution.reportAttemptId || locked.githubRunId !== execution.githubRunId ||
+            ((locked.reportGithubAttempt ?? 0) >= nextGithubAttempt && !abandonedReservation) ||
             (locked.lastAcceptedGithubRunAttempt ?? 0) >= nextGithubAttempt) {
           throw new ConflictException('This build has already advanced to another GitHub attempt');
         }
@@ -3801,7 +3811,7 @@ export class TestRunsService {
   ): Promise<TestRun> {
     if (this.isZipIngestFile(file)) {
       const digest = createHash('sha256').update(file.buffer).digest('hex');
-      await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey ?? idempotencyKeyHeader }, digest);
+      await this.validateZipIngestTarget({ ...dto, idempotencyKey: dto.idempotencyKey?.trim() || idempotencyKeyHeader?.trim() }, digest);
       const source = await this.reports?.stageSource(file.buffer);
       dto = { ...dto, sourceDigest: digest };
       if (!source?.hasAllure && dto.executionId && dto.githubRunAttempt) {

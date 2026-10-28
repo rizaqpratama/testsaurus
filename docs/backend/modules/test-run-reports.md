@@ -172,7 +172,8 @@ migration is retained only as a test fixture. The compatibility prelude in
 `AddBuildAttempts1791800000000` preserves an old report token as
 `test_run_ingests.reportAttemptId` before the historical build-attempt column
 is added and subsequently retired. Existing source IDs and snapshots survive.
-The new migration does not own or drop native-ingest `sourceDigest`. Run it using a database owner/migration role. A runtime role with DML
+The new migration does not own or drop native-ingest `sourceDigest`.
+Run it using a database owner/migration role. A runtime role with DML
 grants on restored tables may still lack permission to alter them; PostgreSQL
 reports `must be owner of table test_run_executions`. Apply the migration with
 the existing owner and grant runtime DML on the new report tables. Do not solve
@@ -206,8 +207,14 @@ migration chain and exercises real Results ingestion, report source retention,
 worker publication and protected attachment reads for both multipart and
 storage-key ZIPs. It covers native rerun invalidation, identical ZIP bytes on a
 newer attempt, stale workers/callbacks, fast callback completion, replay and
-upgrading a database that recorded the original feature migration. External
-storage and GitHub are replaced with deterministic in-memory adapters. This
+upgrading a database that recorded the original feature migration. Missing
+idempotency keys are rejected before retaining either ZIP transport. Retry
+reservation rechecks the current execution under lock so a concurrent new build
+cannot turn an earlier retry request into a historical-build retry. If a restart
+abandons a reservation before GitHub starts the retry, a later retry can reuse
+that attempt number after build cleanup marks it failed and GitHub confirms the
+preceding completed attempt. Active reservations still reject concurrent retries.
+External storage and GitHub are replaced with deterministic in-memory adapters. This
 requires schema/extension creation privileges on a disposable test database.
 Producer deployment and verification against a fresh real CI artifact remain
 rollout work; generated-HTML historical imports do not prove raw fixture parity.

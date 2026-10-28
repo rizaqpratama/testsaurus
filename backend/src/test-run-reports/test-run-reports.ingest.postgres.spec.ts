@@ -126,7 +126,7 @@ describePostgres('native report ingestion on the complete migrated schema', () =
     return zip.generateAsync({ type: 'nodebuffer' });
   }
 
-  async function ingest(buffer: Buffer, attempt: number, transport = 'multipart', key = `delivery-${attempt}`) {
+  async function ingest(buffer: Buffer, attempt: number, transport = 'multipart', key = `delivery-${attempt}`, header?: string) {
     const dto = {
       runId: run.id, executionId: execution.id, githubRunId: '184', githubRunAttempt: attempt,
       idempotencyKey: key, sourceDigest: createHash('sha256').update(buffer).digest('hex'),
@@ -134,11 +134,11 @@ describePostgres('native report ingestion on the complete migrated schema', () =
     if (transport === 'storage-key') {
       const storageKey = `plan/184/attempt-${attempt}/reports.zip`;
       qaBytes.set(storageKey, buffer);
-      return service.ingestGithubQaArtifact({ ...dto, qaReportsArtifact: storageKey });
+      return service.ingestGithubQaArtifact({ ...dto, qaReportsArtifact: storageKey }, header);
     }
     return service.ingestGithubJunitFile(dto, {
       buffer, originalname: 'reports.zip', mimetype: 'application/zip',
-    } as Express.Multer.File);
+    } as Express.Multer.File, header);
   }
 
   async function publishQueued() {
@@ -251,6 +251,55 @@ describePostgres('native report ingestion on the complete migrated schema', () =
     await expect(ingest(await archive(true), 1, transport, 'stale-new-bytes')).rejects.toThrow(/superseded/);
     expect(stage).not.toHaveBeenCalled();
     expect(storage.upload.mock.calls.length).toBe(writes);
+  });
+
+  it.each(['multipart', 'storage-key'])('requires an idempotency key before retaining %s evidence', async (transport) => {
+    const stage = vi.spyOn(reports, 'stageSource');
+    await expect(ingest(await archive(), 1, transport, '')).rejects.toThrow(/Idempotency key is required/);
+    expect(stage).not.toHaveBeenCalled();
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(await db.query('SELECT id FROM test_run_report_sources')).toEqual([]);
+  });
+
+  it.each(['multipart', 'storage-key'])('accepts a header idempotency key with a blank %s payload key', async (transport) => {
+    await ingest(await archive(), 1, transport, '  ', 'header-delivery');
+    expect((await db.getRepository(TestRunIngest).find())[0].idempotencyKey).toBe('header-delivery');
+    expect((await reports.getOverview(project.id, run.id, 3)).status).toBe('queued');
+  });
+
+  it('rejects a retry if a newer build becomes current during GitHub validation', async () => {
+    await ingest(await archive(true), 1);
+    const priorJob = await publishQueued();
+    vi.spyOn(service as any, 'resolveGithubDispatchContext').mockResolvedValue({ repoOwner: 'owner', repoName: 'repo', githubToken: 'fake' });
+    let newer: TestRunExecution;
+    github.getWorkflowRun.mockImplementationOnce(async () => {
+      newer = await db.getRepository(TestRunExecution).save({
+        testRunId: run.id, executionIndex: 4, status: 'pending', githubRunId: '185',
+      });
+      await db.getRepository(TestRun).update(run.id, { currentExecutionId: newer.id });
+      return { status: 'completed', conclusion: 'failure', run_attempt: 1 };
+    });
+    await expect(service.rerunGithubBuild(run.id)).rejects.toThrow(/already advanced/);
+    expect(github.rerunFailedJobs).not.toHaveBeenCalled();
+    expect((await reports.getOverview(project.id, run.id, 3)).generation).toBe(priorJob.id);
+    expect((await db.getRepository(TestRun).findOneByOrFail({ id: run.id })).currentExecutionId).toBe(newer.id);
+    expect((await db.getRepository(TestRunExecution).findOneByOrFail({ id: newer.id })).status).toBe('pending');
+  });
+
+  it('reuses an abandoned reservation after cleanup fails a build whose GitHub retry never started', async () => {
+    await ingest(await archive(true), 1);
+    await publishQueued();
+    await db.transaction(async (manager) => {
+      await manager.update(TestRunExecution, execution.id, { reportGithubAttempt: 2, status: 'failed' });
+      await reports.reserveGithubRetry(execution.id, execution.reportAttemptId, manager);
+    });
+    vi.spyOn(service as any, 'resolveGithubDispatchContext').mockResolvedValue({ repoOwner: 'owner', repoName: 'repo', githubToken: 'fake' });
+    await service.rerunGithubBuild(run.id);
+    expect(github.rerunFailedJobs).toHaveBeenCalledTimes(1);
+    expect((await db.getRepository(TestRunExecution).findOneByOrFail({ id: execution.id })).reportGithubAttempt).toBe(2);
+    await ingest(await archive(), 2);
+    await publishQueued();
+    expect((await reports.getOverview(project.id, run.id, 3)).summary.byOutcome.passed).toBe(2);
   });
 
   it('upgrades a database with the original feature migration without losing the report token', async () => {
