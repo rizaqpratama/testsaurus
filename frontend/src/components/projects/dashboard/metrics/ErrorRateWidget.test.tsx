@@ -59,6 +59,38 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('Error Rate saved value views', () => {
+  it.each(['number', 'table', 'line', 'bar'] as const)(
+    'renders the corrected failed and partial execution snapshot in the %s view',
+    async (view) => {
+      const point = { ...snapshot(1, 20.3125), selectedRunCount: 3, contributingRunCount: 3,
+        executedCount: 128, failedCount: 21, errorCount: 5 };
+      const h = { ...history(point), points: [point], metadata: { ...history(point).metadata, missingDays: [] },
+        current: { ...history(point).current, availability: 'ready', selectedRunCount: 3 } };
+      vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValue({ data: {
+        snapshot: point, rows: [{ id: 1, testRunId: 182, testRunName: 'Finished partial', executionId: 361,
+          executionIndex: 361, finishedAt: point.calculatedAt, executedCount: 4, failedCount: 1, errorCount: 1,
+          failureRate: 50, navigation: { available: true, externalUrl: null } }],
+        pagination: { page: 1, limit: 20, total: 1, pages: 1 }, evidence: { complete: true },
+      } } as any);
+      render(<ErrorRateWidget projectId={7} history={h} view={view} />);
+      if (view === 'number') {
+        expect(screen.getByText('20.3%')).toBeTruthy();
+        expect(screen.getByText('26 of 128 executed results failed or errored')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'View calculation #1' }));
+        await screen.findByText(/Finished partial/);
+        expect(screen.queryByText(/Saved contributor evidence is incomplete/)).toBeNull();
+      } else if (view === 'table') {
+        expect(screen.getByText('20.3125%')).toBeTruthy();
+        expect(screen.getByText('128')).toBeTruthy();
+        expect(screen.getByText('3 / 3')).toBeTruthy();
+      } else {
+        expect(calculationSeries(h)[0]).toMatchObject({ value: 20.3125, count: 26 });
+        expect(screen.getByRole('button', { name: /Calculation #1/ })).toBeTruthy();
+      }
+      expect(screen.queryByText('No eligible results in this calculation.')).toBeNull();
+    },
+  );
+
   it('shows the latest overall calculation even when the selected period is empty', () => {
     const h = history();
     h.points = [];
