@@ -1,4 +1,5 @@
 import type { SnapshotStep } from '@testsaurus/shared';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage } from '@testsaurus/shared';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 
@@ -194,7 +195,9 @@ function assertParsableGherkinScenario(content: string): void {
     );
     parser.parse(`Feature: Test case validation\n${content}`);
   } catch (error: any) {
-    throw new ScenarioOutlineExpansionError(`Invalid Gherkin: ${error?.message ?? error}`);
+    throw new ScenarioOutlineExpansionError(
+      humanizeGherkinValidationMessage(`Invalid Gherkin: ${error?.message ?? error}`),
+    );
   }
 }
 
@@ -204,6 +207,11 @@ function assertParsableGherkinScenario(content: string): void {
  */
 export function validateTestCaseGherkinContent(content: string): void {
   if (!content?.trim()) return;
+
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(content);
+  if (misplacedTagLine) {
+    throw new ScenarioOutlineExpansionError(formatMisplacedTagAfterExamplesMessage(content, misplacedTagLine));
+  }
 
   const unclosed = findUnclosedDocString(content);
   if (unclosed) {
@@ -254,7 +262,9 @@ export function getTestCaseGherkinValidationMessage(content: string): string | n
     validateTestCaseGherkinContent(content ?? '');
     return null;
   } catch (error) {
-    if (error instanceof ScenarioOutlineExpansionError) return error.message;
+    if (error instanceof ScenarioOutlineExpansionError) {
+      return humanizeGherkinValidationMessage(error.message, content ?? '');
+    }
     throw error;
   }
 }

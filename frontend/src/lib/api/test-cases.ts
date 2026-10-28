@@ -103,8 +103,15 @@ export const testCasesApi = {
       `/projects/${projectId}/test-cases${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
     ),
 
-  listGherkinIssues: (projectId: number) =>
-    api.get<ApiResponse<TestCaseGherkinIssue[]>>(`/projects/${projectId}/test-cases/gherkin-issues`),
+  listGherkinIssues: (
+    projectId: number,
+    query?: TestCaseQuery & { page?: number; limit?: number },
+    signal?: AbortSignal,
+  ) =>
+    api.get<PaginatedResponse<TestCaseGherkinIssue>>(
+      `/projects/${projectId}/test-cases/gherkin-issues${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+      { signal },
+    ),
 
   listByFolder: (folderId: number, query?: TestCaseQuery) => {
     const filtered = query

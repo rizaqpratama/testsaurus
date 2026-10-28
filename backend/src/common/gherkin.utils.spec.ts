@@ -123,11 +123,28 @@ describe('validateTestCaseGherkinContent', () => {
     '    | yes   |',
   ].join('\n');
 
-  it('rejects mismatched outline placeholders (issue #194)', () => {
-    expect(() => validateTestCaseGherkinContent(issue194)).toThrow(
-      /No Examples value was supplied for placeholder <check>/,
-    );
-  });
+    it('rejects mismatched outline placeholders (issue #194)', () => {
+      expect(() => validateTestCaseGherkinContent(issue194)).toThrow(
+        /No Examples value was supplied for placeholder <check>/,
+      );
+    });
+
+    it('humanizes parser errors for incomplete scenarios', () => {
+      const truncated = ['Scenario: Webhook', '  Given a request', '  When I post', '    """', '  payload'].join('\n');
+      expect(() => validateTestCaseGherkinContent(truncated)).toThrow(/Unclosed Doc String|looks unfinished/);
+    });
+
+    it('rejects tags placed after the Examples table', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '@HighPriority',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).toThrow(/@HighPriority is placed after the Examples table/);
+    });
 
   it('rejects unclosed Doc Strings before Examples (issue #195)', () => {
     expect(() => validateTestCaseGherkinContent(issue195)).toThrow(/Unclosed Doc String/);

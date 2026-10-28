@@ -13,6 +13,7 @@ import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { BulkTagMode, BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
 import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
@@ -540,13 +541,31 @@ export class TestCasesService {
     }
   }
 
-  async scanGherkinIssues(projectId: number): Promise<TestCaseGherkinIssue[]> {
-    const cases = await this.repo.find({
-      where: { projectId, isEmbedded: false },
-      select: ['id', 'refId', 'title', 'content'],
-      order: { id: 'ASC' },
-    });
-    const issues: TestCaseGherkinIssue[] = [];
+  async scanGherkinIssues(
+    projectId: number,
+    query: GherkinIssuesQueryDto = new GherkinIssuesQueryDto(),
+  ): Promise<{ data: TestCaseGherkinIssue[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    const page = query.page && query.page >= 1 ? query.page : 1;
+    const limit = query.limit && query.limit >= 1 && query.limit <= 200 ? query.limit : 100;
+    const q = (query.q ?? '').trim().toLowerCase();
+
+    const { data: cases } = await this.search(
+      {
+        projectId,
+        q: query.q,
+        status: query.status,
+        priority: query.priority,
+        automationTestCoverage: query.automationTestCoverage,
+        tags: query.tags,
+        metadata: query.metadata,
+        isEmbedded: false,
+        page: 1,
+        limit: 100_000,
+      },
+      null,
+    );
+
+    let issues: TestCaseGherkinIssue[] = [];
     for (const testCase of cases) {
       const reason = getTestCaseGherkinValidationMessage(testCase.content ?? '');
       if (reason) {
@@ -558,7 +577,24 @@ export class TestCasesService {
         });
       }
     }
-    return issues;
+
+    if (q) {
+      issues = issues.filter((issue) => {
+        const haystack = [issue.refId, issue.title, issue.reason]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
+    const total = issues.length;
+    const pages = total === 0 ? 0 : Math.ceil(total / limit);
+    const safePage = pages === 0 ? 1 : Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const data = issues.slice(start, start + limit);
+
+    return { data, meta: { page: safePage, limit, total, pages } };
   }
 
   async addTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {

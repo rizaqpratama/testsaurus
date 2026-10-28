@@ -1,4 +1,5 @@
 import type { Tag } from '@/types';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage } from '@testsaurus/shared';
 
 // Keys only — actual color classes live in TestCaseDetail.tsx where Tailwind can scan them.
 const STEP_KEYWORD_COLORS: Record<string, string> = {
@@ -129,10 +130,17 @@ export function findUnclosedDocString(content: string): UnclosedDocStringLocatio
 export function validateGherkinContent(content: string): string | null {
   if (!content?.trim()) return null;
 
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(content);
+  if (misplacedTagLine) {
+    return formatMisplacedTagAfterExamplesMessage(content, misplacedTagLine);
+  }
+
   const unclosed = findUnclosedDocString(content);
   if (unclosed) {
     const closing = unclosed.delimiter === '"""' ? 'triple quotes' : 'triple backticks';
-    return `Unclosed Doc String: add closing ${closing} before Examples or end of scenario.`;
+    return humanizeGherkinValidationMessage(
+      `Unclosed Doc String: add closing ${closing} before Examples or end of scenario.`,
+    );
   }
 
   if (!/^\s*Scenario Outline\s*:/im.test(content)) return null;
@@ -148,19 +156,25 @@ export function validateGherkinContent(content: string): string | null {
     .join('\n');
   const placeholderMatch = scenarioText.match(/<([^>]+)>/);
   if (placeholderMatch && firstExamplesIdx === -1) {
-    return `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`;
+    return humanizeGherkinValidationMessage(
+      `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`,
+    );
   }
 
   const compiled = compileScenarioOutline(content);
   if (placeholderMatch && !compiled?.length) {
-    return `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`;
+    return humanizeGherkinValidationMessage(
+      `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`,
+    );
   }
   if (compiled) {
     for (const row of compiled) {
       const text = [row.title, ...row.steps].join('\n');
       const unresolved = text.match(/<[^>]+>/);
       if (unresolved) {
-        return `Cannot save: placeholder ${unresolved[0]} requires a matching Examples column and at least one Examples row.`;
+        return humanizeGherkinValidationMessage(
+          `Cannot save: placeholder ${unresolved[0]} requires a matching Examples column and at least one Examples row.`,
+        );
       }
     }
   }

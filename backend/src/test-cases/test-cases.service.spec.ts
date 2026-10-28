@@ -648,21 +648,44 @@ describe('TestCasesService', () => {
 
   describe('scanGherkinIssues()', () => {
     it('returns invalid cases with reasons', async () => {
-      repo.find.mockResolvedValue([
-        { id: 1, refId: 'TC-1', title: 'Good', content: 'Scenario: ok\n  Given x' },
-        {
-          id: 2,
-          refId: 'TC-2',
-          title: 'Bad',
-          content: 'Scenario Outline: row\n  Given <check>\n  Examples:\n    | other |\n    | yes |',
-        },
-      ]);
+      vi.spyOn(service, 'search').mockResolvedValue({
+        data: [
+          { id: 1, refId: 'TC-1', title: 'Good', content: 'Scenario: ok\n  Given x' },
+          {
+            id: 2,
+            refId: 'TC-2',
+            title: 'Bad',
+            content: 'Scenario Outline: row\n  Given <check>\n  Examples:\n    | other |\n    | yes |',
+          },
+        ] as any,
+        meta: { page: 1, limit: 100_000, total: 2, pages: 1 },
+      });
 
-      const issues = await service.scanGherkinIssues(10);
+      const result = await service.scanGherkinIssues(10);
 
-      expect(issues).toHaveLength(1);
-      expect(issues[0].testCaseId).toBe(2);
-      expect(issues[0].reason).toMatch(/placeholder <check>/);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].testCaseId).toBe(2);
+      expect(result.data[0].reason).toMatch(/placeholder <check>/);
+      expect(result.meta.total).toBe(1);
+    });
+
+    it('filters and paginates issues', async () => {
+      vi.spyOn(service, 'search').mockResolvedValue({
+        data: [
+          { id: 1, refId: 'TC-1', title: 'Alpha', content: 'Scenario Outline: x\n  Given <a>\n  Examples:\n    | b |\n    | c |' },
+          { id: 2, refId: 'TC-2', title: 'Beta', content: 'Scenario Outline: y\n  Given <x>\n  Examples:\n    | z |\n    | w |' },
+        ] as any,
+        meta: { page: 1, limit: 100_000, total: 2, pages: 1 },
+      });
+
+      const page1 = await service.scanGherkinIssues(10, { page: 1, limit: 1 } as any);
+      expect(page1.data).toHaveLength(1);
+      expect(page1.meta.total).toBe(2);
+      expect(page1.meta.pages).toBe(2);
+
+      const filtered = await service.scanGherkinIssues(10, { q: 'beta' } as any);
+      expect(filtered.data).toHaveLength(1);
+      expect(filtered.data[0].testCaseId).toBe(2);
     });
   });
 
