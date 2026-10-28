@@ -11,6 +11,7 @@ import { downloadTestCases, type ExportFormat } from '@/lib/test-case-export';
 import { useAppStore } from '@/store';
 import type { Folder, TestCase } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
+import GherkinIssuesPanel from '@/components/test-cases/GherkinIssuesPanel';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -143,6 +144,8 @@ export default function TestCasesPage() {
           </Link>
         </div>
       </div>
+
+      {!loading && !error && <GherkinIssuesPanel projectId={projectId} />}
 
       {loading ? (
         <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex justify-center items-center">

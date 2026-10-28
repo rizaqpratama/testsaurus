@@ -616,6 +616,23 @@ describe('TestCasesService', () => {
       expect(dataSource.transaction).toHaveBeenCalled();
     });
 
+    it('rejects invalid Scenario Outline content on create', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+
+      await expect(service.create(1, {
+        title: 'Bad outline',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
     it('persists the description', async () => {
       folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
       entityManager.findOne.mockResolvedValue(null);
@@ -626,6 +643,47 @@ describe('TestCasesService', () => {
       expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
         description: 'Happy-path login',
       }));
+    });
+  });
+
+  describe('scanGherkinIssues()', () => {
+    it('returns invalid cases with reasons', async () => {
+      repo.find.mockResolvedValue([
+        { id: 1, refId: 'TC-1', title: 'Good', content: 'Scenario: ok\n  Given x' },
+        {
+          id: 2,
+          refId: 'TC-2',
+          title: 'Bad',
+          content: 'Scenario Outline: row\n  Given <check>\n  Examples:\n    | other |\n    | yes |',
+        },
+      ]);
+
+      const issues = await service.scanGherkinIssues(10);
+
+      expect(issues).toHaveLength(1);
+      expect(issues[0].testCaseId).toBe(2);
+      expect(issues[0].reason).toMatch(/placeholder <check>/);
+    });
+  });
+
+  describe('update() metadata on invalid legacy content', () => {
+    it('allows tag-only updates without re-validating unchanged Gherkin', async () => {
+      const invalidContent = [
+        'Scenario Outline: Verify a check',
+        '  Given I verify <check>',
+        '  Examples:',
+        '    | other |',
+        '    | yes   |',
+      ].join('\n');
+      repo.findOne
+        .mockResolvedValueOnce(mockTc({ id: 5, content: invalidContent, tags: [] }))
+        .mockResolvedValueOnce(mockTc({ id: 5, content: invalidContent, tags: [{ id: 9, name: 'smoke' }] as any }));
+      tagRepo.findByIds.mockResolvedValue([{ id: 9, name: 'smoke' }]);
+      repo.save.mockImplementation(async (tc) => tc);
+
+      await service.update(5, { tagIds: [9] } as any, { id: null, sub: null });
+
+      expect(repo.save).toHaveBeenCalled();
     });
   });
 

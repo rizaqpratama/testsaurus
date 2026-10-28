@@ -39,7 +39,7 @@ import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
-import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
+import { expandScenarioOutline, parseStepsWithTables, extractRawContent, validateTestCaseGherkinContent, ScenarioOutlineExpansionError } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
 import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
@@ -800,6 +800,19 @@ export class TestRunsService {
     return saved;
   }
 
+  private assertTestCasesRunnable(testCases: TestCase[]): void {
+    for (const testCase of testCases) {
+      try {
+        validateTestCaseGherkinContent(testCase.content ?? '');
+      } catch (error) {
+        if (error instanceof ScenarioOutlineExpansionError) {
+          throw new BadRequestException(`Invalid Gherkin for test case #${testCase.id}: ${error.message}`);
+        }
+        throw error;
+      }
+    }
+  }
+
   private validateOutlineSelections(
     testCases: TestCase[],
     selections?: Array<{ testCaseId: number; rowIndexes: number[] }>,
@@ -815,7 +828,17 @@ export class TestRunsService {
       if (!testCase) {
         throw new BadRequestException(`Outline selection test case #${selection.testCaseId} is not selected`);
       }
-      const expanded = expandScenarioOutline(testCase.content ?? '');
+      let expanded;
+      try {
+        expanded = expandScenarioOutline(testCase.content ?? '');
+      } catch (error) {
+        if (error instanceof ScenarioOutlineExpansionError) {
+          throw new BadRequestException(
+            `Invalid Scenario Outline for test case #${selection.testCaseId}: ${error.message}`,
+          );
+        }
+        throw error;
+      }
       if (!expanded) {
         throw new BadRequestException(`Test case #${selection.testCaseId} is not a Scenario Outline`);
       }
@@ -2056,6 +2079,7 @@ export class TestRunsService {
     if (invalid.length) {
       throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
     }
+    this.assertTestCasesRunnable(testCases);
     const outlineSelections = this.validateOutlineSelections(testCases, dto.outlineSelections);
 
     let testSuiteId = dto.testSuiteId ?? null;
@@ -2087,21 +2111,6 @@ export class TestRunsService {
         dto.outlineSelections ?? [],
       );
     }
-    const run = this.runRepo.create({
-      name: dto.name,
-      description: dto.description ?? null,
-      status: dto.executionMode === 'automated' ? 'created' : 'not_started',
-      projectId,
-      testSuiteId,
-      testSuiteWorkflowId,
-      executionMode: dto.executionMode ?? 'manual',
-      scope: dto.scope ?? 'subset',
-      scopeFilter: dto.scopeFilter ?? null,
-      branch: dto.branch ?? null,
-      commit: dto.commit ?? null,
-    });
-    const savedRun = await this.runRepo.save(run);
-
     const selectedWorkflow = testSuiteWorkflowId
       ? await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId } })
       : null;
@@ -2109,24 +2118,38 @@ export class TestRunsService {
       ? await this.projectRepo.findOne({ where: { id: projectId } })
       : null;
 
-    if (dto.executionMode === 'automated') {
-      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH;
-      await this.automationConfigRepo.save(this.automationConfigRepo.create({
-        testRunId: savedRun.id,
+    const savedRunId = await this.dataSource.transaction(async (em) => {
+      const savedRun = await em.save(em.create(TestRun, {
+        name: dto.name,
+        description: dto.description ?? null,
+        status: dto.executionMode === 'automated' ? 'created' : 'not_started',
+        projectId,
+        testSuiteId,
         testSuiteWorkflowId,
-        branch: automationBranch,
-        commit: dto.commit?.trim() || null,
-        version: 1,
-        outlineSelections: dto.outlineSelections ?? [],
-        executionLayout,
+        executionMode: dto.executionMode ?? 'manual',
+        scope: dto.scope ?? 'subset',
+        scopeFilter: dto.scopeFilter ?? null,
+        branch: dto.branch ?? null,
+        commit: dto.commit ?? null,
       }));
-      await this.configuredTestCaseRepo.save(selectedTestCaseIds.map((testCaseId) =>
-        this.configuredTestCaseRepo.create({ testRunId: savedRun.id, testCaseId }),
-      ));
-    }
 
-    const execution = await this.executionRepo.save(
-      this.executionRepo.create({
+      if (dto.executionMode === 'automated') {
+        const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH;
+        await em.save(em.create(TestRunAutomationConfig, {
+          testRunId: savedRun.id,
+          testSuiteWorkflowId,
+          branch: automationBranch,
+          commit: dto.commit?.trim() || null,
+          version: 1,
+          outlineSelections: dto.outlineSelections ?? [],
+          executionLayout,
+        }));
+        await em.save(selectedTestCaseIds.map((testCaseId) =>
+          em.create(TestRunConfiguredTestCase, { testRunId: savedRun.id, testCaseId }),
+        ));
+      }
+
+      const execution = await em.save(em.create(TestRunExecution, {
         testRunId: savedRun.id,
         executionIndex: 1,
         status: savedRun.status,
@@ -2140,43 +2163,45 @@ export class TestRunsService {
         githubRepoName: dto.executionMode === 'automated' ? selectedWorkflow?.githubRepoName?.trim() || null : null,
         githubWorkflowFile: dto.executionMode === 'automated' ? selectedWorkflow?.workflowFile ?? null : null,
         createdByUserId: actor.id ?? null,
-      }),
-    );
-    savedRun.currentExecutionId = execution.id;
-    await this.runRepo.save(savedRun);
+      }));
+      savedRun.currentExecutionId = execution.id;
+      await em.save(savedRun);
 
-    const snapshots = testCases.map((tc) =>
-      this.snapshotRepo.create({
-        testRunId: savedRun.id,
-        testRunExecutionId: execution.id,
-        testCaseId: tc.id,
-        snapshotRefId: normalizeSourceRefId(tc.refId),
-        snapshotTitle: tc.title,
-        snapshotSteps: { rawContent: tc.content ?? '' },
-        snapshotBackground: getSnapshotBackground(tc),
-        snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-        snapshotFolderId: tc.folderId ?? null,
-      }),
-    );
-    const savedSnapshots = await this.snapshotRepo.save(snapshots);
-    const snapshotByTestCaseId = new Map<number, TestRunSnapshot>(
-      savedSnapshots
-        .filter((snapshot) => snapshot.testCaseId != null)
-        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
-    );
+      const snapshots = testCases.map((tc) =>
+        em.create(TestRunSnapshot, {
+          testRunId: savedRun.id,
+          testRunExecutionId: execution.id,
+          testCaseId: tc.id,
+          snapshotRefId: normalizeSourceRefId(tc.refId),
+          snapshotTitle: tc.title,
+          snapshotSteps: { rawContent: tc.content ?? '' },
+          snapshotBackground: getSnapshotBackground(tc),
+          snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+          snapshotFolderId: tc.folderId ?? null,
+        }),
+      );
+      const savedSnapshots = await em.save(snapshots);
+      const snapshotByTestCaseId = new Map<number, TestRunSnapshot>(
+        savedSnapshots
+          .filter((snapshot) => snapshot.testCaseId != null)
+          .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+      );
 
-    await this.saveExpandedItems(
-      testCases,
-      snapshotByTestCaseId,
-      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
-      (data) => this.itemRepo.save(data),
-      (data) => this.itemRepo.save(data),
-      savedRun.id,
-      execution.id,
-      outlineSelections,
-    );
+      await this.saveExpandedItems(
+        testCases,
+        snapshotByTestCaseId,
+        (data) => em.create(TestRunItem, data as Partial<TestRunItem>),
+        (data) => em.save(data),
+        (data) => em.save(data),
+        savedRun.id,
+        execution.id,
+        outlineSelections,
+      );
 
-    const result = await this.findOne(savedRun.id);
+      return savedRun.id;
+    });
+
+    const result = await this.findOne(savedRunId);
     this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
       after: snapshotTestRun(result),
       testCaseIds: selectedTestCaseIds,
@@ -2337,6 +2362,7 @@ export class TestRunsService {
       if (invalidCases.length) {
         throw new BadRequestException('All configured test cases must be non-embedded cases from the test run suite');
       }
+      this.assertTestCasesRunnable(testCases);
       this.validateOutlineSelections(testCases, dto.outlineSelections);
 
       const nextOutlineSelections = dto.outlineSelections ?? config.outlineSelections ?? [];
@@ -2650,6 +2676,11 @@ export class TestRunsService {
       }
 
       if (!caseIds.length) throw new BadRequestException('At least one test case must be configured');
+
+      const testCasesToValidate = caseIds.length
+        ? await em.find(TestCase, { where: { id: In(caseIds) } })
+        : [];
+      this.assertTestCasesRunnable(testCasesToValidate);
 
       const execution = await em.save(
         em.create(TestRunExecution, {
@@ -4143,30 +4174,36 @@ export class TestRunsService {
       return run.items; // All test cases are already in the run
     }
 
+    this.assertTestCasesRunnable(newTestCases);
+
     if (!execution) throw new BadRequestException('Test run has no execution to receive items');
-    const snapshots = await this.snapshotRepo.save(newTestCases.map((tc) => this.snapshotRepo.create({
-      testRunId: run.id,
-      testRunExecutionId: execution.id,
-      testCaseId: tc.id,
-      snapshotRefId: normalizeSourceRefId(tc.refId),
-      snapshotTitle: tc.title,
-      snapshotSteps: { rawContent: tc.content ?? '' },
-      snapshotBackground: getSnapshotBackground(tc),
-      snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-      snapshotFolderId: tc.folderId ?? null,
-    })));
-    const snapshotsByCaseId = new Map(
-      snapshots.filter((snapshot) => snapshot.testCaseId != null).map((snapshot) => [snapshot.testCaseId!, snapshot]),
-    );
-    const savedItems = await this.saveExpandedItems(
-      newTestCases,
-      snapshotsByCaseId,
-      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
-      (data) => this.itemRepo.save(data),
-      (data) => this.itemRepo.save(data),
-      run.id,
-      execution.id,
-    );
+
+    const savedItems = await this.dataSource.transaction(async (em) => {
+      const snapshots = await em.save(newTestCases.map((tc) => em.create(TestRunSnapshot, {
+        testRunId: run.id,
+        testRunExecutionId: execution.id,
+        testCaseId: tc.id,
+        snapshotRefId: normalizeSourceRefId(tc.refId),
+        snapshotTitle: tc.title,
+        snapshotSteps: { rawContent: tc.content ?? '' },
+        snapshotBackground: getSnapshotBackground(tc),
+        snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+        snapshotFolderId: tc.folderId ?? null,
+      })));
+      const snapshotsByCaseId = new Map(
+        snapshots.filter((snapshot) => snapshot.testCaseId != null).map((snapshot) => [snapshot.testCaseId!, snapshot]),
+      );
+      return this.saveExpandedItems(
+        newTestCases,
+        snapshotsByCaseId,
+        (data) => em.create(TestRunItem, data as Partial<TestRunItem>),
+        (data) => em.save(data),
+        (data) => em.save(data),
+        run.id,
+        execution.id,
+      );
+    });
+
     const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
     await this.reconcileManualExecutionState(run, execution, executionItems);
     

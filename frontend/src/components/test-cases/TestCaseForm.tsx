@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -47,6 +47,7 @@ import {
   extractExamplesHeaders,
   diffExamplesHeaders,
   renameExampleColumn,
+  validateGherkinContent,
 } from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
@@ -91,6 +92,10 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [title, setTitle] = useState(testCase?.title || '');
   const [content, setContent] = useState(testCase?.content || '');
+  const gherkinValidationMessage = useMemo(
+    () => (content.trim() ? validateGherkinContent(content) : null),
+    [content],
+  );
   const [description, setDescription] = useState(testCase?.description ?? '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
   const [priority, setPriority] = useState(testCase?.priority || 'medium');
@@ -347,6 +352,9 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     e.preventDefault();
     if (!title.trim()) return setError('Title is required');
     if (!folderId) return setError('Please select a folder');
+
+    const gherkinError = validateGherkinContent(content);
+    if (gherkinError) return setError(gherkinError);
 
     // Soft rule: a duplicate name only interrupts the save once. Confirming is
     // recorded against the exact title confirmed, so editing the title into a
@@ -650,6 +658,11 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           </button>
         </div>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
+        {gherkinValidationMessage && (
+          <div className="rounded-md border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]">
+            {gherkinValidationMessage}
+          </div>
+        )}
         <p className="text-xs text-[var(--muted-foreground)]">
           Supports Gherkin syntax: Feature, Scenario, Given, When, Then, And, But
         </p>

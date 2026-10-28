@@ -81,6 +81,12 @@ export class TestCasesController {
     return this.service.getProjectMetadataKeys(projectId);
   }
 
+  @Get('projects/:projectId/test-cases/gherkin-issues')
+  @RequireScope(Scope.READ_TEST_CASES)
+  scanGherkinIssues(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.scanGherkinIssues(projectId);
+  }
+
   @Get('projects/:projectId/test-cases/title-conflicts')
   @RequireScope(Scope.READ_TEST_CASES)
   findTitleConflicts(

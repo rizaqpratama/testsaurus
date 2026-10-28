@@ -18,6 +18,7 @@ import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { normalizeName } from '../common/normalize-name';
+import { validateTestCaseGherkinContent, ScenarioOutlineExpansionError, getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
 import { TestCaseTitleConflict } from '@testsaurus/shared';
@@ -84,6 +85,13 @@ function snapshotTestCase(tc: TestCase): Record<string, any> {
   };
 }
 
+export interface TestCaseGherkinIssue {
+  testCaseId: number;
+  refId: string | null;
+  title: string;
+  reason: string;
+}
+
 @Injectable()
 export class TestCasesService {
   constructor(
@@ -134,6 +142,17 @@ export class TestCasesService {
       [projectId, folderId],
     );
     return Number(rows[0]?.max ?? 0) + 1;
+  }
+
+  private assertValidGherkinContent(content: string): void {
+    try {
+      validateTestCaseGherkinContent(content);
+    } catch (error) {
+      if (error instanceof ScenarioOutlineExpansionError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   private async bumpTcGeneration(projectId: number): Promise<void> {
@@ -313,6 +332,8 @@ export class TestCasesService {
     // before the transaction opens so a blank title costs no DB work.
     const title = normalizeName(dto.title, 'Title');
 
+    this.assertValidGherkinContent(dto.content || '');
+
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
@@ -415,6 +436,10 @@ export class TestCasesService {
       d.title = normalizeName(d.title, 'Title');
     }
 
+    if (d.content !== undefined) {
+      this.assertValidGherkinContent(d.content);
+    }
+
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
       if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
@@ -513,6 +538,27 @@ export class TestCasesService {
     if (Object.keys(changes).length > 0) {
       this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
     }
+  }
+
+  async scanGherkinIssues(projectId: number): Promise<TestCaseGherkinIssue[]> {
+    const cases = await this.repo.find({
+      where: { projectId, isEmbedded: false },
+      select: ['id', 'refId', 'title', 'content'],
+      order: { id: 'ASC' },
+    });
+    const issues: TestCaseGherkinIssue[] = [];
+    for (const testCase of cases) {
+      const reason = getTestCaseGherkinValidationMessage(testCase.content ?? '');
+      if (reason) {
+        issues.push({
+          testCaseId: testCase.id,
+          refId: testCase.refId ?? null,
+          title: testCase.title,
+          reason,
+        });
+      }
+    }
+    return issues;
   }
 
   async addTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
