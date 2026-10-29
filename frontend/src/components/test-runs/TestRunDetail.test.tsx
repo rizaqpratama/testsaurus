@@ -879,12 +879,15 @@ describe('TestRunDetail', () => {
     const link = await screen.findByRole('link', { name: 'View workflow run' });
     expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
     const controls = screen.getByRole('region', { name: 'Build controls' });
+    const statusRow = screen.getByTestId('build-status-row');
+    expect(statusRow.className).toContain('flex-nowrap');
+    expect(statusRow.contains(screen.getByTestId('execution-badge'))).toBe(true);
+    expect(statusRow.contains(screen.getByTestId('run-status'))).toBe(true);
+    expect(statusRow.contains(link)).toBe(true);
     expect(controls.contains(link)).toBe(true);
-    expect(controls.contains(screen.getByTestId('run-status'))).toBe(true);
-    const trigger = screen.getByRole('button', { name: 'Trigger GitHub Build' }) as HTMLButtonElement;
-    expect(controls.contains(trigger)).toBe(true);
-    expect(trigger.disabled).toBe(true);
-    expect(screen.getByTestId('active-build-feedback')).toBeTruthy();
+    expect(screen.getByTestId('run-status').textContent).toBe('Running on GitHub');
+    expect(screen.queryByTestId('github-dispatch-btn')).toBeNull();
+    expect(screen.queryByTestId('active-build-feedback')).toBeNull();
     expect((screen.getByTestId('github-stop-btn') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -944,10 +947,10 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={automated} />);
 
     await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Build #3'));
-    expect((screen.getByTestId('github-dispatch-btn') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('active-build-feedback')).toBeTruthy();
+    expect(screen.queryByTestId('github-dispatch-btn')).toBeNull();
+    expect(screen.queryByTestId('active-build-feedback')).toBeNull();
+    expect((screen.getByTestId('github-stop-btn') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
-    fireEvent.click(screen.getByTestId('github-dispatch-btn'));
     expect(mockDispatchGithub).not.toHaveBeenCalled();
   });
 
@@ -1033,7 +1036,7 @@ describe('TestRunDetail', () => {
       render(<TestRunDetail run={lagging} />);
 
       expect(screen.getByTestId('run-status').textContent).toBe('Waiting for GitHub results');
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(30_000);
       await waitFor(() => expect(mockSyncGithub).toHaveBeenCalledWith(1));
       expect(mockGet).not.toHaveBeenCalled();
     } finally {
@@ -1081,7 +1084,7 @@ describe('TestRunDetail', () => {
       render(<TestRunDetail run={dispatched} />);
 
       expect(mockSyncGithub).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(30_000);
       await waitFor(() => expect(mockSyncGithub).toHaveBeenCalledWith(1));
 
       expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();

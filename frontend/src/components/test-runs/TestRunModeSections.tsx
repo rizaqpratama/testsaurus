@@ -43,44 +43,42 @@ export function AutomatedRunActions({
   const selectedInFlight = effectiveStatus === 'pending' || effectiveStatus === 'running' || effectiveStatus === 'ingesting' || effectiveStatus === 'stopping';
   const slotBusy = selectedInFlight || buildSlotBusy;
   const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
+  const stopDisabled = !canStopBuild || stoppingGithub || effectiveStatus === 'stopping';
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
-      {slotBusy && (
-        <p data-testid="active-build-feedback" className="w-full text-xs text-[var(--muted-foreground)] lg:order-last lg:text-right">
-          A GitHub build is already active for this test run. Trigger and re-run stay unavailable until it finishes.
-        </p>
-      )}
-      <Button
-        type="button"
-        size="lg"
-        variant="cta"
-        onClick={onDispatchGithub}
-        disabled={githubTriggerBusy || slotBusy}
-        data-testid="github-dispatch-btn"
-      >
-        <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
-        {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
-      </Button>
       {slotBusy ? (
         <Button
           type="button"
           size="lg"
-          variant="secondary"
-          className="border-[var(--border-medium)]"
+          variant="outline"
+          className="border-[var(--border-medium)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--surface-300)] hover:text-[var(--foreground)]"
           onClick={onStopGithub}
-          disabled={!canStopBuild || stoppingGithub || effectiveStatus === 'stopping'}
+          disabled={stopDisabled}
           title={canStopBuild ? 'Stop the active GitHub workflow run' : 'Wait until this build is linked to a workflow run'}
           data-testid="github-stop-btn"
         >
           <Square className="h-4 w-4 shrink-0" aria-hidden="true" />
           {stoppingGithub || effectiveStatus === 'stopping' ? 'Stopping…' : 'Stop Build'}
         </Button>
-      ) : showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
+      ) : (
+      <Button
+        type="button"
+        size="lg"
+        variant="cta"
+        onClick={onDispatchGithub}
+        disabled={githubTriggerBusy}
+        data-testid="github-dispatch-btn"
+      >
+        <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
+      </Button>
+      )}
+      {!slotBusy && showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
-          variant="secondary"
-          className="border-[var(--border-medium)]"
+          variant="outline"
+          className="border-[var(--border-medium)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--surface-300)] hover:text-[var(--foreground)]"
           onClick={onConfirmGithubRerun}
           disabled={!canRetry || githubTriggerBusy || slotBusy}
           title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
@@ -151,7 +149,8 @@ export function AutomatedBuildStatus({
   inFlight: boolean;
   fallbackLabel: string;
 }) {
-  const label = effectiveStatus === 'pending' ? 'Waiting for GitHub results'
+  const label = effectiveStatus === 'pending'
+    ? (execution?.githubWorkflowUrl ? 'Running on GitHub' : 'Waiting for GitHub results')
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
     : effectiveStatus === 'stopping' ? 'Stopping…'
@@ -166,12 +165,12 @@ export function AutomatedBuildStatus({
     : undefined;
 
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="flex max-w-full flex-nowrap items-center gap-x-3">
       <span
         role="status"
         data-testid="run-status"
         title={statusTitle}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
+        className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
         {attemptPrefix != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">

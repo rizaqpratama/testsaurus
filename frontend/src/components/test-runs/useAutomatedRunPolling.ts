@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import type { TestRunStatus } from '@/types';
 
 const IN_FLIGHT_STATUSES = new Set<TestRunStatus>(['pending', 'running', 'ingesting', 'stopping']);
-const POLL_INTERVAL_MS = 10_000;
+const POLL_INTERVAL_MS = 30_000;
 
 export function isAutomatedRunInFlight(status: TestRunStatus, isCurrentSelected: boolean): boolean {
   return isCurrentSelected && IN_FLIGHT_STATUSES.has(status);

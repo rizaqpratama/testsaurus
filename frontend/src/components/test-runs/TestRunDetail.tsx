@@ -1812,7 +1812,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 {selectedExec?.githubWorkflowUrl ? 'Open the workflow link on results' : 'Workflow link appears on the results view'}
               </Link>
             )}
-            {!isSettingsRoute && <div className="flex min-w-0 flex-wrap items-center gap-3">
+            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto">
               <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
                 {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
               </span>
