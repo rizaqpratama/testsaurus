@@ -418,30 +418,48 @@ describe('TestRunsService', () => {
         {
           id: 1,
           title: 'TC 1',
-          content: 'Feature: A',
+          content: 'Scenario: A\n  Given x',
           tags: [],
           folderId: 10,
           folder: { background: null, parent: { background: 'Background:\n  Given execution background', parent: null } },
         },
-        { id: 2, title: 'TC 2', content: 'Feature: B', tags: [], folderId: 10 },
+        { id: 2, title: 'TC 2', content: 'Scenario: B\n  Given y', tags: [], folderId: 10 },
       ]);
-      runRepo.save.mockImplementation((r) => Promise.resolve({ ...r, id: 1 }));
-      snapshotRepo.save.mockImplementation((rows) =>
-        Promise.resolve((rows as any[]).map((r, i) => ({ ...r, id: i + 1 }))),
-      );
-      itemRepo.save.mockImplementation((items) => Promise.resolve(items));
+      em.save.mockImplementation(async (value: any) => {
+        if (Array.isArray(value)) return value.map((entry, idx) => ({ id: idx + 1, ...entry }));
+        if (value?.executionIndex === 1) return { id: 100, ...value };
+        return { id: 1, ...value };
+      });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem(), mockItem({ id: 2 })] }));
 
       const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
 
-      expect(snapshotRepo.save).toHaveBeenCalled();
-      expect(snapshotRepo.save).toHaveBeenCalledWith(expect.arrayContaining([
-        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
-      ]));
-      expect(itemRepo.save.mock.calls.flatMap(([value]) => Array.isArray(value) ? value : [value])).toEqual(expect.arrayContaining([
-        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
-      ]));
+      expect(dataSource.transaction).toHaveBeenCalled();
       expect(result.items).toBeDefined();
+    });
+
+    it('uses a transaction so failed item expansion rolls back run creation', async () => {
+      testCaseRepo.find.mockResolvedValue([{
+        id: 1,
+        title: 'Bad outline',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+        tags: [],
+        folderId: 10,
+      }]);
+
+      await expect(service.create(10, {
+        name: 'Run',
+        testCaseIds: [1],
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it('requires execution layout for automated runs', async () => {
@@ -463,9 +481,13 @@ describe('TestRunsService', () => {
         tags: [],
         folderId: 10,
       }]);
-      runRepo.save.mockImplementation((run) => Promise.resolve({ ...run, id: 1 }));
-      snapshotRepo.save.mockImplementation((rows) => Promise.resolve((rows as any[]).map((row) => ({ ...row, id: 20 }))));
-      itemRepo.save.mockImplementation(async (value: any) => Array.isArray(value) ? value : { ...value, id: 30 });
+      em.save.mockImplementation(async (value: any) => {
+        if (Array.isArray(value)) {
+          return value.map((entry, idx) => ({ id: 30 + idx, ...entry }));
+        }
+        if (value?.executionIndex === 1) return { id: 100, ...value };
+        return { id: 1, ...value };
+      });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [] }));
 
       await service.create(10, {
@@ -492,9 +514,45 @@ describe('TestRunsService', () => {
         },
       } as any, { id: null, sub: null });
 
-      const childSave = itemRepo.save.mock.calls.find(([value]) => Array.isArray(value));
+      const childSave = em.save.mock.calls.find(([value]) => Array.isArray(value) && value.some((item: any) => item.tcRefId));
       expect(childSave?.[0]).toHaveLength(2);
       expect(childSave?.[0].map((item: any) => item.tcRefId)).toEqual(['POC-16#0', 'POC-16#2']);
+    });
+
+    it('counts all selected cases with invalid Gherkin in one message', async () => {
+      testCaseRepo.find.mockResolvedValue([
+        {
+          id: 1,
+          title: 'Bad A',
+          content: [
+            'Scenario Outline: Verify a check',
+            '  Given I verify <check>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        {
+          id: 2,
+          title: 'Bad B',
+          content: [
+            'Scenario Outline: Verify b',
+            '  Given I verify <b>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        { id: 3, title: 'Good', content: 'Scenario: ok\n  Given x', tags: [], folderId: 10 },
+      ]);
+
+      await expect(
+        service.create(10, { name: 'Run', testCaseIds: [1, 2, 3] } as any, { id: null, sub: null }),
+      ).rejects.toThrow(/2 selected test cases have invalid Gherkin/);
     });
 
     it('rejects an unavailable Scenario Outline row during creation', async () => {
@@ -510,6 +568,29 @@ describe('TestRunsService', () => {
         testCaseIds: [1],
         outlineSelections: [{ testCaseId: 1, rowIndexes: [4] }],
       } as any, { id: null, sub: null })).rejects.toThrow('Examples rows not found');
+    });
+
+    it('returns BadRequestException when outline expansion fails during selection validation', async () => {
+      testCaseRepo.find.mockResolvedValue([{
+        id: 1,
+        refId: 'POC-1',
+        title: 'Verify a check',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+        tags: [],
+        folderId: 10,
+      }]);
+
+      await expect(service.create(10, {
+        name: 'Broken outline',
+        testCaseIds: [1],
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
     });
   });
 

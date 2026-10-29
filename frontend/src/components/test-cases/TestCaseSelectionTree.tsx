@@ -14,6 +14,7 @@ import {
   flattenTestCaseTreeRows,
 } from '@/lib/test-case-tree-rows';
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
+import TestCaseRefTitle from '@/components/test-cases/TestCaseRefTitle';
 
 interface Props {
   projectId: number;
@@ -437,8 +438,12 @@ export default function TestCaseSelectionTree({
               )}
               data-testid={`testcase-selector-tc-${row.testCase.id}`}
             />
-            <span className="font-mono text-xs text-[var(--muted-foreground)]">{row.testCase.refId}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{row.testCase.title}</span>
+            <TestCaseRefTitle
+              reference={row.testCase.refId ?? `#${row.testCase.id}`}
+              title={row.testCase.title}
+              titleClassName="text-sm text-[var(--ink)]"
+              className="min-w-0 flex-1"
+            />
             <AssignmentAnnotation text={caseAnnotations?.[row.testCase.id]} />
             {outlineRows.length > 0 && (
               <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
@@ -467,10 +472,12 @@ export default function TestCaseSelectionTree({
           disabled={disabled || !rowSelectionEnabled}
           data-testid={`testcase-selector-row-${row.testCase.id}-${row.outlineRow.outlineIdx}`}
         />
-        <span className="font-mono text-xs text-[var(--muted-foreground)]">
-          {row.testCase.refId}#{row.outlineRow.outlineIdx}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{row.outlineRow.title}</span>
+        <TestCaseRefTitle
+          reference={`${row.testCase.refId}#${row.outlineRow.outlineIdx}`}
+          title={row.outlineRow.title}
+          titleClassName="text-sm text-[var(--ink)]"
+          className="min-w-0 flex-1"
+        />
         <AssignmentAnnotation text={rowAnnotations?.[`${row.testCase.id}:${row.outlineRow.outlineIdx}`]} />
         <span className="hidden max-w-52 truncate text-xs text-[var(--muted-foreground)] sm:inline">
           {Object.entries(row.outlineRow.rowData).slice(0, 3).map(([key, value]) => `${key}=${value}`).join(', ')}

@@ -1,4 +1,5 @@
 import type { Tag } from '@/types';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage } from '@testsaurus/shared';
 
 // Keys only — actual color classes live in TestCaseDetail.tsx where Tailwind can scan them.
 const STEP_KEYWORD_COLORS: Record<string, string> = {
@@ -63,6 +64,127 @@ export function extractLeadingCommentsBeforeFirstScenario(content: string): stri
   return comments.join('\n').trim();
 }
 
+export interface UnclosedDocStringLocation {
+  line: number;
+  delimiter: '"""' | '```';
+}
+
+/** Line indexes (0-based) inside step Doc String bodies (not delimiter lines). */
+export function docStringBodyLineIndexes(content: string): Set<number> {
+  const lines = content.split('\n');
+  const inside = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(Given|When|Then|And|But)\s+/i.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+    const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+    if (!docStart) continue;
+    const delimiter = docStart[1] as '"""' | '```';
+    const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+    j += 1;
+    while (j < lines.length && !endPattern.test(lines[j])) {
+      inside.add(j);
+      j += 1;
+    }
+    if (j < lines.length && endPattern.test(lines[j])) {
+      i = j;
+    } else {
+      for (let k = j; k < lines.length; k++) inside.add(k);
+      i = lines.length;
+    }
+  }
+  return inside;
+}
+
+export function findUnclosedDocString(content: string): UnclosedDocStringLocation | null {
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(Given|When|Then|And|But)\s+/i.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+    const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+    if (!docStart) continue;
+    const delimiter = docStart[1] as '"""' | '```';
+    const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+    const openLine = j;
+    j += 1;
+    let closed = false;
+    while (j < lines.length) {
+      if (endPattern.test(lines[j])) {
+        closed = true;
+        break;
+      }
+      j += 1;
+    }
+    if (!closed) {
+      return { line: openLine + 1, delimiter };
+    }
+    if (j > i) i = j;
+  }
+  return null;
+}
+
+/**
+ * Returns actionable Gherkin validation feedback for test-case content, or null when valid.
+ */
+export function validateGherkinContent(content: string): string | null {
+  if (!content?.trim()) return null;
+
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(content);
+  if (misplacedTagLine) {
+    return formatMisplacedTagAfterExamplesMessage(content, misplacedTagLine);
+  }
+
+  const unclosed = findUnclosedDocString(content);
+  if (unclosed) {
+    const closing = unclosed.delimiter === '"""' ? 'triple quotes' : 'triple backticks';
+    return humanizeGherkinValidationMessage(
+      `Unclosed Doc String: add closing ${closing} before Examples or end of scenario.`,
+    );
+  }
+
+  if (!/^\s*Scenario Outline\s*:/im.test(content)) return null;
+
+  const lines = content.split('\n');
+  const outlineIdx = lines.findIndex((l) => /^\s*Scenario Outline\s*:/i.test(l));
+  const docBody = docStringBodyLineIndexes(content);
+  const firstExamplesIdx = lines.findIndex(
+    (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l) && !docBody.has(i),
+  );
+  const scenarioText = lines
+    .slice(outlineIdx, firstExamplesIdx === -1 ? lines.length : firstExamplesIdx)
+    .join('\n');
+  const placeholderMatch = scenarioText.match(/<([^>]+)>/);
+  if (placeholderMatch && firstExamplesIdx === -1) {
+    return humanizeGherkinValidationMessage(
+      `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`,
+    );
+  }
+
+  const compiled = compileScenarioOutline(content);
+  if (placeholderMatch && !compiled?.length) {
+    return humanizeGherkinValidationMessage(
+      `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`,
+    );
+  }
+  if (compiled) {
+    for (const row of compiled) {
+      const text = [row.title, ...row.steps].join('\n');
+      const unresolved = text.match(/<[^>]+>/);
+      if (unresolved) {
+        return humanizeGherkinValidationMessage(
+          `Cannot save: placeholder ${unresolved[0]} requires a matching Examples column and at least one Examples row.`,
+        );
+      }
+    }
+  }
+  return null;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * Returns the column header names of the FIRST `Examples:` block in
  * `content`. Returns `null` when there is no `Examples:` block, and `[]`
@@ -70,7 +192,10 @@ export function extractLeadingCommentsBeforeFirstScenario(content: string): stri
  */
 export function extractExamplesHeaders(content: string): string[] | null {
   const lines = content.split('\n');
-  const examplesIdx = lines.findIndex((l) => /^\s*Examples\s*:/i.test(l));
+  const docBody = docStringBodyLineIndexes(content);
+  const examplesIdx = lines.findIndex(
+    (l, i) => /^\s*Examples\s*:/i.test(l) && !docBody.has(i),
+  );
   if (examplesIdx === -1) return null;
 
   const parseRow = (line: string) =>
@@ -93,10 +218,11 @@ export function extractExamplesHeaders(content: string): string[] | null {
  */
 export function extractExamplesTables(content: string): string {
   const lines = content.split('\n');
+  const docBody = docStringBodyLineIndexes(content);
   const blocks: string[] = [];
 
   for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+    if (!/^\s*Examples\s*:/i.test(lines[i]) || docBody.has(i)) continue;
 
     const rows: string[] = [];
     // A Gherkin table is a contiguous run of |-rows; the first blank or
@@ -286,7 +412,10 @@ export interface CompiledScenario {
  * Returns null when the content is not a Scenario Outline.
  */
 export function compileScenarioOutline(content: string): CompiledScenario[] | null {
+  if (findUnclosedDocString(content)) return null;
+
   const lines = content.split('\n');
+  const docBody = docStringBodyLineIndexes(content);
 
   const outlineIdx = lines.findIndex((l) => /^\s*Scenario Outline\s*:/i.test(l));
   if (outlineIdx === -1) return null;
@@ -294,7 +423,9 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
   const outlineTitleMatch = lines[outlineIdx].match(/^\s*Scenario Outline\s*:\s*(.+)/i);
   const outlineTitle = outlineTitleMatch ? outlineTitleMatch[1].trim() : 'Scenario';
 
-  const firstExamplesIdx = lines.findIndex((l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l));
+  const firstExamplesIdx = lines.findIndex(
+    (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l) && !docBody.has(i),
+  );
   if (firstExamplesIdx === -1) return null;
 
   // Step lines between outline declaration and Examples:
@@ -308,7 +439,7 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
 
   const rows: Array<{ headers: string[]; values: string[] }> = [];
   for (let i = firstExamplesIdx; i < lines.length; i++) {
-    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+    if (!/^\s*Examples\s*:/i.test(lines[i]) || docBody.has(i)) continue;
     const tableLines: string[] = [];
     for (let j = i + 1; j < lines.length && lines[j].trim().startsWith('|'); j++) tableLines.push(lines[j]);
     if (tableLines.length < 2) continue;
@@ -356,10 +487,6 @@ export interface ExpandedStep {
     content: string;
     mediaType?: string;
   };
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**

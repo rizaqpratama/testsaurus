@@ -985,6 +985,7 @@ export * from './test-run-notifications';
 export * from './dashboard';
 export * from './test-case-filter';
 
+export * from './gherkin-validation-messages';
 export * from './error-rate';
 export * from './test-coverage';
 export * from './test-case-health';
