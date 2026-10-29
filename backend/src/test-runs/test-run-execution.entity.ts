@@ -70,6 +70,9 @@ export class TestRunExecution {
   githubWorkflowFile: string | null;
 
   @Column({ nullable: true })
+  githubDispatchAttempt: string | null;
+
+  @Column({ nullable: true })
   githubRunId: string | null;
 
   @Column({ nullable: true })

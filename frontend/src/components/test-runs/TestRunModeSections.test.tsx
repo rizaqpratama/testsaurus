@@ -27,7 +27,10 @@ describe('GitHub build action group', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trigger GitHub Build' }));
     expect(props.onDispatchGithub).toHaveBeenCalledOnce();
     expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Re-run failed tests (20)' }));
+    const rerun = screen.getByRole('button', { name: 'Re-run failed tests (20)' }) as HTMLButtonElement;
+    expect(rerun.disabled).toBe(false);
+    expect(rerun.className).toContain('text-[var(--foreground)]');
+    fireEvent.click(rerun);
     expect(props.onConfirmGithubRerun).toHaveBeenCalledOnce();
     view.rerender(<AutomatedRunActions {...props} selectedExecution={{ ...execution, executionIndex: 5 }} />);
     expect(screen.getByRole('button', { name: 'Re-run failed tests (20)' }).title).toContain('Build #5');
@@ -37,15 +40,47 @@ describe('GitHub build action group', () => {
     expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
   });
 
-  it.each(['running', 'ingesting'] as const)('blocks actions for a %s build', (effectiveStatus) => {
+  it.each(['pending', 'running', 'ingesting'] as const)('offers only Stop while a %s build is active', (effectiveStatus) => {
     const props = actions({ effectiveStatus });
     render(<AutomatedRunActions {...props} />);
-    for (const button of screen.getAllByRole('button')) {
-      expect((button as HTMLButtonElement).disabled).toBe(true);
-      fireEvent.click(button);
-    }
+    expect(screen.queryByTestId('github-dispatch-btn')).toBeNull();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    expect(screen.queryByTestId('active-build-feedback')).toBeNull();
+    const stop = screen.getByTestId('github-stop-btn') as HTMLButtonElement;
+    expect(stop.disabled).toBe(true);
+    fireEvent.click(stop);
     expect(props.onDispatchGithub).not.toHaveBeenCalled();
-    expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
+  });
+
+  it('offers only Stop while another build on the run is active', () => {
+    const props = actions({ buildSlotBusy: true });
+    render(<AutomatedRunActions {...props} />);
+    expect(screen.queryByTestId('github-dispatch-btn')).toBeNull();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    expect((screen.getByTestId('github-stop-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect(props.onDispatchGithub).not.toHaveBeenCalled();
+  });
+
+  it('keeps Stop disabled once the build is stopping', () => {
+    const onStopGithub = vi.fn();
+    render(<AutomatedRunActions {...actions({ effectiveStatus: 'stopping', canStopBuild: true, onStopGithub })} />);
+    const stop = screen.getByRole('button', { name: 'Stopping…' }) as HTMLButtonElement;
+    expect(stop.disabled).toBe(true);
+    fireEvent.click(stop);
+    expect(onStopGithub).not.toHaveBeenCalled();
+  });
+
+  it('offers Stop Build for the active linked workflow run', () => {
+    const onStopGithub = vi.fn();
+    render(<AutomatedRunActions {...actions({ effectiveStatus: 'running', canStopBuild: true, onStopGithub })} />);
+    const stop = screen.getByRole('button', { name: 'Stop Build' }) as HTMLButtonElement;
+    expect(stop.disabled).toBe(false);
+    expect(stop.className).toContain('text-[var(--foreground)]');
+    expect(stop.className).not.toContain('0.6');
+    expect(screen.queryByTestId('github-dispatch-btn')).toBeNull();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    fireEvent.click(stop);
+    expect(onStopGithub).toHaveBeenCalledOnce();
   });
 
   it.each(['dispatchingGithub', 'rerunningGithub'])('blocks duplicate requests while %s', (busy) => {
@@ -120,12 +155,21 @@ describe('Automated status pill', () => {
     expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
     expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Resolving workflow link… The GitHub run name must match this build.');
+  });
+
+  it('says when a finished build has no workflow link', () => {
+    render(<AutomatedBuildStatus execution={{ ...execution, startedAt: '2026-01-01T00:00:00.000Z', githubWorkflowUrl: null }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Workflow link unavailable. The GitHub run name must match this build.');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('keeps the selected workflow link available after completion', () => {
     const selected = { ...execution, githubWorkflowUrl: 'https://github.com/example/actions/runs/1' };
-    const view = render(<AutomatedBuildStatus execution={selected} effectiveStatus="ingesting" inFlight fallbackLabel="Ingesting" />);
+    const view = render(<AutomatedBuildStatus execution={selected} effectiveStatus="pending" inFlight fallbackLabel="Pending" />);
+    expect(screen.getByRole('status').textContent).toBe('Running on GitHub');
     expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toBe(selected.githubWorkflowUrl);
+    view.rerender(<AutomatedBuildStatus execution={selected} effectiveStatus="ingesting" inFlight fallbackLabel="Ingesting" />);
     view.rerender(<AutomatedBuildStatus execution={selected} effectiveStatus="completed" inFlight={false} fallbackLabel="Completed" />);
     expect(screen.getByRole('status').textContent).toBe('Completed');
     expect(screen.getByRole('status').querySelector('svg')).toBeNull();

@@ -287,8 +287,49 @@ export const TEST_RUN_STATUSES = [
   'partial',
   'timed_out',
   'failed',
+  'stopping',
+  'cancelled',
 ] as const;
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
+
+export const TEST_RUN_MEMBERSHIPS = ['measured', 'other'] as const;
+export type TestRunMembership = (typeof TEST_RUN_MEMBERSHIPS)[number];
+
+/** Statuses that hold the one-active-GitHub-build slot. */
+export const ACTIVE_GITHUB_BUILD_STATUSES = ['pending', 'running', 'ingesting', 'stopping'] as const;
+export type ActiveGithubBuildStatus = (typeof ACTIVE_GITHUB_BUILD_STATUSES)[number];
+
+export function isActiveGithubBuildStatus(status: string): status is ActiveGithubBuildStatus {
+  return (ACTIVE_GITHUB_BUILD_STATUSES as readonly string[]).includes(status);
+}
+
+export const TEST_RUN_STATUS_LABELS: Record<TestRunStatus, string> = {
+  not_started: 'Not Started',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  created: 'Created',
+  pending: 'Pending',
+  running: 'Running',
+  ingesting: 'Ingesting',
+  partial: 'Partial',
+  timed_out: 'Timed Out',
+  failed: 'Failed',
+  stopping: 'Stopping…',
+  cancelled: 'Stopped',
+};
+
+/** True when this execution already owns the single GitHub build slot. */
+export function executionOccupiesGithubBuildSlot(
+  execution: Pick<TestRunExecution, 'id' | 'status' | 'trigger' | 'startedAt' | 'githubRunId'>,
+  ignoreExecutionId?: number,
+): boolean {
+  if (ignoreExecutionId != null && execution.id === ignoreExecutionId) return false;
+  if (isActiveGithubBuildStatus(execution.status)) return true;
+  return (execution.trigger === 'github' || execution.trigger === 'scheduled')
+    && (execution.status === 'created' || execution.status === 'not_started')
+    && !execution.startedAt
+    && !execution.githubRunId;
+}
 export type TestRunExecutionMode = 'manual' | 'automated';
 export type ExecutionStatus = 'not_executed' | 'in_progress' | 'completed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error';
@@ -395,6 +436,7 @@ export interface TestRunExecution {
   githubRepoOwner: string | null;
   githubRepoName: string | null;
   githubWorkflowFile: string | null;
+  githubDispatchAttempt?: string | null;
   githubRunId: string | null;
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;
