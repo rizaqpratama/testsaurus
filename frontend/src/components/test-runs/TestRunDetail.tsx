@@ -1537,10 +1537,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setToastMessage('Stop requested. This build stays reserved until GitHub confirms it has stopped.');
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to stop the GitHub build');
-    } finally {
       stopLock.current = false;
       setStoppingGithub(false);
+      showErrorToast(e.message || 'Failed to stop the GitHub build');
     }
   };
 

@@ -3665,6 +3665,7 @@ export class TestRunsService {
 
     const previousStatus = active.status;
     const previousFinishedAt = active.finishedAt;
+    let sendCancel = false;
     if (previousStatus !== 'stopping') {
       await this.dataSource.transaction(async (em) => {
         const lockedRun = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -3676,12 +3677,18 @@ export class TestRunsService {
         if (!locked || !isActiveGithubBuildStatus(locked.status)) {
           throw new ConflictException('No GitHub build is active for this test run');
         }
+        if (locked.status === 'stopping') return;
         locked.status = 'stopping';
         await em.save(locked);
+        sendCancel = true;
         if (lockedRun.currentExecutionId === locked.id) {
           await em.update(TestRun, id, { status: 'stopping' });
         }
       });
+    }
+
+    if (!sendCancel) {
+      return this.syncGithubBuild(id, actor);
     }
 
     try {

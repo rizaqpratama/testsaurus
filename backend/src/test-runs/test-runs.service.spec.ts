@@ -2478,6 +2478,26 @@ describe('TestRunsService', () => {
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
+    it('does not send a second GitHub cancel while the build is already stopping', async () => {
+      const execution = mockExecution({
+        id: 100,
+        executionIndex: 4,
+        status: 'stopping',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        startedAt: FIXED_DATE,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping', currentExecution: execution }));
+
+      await service.stopGithubBuild(1, { id: 7, sub: null });
+
+      expect(githubService.cancelWorkflowRun).not.toHaveBeenCalled();
+    });
+
     it('does not cancel a build that is not linked yet', async () => {
       executionRepo.find.mockResolvedValue([
         mockExecution({ id: 100, status: 'pending', githubRunId: null, githubRepoOwner: 'testsaurus', githubRepoName: 'qa-workflows' }),

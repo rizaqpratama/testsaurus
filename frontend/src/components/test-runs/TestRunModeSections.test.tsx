@@ -61,6 +61,15 @@ describe('GitHub build action group', () => {
     expect(props.onDispatchGithub).not.toHaveBeenCalled();
   });
 
+  it('keeps Stop disabled once the build is stopping', () => {
+    const onStopGithub = vi.fn();
+    render(<AutomatedRunActions {...actions({ effectiveStatus: 'stopping', canStopBuild: true, onStopGithub })} />);
+    const stop = screen.getByRole('button', { name: 'Stopping…' }) as HTMLButtonElement;
+    expect(stop.disabled).toBe(true);
+    fireEvent.click(stop);
+    expect(onStopGithub).not.toHaveBeenCalled();
+  });
+
   it('offers Stop Build for the active linked workflow run', () => {
     const onStopGithub = vi.fn();
     render(<AutomatedRunActions {...actions({ effectiveStatus: 'running', canStopBuild: true, onStopGithub })} />);

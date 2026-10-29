@@ -898,6 +898,7 @@ describe('TestRunDetail', () => {
         name: 'Run A',
         status: 'stopping',
         executionMode: 'automated',
+        scopeFilter: { integrationProvider: 'github' },
         projectId: 7,
         items: [],
         currentExecutionId: 101,
@@ -921,8 +922,11 @@ describe('TestRunDetail', () => {
     const heading = screen.getByRole('heading', { name: 'Run A' });
     expect(star.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByTestId('github-stop-btn'));
-    await waitFor(() => expect(mockStopGithub).toHaveBeenCalledWith(1));
+    fireEvent.click(screen.getByTestId('github-stop-btn'));
+    await waitFor(() => expect(mockStopGithub).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId('run-status').textContent).toContain('Stopping'));
+    fireEvent.click(screen.getByTestId('github-stop-btn'));
+    expect(mockStopGithub).toHaveBeenCalledTimes(1);
   });
 
   it('disables trigger while viewing history if the current build is still active', async () => {
@@ -1097,6 +1101,37 @@ describe('TestRunDetail', () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(mockSyncGithub.mock.calls.length).toBe(callsAfterSettle);
       expect(mockGet).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('checks a stopping build again within a few seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockSyncGithub.mockResolvedValue({
+        data: {
+          id: 1, name: 'Run A', status: 'cancelled', executionMode: 'automated', projectId: 7, items: [],
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'cancelled', githubRunId: '42' }),
+        },
+      });
+      render(
+        <TestRunDetail
+          run={{
+            ...makeRun(),
+            executionMode: 'automated',
+            scopeFilter: { integrationProvider: 'github' },
+            status: 'stopping',
+            currentExecutionId: 101,
+            currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'stopping', githubRunId: '42' }),
+          } as any}
+        />,
+      );
+
+      expect(mockSyncGithub).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3_000);
+      await waitFor(() => expect(mockSyncGithub).toHaveBeenCalledWith(1));
     } finally {
       vi.useRealTimers();
     }
