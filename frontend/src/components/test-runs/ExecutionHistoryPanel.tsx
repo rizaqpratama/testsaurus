@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Circle, CheckCircle2, XCircle, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ACTIVE_GITHUB_BUILD_STATUSES } from '@testsaurus/shared';
 import type { TestRunExecution, TestRunExecutionSummary } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 
@@ -13,7 +14,7 @@ const TRIGGER_LABELS: Record<string, string> = {
 };
 
 // Statuses where the build itself is still moving, regardless of item counts.
-const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'stopping', 'in_progress']);
+const IN_FLIGHT_STATUSES = new Set<string>(['in_progress', ...ACTIVE_GITHUB_BUILD_STATUSES]);
 
 type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run' | 'drift';
 

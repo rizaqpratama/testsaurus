@@ -1,5 +1,6 @@
 'use client';
 
+import { TEST_RUN_STATUS_LABELS } from '@testsaurus/shared';
 import type { TestRunExecution, TestRunStatus } from '@/types';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -126,16 +127,18 @@ function lastCompletedResultsHint(execution: TestRunExecution | null, inFlight: 
   return inFlight && reportedRunAttempt(execution) != null;
 }
 
+const WORKFLOW_LINK_HINT = 'The GitHub run name must match this build.';
+
 function workflowLinkNotice(
   execution: TestRunExecution | null,
   effectiveStatus: TestRunStatus,
   inFlight: boolean,
 ): string | null {
   if (execution?.githubWorkflowUrl) return null;
-  if (inFlight) return 'Resolving workflow link…';
+  if (inFlight) return `Resolving workflow link… ${WORKFLOW_LINK_HINT}`;
   const dispatched = Boolean(execution?.startedAt || execution?.githubRunId);
-  const terminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'partial' || effectiveStatus === 'timed_out';
-  return dispatched && terminal ? 'Workflow link unavailable' : null;
+  const terminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'partial' || effectiveStatus === 'timed_out' || effectiveStatus === 'cancelled';
+  return dispatched && terminal ? `Workflow link unavailable. ${WORKFLOW_LINK_HINT}` : null;
 }
 
 export function AutomatedBuildStatus({
@@ -143,19 +146,18 @@ export function AutomatedBuildStatus({
   effectiveStatus,
   inFlight,
   fallbackLabel,
+  onRecoverWorkflowLink,
 }: {
   execution: TestRunExecution | null;
   effectiveStatus: TestRunStatus;
   inFlight: boolean;
   fallbackLabel: string;
+  onRecoverWorkflowLink?: () => void;
 }) {
   const label = effectiveStatus === 'pending'
     ? (execution?.githubWorkflowUrl ? 'Running on GitHub' : 'Waiting for GitHub results')
-    : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
-    : effectiveStatus === 'stopping' ? 'Stopping…'
-    : effectiveStatus === 'cancelled' ? 'Stopped'
-    : fallbackLabel;
+    : TEST_RUN_STATUS_LABELS[effectiveStatus] ?? fallbackLabel;
   const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
   const linkNotice = workflowLinkNotice(execution, effectiveStatus, inFlight);
   const statusTitle = inFlight
@@ -189,7 +191,19 @@ export function AutomatedBuildStatus({
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
       ) : linkNotice ? (
-        <span data-testid="workflow-link-status" className="text-xs text-[var(--muted-foreground)]">{linkNotice}</span>
+        <span className="inline-flex items-center gap-2">
+          <span data-testid="workflow-link-status" className="whitespace-nowrap text-xs text-[var(--muted-foreground)]">{linkNotice}</span>
+          {!inFlight && onRecoverWorkflowLink ? (
+            <button
+              type="button"
+              data-testid="workflow-link-retry"
+              onClick={onRecoverWorkflowLink}
+              className="whitespace-nowrap text-xs text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+            >
+              Retry
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   );

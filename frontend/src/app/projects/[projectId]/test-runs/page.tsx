@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Plus, X, Search } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { TEST_RUN_STATUS_LABELS, type TestRunStatus } from '@testsaurus/shared';
 import type { TestRun, TestSuite } from '@/types';
 import { testRunsApi, type TestRunFilters } from '@/lib/api/test-runs';
 import { testSuitesApi } from '@/lib/api/test-suites';
@@ -18,22 +19,23 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import TestRunList from '@/components/test-runs/TestRunList';
+import { clampedOtherPage, measuredSectionEmpty, otherSectionEmpty } from '@/components/test-runs/test-run-list-sections';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
-const STATUS_OPTIONS = [
-  { value: 'not_started', label: 'Not Started' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'created', label: 'Created' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'running', label: 'Running' },
-  { value: 'ingesting', label: 'Ingesting' },
-  { value: 'partial', label: 'Partial' },
-  { value: 'timed_out', label: 'Timed Out' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'stopping', label: 'Stopping…' },
-  { value: 'cancelled', label: 'Stopped' },
-] as const;
+const STATUS_FILTERS = [
+  'not_started',
+  'in_progress',
+  'completed',
+  'created',
+  'pending',
+  'running',
+  'ingesting',
+  'partial',
+  'timed_out',
+  'failed',
+  'stopping',
+  'cancelled',
+] as const satisfies readonly TestRunStatus[];
 
 const MODE_OPTIONS = [
   { value: 'manual', label: 'Manual' },
@@ -45,6 +47,8 @@ export default function TestRunsPage() {
   const pid = Number(projectId);
 
   const [measuredRuns, setMeasuredRuns] = useState<TestRun[]>([]);
+  const [measuredTotal, setMeasuredTotal] = useState(0);
+  const [otherTotal, setOtherTotal] = useState(0);
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -72,7 +76,15 @@ export default function TestRunsPage() {
         testRunsApi.list(pid, { ...shared, page: 1, limit: 50, membership: 'measured' }),
         testRunsApi.list(pid, { ...shared, page: f.page ?? 1, limit: 20, membership: 'other' }),
       ]);
+      const requested = f.page ?? 1;
+      const nextPage = clampedOtherPage(requested, other.meta.pages, other.meta.total);
+      if (nextPage != null && nextPage !== requested) {
+        setFilters((prev) => ({ ...prev, page: nextPage }));
+        return;
+      }
       setMeasuredRuns(measured.data);
+      setMeasuredTotal(measured.meta.total);
+      setOtherTotal(other.meta.total);
       setRuns(other.data);
       setTotal(measured.meta.total + other.meta.total);
       setPage(other.meta.page);
@@ -109,9 +121,11 @@ export default function TestRunsPage() {
     setPage(1);
   };
 
-  const hasActiveFilters = Object.values(filters).some(
-    (v) => v !== undefined && v !== null && v !== '',
+  const hasActiveFilters = Object.entries(filters).some(
+    ([key, value]) => key !== 'page' && value !== undefined && value !== null && value !== '',
   );
+  const measuredEmpty = measuredSectionEmpty(hasActiveFilters);
+  const otherEmpty = otherSectionEmpty(hasActiveFilters, measuredTotal);
 
   const handleSearch = () => {
     updateFilter('q', searchInput);
@@ -165,9 +179,9 @@ export default function TestRunsPage() {
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
-                {STATUS_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
+                {STATUS_FILTERS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {TEST_RUN_STATUS_LABELS[value]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -251,27 +265,27 @@ export default function TestRunsPage() {
       ) : (
         <>
           <section className="space-y-3" data-testid="measured-test-runs">
-            <h2 className="text-sm font-semibold text-[var(--foreground)]">Measured test runs</h2>
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">Measured test runs ({measuredTotal})</h2>
             <TestRunList
               key={`measured-${listVersion}`}
               runs={measuredRuns}
               projectId={pid}
               onDelete={(id) => setDeleteId(id)}
               onMeasurementSaved={() => { setListVersion((value) => value + 1); void load(filters, { silent: true }); }}
-              emptyTitle="No measured test runs"
-              emptyDescription="Star an automated run to keep it in this section."
+              emptyTitle={measuredEmpty.title}
+              emptyDescription={measuredEmpty.description}
             />
           </section>
           <section className="space-y-3" data-testid="other-test-runs">
-            <h2 className="text-sm font-semibold text-[var(--foreground)]">Other test runs</h2>
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">Other test runs ({otherTotal})</h2>
             <TestRunList
               key={`other-${listVersion}`}
               runs={runs}
               projectId={pid}
               onDelete={(id) => setDeleteId(id)}
               onMeasurementSaved={() => { setListVersion((value) => value + 1); void load(filters, { silent: true }); }}
-              emptyTitle={measuredRuns.length > 0 ? 'No other test runs' : 'No test runs yet'}
-              emptyDescription={measuredRuns.length > 0 ? 'Every matching run is in Measured test runs.' : 'Create your first test run to start executing tests.'}
+              emptyTitle={otherEmpty.title}
+              emptyDescription={otherEmpty.description}
             />
           </section>
           {pages > 1 && (

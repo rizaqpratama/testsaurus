@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isActiveGithubBuildStatus } from '@testsaurus/shared';
 import type { TestRunStatus } from '@/types';
 
-const IN_FLIGHT_STATUSES = new Set<TestRunStatus>(['pending', 'running', 'ingesting', 'stopping']);
 const POLL_INTERVAL_MS = 30_000;
 
 export function isAutomatedRunInFlight(status: TestRunStatus, isCurrentSelected: boolean): boolean {
-  return isCurrentSelected && IN_FLIGHT_STATUSES.has(status);
+  return isCurrentSelected && isActiveGithubBuildStatus(status);
 }
 
 export function useAutomatedRunPolling({
@@ -23,7 +23,7 @@ export function useAutomatedRunPolling({
   watchGithubRerun?: boolean;
 }) {
   useEffect(() => {
-    const shouldPoll = enabled && (IN_FLIGHT_STATUSES.has(status) || !!watchGithubRerun);
+    const shouldPoll = enabled && (isActiveGithubBuildStatus(status) || !!watchGithubRerun);
     if (!shouldPoll) return;
 
     const timer = window.setInterval(() => {

@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Star } from 'lucide-react';
+import { measurementConfirmCopy } from '@/components/test-runs/measurement-confirm';
 import { projectsApi } from '@/lib/api/projects';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
 import { cn } from '@/lib/cn';
+import { TEST_RUN_STATUS_LABELS } from '@testsaurus/shared';
 import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -19,21 +21,6 @@ function getIntegrationProvider(run: TestRun): 'github' | null {
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
   return provider === 'github' ? 'github' : null;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  created: 'Created',
-  pending: 'Pending',
-  running: 'Running',
-  ingesting: 'Ingesting',
-  partial: 'Partial',
-  timed_out: 'Timed Out',
-  failed: 'Failed',
-  stopping: 'Stopping…',
-  cancelled: 'Stopped',
-  not_started: 'Not Started',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-};
 
 const STATUS_COLORS: Record<string, string> = {
   created: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
@@ -115,12 +102,13 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
   const [measurement, setMeasurement] = useState<{ projectId: number; ids: Set<number> } | null>(null);
   const [measurementError, setMeasurementError] = useState(false);
   const [measurementRetry, setMeasurementRetry] = useState(0);
-  const [confirmRun, setConfirmRun] = useState<TestRun | null>(null);
+  const [confirmIntent, setConfirmIntent] = useState<{ run: TestRun; include: boolean } | null>(null);
   const hasAutomatedRuns = runs.some((run) => run.executionMode === 'automated');
 
   useEffect(() => {
     measurementGeneration.current++;
     pendingMeasurement.current = false;
+    setConfirmIntent(null);
     setSavingMeasurement(null);
     setMeasurementSaveError(null);
     setMeasurementSaved(false);
@@ -136,16 +124,15 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
 
   const measuredIds = measurement?.projectId === projectId ? measurement.ids : null;
 
-  async function toggleMeasurement(run: TestRun) {
-    if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current) return;
+  async function toggleMeasurement(run: TestRun, include: boolean) {
+    if (!canWriteMeasurement || pendingMeasurement.current) return;
     const generation = measurementGeneration.current;
-    const wasMeasured = measuredIds.has(run.id);
     pendingMeasurement.current = true;
     setSavingMeasurement(run.id);
     setMeasurementSaveError(null);
     setMeasurementSaved(false);
     try {
-      const response = await projectsApi.updateAutomationReportingRuns(projectId, wasMeasured ? [] : [run.id], wasMeasured ? [run.id] : []);
+      const response = await projectsApi.updateAutomationReportingRuns(projectId, include ? [run.id] : [], include ? [] : [run.id]);
       if (generation !== measurementGeneration.current) return;
       setMeasurement({ projectId, ids: new Set(response.data.map((entry) => entry.id)) });
       setMeasurementSaved(true);
@@ -193,8 +180,8 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
                     aria-busy={(!measuredIds && !measurementError) || savingMeasurement === run.id}
                     disabled={!canWriteMeasurement || !measuredIds || savingMeasurement !== null}
                     onClick={() => {
-                      if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current || confirmRun) return;
-                      setConfirmRun(run);
+                      if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current || confirmIntent) return;
+                      setConfirmIntent({ run, include: !measuredIds.has(run.id) });
                     }}
                     title={measuredIds ? measuredIds.has(run.id) ? 'Included in Test Runs Measurement' : 'Not included in Test Runs Measurement' : measurementError ? 'Measurement state unavailable' : 'Loading measurement…'}
                     className={cn('inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50', measuredIds?.has(run.id) ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--primary)]')}>
@@ -208,7 +195,7 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
                   {run.name}
                 </Link>
                 <span className={`inline-flex items-center rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
-                  {STATUS_LABELS[run.status] ?? run.status}
+                  {TEST_RUN_STATUS_LABELS[run.status] ?? run.status}
                 </span>
                 {getIntegrationProvider(run) && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border border-[var(--border-medium)] bg-[var(--surface-400)] text-[var(--muted-foreground)]">
@@ -244,22 +231,19 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
         </div>
       ))}
       <ConfirmDialog
-        open={confirmRun !== null}
-        title={confirmRun && measuredIds?.has(confirmRun.id) ? 'Remove this run from measurement?' : 'Include this run in measurement?'}
-        description={confirmRun && measuredIds?.has(confirmRun.id)
-          ? `${confirmRun.name} will stop counting toward project measurement. The dashboard recalculates daily at 00:10 UTC.`
-          : `${confirmRun?.name ?? 'This run'} will count toward project measurement. The dashboard recalculates daily at 00:10 UTC.`}
-        confirmLabel={confirmRun && measuredIds?.has(confirmRun.id) ? 'Remove' : 'Include'}
-        confirmVariant={confirmRun && measuredIds?.has(confirmRun.id) ? 'destructive' : 'default'}
+        open={confirmIntent !== null}
+        {...measurementConfirmCopy(confirmIntent?.include === true, confirmIntent?.run.name)}
         loading={savingMeasurement !== null}
         loadingLabel="Saving..."
         onConfirm={() => {
-          const run = confirmRun;
-          if (!run) return;
-          setConfirmRun(null);
-          void toggleMeasurement(run);
+          const intent = confirmIntent;
+          if (!intent || pendingMeasurement.current) return;
+          const generation = measurementGeneration.current;
+          void toggleMeasurement(intent.run, intent.include).finally(() => {
+            if (measurementGeneration.current === generation) setConfirmIntent(null);
+          });
         }}
-        onCancel={() => { if (savingMeasurement === null) setConfirmRun(null); }}
+        onCancel={() => { if (savingMeasurement === null) setConfirmIntent(null); }}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Star } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { measurementConfirmCopy } from '@/components/test-runs/measurement-confirm';
 import { projectsApi } from '@/lib/api/projects';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -23,7 +24,7 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
   const pending = useRef(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
-  const [confirmChecked, setConfirmChecked] = useState<boolean | null>(null);
+  const [pendingMeasured, setPendingMeasured] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -70,8 +71,8 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
                 aria-busy={loading || saving} aria-describedby={`${id}-help`}
                 disabled={!canWrite || loading || saving || measured === null}
                 onClick={() => {
-                  if (!canWrite || measured === null || pending.current || confirmChecked !== null) return;
-                  setConfirmChecked(!measured);
+                  if (!canWrite || measured === null || pending.current || pendingMeasured !== null) return;
+                  setPendingMeasured(!measured);
                 }}
                 className={cn(
                   'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50',
@@ -100,22 +101,16 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
         {measured === null && !loading && <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}
       </div>}
       <ConfirmDialog
-        open={confirmChecked !== null}
-        title={confirmChecked ? 'Include this run in measurement?' : 'Remove this run from measurement?'}
-        description={confirmChecked
-          ? 'This automated run will count toward project measurement. The dashboard recalculates daily at 00:10 UTC.'
-          : 'This automated run will stop counting toward project measurement. The dashboard recalculates daily at 00:10 UTC.'}
-        confirmLabel={confirmChecked ? 'Include' : 'Remove'}
-        confirmVariant={confirmChecked ? 'default' : 'destructive'}
+        open={pendingMeasured !== null}
+        {...measurementConfirmCopy(pendingMeasured === true)}
         loading={saving}
         loadingLabel="Saving..."
         onConfirm={() => {
-          const checked = confirmChecked;
-          if (checked === null) return;
-          setConfirmChecked(null);
-          void toggle(checked);
+          const checked = pendingMeasured;
+          if (checked === null || pending.current) return;
+          void toggle(checked).finally(() => setPendingMeasured(null));
         }}
-        onCancel={() => { if (!saving) setConfirmChecked(null); }}
+        onCancel={() => { if (!saving) setPendingMeasured(null); }}
       />
     </div>
   );

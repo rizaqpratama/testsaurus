@@ -12,7 +12,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -89,20 +89,9 @@ const SUB_SCENARIO_EXEC_OPTIONS: { value: ExecutionStatus; label: string; color:
   (o) => !AGGREGATE_STATUSES.has(o.value),
 );
 
-const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
-  { value: 'created', label: 'Created' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'running', label: 'Running' },
-  { value: 'ingesting', label: 'Ingesting' },
-  { value: 'partial', label: 'Partial' },
-  { value: 'timed_out', label: 'Timed Out' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'stopping', label: 'Stopping…' },
-  { value: 'cancelled', label: 'Stopped' },
-  { value: 'not_started', label: 'Not Started' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'completed', label: 'Completed' },
-];
+const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = (
+  ['created', 'pending', 'running', 'ingesting', 'partial', 'timed_out', 'failed', 'stopping', 'cancelled', 'not_started', 'in_progress', 'completed'] as const
+).map((value) => ({ value, label: TEST_RUN_STATUS_LABELS[value] }));
 
 function runStatusLabel(status: TestRunStatus): string {
   return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
@@ -1329,7 +1318,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const pollAutomatedRun = useCallback(async () => {
     try {
       const statuses = [selectedExec?.status, run.status];
-      const inFlight = statuses.some((status) => status === 'pending' || status === 'running' || status === 'ingesting' || status === 'stopping');
+      const inFlight = statuses.some((status) => status != null && isActiveGithubBuildStatus(status));
       const res = inFlight ? await testRunsApi.syncGithub(run.id) : await testRunsApi.get(run.id);
       const viewingHistorical = selectedExec != null && selectedExec.id !== res.data.currentExecutionId;
       if (!viewingHistorical) {
@@ -1350,6 +1339,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       // Transient failures are retried on the next polling interval.
     }
   }, [run.id, run.status, selectedExec]);
+
+  const recoverWorkflowLink = useCallback(async () => {
+    try {
+      const res = await testRunsApi.syncGithub(run.id);
+      const viewingHistorical = selectedExec != null && selectedExec.id !== res.data.currentExecutionId;
+      if (!viewingHistorical) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else if (selectedExec) {
+        const executionResponse = await testRunsApi.getExecution(run.id, selectedExec.id);
+        setSelectedExec(executionResponse.data);
+      }
+    } catch (error: any) {
+      showErrorToast(error?.message || 'Could not refresh the workflow link. The GitHub run name must match this build.');
+    }
+  }, [run.id, selectedExec]);
 
   const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
     const message = formatGithubDispatchScheduleLastFire(execution);
@@ -1376,7 +1381,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   }, [githubRerunWatchBaseline, selectedExec?.lastAcceptedGithubRunAttempt, watchingGithubRerun]);
 
-  const runBuildInFlight = ['pending', 'running', 'ingesting', 'stopping'].includes(run.status);
+  const runBuildInFlight = isActiveGithubBuildStatus(run.status);
   useAutomatedRunPolling({
     enabled: run.executionMode === 'automated',
     status: runBuildInFlight ? run.status : (selectedExec?.status ?? run.status),
@@ -1659,9 +1664,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
   const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
-  const anotherBuildActive = !isCurrentSelected && ['pending', 'running', 'ingesting', 'stopping'].includes(run.status);
+  const anotherBuildActive = !isCurrentSelected && isActiveGithubBuildStatus(run.status);
   const activeBuild = isCurrentSelected ? selectedExec : run.currentExecution;
-  const canStopBuild = !!activeBuild?.githubRunId && ['pending', 'running', 'ingesting', 'stopping'].includes(activeBuild.status);
+  const canStopBuild = !!activeBuild?.githubRunId && isActiveGithubBuildStatus(activeBuild.status);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   // Assignees actually present on this run — filtering by a project member who
@@ -1821,6 +1826,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 effectiveStatus={effectiveStatus}
                 inFlight={isBuildInFlight}
                 fallbackLabel={effectiveStatusOption?.label ?? effectiveStatus}
+                onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
               />
             </div>}
             {capabilities.canTriggerBuild && integrationProvider && (

@@ -58,6 +58,8 @@ describe('test run list sections', () => {
     const other = screen.getByTestId('other-test-runs');
     expect(measured.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('26 runs')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Measured test runs (1)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Other test runs (25)' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(screen.getByText('Older other')).toBeTruthy());

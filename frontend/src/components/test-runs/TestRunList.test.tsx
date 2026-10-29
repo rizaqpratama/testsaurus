@@ -62,6 +62,7 @@ describe('TestRunList', () => {
     await waitFor(() => expect(first.disabled).toBe(false));
     fireEvent.click(first);
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    expect(screen.getByTestId('confirm-dialog-confirm').textContent).toContain('Saving...');
     fireEvent.click(first); fireEvent.click(second);
     expect(updateMeasurement).toHaveBeenCalledTimes(1);
     expect(first.disabled).toBe(true); expect(second.disabled).toBe(true);

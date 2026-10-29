@@ -1,3 +1,4 @@
+import type { TestRunMembership } from '@testsaurus/shared';
 import { api, buildQueryString } from './client';
 import type {
   TestRun,
@@ -30,7 +31,7 @@ export interface TestRunFilters {
   branch?: string;
   from?: string;
   to?: string;
-  membership?: 'measured' | 'other';
+  membership?: TestRunMembership;
 }
 
 export const testRunsApi = {

@@ -65,6 +65,7 @@ describe('run measurement', () => {
     fireEvent.click(star);
     fireEvent.click(star);
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    expect(screen.getByTestId('confirm-dialog-confirm').textContent).toContain('Saving...');
     fireEvent.click(star);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(7, [12], []);

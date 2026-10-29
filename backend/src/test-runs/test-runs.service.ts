@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Optional,
   Inject,
   Logger,
@@ -41,7 +42,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent, validateTestCaseGherkinContent, ScenarioOutlineExpansionError } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
@@ -146,7 +147,6 @@ const GITHUB_CORRELATION_ATTEMPTS = 8;
 const GITHUB_RUN_LIST_PAGE_SIZE = 100;
 const GITHUB_RUN_LIST_MAX_PAGES = 3;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
-const ACTIVE_GITHUB_BUILD_STATUSES = ['pending', 'running', 'ingesting', 'stopping'] as const;
 const TEST_CASE_SNAPSHOT_RELATIONS = [
   'tags',
   'folder',
@@ -1680,7 +1680,7 @@ export class TestRunsService {
       }
       return execution;
     }
-    return this.getExecutionOrCurrent(run);
+    throw new BadRequestException('GitHub ingest requires an execution id or a GitHub run id');
   }
 
   private async assertGithubIngestProvenance(
@@ -1992,7 +1992,7 @@ export class TestRunsService {
       )`);
     }
 
-    qb.orderBy('run.createdAt', 'DESC').skip(skip).take(limit);
+    qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
     for (const run of data) {
       const current = run.executions?.[0] ?? null;
@@ -3209,25 +3209,8 @@ export class TestRunsService {
     }
   }
 
-  private isActiveGithubBuildStatus(status: string): boolean {
-    return (ACTIVE_GITHUB_BUILD_STATUSES as readonly string[]).includes(status);
-  }
-
   private activeGithubBuildMessage(execution: Pick<TestRunExecution, 'executionIndex' | 'status'>): string {
     return `A GitHub build is already active for this test run (Build #${execution.executionIndex}, ${execution.status}). Wait for it to finish before starting another.`;
-  }
-
-  /** True when this execution already owns the single GitHub build slot. */
-  private executionOccupiesGithubBuildSlot(
-    execution: TestRunExecution,
-    ignoreExecutionId?: number,
-  ): boolean {
-    if (ignoreExecutionId != null && execution.id === ignoreExecutionId) return false;
-    if (this.isActiveGithubBuildStatus(execution.status)) return true;
-    return (execution.trigger === 'github' || execution.trigger === 'scheduled')
-      && (execution.status === 'created' || execution.status === 'not_started')
-      && !execution.startedAt
-      && !execution.githubRunId;
   }
 
   private async assertGithubBuildSlotAvailable(
@@ -3236,7 +3219,7 @@ export class TestRunsService {
     ignoreExecutionId?: number,
   ): Promise<void> {
     const executions = await em.find(TestRunExecution, { where: { testRunId: runId } });
-    const blocking = executions.find((execution) => this.executionOccupiesGithubBuildSlot(execution, ignoreExecutionId));
+    const blocking = executions.find((execution) => executionOccupiesGithubBuildSlot(execution, ignoreExecutionId));
     if (blocking) throw new ConflictException(this.activeGithubBuildMessage(blocking));
   }
 
@@ -3263,7 +3246,7 @@ export class TestRunsService {
       });
       if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
       await this.assertGithubBuildSlotAvailable(em, runId, execution.id);
-      if (this.isActiveGithubBuildStatus(execution.status)) {
+      if (isActiveGithubBuildStatus(execution.status)) {
         throw new ConflictException(this.activeGithubBuildMessage(execution));
       }
       this.assertDraftExecution(execution);
@@ -3383,10 +3366,40 @@ export class TestRunsService {
     return execution.status !== 'created' && execution.status !== 'not_started';
   }
 
+  private async recoverMissingGithubWorkflowLink(
+    runId: number,
+    execution: TestRunExecution,
+    actor: AuditActor,
+  ): Promise<void> {
+    if (execution.githubRunId || !execution.startedAt) return;
+    const repoOwner = execution.githubRepoOwner?.trim();
+    const repoName = execution.githubRepoName?.trim();
+    const workflowPath = execution.githubWorkflowFile?.trim();
+    const branch = execution.branch?.trim();
+    if (!repoOwner || !repoName || !workflowPath || !branch) return;
+    const tokenOwnerId = actor.id ?? execution.githubActorUserId;
+    if (!tokenOwnerId) return;
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(tokenOwnerId);
+    } catch {
+      return;
+    }
+    if (!githubToken) return;
+    await this.correlateGithubRun(runId, execution.id, {
+      repoOwner,
+      repoName,
+      workflowPath,
+      branch,
+      githubToken,
+    }, 1);
+  }
+
   private async correlateGithubRun(
     runId: number,
     executionId: number,
-    ctx: GithubDispatchContext,
+    ctx: Pick<GithubDispatchContext, 'repoOwner' | 'repoName' | 'workflowPath' | 'branch' | 'githubToken'>,
+    attemptsOverride?: number,
   ): Promise<void> {
     try {
       const run = await this.runRepo.findOne({ where: { id: runId } });
@@ -3412,7 +3425,7 @@ export class TestRunsService {
         notBefore: execution.startedAt,
         excludeRunIds,
       };
-      const attempts = execution.status === 'pending' ? GITHUB_CORRELATION_ATTEMPTS : 1;
+      const attempts = attemptsOverride ?? (execution.status === 'pending' ? GITHUB_CORRELATION_ATTEMPTS : 1);
 
       let correlated: { id: number; html_url?: string } | null = null;
       for (let attempt = 0; attempt < attempts; attempt++) {
@@ -3464,8 +3477,7 @@ export class TestRunsService {
       const freshRun = await this.runRepo.findOne({ where: { id: runId } });
       if (freshRun) await this.persistCurrentExecutionMirror(freshRun, freshExecution);
     } catch (err) {
-      // Best-effort: ingest still resolves the execution by githubRunId sent from
-      // the workflow, or falls back to the current build.
+      // Best-effort: a later sync can look again. Ingest still requires a GitHub run id or execution id.
       this.logger.warn(
         `correlateGithubRun run#${runId} execution#${executionId} failed — ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -3581,7 +3593,7 @@ export class TestRunsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!lockedExecution) throw new NotFoundException(`Execution #${execution.id} not found for test run #${id}`);
-      if (this.isActiveGithubBuildStatus(lockedExecution.status)) {
+      if (isActiveGithubBuildStatus(lockedExecution.status)) {
         throw new ConflictException(this.activeGithubBuildMessage(lockedExecution));
       }
       lockedExecution.status = 'running';
@@ -3599,10 +3611,12 @@ export class TestRunsService {
         execution.githubRunId,
       );
     } catch (error) {
-      execution.status = previousStatus;
-      execution.finishedAt = previousFinishedAt;
-      await this.executionRepo.save(execution);
-      await this.persistCurrentExecutionMirror(run, execution);
+      // A GitHub HTTP rejection did not start the rerun, so the previous
+      // terminal status can come back. A network error may have been accepted;
+      // keep the running reservation so a retry cannot start a second one.
+      if (error instanceof HttpException) {
+        await this.restoreExecutionAfterGithubRejection(run, execution, previousStatus, previousFinishedAt);
+      }
       throw error;
     }
 
@@ -3630,7 +3644,7 @@ export class TestRunsService {
 
   private async findActiveGithubExecution(runId: number): Promise<TestRunExecution | null> {
     const executions = await this.executionRepo.find({ where: { testRunId: runId } });
-    return executions.find((execution) => this.isActiveGithubBuildStatus(execution.status)) ?? null;
+    return executions.find((execution) => isActiveGithubBuildStatus(execution.status)) ?? null;
   }
 
   /** Asks GitHub to cancel the active linked workflow run and holds the build slot until it confirms. */
@@ -3659,7 +3673,7 @@ export class TestRunsService {
           where: { id: active.id, testRunId: id },
           lock: { mode: 'pessimistic_write' },
         });
-        if (!locked || !this.isActiveGithubBuildStatus(locked.status)) {
+        if (!locked || !isActiveGithubBuildStatus(locked.status)) {
           throw new ConflictException('No GitHub build is active for this test run');
         }
         locked.status = 'stopping';
@@ -3679,11 +3693,14 @@ export class TestRunsService {
       );
     } catch (error) {
       if (previousStatus !== 'stopping') {
-        active.status = previousStatus;
-        active.finishedAt = previousFinishedAt;
-        await this.executionRepo.save(active);
         const run = await this.runRepo.findOne({ where: { id } });
-        if (run) await this.persistCurrentExecutionMirror(run, active);
+        if (run) {
+          await this.restoreExecutionAfterGithubRejection(run, active, previousStatus, previousFinishedAt);
+        } else {
+          active.status = previousStatus;
+          active.finishedAt = previousFinishedAt;
+          await this.executionRepo.save(active);
+        }
       }
       throw error;
     }
@@ -3701,6 +3718,18 @@ export class TestRunsService {
     return updated;
   }
 
+  private async restoreExecutionAfterGithubRejection(
+    run: TestRun,
+    execution: TestRunExecution,
+    previousStatus: TestRunExecution['status'],
+    previousFinishedAt: Date | null,
+  ): Promise<void> {
+    execution.status = previousStatus;
+    execution.finishedAt = previousFinishedAt;
+    await this.executionRepo.save(execution);
+    await this.persistCurrentExecutionMirror(run, execution);
+  }
+
   /**
    * Reads the linked workflow run and records a terminal cancellation without inventing case results.
    * A stop that loses the race to a finished workflow keeps that finished status instead.
@@ -3710,8 +3739,18 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
   ): Promise<TestRun> {
     const active = await this.findActiveGithubExecution(id);
-    if (!active?.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+    if (active && !active.githubRunId) {
+      await this.recoverMissingGithubWorkflowLink(id, active, actor);
       return this.findOne(id);
+    }
+    if (!active?.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+      const run = await this.findOne(id);
+      const current = run.currentExecution;
+      if (current && !current.githubRunId && current.startedAt) {
+        await this.recoverMissingGithubWorkflowLink(id, current, actor);
+        return this.findOne(id);
+      }
+      return run;
     }
     const tokenOwnerId = actor.id ?? active.githubActorUserId;
     if (!tokenOwnerId) return this.findOne(id);
@@ -3735,7 +3774,8 @@ export class TestRunsService {
       return this.findOne(id);
     }
 
-    const nextStatus = this.githubWorkflowTerminalStatus(active.status, workflow.status, workflow.conclusion);
+    const previousStatus = active.status;
+    const nextStatus = this.githubWorkflowTerminalStatus(previousStatus, workflow.status, workflow.conclusion);
     if (!nextStatus) return this.findOne(id);
 
     active.status = nextStatus;
@@ -3743,12 +3783,16 @@ export class TestRunsService {
     await this.executionRepo.save(active);
     const run = await this.runRepo.findOne({ where: { id } });
     if (run) await this.persistCurrentExecutionMirror(run, active);
-    if (nextStatus === 'cancelled' && !actor.id && run) {
-      this.auditLog?.log('TestRun', id, run.projectId, 'updated', actor, {
+    if (nextStatus === 'cancelled' && previousStatus !== 'stopping' && run) {
+      this.auditLog?.log('TestRun', id, run.projectId, 'updated', { id: null, sub: null }, {
         action: 'github_cancel_observed',
+        observedByUserId: actor.id,
         executionIndex: active.executionIndex,
         githubRunId: active.githubRunId,
       });
+    }
+    if (nextStatus === 'cancelled' && run) {
+      await this.publishCancellationCheck(run, active, githubToken);
     }
     return this.findOne(id);
   }
@@ -3757,11 +3801,11 @@ export class TestRunsService {
     current: string,
     githubStatus: string,
     conclusion: string | null,
-  ): 'cancelled' | 'completed' | 'failed' | 'timed_out' | null {
+  ): 'cancelled' | 'failed' | 'timed_out' | null {
     if (conclusion === 'cancelled') return 'cancelled';
     if (current !== 'stopping') return null;
     if (githubStatus !== 'completed') return null;
-    if (conclusion === 'success') return 'completed';
+    // Success is not a result set. Ingest is what may mark the build completed.
     if (conclusion === 'timed_out') return 'timed_out';
     if (conclusion === 'failure') return 'failed';
     return null;
@@ -3861,7 +3905,11 @@ export class TestRunsService {
       + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
     const failed = failCount > 0 || prepared.unresolvedDrift;
-    execution.status = failed ? 'failed' : 'completed';
+    const keepCancelled = execution.status === 'cancelled';
+    if (!keepCancelled) {
+      execution.status = failed ? 'failed' : 'completed';
+      execution.finishedAt = now;
+    }
     if (dto.githubRunId) {
       execution.githubRunId = dto.githubRunId;
       execution.githubWorkflowUrl = dto.githubWorkflowUrl
@@ -3874,8 +3922,13 @@ export class TestRunsService {
     execution.commit = dto.commitSha ?? execution.commit;
     execution.startedAt = execution.startedAt ?? now;
     execution.callbackReceivedAt = now;
-    execution.finishedAt = now;
-    await this.publishGithubCheck(run, execution, summary, failed ? 'failure' : 'success', prepared.githubRunAttempt);
+    await this.publishGithubCheck(
+      run,
+      execution,
+      summary,
+      keepCancelled ? 'cancelled' : (failed ? 'failure' : 'success'),
+      prepared.githubRunAttempt,
+    );
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };
@@ -4139,7 +4192,7 @@ export class TestRunsService {
     run: TestRun,
     execution: TestRunExecution,
     summary: TestRunExecutionSummary,
-    conclusion: 'success' | 'failure',
+    conclusion: 'success' | 'failure' | 'cancelled',
     githubRunAttempt?: number | null,
   ): Promise<void> {
     if (!execution?.commit) {
@@ -4204,11 +4257,44 @@ export class TestRunsService {
     }
   }
 
+  private async publishCancellationCheck(
+    run: TestRun,
+    execution: TestRunExecution,
+    token: string,
+  ): Promise<void> {
+    if (!execution.commit || !execution.githubRepoOwner || !execution.githubRepoName) return;
+    try {
+      const check = await this.createOrUpdateGithubCheck(
+        {
+          owner: execution.githubRepoOwner,
+          repo: execution.githubRepoName,
+          token,
+          headSha: execution.commit,
+        },
+        {
+          status: 'completed',
+          conclusion: 'cancelled',
+          completedAt: new Date().toISOString(),
+          detailsUrl: execution.githubWorkflowUrl ?? undefined,
+          outputTitle: `Testsaurus Run #${run.id}`,
+          outputSummary: 'Workflow was cancelled. Testsaurus did not invent scenario results.',
+        },
+        execution.githubCheckRunId ?? undefined,
+      );
+      if (check?.id) {
+        execution.githubCheckRunId = String(check.id);
+        await this.executionRepo.save(execution);
+      }
+    } catch {
+      // The build status is already cancelled. A missed check can be retried later.
+    }
+  }
+
   private async createOrUpdateGithubCheck(
     target: { owner: string; repo: string; token: string; headSha: string },
     state: {
       status: 'in_progress' | 'completed';
-      conclusion?: 'success' | 'failure';
+      conclusion?: 'success' | 'failure' | 'cancelled';
       completedAt?: string;
       detailsUrl?: string;
       outputTitle: string;

@@ -1,15 +1,12 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import type { GithubTestRunDispatchExecutionResult } from '@testsaurus/shared';
+import { ACTIVE_GITHUB_BUILD_STATUSES, parseGithubTestRunDispatchPayload, type GithubTestRunDispatchExecutionResult } from '@testsaurus/shared';
 import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
-import { parseGithubTestRunDispatchPayload } from '@testsaurus/shared';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRun } from './test-run.entity';
 import { TestRunsService } from './test-runs.service';
 import { UsersService } from '../users/users.service';
-
-const IN_FLIGHT_STATUSES = ['pending', 'running', 'ingesting', 'stopping'] as const;
 
 @Injectable()
 export class GithubTestRunDispatchExecutor implements TaskExecutor {
@@ -39,7 +36,7 @@ export class GithubTestRunDispatchExecutor implements TaskExecutor {
     const inFlightCount = await this.executionRepo.count({
       where: {
         testRunId,
-        status: In([...IN_FLIGHT_STATUSES]),
+        status: In([...ACTIVE_GITHUB_BUILD_STATUSES]),
       },
     });
     if (inFlightCount > 0) {

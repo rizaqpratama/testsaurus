@@ -1,21 +1,7 @@
 import { IsOptional, IsString, IsIn, IsInt } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TEST_RUN_MEMBERSHIPS, TEST_RUN_STATUSES, type TestRunMembership, type TestRunStatus } from '@testsaurus/shared';
 import { PaginationDto } from '../../common/dto/pagination.dto';
-
-const RUN_STATUSES = [
-  'not_started',
-  'in_progress',
-  'completed',
-  'created',
-  'pending',
-  'running',
-  'ingesting',
-  'partial',
-  'timed_out',
-  'failed',
-  'stopping',
-  'cancelled',
-] as const;
 
 export class QueryTestRunDto extends PaginationDto {
   @IsOptional()
@@ -24,8 +10,8 @@ export class QueryTestRunDto extends PaginationDto {
   testSuiteId?: number;
 
   @IsOptional()
-  @IsIn(RUN_STATUSES)
-  status?: string;
+  @IsIn(TEST_RUN_STATUSES)
+  status?: TestRunStatus;
 
   @IsOptional()
   @IsIn(['manual', 'automated'])
@@ -45,6 +31,6 @@ export class QueryTestRunDto extends PaginationDto {
 
   /** Measured runs are listed on their own, so paging Other cannot hide them. */
   @IsOptional()
-  @IsIn(['measured', 'other'])
-  membership?: 'measured' | 'other';
+  @IsIn(TEST_RUN_MEMBERSHIPS)
+  membership?: TestRunMembership;
 }

@@ -146,12 +146,12 @@ describe('Automated status pill', () => {
     expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
     expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Resolving workflow link…');
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Resolving workflow link… The GitHub run name must match this build.');
   });
 
   it('says when a finished build has no workflow link', () => {
     render(<AutomatedBuildStatus execution={{ ...execution, startedAt: '2026-01-01T00:00:00.000Z', githubWorkflowUrl: null }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
-    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Workflow link unavailable');
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Workflow link unavailable. The GitHub run name must match this build.');
     expect(screen.queryByRole('link')).toBeNull();
   });
 
