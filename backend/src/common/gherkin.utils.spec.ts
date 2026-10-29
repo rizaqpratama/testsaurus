@@ -134,7 +134,7 @@ describe('validateTestCaseGherkinContent', () => {
       expect(() => validateTestCaseGherkinContent(truncated)).toThrow(/Unclosed Doc String|looks unfinished/);
     });
 
-    it('rejects tags placed after the Examples table', () => {
+    it('accepts a legacy tag suffix after the Examples table', () => {
       const content = [
         'Scenario Outline: Webhook',
         '  Given x',
@@ -142,6 +142,30 @@ describe('validateTestCaseGherkinContent', () => {
         '    | event |',
         '    | ok |',
         '@HighPriority',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('accepts a plain scenario that ends with the next scenario tag lines', () => {
+      const content = [
+        'Scenario: View case',
+        '  Given a step',
+        '',
+        '  @ArchiveRouteCommonV2',
+        '  @P0 @TC-1578',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('rejects a tag after Examples when more Gherkin follows it', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '  @HighPriority',
+        '  And another step',
       ].join('\n');
       expect(() => validateTestCaseGherkinContent(content)).toThrow(/@HighPriority is placed after the Examples table/);
     });

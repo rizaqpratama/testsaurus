@@ -3,6 +3,26 @@
  * Used by backend scan + save and the frontend test-case form.
  */
 
+/**
+ * Drop tag-only lines that sit at the end of stored scenario content, plus the
+ * blank lines around them. Folder import used to leave the next scenario's tags
+ * there. A tag line followed by a step, table, or other Gherkin stays.
+ * Does not mutate `content`.
+ */
+export function stripTrailingDanglingTagLines(content: string): string {
+  const lines = content.split('\n');
+  let last = lines.length - 1;
+  while (last >= 0 && lines[last].trim() === '') last -= 1;
+  let removed = false;
+  while (last >= 0 && /^\s*@/.test(lines[last])) {
+    removed = true;
+    last -= 1;
+    while (last >= 0 && lines[last].trim() === '') last -= 1;
+  }
+  if (!removed) return content;
+  return lines.slice(0, last + 1).join('\n');
+}
+
 /** First 1-based line of a `@tag` placed after the Examples table (invalid Gherkin). */
 export function findMisplacedTagAfterExamplesLine(content: string): number | null {
   const lines = content.split('\n');
@@ -38,11 +58,6 @@ export function humanizeGherkinValidationMessage(message: string, content?: stri
     return trimmed;
   }
 
-  const misplacedLine = content ? findMisplacedTagAfterExamplesLine(content) : null;
-  if (misplacedLine && /unexpected end of file|#TagLine/i.test(trimmed)) {
-    return formatMisplacedTagAfterExamplesMessage(content!, misplacedLine);
-  }
-
   let body = trimmed;
   if (body.startsWith('Invalid Gherkin:')) {
     body = body.slice('Invalid Gherkin:'.length).trim();
@@ -54,42 +69,73 @@ export function humanizeGherkinValidationMessage(message: string, content?: stri
     body = body.slice('Parser errors:'.length).trim();
   }
 
-  const locationMatch = body.match(/^\((\d+):(\d+)\):\s*([\s\S]+)$/);
-  if (locationMatch) {
-    const parserLine = Number(locationMatch[1]);
-    const detail = locationMatch[3].trim();
-    const contentLine = Math.max(1, parserLine - 1);
-    return formatParserDetail(contentLine, detail);
+  const firstError = splitFirstParserError(body);
+  if (firstError) {
+    const contentLine = Math.max(1, firstError.line - 1);
+    return formatParserDetail(contentLine, firstError.detail, content);
   }
 
   if (/unexpected end of file/i.test(body)) {
-    return formatParserDetail(null, body);
+    return formatParserDetail(null, body, content);
   }
 
   return trimmed;
 }
 
-function formatParserDetail(contentLine: number | null, detail: string): string {
+/** First `(line:col):` error. Later locations must not change how this one is labeled. */
+function splitFirstParserError(body: string): { line: number; detail: string } | null {
+  const match = body.match(/^\((\d+):(\d+)\):\s*/);
+  if (!match) return null;
+  const rest = body.slice(match[0].length);
+  const nextLocation = rest.search(/\r?\n\(\d+:\d+\):/);
+  const detail = (nextLocation === -1 ? rest : rest.slice(0, nextLocation)).trim();
+  return { line: Number(match[1]), detail };
+}
+
+function quotedGotToken(detail: string): string | null {
+  const match = detail.match(/got '([^']*)'/);
+  return match ? match[1] : null;
+}
+
+function isDocStringDelimiter(got: string): boolean {
+  const token = got.trim();
+  return token === '"""' || token === '```' || token.startsWith('"""') || token.startsWith('```');
+}
+
+function formatParserDetail(contentLine: number | null, detail: string, content?: string): string {
   const linePrefix = contentLine != null ? `Line ${contentLine}: ` : '';
+  const citedLine = content && contentLine != null ? content.split('\n')[contentLine - 1] ?? '' : '';
+  const got = quotedGotToken(detail);
+  const foundTag = (got != null && /^\s*@/.test(got)) || /^\s*@/.test(citedLine);
 
   if (/unexpected end of file/i.test(detail)) {
+    if (content) {
+      const misplacedLine = findMisplacedTagAfterExamplesLine(content);
+      if (misplacedLine) return formatMisplacedTagAfterExamplesMessage(content, misplacedLine);
+    }
     return `${linePrefix}This scenario looks unfinished—the text ends before Gherkin is complete. Check for an unclosed Doc String (""" or \`\`\`), a step that was cut off, or missing lines after your last step.`;
   }
 
-  if (/expected.*#TagLine/i.test(detail) || /#TagLine/i.test(detail)) {
+  if (foundTag) {
+    if (content) {
+      const misplacedLine = findMisplacedTagAfterExamplesLine(content);
+      if (misplacedLine && (contentLine == null || contentLine === misplacedLine)) {
+        return formatMisplacedTagAfterExamplesMessage(content, misplacedLine);
+      }
+    }
     return `${linePrefix}A tag line (starting with @) is in the wrong place. Tags belong before the Scenario / Scenario Outline, or right before "Examples:"—not after steps or the Examples table.`;
   }
 
-  if (/expected.*#DocString/i.test(detail) || /doc string/i.test(detail)) {
-    return `${linePrefix}Doc String syntax is incomplete. After a step, open with """ or \`\`\` on its own line, add the body, then close with the same marker on its own line.`;
+  if (got != null && isDocStringDelimiter(got)) {
+    return `${linePrefix}A Doc String is not allowed on this line. Put """ or \`\`\` on its own line immediately after a step, and close it with the same marker.`;
   }
 
-  if (/expected.*#Examples/i.test(detail)) {
-    return `${linePrefix}Examples table syntax looks wrong. Use "Examples:" followed by a pipe table with a header row and at least one data row.`;
+  if (/inconsistent cell count within the table/i.test(detail)) {
+    return `${linePrefix}This table row has a different number of cells than the header row.`;
   }
 
-  if (/expected.*#StepLine/i.test(detail)) {
-    return `${linePrefix}A step line is missing or mis-indented. Steps must start with Given, When, Then, And, or But (usually indented under the scenario).`;
+  if (got != null) {
+    return `${linePrefix}"${got}" is not a Gherkin line. Use a step (Given, When, Then, And, But), a "|" table row, a "#" comment, or a tag on its own line.`;
   }
 
   const simplified = detail

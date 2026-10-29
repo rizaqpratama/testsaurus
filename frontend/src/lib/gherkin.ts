@@ -1,5 +1,5 @@
 import type { Tag } from '@/types';
-import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage } from '@testsaurus/shared';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage, stripTrailingDanglingTagLines } from '@testsaurus/shared';
 
 // Keys only — actual color classes live in TestCaseDetail.tsx where Tailwind can scan them.
 const STEP_KEYWORD_COLORS: Record<string, string> = {
@@ -129,13 +129,15 @@ export function findUnclosedDocString(content: string): UnclosedDocStringLocatio
  */
 export function validateGherkinContent(content: string): string | null {
   if (!content?.trim()) return null;
+  const stripped = stripTrailingDanglingTagLines(content);
+  if (!stripped.trim()) return null;
 
-  const misplacedTagLine = findMisplacedTagAfterExamplesLine(content);
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(stripped);
   if (misplacedTagLine) {
-    return formatMisplacedTagAfterExamplesMessage(content, misplacedTagLine);
+    return formatMisplacedTagAfterExamplesMessage(stripped, misplacedTagLine);
   }
 
-  const unclosed = findUnclosedDocString(content);
+  const unclosed = findUnclosedDocString(stripped);
   if (unclosed) {
     const closing = unclosed.delimiter === '"""' ? 'triple quotes' : 'triple backticks';
     return humanizeGherkinValidationMessage(
@@ -143,11 +145,11 @@ export function validateGherkinContent(content: string): string | null {
     );
   }
 
-  if (!/^\s*Scenario Outline\s*:/im.test(content)) return null;
+  if (!/^\s*Scenario Outline\s*:/im.test(stripped)) return null;
 
-  const lines = content.split('\n');
+  const lines = stripped.split('\n');
   const outlineIdx = lines.findIndex((l) => /^\s*Scenario Outline\s*:/i.test(l));
-  const docBody = docStringBodyLineIndexes(content);
+  const docBody = docStringBodyLineIndexes(stripped);
   const firstExamplesIdx = lines.findIndex(
     (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l) && !docBody.has(i),
   );
@@ -161,7 +163,7 @@ export function validateGherkinContent(content: string): string | null {
     );
   }
 
-  const compiled = compileScenarioOutline(content);
+  const compiled = compileScenarioOutline(stripped);
   if (placeholderMatch && !compiled?.length) {
     return humanizeGherkinValidationMessage(
       `Cannot save: placeholder <${placeholderMatch[1]}> requires a matching Examples column and at least one Examples row.`,
@@ -333,21 +335,45 @@ export function renameExampleColumn(
 export interface ParsedScenario {
   title: string;
   content: string;
+  /** Tag names from the lines immediately above this scenario, without the leading @. */
+  tags: string[];
 }
 
 export interface ParsedFeature {
   featureTitle: string;
+  /** Tag names from the lines immediately above Feature:, without the leading @. */
+  featureTags: string[];
   background: string | null;
   scenarios: ParsedScenario[];
+}
+
+/** Tag names on the lines immediately above `endIdx`. Stops at the first other line. */
+function extractLeadingTagNames(lines: string[], endIdx: number): string[] {
+  const tags: string[] = [];
+  for (let i = endIdx - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith('@')) {
+      const matches = trimmed.match(/@[\w.:-]+/g) ?? [];
+      tags.unshift(...matches.map((token) => token.slice(1)));
+    } else if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    } else {
+      break;
+    }
+  }
+  return tags;
 }
 
 /**
  * Parses a .feature file into its Feature title, optional Background block,
  * and individual Scenario / Scenario Outline blocks.
+ * Tag lines that precede a scenario stay on that scenario and are not copied
+ * into the previous scenario body.
  */
 export function parseFeatureFile(text: string): ParsedFeature {
   const lines = text.split('\n');
   let featureTitle = '';
+  let featureLineIdx = -1;
   let background: string | null = null;
   const scenarios: ParsedScenario[] = [];
 
@@ -361,9 +387,10 @@ export function parseFeatureFile(text: string): ParsedFeature {
   // Find Feature line
   while (i < lines.length) {
     const m = lines[i].match(/^\s*Feature\s*:\s*(.*)/i);
-    if (m) { featureTitle = m[1].trim(); i++; break; }
+    if (m) { featureTitle = m[1].trim(); featureLineIdx = i; i++; break; }
     i++;
   }
+  const featureTags = featureLineIdx >= 0 ? extractLeadingTagNames(lines, featureLineIdx) : [];
 
   // Scan for Background and Scenarios
   while (i < lines.length) {
@@ -376,11 +403,12 @@ export function parseFeatureFile(text: string): ParsedFeature {
         bgLines.push(lines[i]);
         i++;
       }
-      background = bgLines.join('\n').trim();
+      background = stripTrailingDanglingTagLines(bgLines.join('\n')).trim();
       continue;
     }
 
     if (isScenarioLine(line)) {
+      const tags = extractLeadingTagNames(lines, i);
       const titleMatch = line.match(/^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:\s*(.*)/i);
       const title = titleMatch ? titleMatch[1].trim() : 'Untitled';
       const scenarioLines: string[] = [line];
@@ -389,14 +417,15 @@ export function parseFeatureFile(text: string): ParsedFeature {
         scenarioLines.push(lines[i]);
         i++;
       }
-      scenarios.push({ title, content: scenarioLines.join('\n').trim() });
+      const content = stripTrailingDanglingTagLines(scenarioLines.join('\n')).trim();
+      scenarios.push({ title, content, tags });
       continue;
     }
 
     i++;
   }
 
-  return { featureTitle, background, scenarios };
+  return { featureTitle, featureTags, background, scenarios };
 }
 
 export interface CompiledScenario {

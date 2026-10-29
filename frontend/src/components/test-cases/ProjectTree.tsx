@@ -14,7 +14,7 @@ import { tagsApi } from '@/lib/api/tags';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
-import { TAG_COLORS } from '@/lib/tag-colors';
+import { resolveImportTag } from '@/lib/import-tags';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
 import { useFolderTestCases } from './hooks/useFolderTestCases';
@@ -96,21 +96,6 @@ function extractTagLines(lines: string[], endIdx: number): string[] {
     }
   }
   return tags;
-}
-
-function tagColor(name: string): string {
-  let hash = 0;
-  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) & 0xffffffff;
-  return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length];
-}
-
-/** Find or create a tag by name, mutating `cache` with newly created tags. */
-async function resolveTag(name: string, projectId: number, cache: Tag[]): Promise<Tag> {
-  const existing = cache.find((t) => t.name.toLowerCase() === name.toLowerCase());
-  if (existing) return existing;
-  const res = await tagsApi.create(projectId, { name, color: tagColor(name) });
-  cache.push(res.data);
-  return res.data;
 }
 
 function parseFeatureFile(rawContent: string, filename: string): ParsedFeature {
@@ -444,7 +429,7 @@ function FolderNode({
 
         // Resolve feature-level tags (inherited by all scenarios)
         const featureTagObjs = await Promise.all(
-          featureTags.map((name) => resolveTag(name, folder.projectId, tagCache)),
+          featureTags.map((name) => resolveImportTag(name, folder.projectId, tagCache)),
         );
         const featureTagIds = featureTagObjs.map((t) => t.id);
 
@@ -460,7 +445,7 @@ function FolderNode({
         for (const scenario of scenarios) {
           // Resolve scenario-level tags
           const scenarioTagObjs = await Promise.all(
-            scenario.tags.map((name) => resolveTag(name, folder.projectId, tagCache)),
+            scenario.tags.map((name) => resolveImportTag(name, folder.projectId, tagCache)),
           );
           const scenarioTagIds = scenarioTagObjs.map((t) => t.id);
 
