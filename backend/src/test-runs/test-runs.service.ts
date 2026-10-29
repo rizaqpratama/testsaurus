@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -142,8 +142,11 @@ export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'conten
 
 // A workflow run is rarely listed the instant the dispatch returns, so the
 // correlation retries instead of giving up after one look.
-const GITHUB_CORRELATION_ATTEMPTS = 4;
+const GITHUB_CORRELATION_ATTEMPTS = 8;
+const GITHUB_RUN_LIST_PAGE_SIZE = 100;
+const GITHUB_RUN_LIST_MAX_PAGES = 3;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
+const ACTIVE_GITHUB_BUILD_STATUSES = ['pending', 'running', 'ingesting', 'stopping'] as const;
 const TEST_CASE_SNAPSHOT_RELATIONS = [
   'tags',
   'folder',
@@ -1942,8 +1945,9 @@ export class TestRunsService {
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
-    const page = query?.page ?? 1;
-    const limit = query?.limit ?? 20;
+    const measuredOnly = query?.membership === 'measured';
+    const page = measuredOnly ? 1 : (query?.page ?? 1);
+    const limit = measuredOnly ? 50 : (query?.limit ?? 20);
     const skip = (page - 1) * limit;
 
     const qb = this.runRepo
@@ -1979,6 +1983,13 @@ export class TestRunsService {
       if (!isNaN(toDate.getTime())) {
         qb.andWhere('run.createdAt <= :toDate', { toDate });
       }
+    }
+    if (query?.membership === 'measured' || query?.membership === 'other') {
+      const membership = query.membership === 'measured' ? 'EXISTS' : 'NOT EXISTS';
+      qb.andWhere(`${membership} (
+        SELECT 1 FROM project_dashboard_automation_test_runs measured
+        WHERE measured."testRunId" = run.id AND measured."projectId" = run."projectId"
+      )`);
     }
 
     qb.orderBy('run.createdAt', 'DESC').skip(skip).take(limit);
@@ -2616,6 +2627,9 @@ export class TestRunsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+      if (run.executionMode === 'automated') {
+        await this.assertGithubBuildSlotAvailable(em, runId);
+      }
 
       const raw = await em
         .createQueryBuilder(TestRunExecution, 'execution')
@@ -3195,6 +3209,44 @@ export class TestRunsService {
     }
   }
 
+  private isActiveGithubBuildStatus(status: string): boolean {
+    return (ACTIVE_GITHUB_BUILD_STATUSES as readonly string[]).includes(status);
+  }
+
+  private activeGithubBuildMessage(execution: Pick<TestRunExecution, 'executionIndex' | 'status'>): string {
+    return `A GitHub build is already active for this test run (Build #${execution.executionIndex}, ${execution.status}). Wait for it to finish before starting another.`;
+  }
+
+  /** True when this execution already owns the single GitHub build slot. */
+  private executionOccupiesGithubBuildSlot(
+    execution: TestRunExecution,
+    ignoreExecutionId?: number,
+  ): boolean {
+    if (ignoreExecutionId != null && execution.id === ignoreExecutionId) return false;
+    if (this.isActiveGithubBuildStatus(execution.status)) return true;
+    return (execution.trigger === 'github' || execution.trigger === 'scheduled')
+      && (execution.status === 'created' || execution.status === 'not_started')
+      && !execution.startedAt
+      && !execution.githubRunId;
+  }
+
+  private async assertGithubBuildSlotAvailable(
+    em: EntityManager,
+    runId: number,
+    ignoreExecutionId?: number,
+  ): Promise<void> {
+    const executions = await em.find(TestRunExecution, { where: { testRunId: runId } });
+    const blocking = executions.find((execution) => this.executionOccupiesGithubBuildSlot(execution, ignoreExecutionId));
+    if (blocking) throw new ConflictException(this.activeGithubBuildMessage(blocking));
+  }
+
+  private isExecutableFailure(item: TestRunItem): boolean {
+    if (!item.tcRefId) return false;
+    if (item.executionStatus !== 'failed' && item.executionStatus !== 'error') return false;
+    if (item.parentOutlineId != null) return true;
+    return !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
+  }
+
   private async freezeExecutionForDispatch(
     runId: number,
     executionId: number,
@@ -3210,6 +3262,10 @@ export class TestRunsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+      await this.assertGithubBuildSlotAvailable(em, runId, execution.id);
+      if (this.isActiveGithubBuildStatus(execution.status)) {
+        throw new ConflictException(this.activeGithubBuildMessage(execution));
+      }
       this.assertDraftExecution(execution);
       const items = await em.find(TestRunItem, { where: { testRunExecutionId: executionId, testRunId: runId } });
       const executableCount = items.filter((item) =>
@@ -3235,6 +3291,7 @@ export class TestRunsService {
         finishedAt: null,
         callbackReceivedAt: null,
         githubActorUserId: actor.id,
+        githubDispatchAttempt: uuidv4(),
         githubRunId: null,
         githubWorkflowUrl: null,
       });
@@ -3316,6 +3373,16 @@ export class TestRunsService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  private correlationStillOwnsExecution(
+    execution: TestRunExecution,
+    captured: { startedAtMs: number; dispatchAttempt: string | null },
+  ): boolean {
+    if (execution.githubRunId) return false;
+    if (!execution.startedAt || execution.startedAt.getTime() !== captured.startedAtMs) return false;
+    if (captured.dispatchAttempt && execution.githubDispatchAttempt !== captured.dispatchAttempt) return false;
+    return execution.status !== 'created' && execution.status !== 'not_started';
+  }
+
   private async correlateGithubRun(
     runId: number,
     executionId: number,
@@ -3324,10 +3391,12 @@ export class TestRunsService {
     try {
       const run = await this.runRepo.findOne({ where: { id: runId } });
       const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!run || !execution) return;
-      // A newer dispatch may already own this execution's slot, or the ingest may
-      // have landed and finished it — either way, do not overwrite.
-      if (execution.githubRunId || execution.status !== 'pending') return;
+      if (!run || !execution?.startedAt) return;
+      const captured = {
+        startedAtMs: execution.startedAt.getTime(),
+        dispatchAttempt: execution.githubDispatchAttempt,
+      };
+      if (!this.correlationStillOwnsExecution(execution, captured)) return;
 
       const linkedExecutions = await this.executionRepo.find({
         where: { testRunId: runId, githubRunId: Not(IsNull()) },
@@ -3340,12 +3409,13 @@ export class TestRunsService {
       );
       const matchCriteria = {
         expectedDisplayTitle: this.buildGithubRunName(run, execution.executionIndex),
-        notBefore: execution.startedAt ?? new Date(0),
+        notBefore: execution.startedAt,
         excludeRunIds,
       };
+      const attempts = execution.status === 'pending' ? GITHUB_CORRELATION_ATTEMPTS : 1;
 
       let correlated: { id: number; html_url?: string } | null = null;
-      for (let attempt = 0; attempt < GITHUB_CORRELATION_ATTEMPTS; attempt++) {
+      for (let attempt = 0; attempt < attempts; attempt++) {
         if (attempt > 0) await this.wait(GITHUB_CORRELATION_DELAY_MS);
         correlated = await this.findMatchingGithubRun(
           ctx.repoOwner,
@@ -3359,15 +3429,15 @@ export class TestRunsService {
       }
 
       const freshExecution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!freshExecution) return;
-      if (freshExecution.githubRunId || freshExecution.status !== 'pending') return;
+      if (!freshExecution || !this.correlationStillOwnsExecution(freshExecution, captured)) return;
 
       if (correlated) {
         freshExecution.githubRunId = String(correlated.id);
-        freshExecution.githubWorkflowUrl = correlated.html_url ?? null;
+        freshExecution.githubWorkflowUrl = correlated.html_url
+          ?? this.buildGithubWorkflowUrl(ctx.repoOwner, ctx.repoName, String(correlated.id));
       }
 
-      if (freshExecution.commit) {
+      if (freshExecution.status === 'pending' && freshExecution.commit) {
         const check = await this.createOrUpdateGithubCheck(
           {
             owner: ctx.repoOwner,
@@ -3387,6 +3457,8 @@ export class TestRunsService {
           freshExecution.githubCheckRunId = String(check.id);
         }
       }
+
+      if (!correlated && freshExecution.status !== 'pending') return;
 
       await this.executionRepo.save(freshExecution);
       const freshRun = await this.runRepo.findOne({ where: { id: runId } });
@@ -3434,7 +3506,12 @@ export class TestRunsService {
     try {
       await this.sendGithubDispatch(run, ctx, execution.executionIndex);
     } catch (error) {
-      await this.markDispatchFailed(id, execution.id);
+      // A GitHub HTTP rejection did not start a workflow, so the slot can be
+      // released. A network error may have been accepted upstream; keep the
+      // reservation so a retry cannot dispatch a second build.
+      if (error instanceof BadRequestException) {
+        await this.markDispatchFailed(id, execution.id);
+      }
       throw error;
     }
     void this.correlateGithubRun(id, execution.id, ctx);
@@ -3480,7 +3557,7 @@ export class TestRunsService {
     if (!execution.githubRunId) {
       throw new BadRequestException('This build is not linked to a GitHub workflow run yet. Trigger a build or wait for correlation.');
     }
-    const failedCount = run.items.filter((item) => item.tcRefId && ['failed', 'error'].includes(item.executionStatus)).length;
+    const failedCount = run.items.filter((item) => this.isExecutableFailure(item)).length;
     if (!failedCount) throw new BadRequestException('No failed scenarios to retry');
     const ctx = await this.resolveGithubDispatchContext(run, actor, execution);
     const githubRun = await this.githubService.getWorkflowRun(
@@ -3493,15 +3570,42 @@ export class TestRunsService {
       throw new BadRequestException('GitHub workflow run is still in progress');
     }
     const before = snapshotTestRun(run);
-    await this.githubService.rerunFailedJobs(
-      ctx.repoOwner,
-      ctx.repoName,
-      ctx.githubToken,
-      execution.githubRunId,
-    );
+    const previousStatus = execution.status;
+    const previousFinishedAt = execution.finishedAt;
+    await this.dataSource.transaction(async (em) => {
+      const lockedRun = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!lockedRun) throw new NotFoundException(`Test run #${id} not found`);
+      await this.assertGithubBuildSlotAvailable(em, id);
+      const lockedExecution = await em.findOne(TestRunExecution, {
+        where: { id: execution.id, testRunId: id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedExecution) throw new NotFoundException(`Execution #${execution.id} not found for test run #${id}`);
+      if (this.isActiveGithubBuildStatus(lockedExecution.status)) {
+        throw new ConflictException(this.activeGithubBuildMessage(lockedExecution));
+      }
+      lockedExecution.status = 'running';
+      lockedExecution.finishedAt = null;
+      await em.save(lockedExecution);
+      execution.status = 'running';
+      execution.finishedAt = null;
+      await em.update(TestRun, id, { status: 'running', finishedAt: null });
+    });
+    try {
+      await this.githubService.rerunFailedJobs(
+        ctx.repoOwner,
+        ctx.repoName,
+        ctx.githubToken,
+        execution.githubRunId,
+      );
+    } catch (error) {
+      execution.status = previousStatus;
+      execution.finishedAt = previousFinishedAt;
+      await this.executionRepo.save(execution);
+      await this.persistCurrentExecutionMirror(run, execution);
+      throw error;
+    }
 
-    execution.status = 'running';
-    execution.finishedAt = null;
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
 
@@ -3522,6 +3626,145 @@ export class TestRunsService {
       },
     });
     return updated;
+  }
+
+  private async findActiveGithubExecution(runId: number): Promise<TestRunExecution | null> {
+    const executions = await this.executionRepo.find({ where: { testRunId: runId } });
+    return executions.find((execution) => this.isActiveGithubBuildStatus(execution.status)) ?? null;
+  }
+
+  /** Asks GitHub to cancel the active linked workflow run and holds the build slot until it confirms. */
+  async stopGithubBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestRun> {
+    const active = await this.findActiveGithubExecution(id);
+    if (!active) throw new BadRequestException('No GitHub build is active for this test run');
+    if (!active.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+      throw new BadRequestException('This build is not linked to a GitHub workflow run yet. Wait for the workflow link before stopping.');
+    }
+    if (!actor.id) throw new BadRequestException('Authenticated user is required to stop a GitHub build');
+    const githubToken = await this.usersService.resolveGithubToken(actor.id);
+    if (!githubToken) {
+      throw new BadRequestException('GitHub Personal Access Token is not configured. Set it in Settings → Integrations.');
+    }
+
+    const previousStatus = active.status;
+    const previousFinishedAt = active.finishedAt;
+    if (previousStatus !== 'stopping') {
+      await this.dataSource.transaction(async (em) => {
+        const lockedRun = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!lockedRun) throw new NotFoundException(`Test run #${id} not found`);
+        const locked = await em.findOne(TestRunExecution, {
+          where: { id: active.id, testRunId: id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!locked || !this.isActiveGithubBuildStatus(locked.status)) {
+          throw new ConflictException('No GitHub build is active for this test run');
+        }
+        locked.status = 'stopping';
+        await em.save(locked);
+        if (lockedRun.currentExecutionId === locked.id) {
+          await em.update(TestRun, id, { status: 'stopping' });
+        }
+      });
+    }
+
+    try {
+      await this.githubService.cancelWorkflowRun(
+        active.githubRepoOwner,
+        active.githubRepoName,
+        githubToken,
+        active.githubRunId,
+      );
+    } catch (error) {
+      if (previousStatus !== 'stopping') {
+        active.status = previousStatus;
+        active.finishedAt = previousFinishedAt;
+        await this.executionRepo.save(active);
+        const run = await this.runRepo.findOne({ where: { id } });
+        if (run) await this.persistCurrentExecutionMirror(run, active);
+      }
+      throw error;
+    }
+
+    const before = await this.findOne(id);
+    const updated = await this.syncGithubBuild(id, actor);
+    this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
+      action: 'github_stop',
+      before: snapshotTestRun(before),
+      after: snapshotTestRun(updated),
+      changes: computeDiff(snapshotTestRun(before), snapshotTestRun(updated)),
+      executionIndex: active.executionIndex,
+      githubRunId: active.githubRunId,
+    });
+    return updated;
+  }
+
+  /**
+   * Reads the linked workflow run and records a terminal cancellation without inventing case results.
+   * A stop that loses the race to a finished workflow keeps that finished status instead.
+   */
+  async syncGithubBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestRun> {
+    const active = await this.findActiveGithubExecution(id);
+    if (!active?.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+      return this.findOne(id);
+    }
+    const tokenOwnerId = actor.id ?? active.githubActorUserId;
+    if (!tokenOwnerId) return this.findOne(id);
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(tokenOwnerId);
+    } catch {
+      return this.findOne(id);
+    }
+    if (!githubToken) return this.findOne(id);
+
+    let workflow: { status: string; conclusion: string | null };
+    try {
+      workflow = await this.githubService.getWorkflowRun(
+        active.githubRepoOwner,
+        active.githubRepoName,
+        githubToken,
+        active.githubRunId,
+      );
+    } catch {
+      return this.findOne(id);
+    }
+
+    const nextStatus = this.githubWorkflowTerminalStatus(active.status, workflow.status, workflow.conclusion);
+    if (!nextStatus) return this.findOne(id);
+
+    active.status = nextStatus;
+    active.finishedAt = new Date();
+    await this.executionRepo.save(active);
+    const run = await this.runRepo.findOne({ where: { id } });
+    if (run) await this.persistCurrentExecutionMirror(run, active);
+    if (nextStatus === 'cancelled' && !actor.id && run) {
+      this.auditLog?.log('TestRun', id, run.projectId, 'updated', actor, {
+        action: 'github_cancel_observed',
+        executionIndex: active.executionIndex,
+        githubRunId: active.githubRunId,
+      });
+    }
+    return this.findOne(id);
+  }
+
+  private githubWorkflowTerminalStatus(
+    current: string,
+    githubStatus: string,
+    conclusion: string | null,
+  ): 'cancelled' | 'completed' | 'failed' | 'timed_out' | null {
+    if (conclusion === 'cancelled') return 'cancelled';
+    if (current !== 'stopping') return null;
+    if (githubStatus !== 'completed') return null;
+    if (conclusion === 'success') return 'completed';
+    if (conclusion === 'timed_out') return 'timed_out';
+    if (conclusion === 'failure') return 'failed';
+    return null;
   }
 
   async ingestGithubJunitFile(
@@ -4018,30 +4261,37 @@ export class TestRunsService {
       excludeRunIds: ReadonlySet<string>;
     },
   ): Promise<{ id: number; html_url?: string } | null> {
-    const res = await fetch(
-      `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
-      { headers: this.githubService.headers(token) },
-    );
-    if (!res.ok) {
-      return null;
-    }
-    const data = (await res.json()) as {
-      workflow_runs?: Array<{
-        id: number;
-        html_url?: string;
-        display_title?: string;
-        name?: string;
-        created_at?: string;
-      }>;
-    };
-    const notBeforeMs = criteria.notBefore.getTime();
-    for (const workflowRun of data.workflow_runs ?? []) {
-      const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
-      if (displayTitle !== criteria.expectedDisplayTitle) continue;
-      if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
-      const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
-      if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
-      return { id: workflowRun.id, html_url: workflowRun.html_url };
+    const notBeforeMs = Math.floor(criteria.notBefore.getTime() / 1000) * 1000;
+    for (let page = 1; page <= GITHUB_RUN_LIST_MAX_PAGES; page++) {
+      const res = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=${GITHUB_RUN_LIST_PAGE_SIZE}&page=${page}`,
+        { headers: this.githubService.headers(token) },
+      );
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        workflow_runs?: Array<{
+          id: number;
+          html_url?: string;
+          display_title?: string;
+          name?: string;
+          created_at?: string;
+        }>;
+      };
+      const workflowRuns = data.workflow_runs ?? [];
+      for (const workflowRun of workflowRuns) {
+        const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
+        if (displayTitle !== criteria.expectedDisplayTitle) continue;
+        if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
+        const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
+        if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
+        return {
+          id: workflowRun.id,
+          html_url: workflowRun.html_url
+            ?? this.buildGithubWorkflowUrl(owner, repo, String(workflowRun.id))
+            ?? undefined,
+        };
+      }
+      if (workflowRuns.length < GITHUB_RUN_LIST_PAGE_SIZE) break;
     }
     return null;
   }

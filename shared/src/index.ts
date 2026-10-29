@@ -287,6 +287,8 @@ export const TEST_RUN_STATUSES = [
   'partial',
   'timed_out',
   'failed',
+  'stopping',
+  'cancelled',
 ] as const;
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
 export type TestRunExecutionMode = 'manual' | 'automated';
@@ -395,6 +397,7 @@ export interface TestRunExecution {
   githubRepoOwner: string | null;
   githubRepoName: string | null;
   githubWorkflowFile: string | null;
+  githubDispatchAttempt?: string | null;
   githubRunId: string | null;
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;

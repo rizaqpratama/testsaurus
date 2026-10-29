@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockAddOutlineExecutionItem, mockRemoveOutlineExecutionItem, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockAddOutlineExecutionItem, mockRemoveOutlineExecutionItem, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, mockStopGithub, mockSyncGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
@@ -23,6 +23,8 @@ const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemove
   mockStartExecution: vi.fn(),
   mockDispatchGithub: vi.fn(),
   mockRerunGithub: vi.fn(),
+  mockStopGithub: vi.fn(),
+  mockSyncGithub: vi.fn(),
   navState: { search: '', pathname: '/projects/7/test-runs/1' },
 }));
 
@@ -41,6 +43,8 @@ vi.mock('@/lib/api/test-runs', () => ({
     removeOutlineExecutionItem: mockRemoveOutlineExecutionItem,
     dispatchGithub: mockDispatchGithub,
     rerunGithub: mockRerunGithub,
+    stopGithub: mockStopGithub,
+    syncGithub: mockSyncGithub,
     get: mockGet,
     listExecutions: mockListExecutions,
     getExecution: mockGetExecution,
@@ -66,7 +70,16 @@ vi.mock('./AddTestCasesModal', () => ({
 }));
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({
-  default: ({ open, onConfirm, onCancel, title, description }: any) => open ? <div><p>{title}</p><p>{description}</p><button onClick={onConfirm}>confirm</button><button onClick={onCancel}>cancel</button></div> : null,
+  default: ({ open, onConfirm, onCancel, title, description, loading, loadingLabel }: any) => open ? (
+    <div>
+      <p>{title}</p>
+      <p>{description}</p>
+      <button data-testid="confirm-dialog-confirm" onClick={onConfirm} disabled={loading}>
+        {loading ? (loadingLabel ?? 'confirm') : 'confirm'}
+      </button>
+      <button onClick={onCancel} disabled={loading}>cancel</button>
+    </div>
+  ) : null,
 }));
 
 const emptyExecutionsPage = { data: [], meta: { page: 1, limit: 5, total: 1, pages: 1, timestamp: '' } };
@@ -734,7 +747,7 @@ describe('TestRunDetail', () => {
     expect(controls.getByRole('button', { name: 'Trigger GitHub Build' })).toBeTruthy();
     expect(controls.queryByTestId('execution-badge')).toBeNull();
     expect(controls.queryByRole('status')).toBeNull();
-    expect(controls.queryByRole('link')).toBeNull();
+    expect(controls.getByTestId('settings-results-link').getAttribute('href')).toBe('/projects/7/test-runs/1');
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {
@@ -868,7 +881,117 @@ describe('TestRunDetail', () => {
     const controls = screen.getByRole('region', { name: 'Build controls' });
     expect(controls.contains(link)).toBe(true);
     expect(controls.contains(screen.getByTestId('run-status'))).toBe(true);
-    expect(controls.contains(screen.getByRole('button', { name: 'Trigger GitHub Build' }))).toBe(true);
+    const trigger = screen.getByRole('button', { name: 'Trigger GitHub Build' }) as HTMLButtonElement;
+    expect(controls.contains(trigger)).toBe(true);
+    expect(trigger.disabled).toBe(true);
+    expect(screen.getByTestId('active-build-feedback')).toBeTruthy();
+    expect((screen.getByTestId('github-stop-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('stops the linked GitHub build from the results view', async () => {
+    mockStopGithub.mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'stopping',
+        executionMode: 'automated',
+        projectId: 7,
+        items: [],
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'stopping', githubRunId: '42' }),
+      },
+    });
+    render(
+      <TestRunDetail
+        run={{
+          ...makeRun(),
+          executionMode: 'automated',
+          scopeFilter: { integrationProvider: 'github' },
+          status: 'running',
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'running', githubRunId: '42' }),
+        } as any}
+      />,
+    );
+
+    const star = screen.getByRole('button', { name: 'Is measured' });
+    const heading = screen.getByRole('heading', { name: 'Run A' });
+    expect(star.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByTestId('github-stop-btn'));
+    await waitFor(() => expect(mockStopGithub).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(screen.getByTestId('run-status').textContent).toContain('Stopping'));
+  });
+
+  it('disables trigger while viewing history if the current build is still active', async () => {
+    navState.search = 'build=3';
+    const selected = makeExecution({
+      id: 100,
+      executionIndex: 3,
+      status: 'completed',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      githubRunId: '900',
+    });
+    mockListExecutions.mockResolvedValue({ data: [selected], meta: { page: 1, limit: 5, total: 2, pages: 1, timestamp: '' } });
+    mockGetExecution.mockResolvedValue({ data: selected });
+    const automated = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'running',
+      currentExecutionId: 500,
+      currentExecution: makeExecution({ id: 500, executionIndex: 5, status: 'running' }),
+    } as any;
+    render(<TestRunDetail run={automated} />);
+
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Build #3'));
+    expect((screen.getByTestId('github-dispatch-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('active-build-feedback')).toBeTruthy();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    fireEvent.click(screen.getByTestId('github-dispatch-btn'));
+    expect(mockDispatchGithub).not.toHaveBeenCalled();
+  });
+
+  it('submits the re-run dialog once and keeps it open until GitHub accepts', async () => {
+    let resolveRerun: (value: unknown) => void = () => {};
+    mockRerunGithub.mockImplementation(() => new Promise((resolve) => { resolveRerun = resolve; }));
+    const automated = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'failed',
+      items: makeRun().items.map((item: { executionStatus: string }) => ({ ...item, executionStatus: 'failed' })),
+      currentExecution: makeExecution({
+        id: 100,
+        executionIndex: 1,
+        status: 'failed',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        githubRunId: '900',
+        commit: 'abc',
+      }),
+    } as any;
+    render(<TestRunDetail run={automated} />);
+
+    fireEvent.click(screen.getByTestId('github-rerun-btn'));
+    const confirm = screen.getByTestId('confirm-dialog-confirm');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(mockRerunGithub).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect((screen.getByTestId('confirm-dialog-confirm') as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByTestId('confirm-dialog-confirm').textContent).toContain('Re-running...');
+
+    resolveRerun({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'running',
+        executionMode: 'automated',
+        projectId: 7,
+        items: automated.items,
+        currentExecutionId: 100,
+        currentExecution: makeExecution({ id: 100, executionIndex: 1, status: 'running', githubRunId: '900' }),
+      },
+    });
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog-confirm')).toBeNull());
   });
 
   it('leaves no empty banner or plan space for a finished build', async () => {
@@ -890,7 +1013,7 @@ describe('TestRunDetail', () => {
   it('treats the execution status as authoritative when run.status lags behind', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      mockGet.mockResolvedValue({
+      mockSyncGithub.mockResolvedValue({
         data: {
           id: 1, name: 'Run A', status: 'created', executionMode: 'automated', projectId: 7, items: [],
           currentExecutionId: 101,
@@ -911,7 +1034,8 @@ describe('TestRunDetail', () => {
 
       expect(screen.getByTestId('run-status').textContent).toBe('Waiting for GitHub results');
       await vi.advanceTimersByTimeAsync(10_000);
-      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+      await waitFor(() => expect(mockSyncGithub).toHaveBeenCalledWith(1));
+      expect(mockGet).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -933,7 +1057,7 @@ describe('TestRunDetail', () => {
   it('polls while a build is in flight so the new execution tab appears without a reload', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      mockGet.mockResolvedValue({
+      mockSyncGithub.mockResolvedValue({
         data: {
           id: 1,
           name: 'Run A',
@@ -956,9 +1080,9 @@ describe('TestRunDetail', () => {
       } as any;
       render(<TestRunDetail run={dispatched} />);
 
-      expect(mockGet).not.toHaveBeenCalled();
+      expect(mockSyncGithub).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(10_000);
-      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+      await waitFor(() => expect(mockSyncGithub).toHaveBeenCalledWith(1));
 
       expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
       expect(screen.queryByTestId('build-in-flight-slot')).toBeNull();
@@ -966,9 +1090,10 @@ describe('TestRunDetail', () => {
       expect(screen.getByTestId('execution-badge').textContent).toContain('Build #2');
 
       // Settled build → polling stops.
-      const callsAfterSettle = mockGet.mock.calls.length;
+      const callsAfterSettle = mockSyncGithub.mock.calls.length;
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(mockGet.mock.calls.length).toBe(callsAfterSettle);
+      expect(mockSyncGithub.mock.calls.length).toBe(callsAfterSettle);
+      expect(mockGet).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

@@ -13,7 +13,7 @@ const TRIGGER_LABELS: Record<string, string> = {
 };
 
 // Statuses where the build itself is still moving, regardless of item counts.
-const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'in_progress']);
+const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'stopping', 'in_progress']);
 
 type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run' | 'drift';
 

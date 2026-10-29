@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import type { GithubTestRunDispatchExecutionResult } from '@testsaurus/shared';
@@ -9,7 +9,7 @@ import { TestRun } from './test-run.entity';
 import { TestRunsService } from './test-runs.service';
 import { UsersService } from '../users/users.service';
 
-const IN_FLIGHT_STATUSES = ['pending', 'running', 'ingesting'] as const;
+const IN_FLIGHT_STATUSES = ['pending', 'running', 'ingesting', 'stopping'] as const;
 
 @Injectable()
 export class GithubTestRunDispatchExecutor implements TaskExecutor {
@@ -62,7 +62,23 @@ export class GithubTestRunDispatchExecutor implements TaskExecutor {
     this.logger.log(
       `[${context.executionId}] Dispatching GitHub CI for test run #${testRunId} as user #${actorUserId}`,
     );
-    const updated = await this.testRunsService.dispatchToGithub(testRunId, actor, { trigger: 'scheduled' });
+    let updated: Awaited<ReturnType<TestRunsService['dispatchToGithub']>>;
+    try {
+      updated = await this.testRunsService.dispatchToGithub(testRunId, actor, { trigger: 'scheduled' });
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        this.logger.log(
+          `[${context.executionId}] Skipping scheduled dispatch for test run #${testRunId} — build already in flight`,
+        );
+        return {
+          skipped: true,
+          reason: 'overlapping_in_flight',
+          testRunId,
+          projectId,
+        };
+      }
+      throw error;
+    }
     const executionIndex = updated.currentExecution?.executionIndex;
 
     return {

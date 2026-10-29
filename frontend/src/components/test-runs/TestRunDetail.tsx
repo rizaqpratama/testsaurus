@@ -97,6 +97,8 @@ const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
   { value: 'partial', label: 'Partial' },
   { value: 'timed_out', label: 'Timed Out' },
   { value: 'failed', label: 'Failed' },
+  { value: 'stopping', label: 'Stopping…' },
+  { value: 'cancelled', label: 'Stopped' },
   { value: 'not_started', label: 'Not Started' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },
@@ -1230,6 +1232,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
+  const [stoppingGithub, setStoppingGithub] = useState(false);
+  const dispatchLock = useRef(false);
+  const rerunLock = useRef(false);
+  const stopLock = useRef(false);
   const [watchingGithubRerun, setWatchingGithubRerun] = useState(false);
   const [githubRerunWatchBaseline, setGithubRerunWatchBaseline] = useState<number | null>(null);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
@@ -1322,14 +1328,28 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const pollAutomatedRun = useCallback(async () => {
     try {
-      const res = await testRunsApi.get(run.id);
-      setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
+      const statuses = [selectedExec?.status, run.status];
+      const inFlight = statuses.some((status) => status === 'pending' || status === 'running' || status === 'ingesting' || status === 'stopping');
+      const res = inFlight ? await testRunsApi.syncGithub(run.id) : await testRunsApi.get(run.id);
+      const viewingHistorical = selectedExec != null && selectedExec.id !== res.data.currentExecutionId;
+      if (!viewingHistorical) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else {
+        const executionResponse = await testRunsApi.getExecution(run.id, selectedExec.id);
+        setRun((current) => ({
+          ...current,
+          status: res.data.status,
+          currentExecutionId: res.data.currentExecutionId,
+          currentExecution: res.data.currentExecution,
+        }));
+        setSelectedExec(executionResponse.data);
+      }
       setHistoryRefresh((n) => n + 1);
     } catch {
       // Transient failures are retried on the next polling interval.
     }
-  }, [run.id]);
+  }, [run.id, run.status, selectedExec]);
 
   const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
     const message = formatGithubDispatchScheduleLastFire(execution);
@@ -1356,10 +1376,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   }, [githubRerunWatchBaseline, selectedExec?.lastAcceptedGithubRunAttempt, watchingGithubRerun]);
 
+  const runBuildInFlight = ['pending', 'running', 'ingesting', 'stopping'].includes(run.status);
   useAutomatedRunPolling({
-    enabled: capabilities.canTriggerBuild,
-    status: selectedExec?.status ?? run.status,
-    isCurrentSelected,
+    enabled: run.executionMode === 'automated',
+    status: runBuildInFlight ? run.status : (selectedExec?.status ?? run.status),
     onPoll: pollAutomatedRun,
     watchGithubRerun: watchingGithubRerun && isCurrentSelected,
   });
@@ -1479,6 +1499,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleDispatchGithub = async () => {
+    if (dispatchLock.current) return;
+    dispatchLock.current = true;
     setDispatchingGithub(true);
     try {
       // The dispatch opens a new execution — previous builds stay in history.
@@ -1490,11 +1512,36 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
       await pollAutomatedRun();
     } finally {
+      dispatchLock.current = false;
       setDispatchingGithub(false);
     }
   };
 
+  const handleStopGithub = async () => {
+    if (stopLock.current) return;
+    stopLock.current = true;
+    setStoppingGithub(true);
+    try {
+      const res = await testRunsApi.stopGithub(run.id);
+      if (isCurrentSelected) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else {
+        setRun(res.data);
+      }
+      setToastMessage('Stop requested. This build stays reserved until GitHub confirms it has stopped.');
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to stop the GitHub build');
+    } finally {
+      stopLock.current = false;
+      setStoppingGithub(false);
+    }
+  };
+
   const handleRerunGithubConfirm = async () => {
+    if (rerunLock.current) return;
+    rerunLock.current = true;
     setRerunningGithub(true);
     const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
@@ -1513,12 +1560,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       void pollAutomatedRun();
       setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — only failed scenarios will be updated.`);
       setTimeout(() => setToastMessage(null), 3000);
+      setGithubRerunConfirmOpen(false);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to re-run GitHub workflow');
       await pollAutomatedRun();
     } finally {
+      rerunLock.current = false;
       setRerunningGithub(false);
-      setGithubRerunConfirmOpen(false);
     }
   };
 
@@ -1611,6 +1659,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
   const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
+  const anotherBuildActive = !isCurrentSelected && ['pending', 'running', 'ingesting', 'stopping'].includes(run.status);
+  const activeBuild = isCurrentSelected ? selectedExec : run.currentExecution;
+  const canStopBuild = !!activeBuild?.githubRunId && ['pending', 'running', 'ingesting', 'stopping'].includes(activeBuild.status);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   // Assignees actually present on this run — filtering by a project member who
@@ -1694,6 +1745,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
             <div className="flex min-w-0 max-w-full items-center gap-2">
+              {isResultsRoute && run.executionMode === 'automated' && (
+                <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
+              )}
               {editingName && run.executionMode === 'manual' ? (
                 <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
                   onBlur={handleNameBlur}
@@ -1707,9 +1761,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 >
                   {run.name}
                 </h1>
-              )}
-              {isResultsRoute && run.executionMode === 'automated' && (
-                <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
               )}
             </div>
             {run.executionMode === 'manual' && selectedExec && (
@@ -1752,6 +1803,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         {(isResultsRoute || isSettingsRoute) && run.executionMode === 'automated' && (
           <section aria-label="Build controls" className={`flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--border-medium)] bg-[var(--canvas-soft)] p-4 lg:flex-row lg:items-center ${isSettingsRoute ? 'lg:justify-end' : 'lg:justify-between'}`}>
+            {isSettingsRoute && (
+              <Link
+                href={resultsBasePath}
+                data-testid="settings-results-link"
+                className="text-xs text-[var(--primary)] underline-offset-4 hover:underline"
+              >
+                {selectedExec?.githubWorkflowUrl ? 'Open the workflow link on results' : 'Workflow link appears on the results view'}
+              </Link>
+            )}
             {!isSettingsRoute && <div className="flex min-w-0 flex-wrap items-center gap-3">
               <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
                 {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
@@ -1772,8 +1832,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 rerunningGithub={rerunningGithub}
                 onDispatchGithub={handleDispatchGithub}
                 onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
+                onStopGithub={handleStopGithub}
+                stoppingGithub={stoppingGithub}
+                canStopBuild={canStopBuild}
                 showRerun={!isSettingsRoute}
                 isCurrentSelected={isCurrentSelected}
+                buildSlotBusy={anotherBuildActive}
                 failedCount={selectExecutableItems(run.items).filter((item) => ['failed', 'error'].includes(item.executionStatus)).length}
               />
             )}
@@ -2005,8 +2069,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         title={`Re-run Build #${selectedExec?.executionIndex ?? ''}`}
         description={`This asks GitHub to re-run failed jobs for the linked workflow run of Build #${selectedExec?.executionIndex ?? ''}. Only failed/error scenarios should execute again. Existing passing results and earlier ingest history are preserved.`}
         confirmLabel="Re-run failed tests"
+        loading={rerunningGithub}
+        loadingLabel="Re-running..."
         onConfirm={handleRerunGithubConfirm}
-        onCancel={() => setGithubRerunConfirmOpen(false)}
+        onCancel={() => { if (!rerunningGithub) setGithubRerunConfirmOpen(false); }}
       />
 
       <ConfirmDialog

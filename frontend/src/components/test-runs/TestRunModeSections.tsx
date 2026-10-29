@@ -3,7 +3,7 @@
 import type { TestRunExecution, TestRunStatus } from '@/types';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
-import { ExternalLink, Play, RotateCcw } from 'lucide-react';
+import { ExternalLink, Play, RotateCcw, Square } from 'lucide-react';
 
 interface AutomatedRunActionsProps {
   effectiveStatus: TestRunStatus;
@@ -13,9 +13,14 @@ interface AutomatedRunActionsProps {
   rerunningGithub: boolean;
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
+  onStopGithub?: () => void;
+  stoppingGithub?: boolean;
+  canStopBuild?: boolean;
   showRerun?: boolean;
   failedCount?: number;
   isCurrentSelected?: boolean;
+  /** Another execution of this test run is already in flight. */
+  buildSlotBusy?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -26,33 +31,58 @@ export function AutomatedRunActions({
   rerunningGithub,
   onDispatchGithub,
   onConfirmGithubRerun,
+  onStopGithub,
+  stoppingGithub = false,
+  canStopBuild = false,
   showRerun = true,
   failedCount = 0,
   isCurrentSelected = true,
+  buildSlotBusy = false,
 }: AutomatedRunActionsProps) {
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const selectedInFlight = effectiveStatus === 'pending' || effectiveStatus === 'running' || effectiveStatus === 'ingesting' || effectiveStatus === 'stopping';
+  const slotBusy = selectedInFlight || buildSlotBusy;
   const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
+      {slotBusy && (
+        <p data-testid="active-build-feedback" className="w-full text-xs text-[var(--muted-foreground)] lg:order-last lg:text-right">
+          A GitHub build is already active for this test run. Trigger and re-run stay unavailable until it finishes.
+        </p>
+      )}
       <Button
         type="button"
         size="lg"
         variant="cta"
         onClick={onDispatchGithub}
-        disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+        disabled={githubTriggerBusy || slotBusy}
         data-testid="github-dispatch-btn"
       >
         <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
+      {slotBusy ? (
+        <Button
+          type="button"
+          size="lg"
+          variant="secondary"
+          className="border-[var(--border-medium)]"
+          onClick={onStopGithub}
+          disabled={!canStopBuild || stoppingGithub || effectiveStatus === 'stopping'}
+          title={canStopBuild ? 'Stop the active GitHub workflow run' : 'Wait until this build is linked to a workflow run'}
+          data-testid="github-stop-btn"
+        >
+          <Square className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {stoppingGithub || effectiveStatus === 'stopping' ? 'Stopping…' : 'Stop Build'}
+        </Button>
+      ) : showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
           variant="secondary"
           className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
-          disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
+          disabled={!canRetry || githubTriggerBusy || slotBusy}
           title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
           data-testid="github-rerun-btn"
         >
@@ -98,6 +128,18 @@ function lastCompletedResultsHint(execution: TestRunExecution | null, inFlight: 
   return inFlight && reportedRunAttempt(execution) != null;
 }
 
+function workflowLinkNotice(
+  execution: TestRunExecution | null,
+  effectiveStatus: TestRunStatus,
+  inFlight: boolean,
+): string | null {
+  if (execution?.githubWorkflowUrl) return null;
+  if (inFlight) return 'Resolving workflow link…';
+  const dispatched = Boolean(execution?.startedAt || execution?.githubRunId);
+  const terminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'partial' || effectiveStatus === 'timed_out';
+  return dispatched && terminal ? 'Workflow link unavailable' : null;
+}
+
 export function AutomatedBuildStatus({
   execution,
   effectiveStatus,
@@ -112,8 +154,11 @@ export function AutomatedBuildStatus({
   const label = effectiveStatus === 'pending' ? 'Waiting for GitHub results'
     : effectiveStatus === 'running' ? 'Running'
     : effectiveStatus === 'ingesting' ? 'Receiving results'
+    : effectiveStatus === 'stopping' ? 'Stopping…'
+    : effectiveStatus === 'cancelled' ? 'Stopped'
     : fallbackLabel;
   const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
+  const linkNotice = workflowLinkNotice(execution, effectiveStatus, inFlight);
   const statusTitle = inFlight
     ? lastCompletedResultsHint(execution, inFlight)
       ? 'GitHub is running again. Scenario results below stay from the last ingest until the new one lands. This page refreshes automatically.'
@@ -134,7 +179,7 @@ export function AutomatedBuildStatus({
         </span>}
         {label}
       </span>
-      {execution?.githubWorkflowUrl && (
+      {execution?.githubWorkflowUrl ? (
         <a
           href={execution.githubWorkflowUrl}
           target="_blank"
@@ -144,7 +189,9 @@ export function AutomatedBuildStatus({
           View workflow run
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
-      )}
+      ) : linkNotice ? (
+        <span data-testid="workflow-link-status" className="text-xs text-[var(--muted-foreground)]">{linkNotice}</span>
+      ) : null}
     </div>
   );
 }

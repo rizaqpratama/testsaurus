@@ -31,6 +31,8 @@ const STATUS_OPTIONS = [
   { value: 'partial', label: 'Partial' },
   { value: 'timed_out', label: 'Timed Out' },
   { value: 'failed', label: 'Failed' },
+  { value: 'stopping', label: 'Stopping…' },
+  { value: 'cancelled', label: 'Stopped' },
 ] as const;
 
 const MODE_OPTIONS = [
@@ -42,6 +44,7 @@ export default function TestRunsPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const pid = Number(projectId);
 
+  const [measuredRuns, setMeasuredRuns] = useState<TestRun[]>([]);
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -52,6 +55,7 @@ export default function TestRunsPage() {
 
   const [filters, setFilters] = useState<TestRunFilters>({});
   const [searchInput, setSearchInput] = useState('');
+  const [listVersion, setListVersion] = useState(0);
 
   const loadSuites = useCallback(async () => {
     try {
@@ -60,16 +64,21 @@ export default function TestRunsPage() {
     } catch {}
   }, [pid]);
 
-  const load = useCallback(async (f: TestRunFilters) => {
-    setLoading(true);
+  const load = useCallback(async (f: TestRunFilters, options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true);
     try {
-      const res = await testRunsApi.list(pid, { ...f, page: f.page ?? 1, limit: 20 });
-      setRuns(res.data);
-      setTotal(res.meta.total);
-      setPage(res.meta.page);
-      setPages(res.meta.pages);
+      const shared = { ...f, page: undefined };
+      const [measured, other] = await Promise.all([
+        testRunsApi.list(pid, { ...shared, page: 1, limit: 50, membership: 'measured' }),
+        testRunsApi.list(pid, { ...shared, page: f.page ?? 1, limit: 20, membership: 'other' }),
+      ]);
+      setMeasuredRuns(measured.data);
+      setRuns(other.data);
+      setTotal(measured.meta.total + other.meta.total);
+      setPage(other.meta.page);
+      setPages(other.meta.pages);
     } finally {
-      setLoading(false);
+      if (!options?.silent) setLoading(false);
     }
   }, [pid]);
 
@@ -241,7 +250,30 @@ export default function TestRunsPage() {
         <div className="flex justify-center py-16"><Spinner /></div>
       ) : (
         <>
-          <TestRunList runs={runs} projectId={pid} onDelete={(id) => setDeleteId(id)} />
+          <section className="space-y-3" data-testid="measured-test-runs">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">Measured test runs</h2>
+            <TestRunList
+              key={`measured-${listVersion}`}
+              runs={measuredRuns}
+              projectId={pid}
+              onDelete={(id) => setDeleteId(id)}
+              onMeasurementSaved={() => { setListVersion((value) => value + 1); void load(filters, { silent: true }); }}
+              emptyTitle="No measured test runs"
+              emptyDescription="Star an automated run to keep it in this section."
+            />
+          </section>
+          <section className="space-y-3" data-testid="other-test-runs">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">Other test runs</h2>
+            <TestRunList
+              key={`other-${listVersion}`}
+              runs={runs}
+              projectId={pid}
+              onDelete={(id) => setDeleteId(id)}
+              onMeasurementSaved={() => { setListVersion((value) => value + 1); void load(filters, { silent: true }); }}
+              emptyTitle={measuredRuns.length > 0 ? 'No other test runs' : 'No test runs yet'}
+              emptyDescription={measuredRuns.length > 0 ? 'Every matching run is in Measured test runs.' : 'Create your first test run to start executing tests.'}
+            />
+          </section>
           {pages > 1 && (
             <div className="flex items-center justify-center gap-2 pt-2">
               <Button

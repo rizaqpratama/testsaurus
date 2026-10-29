@@ -13,6 +13,8 @@ const RUN_STATUSES = [
   'partial',
   'timed_out',
   'failed',
+  'stopping',
+  'cancelled',
 ] as const;
 
 export class QueryTestRunDto extends PaginationDto {
@@ -40,4 +42,9 @@ export class QueryTestRunDto extends PaginationDto {
   @IsOptional()
   @IsString()
   to?: string;
+
+  /** Measured runs are listed on their own, so paging Other cannot hide them. */
+  @IsOptional()
+  @IsIn(['measured', 'other'])
+  membership?: 'measured' | 'other';
 }

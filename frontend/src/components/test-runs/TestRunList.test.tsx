@@ -41,11 +41,13 @@ describe('TestRunList', () => {
     await waitFor(() => expect((first as HTMLButtonElement).disabled).toBe(false));
     updateMeasurement.mockResolvedValueOnce({ data: [{ id: 101 }, { id: 102 }, { id: 999 }] });
     fireEvent.click(second);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => expect(second.getAttribute('aria-pressed')).toBe('true'));
     expect(first.getAttribute('aria-pressed')).toBe('true');
     expect(updateMeasurement).toHaveBeenLastCalledWith(7, [102], []);
     updateMeasurement.mockResolvedValueOnce({ data: [{ id: 102 }, { id: 999 }] });
     fireEvent.click(first);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() => expect(first.getAttribute('aria-pressed')).toBe('false'));
     expect(second.getAttribute('aria-pressed')).toBe('true');
     expect(updateMeasurement).toHaveBeenLastCalledWith(7, [], [101]);
@@ -58,7 +60,9 @@ describe('TestRunList', () => {
     const first = screen.getByRole('button', { name: 'Is measured: Nightly Regression' }) as HTMLButtonElement;
     const second = screen.getByRole('button', { name: 'Is measured: Other run' }) as HTMLButtonElement;
     await waitFor(() => expect(first.disabled).toBe(false));
-    fireEvent.click(first); fireEvent.click(first); fireEvent.click(second);
+    fireEvent.click(first);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    fireEvent.click(first); fireEvent.click(second);
     expect(updateMeasurement).toHaveBeenCalledTimes(1);
     expect(first.disabled).toBe(true); expect(second.disabled).toBe(true);
     reject(new Error('At most 50 test runs can be measured'));
@@ -85,6 +89,7 @@ describe('TestRunList', () => {
     const star = screen.getByRole('button', { name: 'Is measured: Nightly Regression' }) as HTMLButtonElement;
     await waitFor(() => expect(star.disabled).toBe(false));
     fireEvent.click(star);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     getMeasurement.mockResolvedValue({ data: [{ id: 101 }] });
     view.rerender(<TestRunList runs={[createRun()]} projectId={8} onDelete={vi.fn()} />);
     await waitFor(() => expect(star.disabled).toBe(false));
@@ -104,7 +109,9 @@ describe('TestRunList', () => {
     const unmeasured = screen.getByRole('button', { name: 'Is measured: Unmeasured automation' });
     expect(measured.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
     expect(unmeasured.querySelector('svg')?.getAttribute('fill')).toBe('none');
-    expect(screen.getByRole('link', { name: 'Nightly Regression' }).parentElement?.contains(measured)).toBe(true);
+    const nightly = screen.getByRole('link', { name: 'Nightly Regression' });
+    expect(nightly.parentElement?.contains(measured)).toBe(true);
+    expect(measured.compareDocumentPosition(nightly) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(screen.getByRole('link', { name: 'Manual checks' }).parentElement!).queryByRole('button', { name: /Is measured/ })).toBeNull();
     expect(getMeasurement).toHaveBeenCalledTimes(1);
     expect(getMeasurement).toHaveBeenCalledWith(7);

@@ -37,7 +37,7 @@ describe('GitHub build action group', () => {
     expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
   });
 
-  it.each(['running', 'ingesting'] as const)('blocks actions for a %s build', (effectiveStatus) => {
+  it.each(['pending', 'running', 'ingesting'] as const)('blocks actions for a %s build', (effectiveStatus) => {
     const props = actions({ effectiveStatus });
     render(<AutomatedRunActions {...props} />);
     for (const button of screen.getAllByRole('button')) {
@@ -46,6 +46,30 @@ describe('GitHub build action group', () => {
     }
     expect(props.onDispatchGithub).not.toHaveBeenCalled();
     expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
+    expect(screen.getByTestId('active-build-feedback')).toBeTruthy();
+  });
+
+  it('blocks both actions while another build on the run is active', () => {
+    const props = actions({ buildSlotBusy: true });
+    render(<AutomatedRunActions {...props} />);
+    for (const button of screen.getAllByRole('button')) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(props.onDispatchGithub).not.toHaveBeenCalled();
+    expect(props.onConfirmGithubRerun).not.toHaveBeenCalled();
+    expect(screen.getByTestId('active-build-feedback').textContent).toContain('already active');
+    expect((screen.getByTestId('github-stop-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('offers Stop Build for the active linked workflow run', () => {
+    const onStopGithub = vi.fn();
+    render(<AutomatedRunActions {...actions({ effectiveStatus: 'running', canStopBuild: true, onStopGithub })} />);
+    const stop = screen.getByRole('button', { name: 'Stop Build' }) as HTMLButtonElement;
+    expect(stop.disabled).toBe(false);
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+    fireEvent.click(stop);
+    expect(onStopGithub).toHaveBeenCalledOnce();
   });
 
   it.each(['dispatchingGithub', 'rerunningGithub'])('blocks duplicate requests while %s', (busy) => {
@@ -119,6 +143,13 @@ describe('Automated status pill', () => {
     expect(screen.getByRole('status').title).toContain('refreshes automatically');
     expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
     expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Resolving workflow link…');
+  });
+
+  it('says when a finished build has no workflow link', () => {
+    render(<AutomatedBuildStatus execution={{ ...execution, startedAt: '2026-01-01T00:00:00.000Z', githubWorkflowUrl: null }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByTestId('workflow-link-status').textContent).toBe('Workflow link unavailable');
     expect(screen.queryByRole('link')).toBeNull();
   });
 

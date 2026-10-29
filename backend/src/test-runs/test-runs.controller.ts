@@ -283,6 +283,24 @@ export class TestRunsController {
     });
   }
 
+  @Post('test-runs/:id/github/stop')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  stopGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.stopGithubBuild(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Post('test-runs/:id/github/sync')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  syncGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.syncGithubBuild(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
   @Post('test-runs/:id/github/rerun')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   rerunGithubBuild(
