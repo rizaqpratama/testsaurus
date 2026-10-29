@@ -47,6 +47,13 @@ describe('humanizeGherkinValidationMessage', () => {
     expect(friendly).toContain('after the Examples table');
   });
 
+  it('preserves the location and detail of multiline parser errors', () => {
+    const raw = 'Invalid Gherkin: Parser errors: (5:2): expected: #Other, got something\nmore detail';
+    expect(humanizeGherkinValidationMessage(raw)).toBe(
+      'Line 4: Gherkin syntax is invalid—expected Other, but found something\nmore detail',
+    );
+  });
+
   it('leaves actionable outline messages unchanged', () => {
     const msg = 'Cannot save: placeholder <countryId> requires a matching Examples column and at least one Examples row.';
     expect(humanizeGherkinValidationMessage(msg)).toBe(msg);
