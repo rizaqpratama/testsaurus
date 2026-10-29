@@ -21,6 +21,7 @@ COPY shared/ ./shared/
 RUN npm run build --workspace=shared
 
 COPY frontend/ ./frontend/
+COPY backend/openapi.yaml ./backend/openapi.yaml
 RUN npm run build --workspace=frontend
 
 # ---- Production stage ----

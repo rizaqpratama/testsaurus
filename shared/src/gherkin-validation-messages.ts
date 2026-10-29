@@ -54,7 +54,7 @@ export function humanizeGherkinValidationMessage(message: string, content?: stri
     body = body.slice('Parser errors:'.length).trim();
   }
 
-  const locationMatch = body.match(/^\((\d+):(\d+)\):\s*(.+)$/s);
+  const locationMatch = body.match(/^\((\d+):(\d+)\):\s*([\s\S]+)$/);
   if (locationMatch) {
     const parserLine = Number(locationMatch[1]);
     const detail = locationMatch[3].trim();
