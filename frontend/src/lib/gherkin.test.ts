@@ -418,6 +418,55 @@ Scenario: second
       expect(result.featureTitle).toBe("");
     });
 
+    it("keeps the next scenario's tags off the previous body", () => {
+      const text = `@feature
+Feature: Webhooks
+
+  @P0 @TC-1
+  Scenario: first
+    Given a step
+
+  @P0 @TC-2
+  Scenario Outline: second
+    Given <value>
+    Examples:
+      | value |
+      | one   |`;
+      const result = parseFeatureFile(text);
+      expect(result.featureTags).toEqual(["feature"]);
+      expect(result.scenarios).toHaveLength(2);
+      expect(result.scenarios[0].tags).toEqual(["P0", "TC-1"]);
+      expect(result.scenarios[0].content).not.toContain("@P0 @TC-2");
+      expect(result.scenarios[0].content).toContain("Given a step");
+      expect(result.scenarios[1].tags).toEqual(["P0", "TC-2"]);
+      expect(result.scenarios[1].title).toBe("second");
+    });
+
+    it("accepts an outline whose only problem is a trailing tag line", () => {
+      const content = [
+        "Scenario Outline: Webhook",
+        "  Given x",
+        "  Examples:",
+        "    | event |",
+        "    | ok |",
+        "@HighPriority",
+      ].join("\n");
+      expect(validateGherkinContent(content)).toBeNull();
+    });
+
+    it("still rejects a tag after Examples when a step follows", () => {
+      const content = [
+        "Scenario Outline: Webhook",
+        "  Given x",
+        "  Examples:",
+        "    | event |",
+        "    | ok |",
+        "  @HighPriority",
+        "  And another step",
+      ].join("\n");
+      expect(validateGherkinContent(content)).toMatch(/@HighPriority is placed after the Examples table/);
+    });
+
     it("handles Rule as block boundary", () => {
       const text = `Feature: Test
   Rule: first rule

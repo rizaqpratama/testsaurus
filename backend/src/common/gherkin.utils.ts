@@ -1,5 +1,5 @@
 import type { SnapshotStep } from '@testsaurus/shared';
-import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage } from '@testsaurus/shared';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage, stripTrailingDanglingTagLines } from '@testsaurus/shared';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 
@@ -207,13 +207,15 @@ function assertParsableGherkinScenario(content: string): void {
  */
 export function validateTestCaseGherkinContent(content: string): void {
   if (!content?.trim()) return;
+  const stripped = stripTrailingDanglingTagLines(content);
+  if (!stripped.trim()) return;
 
-  const misplacedTagLine = findMisplacedTagAfterExamplesLine(content);
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(stripped);
   if (misplacedTagLine) {
-    throw new ScenarioOutlineExpansionError(formatMisplacedTagAfterExamplesMessage(content, misplacedTagLine));
+    throw new ScenarioOutlineExpansionError(formatMisplacedTagAfterExamplesMessage(stripped, misplacedTagLine));
   }
 
-  const unclosed = findUnclosedDocString(content);
+  const unclosed = findUnclosedDocString(stripped);
   if (unclosed) {
     const closing = unclosed.delimiter === '"""' ? 'triple quotes' : 'triple backticks';
     throw new ScenarioOutlineExpansionError(
@@ -221,15 +223,15 @@ export function validateTestCaseGherkinContent(content: string): void {
     );
   }
 
-  const isOutline = /^\s*Scenario Outline\s*:/im.test(content);
+  const isOutline = /^\s*Scenario Outline\s*:/im.test(stripped);
   if (!isOutline) {
-    assertParsableGherkinScenario(content);
+    assertParsableGherkinScenario(stripped);
     return;
   }
 
   let document: any;
   try {
-    document = parseScenarioDocument(content);
+    document = parseScenarioDocument(stripped);
   } catch (error: any) {
     throw new ScenarioOutlineExpansionError(`Invalid Scenario Outline: ${error?.message ?? error}`);
   }
@@ -252,7 +254,7 @@ export function validateTestCaseGherkinContent(content: string): void {
     );
   }
   if (rowCount > 0 || hasPlaceholders) {
-    expandScenarioOutline(content);
+    expandScenarioOutline(stripped);
   }
 }
 
@@ -263,7 +265,7 @@ export function getTestCaseGherkinValidationMessage(content: string): string | n
     return null;
   } catch (error) {
     if (error instanceof ScenarioOutlineExpansionError) {
-      return humanizeGherkinValidationMessage(error.message, content ?? '');
+      return humanizeGherkinValidationMessage(error.message, stripTrailingDanglingTagLines(content ?? ''));
     }
     throw error;
   }
@@ -274,22 +276,12 @@ function parseScenarioDocument(content: string): any {
   // stored snapshot. They are not valid without a following scenario and are
   // already preserved separately in snapshotTags, so exclude that suffix
   // from AST parsing without mutating the immutable raw snapshot.
-  const parseLines = content.split('\n');
-  let last = parseLines.length - 1;
-  while (last >= 0 && parseLines[last].trim() === '') last -= 1;
-  let removedDanglingTags = false;
-  while (last >= 0 && /^\s*@/.test(parseLines[last])) {
-    parseLines.splice(last, 1);
-    removedDanglingTags = true;
-    last -= 1;
-    while (last >= 0 && parseLines[last].trim() === '') last -= 1;
-  }
-  if (removedDanglingTags) parseLines.splice(last + 1);
+  const stripped = stripTrailingDanglingTagLines(content);
   const parser = new Parser(
     new AstBuilder(IdGenerator.uuid()),
     new GherkinClassicTokenMatcher(),
   );
-  return parser.parse(`Feature: Test run snapshot\n${parseLines.join('\n')}`);
+  return parser.parse(`Feature: Test run snapshot\n${stripped}`);
 }
 
 function normalizedPlaceholderName(value: string): string {

@@ -19,7 +19,7 @@ import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { normalizeName } from '../common/normalize-name';
-import { validateTestCaseGherkinContent, ScenarioOutlineExpansionError, getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
+import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
 import { TestCaseTitleConflict } from '@testsaurus/shared';
@@ -151,13 +151,9 @@ export class TestCasesService {
   }
 
   private assertValidGherkinContent(content: string): void {
-    try {
-      validateTestCaseGherkinContent(content);
-    } catch (error) {
-      if (error instanceof ScenarioOutlineExpansionError) {
-        throw new BadRequestException(error.message);
-      }
-      throw error;
+    const message = getTestCaseGherkinValidationMessage(content);
+    if (message) {
+      throw new BadRequestException(message);
     }
   }
 

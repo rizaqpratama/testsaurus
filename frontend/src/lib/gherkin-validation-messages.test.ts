@@ -3,7 +3,32 @@ import {
   humanizeGherkinValidationMessage,
   findMisplacedTagAfterExamplesLine,
   formatMisplacedTagAfterExamplesMessage,
+  stripTrailingDanglingTagLines,
 } from '@testsaurus/shared';
+
+describe('stripTrailingDanglingTagLines', () => {
+  it('removes several trailing tag lines and the blanks between them', () => {
+    const input = [
+      'Given a step',
+      '',
+      '  @P0 @TC-1578',
+      '',
+      '  @delivered,-left-at-doorstep',
+    ].join('\n');
+    expect(stripTrailingDanglingTagLines(input)).toBe('Given a step');
+    expect(input).toContain('@P0 @TC-1578');
+  });
+
+  it('keeps a tag line that is followed by a step', () => {
+    const input = ['Given a step', '@HighPriority', 'When the user continues'].join('\n');
+    expect(stripTrailingDanglingTagLines(input)).toBe(input);
+  });
+
+  it('keeps a step that mentions an email', () => {
+    const input = 'And CS - Operator sees contact email "test@example.com"';
+    expect(stripTrailingDanglingTagLines(input)).toBe(input);
+  });
+});
 
 describe('findMisplacedTagAfterExamplesLine', () => {
   it('detects a tag line after the Examples table', () => {
@@ -57,5 +82,40 @@ describe('humanizeGherkinValidationMessage', () => {
   it('leaves actionable outline messages unchanged', () => {
     const msg = 'Cannot save: placeholder <countryId> requires a matching Examples column and at least one Examples row.';
     expect(humanizeGherkinValidationMessage(msg)).toBe(msg);
+  });
+
+  it('describes a non-tag token instead of calling it a tag', () => {
+    const raw = "Invalid Gherkin: Parser errors: (10:1): expected: #EOF, #TableRow, #DocStringSeparator, #StepLine, #TagLine, #ExamplesLine, #ScenarioLine, #RuleLine, #Comment, #Empty, got 'BLABLABLA'";
+    const friendly = humanizeGherkinValidationMessage(raw);
+    expect(friendly).toContain('Line 9:');
+    expect(friendly).toContain('"BLABLABLA"');
+    expect(friendly).toContain('not a Gherkin line');
+    expect(friendly).not.toContain('tag line');
+  });
+
+  it('describes a rejected doc-string marker instead of calling it a tag', () => {
+    const raw = "Invalid Gherkin: Parser errors: (11:7): expected: #EOF, #TableRow, #StepLine, #TagLine, #ExamplesLine, #ScenarioLine, #RuleLine, #Comment, #Empty, got '\"\"\"'";
+    const friendly = humanizeGherkinValidationMessage(raw);
+    expect(friendly).toContain('Line 10:');
+    expect(friendly).toContain('Doc String is not allowed');
+    expect(friendly).not.toContain('tag line');
+  });
+
+  it('keeps the tag sentence when the parser found a tag', () => {
+    const raw = "Invalid Gherkin: Parser errors: (6:1): expected: #EOF, #StepLine, #TagLine, got '@HighPriority'";
+    const friendly = humanizeGherkinValidationMessage(raw);
+    expect(friendly).toContain('tag line');
+    expect(friendly).toContain('@');
+  });
+
+  it('labels the first error when a later error mentions a tag', () => {
+    const raw = [
+      'Invalid Gherkin: Parser errors: (117:7): inconsistent cell count within the table',
+      "(12:1): expected: #TagLine, got '@nope'",
+    ].join('\n');
+    const friendly = humanizeGherkinValidationMessage(raw);
+    expect(friendly).toContain('Line 116:');
+    expect(friendly).toContain('different number of cells');
+    expect(friendly).not.toContain('tag line');
   });
 });
