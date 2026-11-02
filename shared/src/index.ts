@@ -1,5 +1,22 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
 export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
+export type {
+  AllureReportOutcome,
+  TestRunReportGenerationStatus,
+  TestRunReportScenarioMappingState,
+  TestRunReportTreeView,
+  TestRunReportStatusCounts,
+  TestRunReportOverviewGroup,
+  TestRunReportOverview,
+  TestRunReportTreeNode,
+  TestRunReportTreeResponse,
+  TestRunReportParameter,
+  TestRunReportAttachmentRef,
+  TestRunReportStep,
+  TestRunReportScenarioAttempt,
+  TestRunReportScenarioDetail,
+  TestRunReportPollStatus,
+} from './test-run-reports';
 
 export interface Project {
   id: number;
@@ -420,6 +437,8 @@ export interface TestRunIngestHistoryEntry {
 }
 
 export interface TestRunExecution {
+  /** True when this build kept an Allure zip. Older builds stay false. */
+  hasAllureSource?: boolean;
   ingestHistory?: TestRunIngestHistoryEntry[];
   lastAcceptedGithubRunAttempt?: number | null;
   acceptedIngestId?: number | null;
