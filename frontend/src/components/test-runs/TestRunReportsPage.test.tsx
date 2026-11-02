@@ -213,7 +213,15 @@ describe('TestRunReportsPage', () => {
         stop: 1000,
         durationMs: 1000,
         description: null,
-        labels: [],
+        labels: [
+          { name: 'host', value: '70593799194d' },
+          { name: 'thread', value: '145-MainThread' },
+          { name: 'framework', value: 'pytest-bdd' },
+          { name: 'feature', value: 'CS Case Detail' },
+          { name: 'tag', value: 'P0' },
+          { name: 'tag', value: 'web' },
+          { name: 'tag', value: 'case_detail' },
+        ],
         links: [],
         parameters: [],
         setup: [],
@@ -240,7 +248,12 @@ describe('TestRunReportsPage', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'POST /cases' })));
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Operator open cases page/ }));
+    expect(await screen.findByRole('button', { name: 'P0' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'web' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'case_detail' })).toBeTruthy();
+    expect(screen.queryByText(/host:/)).toBeNull();
+    expect(screen.queryByText(/pytest-bdd/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Operator open cases page/ }));
     expect(screen.getByText('NvContext(page=...)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Request' }));
     expect(await screen.findByText('POST /cases')).toBeTruthy();

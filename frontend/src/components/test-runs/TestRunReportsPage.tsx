@@ -410,7 +410,14 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                   <p className="text-sm text-[var(--muted-foreground)]">Select a scenario to inspect steps and attachments.</p>
                 )}
                 {scenario && (
-                  <ScenarioPanel scenario={scenario} projectId={projectId} runId={runId} build={build} onAttempt={(uuid) => replaceParams({ attempt: uuid, scenario: uuid })} />
+                  <ScenarioPanel
+                    scenario={scenario}
+                    projectId={projectId}
+                    runId={runId}
+                    build={build}
+                    onAttempt={(uuid) => replaceParams({ attempt: uuid, scenario: uuid })}
+                    onTag={(value) => replaceParams({ tag: value })}
+                  />
                 )}
               </div>
             </section>
@@ -423,19 +430,32 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
   );
 }
 
+function scenarioTags(labels: { name: string; value: string }[]): string[] {
+  const tags: string[] = [];
+  for (const label of labels) {
+    if (label.name !== 'tag') continue;
+    const value = label.value.trim();
+    if (value && !tags.includes(value)) tags.push(value);
+  }
+  return tags;
+}
+
 function ScenarioPanel({
   scenario,
   projectId,
   runId,
   build,
   onAttempt,
+  onTag,
 }: {
   scenario: TestRunReportScenarioDetail;
   projectId: number;
   runId: number;
   build: number;
   onAttempt: (uuid: string) => void;
+  onTag: (tag: string) => void;
 }) {
+  const tags = scenarioTags(scenario.labels);
   return (
     <div className="space-y-3 text-sm" data-testid="report-scenario">
       <div className="flex flex-wrap items-center gap-2">
@@ -443,6 +463,21 @@ function ScenarioPanel({
         <span className={cn('rounded px-1.5 py-0.5 capitalize', OUTCOME_STYLE[scenario.outcome])}>{scenario.outcome}</span>
         <span className="text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(scenario.durationMs)}</span>
       </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-[var(--muted-foreground)]">Tags</span>
+          {tags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="rounded-full border border-[var(--hairline)] bg-[var(--canvas-soft)] px-2 py-0.5 text-xs text-[var(--ink)]"
+              onClick={() => onTag(tag)}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
       {scenario.attempts.length > 1 && (
         <div className="flex flex-wrap gap-1">
           {scenario.attempts.map((a) => (
@@ -482,11 +517,6 @@ function ScenarioPanel({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Teardown</h3>
           <StepList steps={scenario.teardown} depth={0} projectId={projectId} runId={runId} />
         </section>
-      )}
-      {scenario.labels.length > 0 && (
-        <p className="text-xs text-[var(--muted-foreground)]">
-          {scenario.labels.map((label) => `${label.name}: ${label.value}`).join(' · ')}
-        </p>
       )}
       {scenario.links.length > 0 && (
         <ul className="space-y-1">
