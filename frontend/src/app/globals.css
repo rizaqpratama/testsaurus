@@ -163,6 +163,13 @@
        and keeps --chart-2 for the tint behind it. */
     --success-ink: #216b41;
 
+    /* Native Allure report outcome tokens (issue #184) */
+    --report-passed: var(--success-ink);
+    --report-failed: var(--destructive);
+    --report-broken: var(--gold);
+    --report-skipped: var(--muted-foreground);
+    --report-unknown: var(--chart-3);
+
     /* Sidebar */
     --sidebar: #f2f1ed;
     --sidebar-foreground: #26251e;
@@ -329,6 +336,12 @@
 
     /* On a dark surface the mint already reads well — keep it. */
     --success-ink: #9fc9a2;
+
+    --report-passed: var(--success-ink);
+    --report-failed: var(--destructive);
+    --report-broken: var(--gold);
+    --report-skipped: var(--muted-foreground);
+    --report-unknown: var(--chart-3);
 
     /* Sidebar (dark) */
     --sidebar: #26251e;
