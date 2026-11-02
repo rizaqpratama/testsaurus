@@ -161,8 +161,9 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
       }
       if (!params.get('build') && build != null) params.set('build', String(build));
       const href = `?${params.toString()}`;
-      if (history === 'replace') router.replace(href);
-      else router.push(href);
+      // Query updates stay on this page. The default navigation scroll jumps a long list back to the top.
+      if (history === 'replace') router.replace(href, { scroll: false });
+      else router.push(href, { scroll: false });
     },
     [router, searchParams, build],
   );
@@ -483,7 +484,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                   )}
                 </div>
               </div>
-              <div className={cn('rounded-[var(--rounded-lg)] border border-[var(--hairline)] p-4', !scenarioId && 'hidden lg:block')}>
+              <div className={cn('self-start rounded-[var(--rounded-lg)] border border-[var(--hairline)] p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto', !scenarioId && 'hidden lg:block')}>
                 {scenarioId && (
                   <button
                     type="button"
@@ -545,8 +546,8 @@ function ScenarioPanel({
   const tags = scenarioTags(scenario.labels);
   return (
     <div className="space-y-3 text-sm" data-testid="report-scenario">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold text-[var(--ink)]">{scenario.name}</h2>
+      <div className="flex flex-wrap items-start gap-2">
+        <h2 className="min-w-0 break-words text-base font-semibold text-[var(--ink)]">{scenario.name}</h2>
         <span className={cn('rounded px-1.5 py-0.5 capitalize', OUTCOME_STYLE[scenario.outcome])}>{scenario.outcome}</span>
         <span className="text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(scenario.durationMs)}</span>
       </div>
@@ -660,9 +661,9 @@ function GroupBars({
               className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] px-3 py-2 text-left text-sm hover:bg-[var(--canvas-soft)]"
               onClick={() => onOpen(group.name)}
             >
-              <span className="flex items-center justify-between gap-2">
-                <span>{group.name}</span>
-                <span className="text-[var(--muted-foreground)]">{group.counts.total}</span>
+              <span className="flex items-start justify-between gap-2">
+                <span className="min-w-0 break-words">{group.name}</span>
+                <span className="shrink-0 text-[var(--muted-foreground)]">{group.counts.total}</span>
               </span>
               <span className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--canvas-soft)]">
                 {OUTCOMES.filter((outcome) => group.counts[outcome] > 0).map((outcome) => (
@@ -763,21 +764,21 @@ function ReportTreeNodes({
                 type="button"
                 data-report-group={node.id}
                 aria-expanded={openGroups[node.id] === true}
-                className="grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-left text-sm font-medium text-[var(--ink)]"
+                className="grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-start gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-left text-sm font-medium text-[var(--ink)]"
                 onClick={() => onToggle(node.id)}
               >
-                <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: depth * 12 }}>
+                <span className="flex min-w-0 items-start gap-2" style={{ paddingLeft: depth * 12 }}>
                   <span
                     className={cn(
-                      'inline-block h-1.5 w-1.5 shrink-0 border-r border-b border-[var(--ink)]',
+                      'mt-1.5 inline-block h-1.5 w-1.5 shrink-0 border-r border-b border-[var(--ink)]',
                       openGroups[node.id] ? 'rotate-45' : '-rotate-45',
                     )}
                     aria-hidden
                   />
-                  <span className="truncate">{node.name === UNGROUPED ? 'Ungrouped' : node.name}</span>
+                  <span className="min-w-0 break-words">{node.name === UNGROUPED ? 'Ungrouped' : node.name}</span>
                 </span>
                 <span />
-                <span className="text-right text-xs font-normal text-[var(--muted-foreground)]">{node.counts?.total ?? node.children?.length ?? 0}</span>
+                <span className="pt-0.5 text-right text-xs font-normal text-[var(--muted-foreground)]">{node.counts?.total ?? node.children?.length ?? 0}</span>
               </button>
               {openGroups[node.id] && node.children && node.children.length > 0 && (
                 <ReportTreeNodes
@@ -793,16 +794,16 @@ function ReportTreeNodes({
           ) : (
             <button
               type="button"
-              className={cn(
-                'grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 px-3 py-2 text-left text-sm',
+                className={cn(
+                'grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-start gap-3 px-3 py-2 text-left text-sm',
                 scenarioId === node.scenarioUuid ? 'bg-[var(--surface-strong)]' : 'hover:bg-[var(--canvas-soft)]',
               )}
               onClick={() => onSelect(node.scenarioUuid ?? node.id)}
             >
-              <span className="min-w-0 truncate" style={{ paddingLeft: depth * 12 }}>{node.name}</span>
-              <span className="text-right text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(node.durationMs)}</span>
+              <span className="min-w-0 break-words" style={{ paddingLeft: depth * 12 }}>{node.name}</span>
+              <span className="pt-0.5 text-right text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(node.durationMs)}</span>
               {node.outcome ? (
-                <span className={cn('justify-self-end rounded px-1.5 py-0.5 text-xs capitalize', OUTCOME_STYLE[node.outcome])}>{node.outcome}</span>
+                <span className={cn('mt-0.5 justify-self-end rounded px-1.5 py-0.5 text-xs capitalize', OUTCOME_STYLE[node.outcome])}>{node.outcome}</span>
               ) : <span />}
             </button>
           )}

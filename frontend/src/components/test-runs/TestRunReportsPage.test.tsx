@@ -255,12 +255,12 @@ describe('TestRunReportsPage', () => {
     expect(screen.queryByText('Edit case from detail page')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'passed 2' }));
-    expect(nav.push).toHaveBeenCalledWith(expect.stringContaining('outcome=passed'));
+    expect(nav.push).toHaveBeenCalledWith(expect.stringContaining('outcome=passed'), { scroll: false });
 
     nav.search = 'build=3&view=behaviors&outcome=passed';
     view.rerender(<TestRunReportsPage projectId={1} runId={10} />);
     fireEvent.click(await screen.findByRole('button', { name: 'passed 2', pressed: true }));
-    expect(nav.push).toHaveBeenLastCalledWith(expect.not.stringContaining('outcome='));
+    expect(nav.push).toHaveBeenLastCalledWith(expect.not.stringContaining('outcome='), { scroll: false });
   });
 
   it('opens a linked feature and clears the search when the view changes', async () => {
