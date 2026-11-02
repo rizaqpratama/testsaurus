@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TestRunReportTreeResponse } from '@/types';
 import { testRunReportsApi } from '@/lib/api/test-run-reports';
 import TestRunReportsPage, { formatPassRate, formatReportDuration, formatScenarioDuration } from './TestRunReportsPage';
+
+const reportMeta = { timestamp: '2026-01-01T00:00:00.000Z' };
 
 const nav = vi.hoisted(() => ({ search: 'build=3&view=overview', replace: vi.fn(), push: vi.fn() }));
 
@@ -115,6 +118,7 @@ describe('TestRunReportsPage', () => {
           ...Array.from({ length: 10 }, (_, index) => ({ name: `Feature ${index + 1}`, counts })),
         ],
       },
+      meta: reportMeta,
     });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -155,6 +159,7 @@ describe('TestRunReportsPage', () => {
         suites: [],
         behaviors: [],
       },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
       data: {
@@ -186,6 +191,7 @@ describe('TestRunReportsPage', () => {
           },
         ],
       },
+      meta: reportMeta,
     });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -213,8 +219,8 @@ describe('TestRunReportsPage', () => {
       suites: [{ name: '(root)', counts }],
       behaviors: [{ name: 'CS Case Detail', counts: { ...counts, passed: 1, total: 1 } }],
     };
-    vi.mocked(testRunReportsApi.overview).mockResolvedValueOnce({ data: overviewData }).mockResolvedValueOnce({ data: overviewData });
-    const treeData = {
+    vi.mocked(testRunReportsApi.overview).mockResolvedValueOnce({ data: overviewData, meta: reportMeta }).mockResolvedValueOnce({ data: overviewData, meta: reportMeta });
+    const treeData: TestRunReportTreeResponse = {
         status: 'ready',
         view: 'behaviors',
         total: 2,
@@ -243,7 +249,7 @@ describe('TestRunReportsPage', () => {
           },
         ],
     };
-    vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({ data: treeData }).mockResolvedValueOnce({ data: treeData });
+    vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({ data: treeData, meta: reportMeta }).mockResolvedValueOnce({ data: treeData, meta: reportMeta });
 
     const view = render(<TestRunReportsPage projectId={1} runId={10} />);
     const group = await screen.findByRole('button', { name: /CS Case Detail/ });
@@ -282,6 +288,7 @@ describe('TestRunReportsPage', () => {
         suites: [],
         behaviors: [{ name: 'CS Case Detail', counts }],
       },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
       data: {
@@ -313,6 +320,7 @@ describe('TestRunReportsPage', () => {
           },
         ],
       },
+      meta: reportMeta,
     });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -326,7 +334,7 @@ describe('TestRunReportsPage', () => {
     }));
     expect(vi.mocked(testRunReportsApi.tree).mock.calls.at(-1)?.[3]).not.toHaveProperty('group');
     expect(vi.mocked(testRunReportsApi.tree).mock.calls.at(-1)?.[3]).not.toHaveProperty('limit');
-    fireEvent.click(screen.getByRole('button', { name: 'Suites', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Suites$/ }));
     const nextUrl = String(nav.push.mock.calls.at(-1)?.[0]);
     expect(nextUrl).toContain('view=suites');
     expect(nextUrl).not.toContain('q=');
@@ -352,6 +360,7 @@ describe('TestRunReportsPage', () => {
         suites: [],
         behaviors: [{ name: 'Web / Auth', counts }],
       },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
       data: {
@@ -392,6 +401,7 @@ describe('TestRunReportsPage', () => {
           },
         ],
       },
+      meta: reportMeta,
     });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -418,6 +428,7 @@ describe('TestRunReportsPage', () => {
         suites: [],
         behaviors: [],
       },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
       data: {
@@ -430,6 +441,7 @@ describe('TestRunReportsPage', () => {
         counts,
         nodes: [],
       },
+      meta: reportMeta,
     });
 
     render(<TestRunReportsPage projectId={1} runId={10} />);
@@ -455,9 +467,11 @@ describe('TestRunReportsPage', () => {
         suites: [],
         behaviors: [],
       },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
       data: { status: 'ready', view: 'suites', total: 1, filtered: 1, offset: 0, limit: 100, counts: { passed: 1, failed: 0, skipped: 0, error: 0, total: 1 }, nodes: [] },
+      meta: reportMeta,
     });
     vi.mocked(testRunReportsApi.scenario).mockResolvedValueOnce({
       data: {
@@ -504,6 +518,7 @@ describe('TestRunReportsPage', () => {
           },
         ],
       },
+      meta: reportMeta,
     });
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'POST /cases' })));
 
