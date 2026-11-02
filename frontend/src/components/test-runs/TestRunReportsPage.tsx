@@ -34,6 +34,30 @@ const VIEW_TABS: { id: TestRunReportTreeView | 'overview'; label: string }[] = [
 
 const UNGROUPED = '(root)';
 
+function preferredListView(overview: TestRunReportOverview | null): TestRunReportTreeView {
+  const named = (groups: TestRunReportOverview['suites'] | undefined) =>
+    (groups ?? []).some((group) => group.name !== UNGROUPED);
+  if (named(overview?.behaviors)) return 'behaviors';
+  if (named(overview?.suites)) return 'suites';
+  return 'suites';
+}
+
+function groupsContaining(nodes: TestRunReportTreeNode[], scenarioId: string): string[] {
+  const found: string[] = [];
+  const walk = (list: TestRunReportTreeNode[], ancestors: string[]): boolean => {
+    for (const node of list) {
+      if (node.kind === 'scenario' && (node.scenarioUuid === scenarioId || node.id === scenarioId)) {
+        found.push(...ancestors);
+        return true;
+      }
+      if (node.kind === 'group' && node.children && walk(node.children, [...ancestors, node.id])) return true;
+    }
+    return false;
+  };
+  walk(nodes, []);
+  return found;
+}
+
 /** Wall-clock span, floored: 3755s → "1h 2min". Seconds stay only under a minute. */
 export function formatReportDuration(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -93,15 +117,17 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
   const [loading, setLoading] = useState(true);
   const requestGen = useRef(0);
 
-  const replaceParams = useCallback(
-    (patch: Record<string, string | null>) => {
+  const updateParams = useCallback(
+    (patch: Record<string, string | null>, history: 'push' | 'replace' = 'push') => {
       const params = new URLSearchParams(searchParams.toString());
       for (const [key, value] of Object.entries(patch)) {
         if (value == null || value === '') params.delete(key);
         else params.set(key, value);
       }
       if (!params.get('build') && build != null) params.set('build', String(build));
-      router.replace(`?${params.toString()}`);
+      const href = `?${params.toString()}`;
+      if (history === 'replace') router.replace(href);
+      else router.push(href);
     },
     [router, searchParams, build],
   );
@@ -122,7 +148,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
           return;
         }
         if (parsed == null && currentIdx != null) {
-          replaceParams({ build: String(currentIdx) });
+          updateParams({ build: String(currentIdx) }, 'replace');
           setBuild(currentIdx);
           return;
         }
@@ -272,7 +298,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     ? 'bg-[var(--surface-strong)] text-[var(--ink)]'
                     : 'text-[var(--muted-foreground)] hover:bg-[var(--canvas-soft)]',
                 )}
-                onClick={() => replaceParams({ view: tab.id === 'overview' ? null : tab.id, scenario: null })}
+                onClick={() => updateParams({ view: tab.id === 'overview' ? null : tab.id, scenario: null })}
               >
                 {tab.label}
               </button>
@@ -295,7 +321,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                         <button
                           type="button"
                           className="flex w-full items-center justify-between gap-2 text-left"
-                          onClick={() => replaceParams({ view: 'suites', outcome: summary[o] ? o : null, scenario: null })}
+                          onClick={() => updateParams({ view: preferredListView(overview), outcome: summary[o] ? o : null, scenario: null })}
                         >
                           <span className={cn('rounded px-1.5 py-0.5 capitalize', OUTCOME_STYLE[o])}>{o}</span>
                           <span>{summary[o]}</span>
@@ -331,12 +357,12 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
               <GroupBars
                 title="Suites"
                 groups={overview?.suites ?? []}
-                onOpen={(name) => replaceParams({ view: 'suites', q: name, scenario: null })}
+                onOpen={(name) => updateParams({ view: 'suites', q: name, scenario: null })}
               />
               <GroupBars
                 title="Behaviors"
                 groups={overview?.behaviors ?? []}
-                onOpen={(name) => replaceParams({ view: 'behaviors', q: name, scenario: null })}
+                onOpen={(name) => updateParams({ view: 'behaviors', q: name, scenario: null })}
               />
             </section>
           )}
@@ -349,31 +375,39 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     className="min-w-[12rem] flex-1 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
                     placeholder="Search scenarios"
                     value={q}
-                    onChange={(e) => replaceParams({ q: e.target.value || null })}
+                    onChange={(e) => updateParams({ q: e.target.value || null }, 'replace')}
                   />
                   <input
                     className="w-28 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
                     placeholder="Tag"
                     value={tag}
                     aria-label="Filter by tag"
-                    onChange={(e) => replaceParams({ tag: e.target.value || null })}
+                    onChange={(e) => updateParams({ tag: e.target.value || null }, 'replace')}
                   />
-                  <select
-                    className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
-                    value={outcomeFilter ?? ''}
-                    aria-label="Filter by outcome"
-                    onChange={(e) => replaceParams({ outcome: e.target.value || null })}
-                  >
-                    <option value="">All outcomes</option>
-                    {OUTCOMES.map((o) => (
-                      <option key={o} value={o}>{o}</option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by outcome">
+                    {OUTCOMES.map((outcome) => {
+                      const selected = outcomeFilter === outcome;
+                      return (
+                        <button
+                          key={outcome}
+                          type="button"
+                          aria-pressed={selected}
+                          className={cn(
+                            'rounded-[var(--rounded-md)] border border-[var(--hairline)] px-2 py-1 text-xs capitalize',
+                            selected ? OUTCOME_STYLE[outcome] : 'text-[var(--muted-foreground)] hover:bg-[var(--canvas-soft)]',
+                          )}
+                          onClick={() => updateParams({ outcome: selected ? null : outcome })}
+                        >
+                          {outcome} {tree?.counts?.[outcome] ?? 0}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <select
                     className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
                     value={sort}
                     aria-label="Sort scenarios"
-                    onChange={(e) => replaceParams({ sort: e.target.value === 'name' ? null : e.target.value })}
+                    onChange={(e) => updateParams({ sort: e.target.value === 'name' ? null : e.target.value })}
                   >
                     <option value="name">Name</option>
                     <option value="outcome">Outcome</option>
@@ -392,7 +426,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                   <ReportTree
                     nodes={tree?.nodes ?? []}
                     scenarioId={scenarioId}
-                    onSelect={(uuid) => replaceParams({ scenario: uuid, attempt: null })}
+                    onSelect={(uuid) => updateParams({ scenario: uuid, attempt: null })}
                   />
                 </div>
               </div>
@@ -401,7 +435,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                   <button
                     type="button"
                     className="mb-3 text-sm text-[var(--accent)] lg:hidden"
-                    onClick={() => replaceParams({ scenario: null, attempt: null })}
+                    onClick={() => updateParams({ scenario: null, attempt: null })}
                   >
                     Back to list
                   </button>
@@ -415,8 +449,8 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     projectId={projectId}
                     runId={runId}
                     build={build}
-                    onAttempt={(uuid) => replaceParams({ attempt: uuid, scenario: uuid })}
-                    onTag={(value) => replaceParams({ tag: value })}
+                    onAttempt={(uuid) => updateParams({ attempt: uuid, scenario: uuid })}
+                    onTag={(value) => updateParams({ tag: value })}
                   />
                 )}
               </div>
@@ -560,22 +594,7 @@ function GroupBars({
   const named = groups.filter((group) => group.name !== UNGROUPED);
   const ungrouped = groups.find((group) => group.name === UNGROUPED);
   const noun = title.toLowerCase();
-
-  if (!named.length && ungrouped) {
-    return (
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
-          <button type="button" className="text-sm text-[var(--accent)]" onClick={() => onOpen('')}>
-            View all
-          </button>
-        </div>
-        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          {ungrouped.counts.total} scenarios are not grouped into {noun}.
-        </p>
-      </div>
-    );
-  }
+  if (!named.length) return null;
 
   return (
     <div>
@@ -618,12 +637,50 @@ function ReportTree({
   nodes,
   scenarioId,
   onSelect,
-  depth = 0,
 }: {
   nodes: TestRunReportTreeNode[];
   scenarioId: string | null;
   onSelect: (uuid: string) => void;
-  depth?: number;
+}) {
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!scenarioId) return;
+    const groupIds = groupsContaining(nodes, scenarioId);
+    if (!groupIds.length) return;
+    setOpenGroups((current) => {
+      if (groupIds.every((id) => current[id])) return current;
+      const next = { ...current };
+      for (const id of groupIds) next[id] = true;
+      return next;
+    });
+  }, [scenarioId, nodes]);
+
+  return (
+    <ReportTreeNodes
+      nodes={nodes}
+      scenarioId={scenarioId}
+      onSelect={onSelect}
+      depth={0}
+      openGroups={openGroups}
+      onToggle={(id) => setOpenGroups((current) => ({ ...current, [id]: !current[id] }))}
+    />
+  );
+}
+
+function ReportTreeNodes({
+  nodes,
+  scenarioId,
+  onSelect,
+  depth,
+  openGroups,
+  onToggle,
+}: {
+  nodes: TestRunReportTreeNode[];
+  scenarioId: string | null;
+  onSelect: (uuid: string) => void;
+  depth: number;
+  openGroups: Record<string, boolean>;
+  onToggle: (id: string) => void;
 }) {
   const visible = depth === 0 && nodes.length === 1 && nodes[0]?.kind === 'group' && nodes[0].name === UNGROUPED
     ? nodes[0].children ?? []
@@ -635,15 +692,34 @@ function ReportTree({
         <li key={node.id} className="border-b border-[var(--hairline)] last:border-b-0">
           {node.kind === 'group' ? (
             <div>
-              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-sm font-medium text-[var(--ink)]">
-                <span className="min-w-0 truncate" style={{ paddingLeft: depth * 12 }}>{node.name === UNGROUPED ? 'Ungrouped' : node.name}</span>
+              <button
+                type="button"
+                aria-expanded={openGroups[node.id] === true}
+                className="grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-left text-sm font-medium text-[var(--ink)]"
+                onClick={() => onToggle(node.id)}
+              >
+                <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: depth * 12 }}>
+                  <span
+                    className={cn(
+                      'inline-block h-1.5 w-1.5 shrink-0 border-r border-b border-[var(--ink)]',
+                      openGroups[node.id] ? 'rotate-45' : '-rotate-45',
+                    )}
+                    aria-hidden
+                  />
+                  <span className="truncate">{node.name === UNGROUPED ? 'Ungrouped' : node.name}</span>
+                </span>
                 <span />
-                {node.counts ? (
-                  <span className="text-right text-xs font-normal text-[var(--muted-foreground)]">{node.counts.total}</span>
-                ) : <span />}
-              </div>
-              {node.children && node.children.length > 0 && (
-                <ReportTree nodes={node.children} scenarioId={scenarioId} onSelect={onSelect} depth={depth + 1} />
+                <span className="text-right text-xs font-normal text-[var(--muted-foreground)]">{node.counts?.total ?? node.children?.length ?? 0}</span>
+              </button>
+              {openGroups[node.id] && node.children && node.children.length > 0 && (
+                <ReportTreeNodes
+                  nodes={node.children}
+                  scenarioId={scenarioId}
+                  onSelect={onSelect}
+                  depth={depth + 1}
+                  openGroups={openGroups}
+                  onToggle={onToggle}
+                />
               )}
             </div>
           ) : (

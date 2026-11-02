@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testRunReportsApi } from '@/lib/api/test-run-reports';
 import TestRunReportsPage, { formatReportDuration, formatScenarioDuration } from './TestRunReportsPage';
 
-const nav = vi.hoisted(() => ({ search: 'build=3&view=overview' }));
+const nav = vi.hoisted(() => ({ search: 'build=3&view=overview', replace: vi.fn(), push: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: nav.push, refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
@@ -49,6 +49,8 @@ vi.mock('@/lib/api/test-run-reports', () => ({
 afterEach(() => {
   cleanup();
   nav.search = 'build=3&view=overview';
+  nav.replace.mockClear();
+  nav.push.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -107,7 +109,8 @@ describe('TestRunReportsPage', () => {
     expect(await screen.findByText('Duration: 1h 2min')).toBeTruthy();
     expect(screen.queryByText(/Commit/)).toBeNull();
     expect(screen.queryByText('(root)')).toBeNull();
-    expect(screen.getByText('66 scenarios are not grouped into suites.')).toBeTruthy();
+    expect(screen.queryByText(/not grouped into suites/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Suites' })).toBeNull();
     expect(screen.getByText('CS Case Detail')).toBeTruthy();
   });
 
@@ -146,6 +149,7 @@ describe('TestRunReportsPage', () => {
         filtered: 2,
         offset: 0,
         limit: 100,
+        counts: { passed: 2, failed: 0, skipped: 0, error: 0, total: 2 },
         nodes: [
           {
             id: 'a',
@@ -176,6 +180,74 @@ describe('TestRunReportsPage', () => {
     expect(row.parentElement?.className).toContain('border-b');
   });
 
+  it('collapses behavior groups and filters the list from the status counts', async () => {
+    nav.search = 'build=3&view=behaviors';
+    const counts = { passed: 2, failed: 0, skipped: 0, error: 0, total: 2 };
+    const overviewData = {
+      status: 'ready' as const,
+      generationId: 'gen',
+      revision: 1,
+      diagnostic: null,
+      summary: counts,
+      durationMs: null,
+      startedAt: null,
+      finishedAt: null,
+      execution: { executionIndex: 3, executionId: 2, workflowName: null, branch: null, commit: null, trigger: 'github' as const },
+      environment: null,
+      executor: null,
+      suites: [{ name: '(root)', counts }],
+      behaviors: [{ name: 'CS Case Detail', counts: { ...counts, passed: 1, total: 1 } }],
+    };
+    vi.mocked(testRunReportsApi.overview).mockResolvedValueOnce({ data: overviewData }).mockResolvedValueOnce({ data: overviewData });
+    const treeData = {
+        status: 'ready',
+        view: 'behaviors',
+        total: 2,
+        filtered: 2,
+        offset: 0,
+        limit: 100,
+        counts,
+        nodes: [
+          {
+            id: 'feature',
+            kind: 'group',
+            name: 'CS Case Detail',
+            path: [],
+            counts: { passed: 1, failed: 0, skipped: 0, error: 0, total: 1 },
+            children: [
+              {
+                id: 'case-1',
+                kind: 'scenario',
+                name: 'Edit case from detail page',
+                path: ['CS Case Detail'],
+                outcome: 'passed',
+                durationMs: 7678,
+                scenarioUuid: 'case-1',
+              },
+            ],
+          },
+        ],
+    };
+    vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({ data: treeData }).mockResolvedValueOnce({ data: treeData });
+
+    const view = render(<TestRunReportsPage projectId={1} runId={10} />);
+    const group = await screen.findByRole('button', { name: /CS Case Detail/ });
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Edit case from detail page')).toBeNull();
+    fireEvent.click(group);
+    expect(screen.getByText('Edit case from detail page')).toBeTruthy();
+    fireEvent.click(group);
+    expect(screen.queryByText('Edit case from detail page')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'passed 2' }));
+    expect(nav.push).toHaveBeenCalledWith(expect.stringContaining('outcome=passed'));
+
+    nav.search = 'build=3&view=behaviors&outcome=passed';
+    view.rerender(<TestRunReportsPage projectId={1} runId={10} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'passed 2', pressed: true }));
+    expect(nav.push).toHaveBeenLastCalledWith(expect.not.stringContaining('outcome='));
+  });
+
   it('expands a step to its log and opens a text attachment on the page', async () => {
     nav.search = 'build=3&view=suites&scenario=case-1';
     const counts = { passed: 1, failed: 0, skipped: 0, error: 0, total: 1 };
@@ -197,7 +269,7 @@ describe('TestRunReportsPage', () => {
       },
     });
     vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
-      data: { status: 'ready', view: 'suites', total: 1, filtered: 1, offset: 0, limit: 100, nodes: [] },
+      data: { status: 'ready', view: 'suites', total: 1, filtered: 1, offset: 0, limit: 100, counts: { passed: 1, failed: 0, skipped: 0, error: 0, total: 1 }, nodes: [] },
     });
     vi.mocked(testRunReportsApi.scenario).mockResolvedValueOnce({
       data: {

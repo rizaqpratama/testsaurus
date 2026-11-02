@@ -313,20 +313,20 @@ export class TestRunReportsService {
     const execution = await this.resolveExecution(projectId, runId, build);
     const generation = await this.activeGeneration(execution.id);
     if (!generation) {
-      return { status: 'unavailable', view, total: 0, filtered: 0, offset: 0, limit: 0, nodes: [] };
+      return { status: 'unavailable', view, total: 0, filtered: 0, offset: 0, limit: 0, counts: emptyStatusCounts(), nodes: [] };
     }
     if (generation.status !== 'ready') {
-      return { status: generation.status, view, total: 0, filtered: 0, offset: 0, limit: 0, nodes: [] };
+      return { status: generation.status, view, total: 0, filtered: 0, offset: 0, limit: 0, counts: emptyStatusCounts(), nodes: [] };
     }
 
     const rows = await this.scenarioRepo.find({
       where: { generationId: generation.id, isLatestAttempt: true },
     });
     const total = rows.length;
-    let filtered = rows;
+    let scoped = rows;
     const q = query.q?.trim().toLowerCase();
     if (q) {
-      filtered = filtered.filter((r) => {
+      scoped = scoped.filter((r) => {
         const path = labelPath(r.labels, view).join(' / ').toLowerCase();
         return (
           r.name.toLowerCase().includes(q) ||
@@ -337,11 +337,14 @@ export class TestRunReportsService {
         );
       });
     }
+    if (query.tag) {
+      scoped = scoped.filter((r) => r.labels.some((l) => l.name === 'tag' && l.value === query.tag));
+    }
+    const counts = emptyStatusCounts();
+    for (const row of scoped) incrementOutcome(counts, toReportOutcome(row.originalStatus));
+    let filtered = scoped;
     if (query.outcome) {
       filtered = filtered.filter((r) => toReportOutcome(r.originalStatus) === query.outcome);
-    }
-    if (query.tag) {
-      filtered = filtered.filter((r) => r.labels.some((l) => l.name === 'tag' && l.value === query.tag));
     }
 
     const sort = query.sort ?? 'name';
@@ -380,6 +383,7 @@ export class TestRunReportsService {
       filtered: filtered.length,
       offset,
       limit,
+      counts,
       nodes,
     };
   }

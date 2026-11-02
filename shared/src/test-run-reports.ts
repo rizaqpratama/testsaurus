@@ -85,6 +85,8 @@ export interface TestRunReportTreeResponse {
   filtered: number;
   offset: number;
   limit: number;
+  /** Counts for the current search and tag, before the outcome filter. */
+  counts: TestRunReportStatusCounts;
   nodes: TestRunReportTreeNode[];
 }
 

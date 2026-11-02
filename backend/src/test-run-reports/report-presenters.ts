@@ -229,6 +229,7 @@ export function stubDeferredTree(view: TestRunReportTreeView): TestRunReportTree
     filtered: 0,
     offset: 0,
     limit: 0,
+    counts: emptyStatusCounts(),
     nodes: [],
   };
 }
