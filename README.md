@@ -55,6 +55,9 @@ npm run build:mcp
 npm run test:backend
 npm run test:frontend
 
+make backend-migrate   # Flyway; requires DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD
+npm run db:migrate
+
 # E2E (from e2e/ — requires Docker)
 cd e2e
 npm install
@@ -128,7 +131,7 @@ Authorization on the backend is scope-based:
 Key groups:
 
 - General: `NODE_ENV`, `FRONTEND_PORT`, `BACKEND_PORT`, `FRONTEND_URL`
-- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
+- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` (API/compose). Flyway uses `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
 - Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
 - AI / LLM: `GOOGLE_API_KEY`, `LLM_CREDENTIALS_ENCRYPTION_KEY`, provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.)
 - Jira / Confluence / GitHub: integration URLs and tokens (see `.env.example`)
@@ -159,6 +162,7 @@ docker network create testsaurus_net            # shared by both projects
 docker volume  create testsaurus_postgres_data  # new hosts only — see below
 
 docker compose -f docker-compose.data.yml up -d
+make backend-migrate    # Flyway; empty volumes need V1, existing DBs need make backend-baseline first
 docker compose up -d --build
 ```
 
@@ -188,7 +192,8 @@ the compose project, which derived from the checkout directory. Override it with
 
 Because the two stacks are separate projects, `depends_on` cannot span them: the
 app stack cannot wait for the database to be healthy, and the backend restarts
-until it can connect.
+until it can connect. The API no longer applies schema at boot — run
+`make backend-migrate` against a reachable Postgres before serving traffic.
 
 The frontend rewrites `/docs` requests to the Fumadocs server (`DOCS_URL`, default `http://localhost:3006`).
 

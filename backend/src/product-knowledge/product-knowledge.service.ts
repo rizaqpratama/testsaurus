@@ -63,25 +63,10 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     try {
-      await this.dataSource.query(`
-        CREATE TABLE IF NOT EXISTS knowledge_chunks (
-          id          SERIAL PRIMARY KEY,
-          document_id INTEGER NOT NULL
-                      REFERENCES knowledge_documents(id) ON DELETE CASCADE,
-          chunk_index INTEGER NOT NULL,
-          content     TEXT NOT NULL,
-          embedding   vector(768),
-          UNIQUE (document_id, chunk_index)
-        )
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_kc_embedding
-          ON knowledge_chunks
-          USING hnsw (embedding vector_cosine_ops)
-      `);
-      this.logger.log('knowledge_chunks table ready');
+      await this.dataSource.query('SELECT 1 FROM knowledge_chunks LIMIT 0');
+      this.logger.log('knowledge_chunks table present');
     } catch (err: any) {
-      this.logger.warn(`knowledge_chunks table init failed: ${err.message}`);
+      this.logger.warn(`knowledge_chunks table missing: ${err.message}`);
     }
   }
 

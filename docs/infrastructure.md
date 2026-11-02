@@ -143,8 +143,9 @@ default also means a dropped secondary attachment does not break name resolution
 ### Cross-project dependency ordering
 
 `depends_on` cannot reference a service in another compose project, so the
-application stack cannot wait for PostgreSQL to report healthy. The backend runs
-migrations at boot and exits if the database is unreachable; `restart:
+application stack cannot wait for PostgreSQL to report healthy. Apply schema with
+`make backend-migrate` before serving traffic; the backend no longer runs
+migrations at boot and exits if the database is unreachable. `restart:
 unless-stopped` closes the gap. Expect a few restarts when both stacks start
 together, and start the data stack first to avoid them.
 
@@ -168,7 +169,7 @@ The root `.env.example` is the current env reference for compose-driven deployme
 Important groups:
 
 - General: `NODE_ENV`, `FRONTEND_PORT`, `BACKEND_PORT`, `FRONTEND_URL`
-- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
+- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` (API/compose). Flyway (`make backend-migrate`) uses `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` — the same names dispatcher-workflows injects.
 - Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
 - AI: `GOOGLE_API_KEY`
 - Tracing: `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`
@@ -198,13 +199,14 @@ If you want infrastructure from compose, start the pieces you need explicitly. T
 
 ## Database Behavior
 
-Current backend database behavior uses `synchronize: false` with `migrationsRun: true`.
+Current backend database behavior uses `synchronize: false` with `migrationsRun: false`.
 
 That means:
 
-- Entity changes are NOT auto-applied at startup via synchronization.
-- Migration scripts exist and are the active runtime schema management mechanism, running automatically during bootstrap (`migrationsRun: true`).
-- The database schema is fully managed via TypeORM migrations.
+- Entity changes are NOT auto-applied at startup via synchronization or TypeORM migrations.
+- Schema is applied out-of-band with Flyway: `make backend-migrate` (or `npm run db:migrate`) against `backend/resources/sql`.
+- Existing databases that already match V1 must be baselined with `make backend-baseline` so Flyway records version 1 without re-running CREATE.
+- Apply migrations before starting the API (`make backend-migrate`, then `npm run dev`). The Flyway CLI must be on PATH.
 
 ## Current Caveats
 

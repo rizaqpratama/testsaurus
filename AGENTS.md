@@ -10,7 +10,7 @@ Testsaurus is a workspace-based QA platform for Gherkin test case management, ma
 - Frontend: Next.js 15 App Router + React 19 + Zustand + Tailwind CSS
 - Runtime: Node.js 24+
 - Monorepo: npm workspaces + Turbo
-- Database: PostgreSQL + pgvector
+- Database: PostgreSQL + pgvector, schema via Flyway (`backend/resources/sql`)
 - Shared package: `shared/` (domain types and API envelopes)
 - Docs site: `fumadocs/` (Fumadocs on Next.js 16)
 - MCP server: `mcp-server/` (published as `@testsaurus/mcp-server`)
@@ -20,13 +20,14 @@ Testsaurus is a workspace-based QA platform for Gherkin test case management, ma
 
 ```text
 testsaurus/
-├── backend/         NestJS API
+├── backend/         NestJS API (Flyway SQL in backend/resources/sql)
 ├── frontend/        Next.js app
 ├── shared/          shared TypeScript types
 ├── fumadocs/        documentation site
 ├── mcp-server/      MCP tools for backend integration
 ├── e2e/             release-gate browser harness
 ├── docs/            markdown architecture and module docs
+├── Makefile         Flyway migrate/baseline targets
 ├── compose.e2e.yml  ephemeral full-stack stack for E2E
 └── docker-compose.yml
 ```
@@ -50,6 +51,9 @@ npm run build:mcp
 
 npm run test:backend
 npm run test:frontend
+
+make backend-migrate   # Flyway CLI on PATH; requires DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+npm run db:migrate     # alias for make backend-migrate
 
 # E2E (from e2e/ — requires Docker)
 cd e2e
@@ -200,7 +204,8 @@ Current compose-specific facts:
 
 Used by `e2e/` via Testcontainers `DockerComposeEnvironment`. Each run builds and starts an isolated stack:
 
-- `postgres` (port `35432` on host when mapped)
+- `postgres`
+- `flyway` (one-shot migrate against `backend/resources/sql`)
 - `minio` (S3 fake)
 - `fake-auth` (minimal OIDC/JWKS stub)
 - `fake-jira` (Jira/Confluence stub)

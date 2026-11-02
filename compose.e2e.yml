@@ -31,6 +31,21 @@ services:
       timeout: 5s
       retries: 20
 
+  flyway:
+    image: flyway/flyway:10
+    command:
+      - -url=jdbc:postgresql://postgres:5432/testsaurus_e2e
+      - -user=testsaurus_e2e
+      - -password=testsaurus_e2e
+      - -locations=filesystem:/flyway/sql
+      - -table=schema_version
+      - migrate
+    volumes:
+      - ./backend/resources/sql:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   fake-auth:
     # Listens on 80, not 3900: @auth0/nextjs-auth0 v4 rejects an AUTH0_DOMAIN that
     # carries a port, and the frontend reads that at module load, so a port here
@@ -116,6 +131,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
       fake-auth:

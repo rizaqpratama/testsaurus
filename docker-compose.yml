@@ -56,9 +56,9 @@ services:
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
     # No `depends_on: postgres` — compose cannot depend on a service owned by
-    # another project. The backend runs migrations at boot and exits if the
-    # database is unreachable, so `restart` is what closes the gap on a cold
-    # start. Expect a few restarts if both stacks are started together.
+    # another project. Apply schema with `make backend-migrate` before the app
+    # stack; the backend no longer runs migrations at boot and `restart` is
+    # what closes the gap on a cold start if Postgres is not up yet.
     restart: unless-stopped
 
   frontend:

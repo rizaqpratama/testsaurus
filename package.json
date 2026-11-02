@@ -25,7 +25,8 @@
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend",
     "build:mcp": "npm run build --workspace=mcp-server",
-    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=shared && npm run typecheck --workspace=mcp-server"
+    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=shared && npm run typecheck --workspace=mcp-server",
+    "db:migrate": "make backend-migrate"
   },
   "engines": {
     "node": ">=24.0.0"
