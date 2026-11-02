@@ -2,19 +2,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateTestRunReports1793400000000 implements MigrationInterface {
   async up(q: QueryRunner): Promise<void> {
-    // Earlier native-report migrations created these tables with a different
-    // column layout (digest, not sourceDigest). Those migration files are gone,
-    // so CREATE TABLE IF NOT EXISTS kept the old tables and the new index failed.
-    await q.query(`DROP TABLE IF EXISTS test_run_report_cleanup_tasks CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_states CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_attachments CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_scenarios CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_objects CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_generations CASCADE`);
-    await q.query(`DROP TABLE IF EXISTS test_run_report_sources CASCADE`);
-
     await q.query(`
-      CREATE TABLE IF NOT EXISTS test_run_report_sources (
+      CREATE TABLE test_run_report_sources (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         "testRunExecutionId" integer NOT NULL REFERENCES test_run_executions(id) ON DELETE CASCADE,
         "testRunIngestId" integer REFERENCES test_run_ingests(id) ON DELETE SET NULL,
@@ -25,16 +14,16 @@ export class CreateTestRunReports1793400000000 implements MigrationInterface {
       )
     `);
     await q.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS "UQ_report_source_execution_digest"
+      CREATE UNIQUE INDEX "UQ_report_source_execution_digest"
       ON test_run_report_sources ("testRunExecutionId", "sourceDigest")
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_source_execution"
+      CREATE INDEX "IDX_report_source_execution"
       ON test_run_report_sources ("testRunExecutionId")
     `);
 
     await q.query(`
-      CREATE TABLE IF NOT EXISTS test_run_report_generations (
+      CREATE TABLE test_run_report_generations (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         "testRunExecutionId" integer NOT NULL REFERENCES test_run_executions(id) ON DELETE CASCADE,
         "sourceId" uuid NOT NULL REFERENCES test_run_report_sources(id) ON DELETE CASCADE,
@@ -52,17 +41,17 @@ export class CreateTestRunReports1793400000000 implements MigrationInterface {
       )
     `);
     await q.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS "UQ_report_generation_execution_revision"
+      CREATE UNIQUE INDEX "UQ_report_generation_execution_revision"
       ON test_run_report_generations ("testRunExecutionId", revision)
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_generation_status"
+      CREATE INDEX "IDX_report_generation_status"
       ON test_run_report_generations (status)
       WHERE status IN ('queued', 'processing')
     `);
 
     await q.query(`
-      CREATE TABLE IF NOT EXISTS test_run_report_scenarios (
+      CREATE TABLE test_run_report_scenarios (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         "generationId" uuid NOT NULL REFERENCES test_run_report_generations(id) ON DELETE CASCADE,
         "allureUuid" text NOT NULL,
@@ -88,20 +77,20 @@ export class CreateTestRunReports1793400000000 implements MigrationInterface {
       )
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_scenario_generation_latest"
+      CREATE INDEX "IDX_report_scenario_generation_latest"
       ON test_run_report_scenarios ("generationId", "isLatestAttempt")
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_scenario_generation_uuid"
+      CREATE INDEX "IDX_report_scenario_generation_uuid"
       ON test_run_report_scenarios ("generationId", "allureUuid")
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_scenario_generation_history"
+      CREATE INDEX "IDX_report_scenario_generation_history"
       ON test_run_report_scenarios ("generationId", "historyId")
     `);
 
     await q.query(`
-      CREATE TABLE IF NOT EXISTS test_run_report_attachments (
+      CREATE TABLE test_run_report_attachments (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         "generationId" uuid NOT NULL REFERENCES test_run_report_generations(id) ON DELETE CASCADE,
         "scenarioUuid" text NOT NULL,
@@ -115,11 +104,11 @@ export class CreateTestRunReports1793400000000 implements MigrationInterface {
       )
     `);
     await q.query(`
-      CREATE INDEX IF NOT EXISTS "IDX_report_attachment_generation"
+      CREATE INDEX "IDX_report_attachment_generation"
       ON test_run_report_attachments ("generationId")
     `);
     await q.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS "UQ_report_attachment_storage"
+      CREATE UNIQUE INDEX "UQ_report_attachment_storage"
       ON test_run_report_attachments ("generationId", "storageKey")
     `);
   }
