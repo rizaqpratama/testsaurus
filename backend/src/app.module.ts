@@ -31,6 +31,7 @@ import { ArchivalModule } from './archival/archival.module';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { AutomationHealthCheckModule } from './automation-health-check/automation-health-check.module';
 import { ReviewModule } from './review/review.module';
+import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
 
 @Module({
   controllers: [AppController],
@@ -51,6 +52,7 @@ import { ReviewModule } from './review/review.module';
     AutomationReportingModule,
     AutomationHealthCheckModule,
     ReviewModule,
+    TestRunReportsModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,

@@ -109,6 +109,11 @@ import { AddRunScopedExecutionLayout1761500000000 } from './migrations/176150000
 import { AddStepIdentityToTestRunArtifacts1791417600000 } from './migrations/1791417600000-AddStepIdentityToTestRunArtifacts';
 import { AddSnapshotBackgroundToTestRuns1791504000000 } from './migrations/1791504000000-AddSnapshotBackgroundToTestRuns';
 import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/1791600000000-NormalizeTestRunStepStatuses';
+import { TestRunReportAttachment } from '../test-run-reports/test-run-report-attachment.entity';
+import { TestRunReportGeneration } from '../test-run-reports/test-run-report-generation.entity';
+import { TestRunReportScenario } from '../test-run-reports/test-run-report-scenario.entity';
+import { TestRunReportSource } from '../test-run-reports/test-run-report-source.entity';
+import { CreateTestRunReports1793400000000 } from './migrations/1793400000000-CreateTestRunReports';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -161,6 +166,10 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationReportingSettings,
   ProjectAutomationFailureRateSnapshot,
   ProjectAutomationFailureRateSnapshotSource,
+  TestRunReportSource,
+  TestRunReportGeneration,
+  TestRunReportScenario,
+  TestRunReportAttachment,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -227,6 +236,7 @@ export const DATABASE_MIGRATIONS = [
   NativeGithubIngestProvenance1793100000000,
   VersionCoverageSnapshots1793200000000,
   AddGithubDispatchAttempt1793300000000,
+  CreateTestRunReports1793400000000,
 ];
 
 export function createDatabaseOptions(
