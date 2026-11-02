@@ -42,6 +42,8 @@ import { computeLatestAttempts, matchScenarioToItems } from './scenario-matcher'
 
 const MAX_GENERATION_ATTEMPTS = 3;
 const DEFAULT_TREE_LIMIT = 100;
+/** One INSERT stays under Postgres' bind limit. A full suite is hundreds of scenarios and thousands of files. */
+const SAVE_CHUNK = 40;
 
 export type ScheduleReportIngestParams = {
   testRunExecutionId: number;
@@ -679,24 +681,26 @@ export class TestRunReportsService {
         await manager.delete(TestRunReportScenario, { generationId: generation.id });
         await manager.delete(TestRunReportAttachment, { generationId: generation.id });
 
-        await manager.save(TestRunReportScenario, scenarioRows);
+        for (let index = 0; index < scenarioRows.length; index += SAVE_CHUNK) {
+          await manager.save(TestRunReportScenario, scenarioRows.slice(index, index + SAVE_CHUNK));
+        }
 
         const attachmentRows: Partial<TestRunReportAttachment>[] = [];
         for (const scenario of parsed.scenarios) {
           await this.collectAttachmentRefs(parsed, scenario, generation.id, attachmentRows, storage);
         }
-        for (const row of attachmentRows) {
-          const zipPath = row.zipSourcePath!;
-          const entry = parsed.zipEntries.get(zipPath) ?? [...parsed.zipEntries.entries()].find(([k]) => k.endsWith(zipPath))?.[1];
-          if (entry) {
-            const buffer = await entry.async('nodebuffer');
-            row.size = buffer.length;
-            await storage.upload(buffer, row.storageKey!, row.mediaType ?? 'application/octet-stream');
+        for (let index = 0; index < attachmentRows.length; index += SAVE_CHUNK) {
+          const chunk = attachmentRows.slice(index, index + SAVE_CHUNK);
+          for (const row of chunk) {
+            const zipPath = row.zipSourcePath!;
+            const entry = parsed.zipEntries.get(zipPath) ?? [...parsed.zipEntries.entries()].find(([k]) => k.endsWith(zipPath))?.[1];
+            if (entry) {
+              const buffer = await entry.async('nodebuffer');
+              row.size = buffer.length;
+              await storage.upload(buffer, row.storageKey!, row.mediaType ?? 'application/octet-stream');
+            }
           }
-        }
-
-        if (attachmentRows.length) {
-          await manager.save(TestRunReportAttachment, attachmentRows);
+          await manager.save(TestRunReportAttachment, chunk);
         }
 
         await manager.update(TestRunReportGeneration, { id: generation.id }, {
