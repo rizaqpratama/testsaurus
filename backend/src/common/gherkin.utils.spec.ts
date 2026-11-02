@@ -5,6 +5,8 @@ import {
   extractRawContent,
   expandScenarioOutline,
   ScenarioOutlineExpansionError,
+  validateTestCaseGherkinContent,
+  findUnclosedDocString,
 } from './gherkin.utils';
 
 describe('expandScenarioOutline', () => {
@@ -99,6 +101,127 @@ describe('expandScenarioOutline', () => {
       '  @tag-for-next-scenario',
     ].join('\n'));
     expect(legacy?.rows).toHaveLength(1);
+  });
+});
+
+describe('validateTestCaseGherkinContent', () => {
+  const issue194 = [
+    'Scenario Outline: Verify a check',
+    '  Given I verify <check>',
+    '  Examples:',
+    '    | other |',
+    '    | yes   |',
+  ].join('\n');
+
+  const issue195 = [
+    'Scenario Outline: Check <check>',
+    '  Given a payload',
+    '    """',
+    '    payload <check>',
+    '  Examples:',
+    '    | check |',
+    '    | yes   |',
+  ].join('\n');
+
+    it('rejects mismatched outline placeholders (issue #194)', () => {
+      expect(() => validateTestCaseGherkinContent(issue194)).toThrow(
+        /No Examples value was supplied for placeholder <check>/,
+      );
+    });
+
+    it('humanizes parser errors for incomplete scenarios', () => {
+      const truncated = ['Scenario: Webhook', '  Given a request', '  When I post', '    """', '  payload'].join('\n');
+      expect(() => validateTestCaseGherkinContent(truncated)).toThrow(/Unclosed Doc String|looks unfinished/);
+    });
+
+    it('accepts a legacy tag suffix after the Examples table', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '@HighPriority',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('accepts a plain scenario that ends with the next scenario tag lines', () => {
+      const content = [
+        'Scenario: View case',
+        '  Given a step',
+        '',
+        '  @ArchiveRouteCommonV2',
+        '  @P0 @TC-1578',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('rejects a tag after Examples when more Gherkin follows it', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '  @HighPriority',
+        '  And another step',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).toThrow(/@HighPriority is placed after the Examples table/);
+    });
+
+  it('rejects unclosed Doc Strings before Examples (issue #195)', () => {
+    expect(() => validateTestCaseGherkinContent(issue195)).toThrow(/Unclosed Doc String/);
+  });
+
+  it('accepts a closed Doc String outline', () => {
+    const content = [
+      'Scenario Outline: Check <check>',
+      '  Given a payload',
+      '    """',
+      '    payload <check>',
+      '    """',
+      '  Examples:',
+      '    | check |',
+      '    | yes   |',
+    ].join('\n');
+    expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+  });
+
+  it('rejects outline placeholders without Examples data rows', () => {
+    expect(() => validateTestCaseGherkinContent(
+      'Scenario Outline: future <row>\n  Given a pending step',
+    )).toThrow(/requires a matching Examples column/);
+  });
+});
+
+describe('findUnclosedDocString', () => {
+  it('returns null for closed triple-quote Doc Strings', () => {
+    const content = 'Given x\n  """\n  body\n  """';
+    expect(findUnclosedDocString(content)).toBeNull();
+  });
+
+  it('detects unclosed Doc Strings', () => {
+    const content = 'Given x\n  """\n  body without close';
+    expect(findUnclosedDocString(content)?.delimiter).toBe('"""');
+  });
+});
+
+describe('parseExamplesTable doc string boundaries', () => {
+  it('ignores Examples-like lines inside a Doc String', () => {
+    const content = [
+      'Scenario Outline: Check <check>',
+      '  Given a payload',
+      '    """',
+      '    Examples:',
+      '    | check |',
+      '    | yes   |',
+      '    """',
+      '  Examples:',
+      '    | check |',
+      '    | no    |',
+    ].join('\n');
+    expect(parseExamplesTable(content)?.rows).toEqual([['no']]);
   });
 });
 

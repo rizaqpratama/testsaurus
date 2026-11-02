@@ -4,8 +4,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Tooltip } from 'radix-ui';
 import Link from 'next/link';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Star } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { measurementConfirmCopy } from '@/components/test-runs/measurement-confirm';
 import { projectsApi } from '@/lib/api/projects';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -22,6 +24,7 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
   const pending = useRef(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
+  const [pendingMeasured, setPendingMeasured] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +70,10 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
               <button type="button" aria-label="Is measured" aria-pressed={measured ?? false}
                 aria-busy={loading || saving} aria-describedby={`${id}-help`}
                 disabled={!canWrite || loading || saving || measured === null}
-                onClick={() => void toggle(!measured)}
+                onClick={() => {
+                  if (!canWrite || measured === null || pending.current || pendingMeasured !== null) return;
+                  setPendingMeasured(!measured);
+                }}
                 className={cn(
                   'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50',
                   measured ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--primary)]',
@@ -94,6 +100,18 @@ export default function TestRunMeasurement({ projectId, runId }: { projectId: nu
         {error}
         {measured === null && !loading && <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}
       </div>}
+      <ConfirmDialog
+        open={pendingMeasured !== null}
+        {...measurementConfirmCopy(pendingMeasured === true)}
+        loading={saving}
+        loadingLabel="Saving..."
+        onConfirm={() => {
+          const checked = pendingMeasured;
+          if (checked === null || pending.current) return;
+          void toggle(checked).finally(() => setPendingMeasured(null));
+        }}
+        onCancel={() => { if (!saving) setPendingMeasured(null); }}
+      />
     </div>
   );
 }

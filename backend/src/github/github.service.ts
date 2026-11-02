@@ -265,6 +265,25 @@ export class GithubService {
     return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
   }
 
+  async cancelWorkflowRun(
+    owner: string,
+    repoName: string,
+    token: string,
+    githubRunId: string,
+  ): Promise<'accepted' | 'conflict'> {
+    const res = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/cancel`,
+      { method: 'POST', headers: this.headers(token) },
+    );
+    if (res.status === 202) return 'accepted';
+    if (res.status === 409) return 'conflict';
+    const errorText = await res.text();
+    if (res.status === 401 || res.status === 403) {
+      throw new BadRequestException('GitHub rejected the cancellation. The token needs Actions write permission.');
+    }
+    throw new BadRequestException(`GitHub workflow cancellation failed: ${errorText || res.statusText}`);
+  }
+
   async rerunFailedJobs(
     owner: string,
     repoName: string,

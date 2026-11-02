@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 
@@ -70,6 +71,27 @@ describe('GithubTestRunDispatchExecutor', () => {
       testRunId: 5,
       projectId: 1,
       executionIndex: 4,
+    });
+  });
+
+  it('treats a lost dispatch race as an overlapping skip', async () => {
+    runRepo.findOne.mockResolvedValue({ id: 5, projectId: 1, executionMode: 'automated' });
+    executionRepo.count.mockResolvedValue(0);
+    usersService.findActorById.mockResolvedValue({ id: 9, sub: 'auth0|owner' });
+    testRunsService.dispatchToGithub.mockRejectedValue(
+      new ConflictException('A GitHub build is already active for this test run'),
+    );
+
+    const result = await executor.execute(
+      { projectId: 1, testRunId: 5, actorUserId: 9 },
+      context,
+    );
+
+    expect(result).toEqual({
+      skipped: true,
+      reason: 'overlapping_in_flight',
+      testRunId: 5,
+      projectId: 1,
     });
   });
 

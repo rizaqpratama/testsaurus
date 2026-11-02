@@ -232,8 +232,8 @@ for a missing workflow.
 - **`runId` in the query string** for multipart uploads: the scope guard resolves the project from
   `runId` and runs *before* multer parses the body, so a form-field-only `runId` yields
   `403 Cannot resolve project`.
-- **`githubRunId`**: send it. Ingest routes results to the execution whose `githubRunId` matches, and
-  only falls back to the current execution for legacy builds. Attempt-capable builds require explicit executionId and executionAttemptId and never use this fallback.
+- **`githubRunId`**: send it, or send `executionId`. Ingest routes results to that execution and
+  rejects a payload that has neither, instead of attaching the report to the current build.
 
 Transport is a **reports zip** only. Post it as multipart `file=@reports.zip` with `runId` in the
 query string, or send a `qaReportsArtifact` storage key when the zip is already in object storage.

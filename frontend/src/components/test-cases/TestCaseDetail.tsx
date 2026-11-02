@@ -7,7 +7,7 @@ import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
 import ColorBadge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, parseStepsWithTables, expandEmbeddedCalls } from '@/lib/gherkin';
+import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, parseStepsWithTables, expandEmbeddedCalls, validateGherkinContent } from '@/lib/gherkin';
 import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { SimilarTestCase } from '@/lib/api/test-cases';
@@ -801,7 +801,8 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
 }
 
 export default function TestCaseDetail({ testCase, projectId, inSplitView = false }: TestCaseDetailProps) {
-  const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
+  const gherkinValidationError = testCase.content ? validateGherkinContent(testCase.content) : null;
+  const compiledScenarios = testCase.content && !gherkinValidationError ? compileScenarioOutline(testCase.content) : null;
   const inheritedBackground = nearestBackground(testCase.folder ?? null);
   const ref = testCase.refId ?? `TC-${testCase.id}`;
   const [copied, setCopied] = useState(false);
@@ -975,6 +976,12 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
             <span className="text-xs text-[var(--muted-foreground)]">from {inheritedBackground.folderName}</span>
           </div>
           <GherkinBlock content={inheritedBackground.background} />
+        </div>
+      )}
+
+      {gherkinValidationError && (
+        <div className="rounded-md border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-4 py-3 text-sm text-[var(--destructive)]">
+          {gherkinValidationError}
         </div>
       )}
 

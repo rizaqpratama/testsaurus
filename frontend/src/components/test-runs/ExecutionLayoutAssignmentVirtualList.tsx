@@ -8,6 +8,7 @@ import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
 import {
   ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT,
   ASSIGNMENT_TREE_ROW_HEIGHT,
+  ASSIGNMENT_TREE_CASE_META_ROW_HEIGHT,
   type AssignmentTreeRow,
   collectDefaultExpandedAssignmentCases,
   collectDefaultExpandedAssignmentFolders,
@@ -20,6 +21,7 @@ import {
   formatAssignmentSlotDisplay,
 } from '@/lib/execution-layout-assignment';
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
+import TestCaseRefTitle from '@/components/test-cases/TestCaseRefTitle';
 import { cn } from '@/lib/cn';
 
 interface Props {
@@ -40,7 +42,16 @@ interface Props {
 }
 
 function rowHeight(row: AssignmentTreeRow): number {
-  return row.type === 'folder' ? ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT : ASSIGNMENT_TREE_ROW_HEIGHT;
+  if (row.type === 'folder') {
+    return ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT;
+  }
+  if (row.type === 'case' && row.showOutlineChildren) {
+    return ASSIGNMENT_TREE_CASE_META_ROW_HEIGHT;
+  }
+  if (row.type === 'slot') {
+    return ASSIGNMENT_TREE_ROW_HEIGHT + 8;
+  }
+  return ASSIGNMENT_TREE_ROW_HEIGHT;
 }
 
 export default function ExecutionLayoutAssignmentVirtualList({
@@ -174,7 +185,7 @@ export default function ExecutionLayoutAssignmentVirtualList({
 
       return (
         <div
-          className="flex h-full items-center gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
+          className="flex h-full items-start gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
           style={{ ...style, paddingLeft: `${32 + row.depth * 16}px`, paddingRight: '8px' }}
         >
           {row.showOutlineChildren && (
@@ -200,14 +211,12 @@ export default function ExecutionLayoutAssignmentVirtualList({
                 : `execution-layout-slot-${executionLayoutSlotKey(slot)}`}
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex min-w-0 items-baseline gap-2">
-                <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)]">
-                  {display.primary}
-                </span>
-                <span className="min-w-0 truncate text-sm text-[var(--ink)]">
-                  {display.secondary}
-                </span>
-              </span>
+              <TestCaseRefTitle
+                reference={display.primary}
+                title={display.secondary}
+                titleLines={3}
+                titleClassName="text-sm text-[var(--ink)]"
+              />
               {row.showOutlineChildren && (
                 <span className="text-xs text-[var(--muted-foreground)]">
                   {row.slotIndices.filter((slotIndex) =>
@@ -249,14 +258,12 @@ export default function ExecutionLayoutAssignmentVirtualList({
             data-testid={`execution-layout-slot-${executionLayoutSlotKey(row.slot)}`}
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)]">
-                {display.primary}
-              </span>
-              <span className="min-w-0 truncate text-sm text-[var(--ink)]">
-                {display.secondary}
-              </span>
-            </span>
+            <TestCaseRefTitle
+              reference={display.primary}
+              title={display.secondary}
+              titleLines={3}
+              titleClassName="text-sm text-[var(--ink)]"
+            />
             {display.detail ? (
               <span className="line-clamp-1 text-xs text-[var(--muted-foreground)]">
                 {display.detail}

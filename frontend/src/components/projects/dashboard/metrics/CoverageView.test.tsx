@@ -27,7 +27,7 @@ const snapshot = (
   projectId: 1,
   captureDate: `2026-10-${day}`,
   calculatedAt: `2026-10-${day}T01:00:00.000Z`,
-  definitionVersion: 1,
+  definitionVersion: 2,
   source: 'test_cases',
   eligibleCount: value === null ? 0 : 3,
   autoCount: value === null ? 0 : 2,
@@ -67,6 +67,33 @@ const widget = (viewKey: DashboardWidget['viewKey']): DashboardWidget => ({
 });
 
 describe('Saved Test Coverage views', () => {
+  it.each(['number', 'pie', 'donut', 'line', 'bar', 'table'] as const)(
+    'reconciles the corrected 1/4 eligible population in the %s view',
+    (view) => {
+      const point: TestCoverageSnapshot = {
+        ...snapshot('01', 25), eligibleCount: 4, autoCount: 1,
+        categoryCounts: { auto: 1, manual: 1, modified: 1, stale: 1, skipped: 0, other: 0, unknown: 0 },
+      };
+      render(<CoverageView projectId={1} widget={widget(view)} history={history([point])} />);
+      if (view === 'number') {
+        expect(screen.getByText('25.0%')).toBeTruthy();
+        expect(screen.getByText('1 of 4 eligible test cases automated')).toBeTruthy();
+      } else if (view === 'pie' || view === 'donut') {
+        const chart = screen.getByRole('img', { name: /Auto: 1 of 4 eligible test cases/ });
+        expect([...chart.querySelectorAll('title')].map(t => t.textContent))
+          .toEqual(['Auto: 1 (25.0%)', 'Manual: 1 (25.0%)', 'Modified: 1 (25.0%)', 'Stale: 1 (25.0%)']);
+      } else if (view === 'line' || view === 'bar') {
+        expect(screen.getByRole('img', { name: '2026-10-01: 25% (1/4)' })).toBeTruthy();
+      } else {
+        expect(screen.getByText('25.0%')).toBeTruthy();
+        expect(screen.getByText('1 / 4')).toBeTruthy();
+        expect(screen.getAllByRole('cell').map(cell => cell.textContent).slice(4))
+          .toEqual(['1', '1', '1', '1', '0', '0', '0']);
+      }
+      expect(screen.queryByText(/remain in the denominator/)).toBeNull();
+    },
+  );
+
   it('uses the latest in-period null snapshot, not an older percentage', () => {
     render(
       <CoverageView

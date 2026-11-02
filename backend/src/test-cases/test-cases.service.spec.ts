@@ -616,6 +616,23 @@ describe('TestCasesService', () => {
       expect(dataSource.transaction).toHaveBeenCalled();
     });
 
+    it('rejects invalid Scenario Outline content on create', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+
+      await expect(service.create(1, {
+        title: 'Bad outline',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
     it('persists the description', async () => {
       folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
       entityManager.findOne.mockResolvedValue(null);
@@ -626,6 +643,86 @@ describe('TestCasesService', () => {
       expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
         description: 'Happy-path login',
       }));
+    });
+  });
+
+  describe('scanGherkinIssues()', () => {
+    it('returns invalid cases with reasons', async () => {
+      vi.spyOn(service, 'search').mockResolvedValue({
+        data: [
+          { id: 1, refId: 'TC-1', title: 'Good', content: 'Scenario: ok\n  Given x' },
+          {
+            id: 2,
+            refId: 'TC-2',
+            title: 'Bad',
+            content: 'Scenario Outline: row\n  Given <check>\n  Examples:\n    | other |\n    | yes |',
+          },
+        ] as any,
+        meta: { page: 1, limit: 100_000, total: 2, pages: 1 },
+      });
+
+      const result = await service.scanGherkinIssues(10);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].testCaseId).toBe(2);
+      expect(result.data[0].reason).toMatch(/placeholder <check>/);
+      expect(result.meta.total).toBe(1);
+    });
+
+    it('filters and paginates issues', async () => {
+      vi.spyOn(service, 'search').mockResolvedValue({
+        data: [
+          { id: 1, refId: 'TC-1', title: 'Alpha', content: 'Scenario Outline: x\n  Given <a>\n  Examples:\n    | b |\n    | c |' },
+          { id: 2, refId: 'TC-2', title: 'Beta', content: 'Scenario Outline: y\n  Given <x>\n  Examples:\n    | z |\n    | w |' },
+        ] as any,
+        meta: { page: 1, limit: 100_000, total: 2, pages: 1 },
+      });
+
+      const page1 = await service.scanGherkinIssues(10, { page: 1, limit: 1 } as any);
+      expect(page1.data).toHaveLength(1);
+      expect(page1.meta.total).toBe(2);
+      expect(page1.meta.pages).toBe(2);
+
+      const filtered = await service.scanGherkinIssues(10, { q: 'beta' } as any);
+      expect(filtered.data).toHaveLength(1);
+      expect(filtered.data[0].testCaseId).toBe(2);
+    });
+
+    it('loads a focused case by numeric id without SQL title match', async () => {
+      vi.spyOn(service, 'search').mockResolvedValue({ data: [], meta: { page: 1, limit: 100_000, total: 0, pages: 0 } });
+      vi.spyOn(service, 'findOne').mockResolvedValue({
+        id: 9970,
+        projectId: 10,
+        isEmbedded: false,
+        refId: 'PI-9970',
+        title: 'Webhook case',
+        content: 'Scenario Outline: x\n  Given <a>\n  Examples:\n    | b |\n    | c |',
+      } as any);
+
+      const focused = await service.scanGherkinIssues(10, { q: '9970' } as any);
+      expect(focused.data).toHaveLength(1);
+      expect(focused.data[0].testCaseId).toBe(9970);
+    });
+  });
+
+  describe('update() metadata on invalid legacy content', () => {
+    it('allows tag-only updates without re-validating unchanged Gherkin', async () => {
+      const invalidContent = [
+        'Scenario Outline: Verify a check',
+        '  Given I verify <check>',
+        '  Examples:',
+        '    | other |',
+        '    | yes   |',
+      ].join('\n');
+      repo.findOne
+        .mockResolvedValueOnce(mockTc({ id: 5, content: invalidContent, tags: [] }))
+        .mockResolvedValueOnce(mockTc({ id: 5, content: invalidContent, tags: [{ id: 9, name: 'smoke' }] as any }));
+      tagRepo.findByIds.mockResolvedValue([{ id: 9, name: 'smoke' }]);
+      repo.save.mockImplementation(async (tc) => tc);
+
+      await service.update(5, { tagIds: [9] } as any, { id: null, sub: null });
+
+      expect(repo.save).toHaveBeenCalled();
     });
   });
 

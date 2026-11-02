@@ -23,6 +23,7 @@ import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
+import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -79,6 +80,15 @@ export class TestCasesController {
   @RequireScope(Scope.READ_TEST_CASES)
   getMetadataKeys(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.getProjectMetadataKeys(projectId);
+  }
+
+  @Get('projects/:projectId/test-cases/gherkin-issues')
+  @RequireScope(Scope.READ_TEST_CASES)
+  scanGherkinIssues(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: GherkinIssuesQueryDto,
+  ) {
+    return this.service.scanGherkinIssues(projectId, query);
   }
 
   @Get('projects/:projectId/test-cases/title-conflicts')

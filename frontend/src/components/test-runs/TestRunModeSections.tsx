@@ -1,9 +1,10 @@
 'use client';
 
+import { TEST_RUN_STATUS_LABELS } from '@testsaurus/shared';
 import type { TestRunExecution, TestRunStatus } from '@/types';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
-import { ExternalLink, Play, RotateCcw } from 'lucide-react';
+import { ExternalLink, Play, RotateCcw, Square } from 'lucide-react';
 
 interface AutomatedRunActionsProps {
   effectiveStatus: TestRunStatus;
@@ -13,9 +14,14 @@ interface AutomatedRunActionsProps {
   rerunningGithub: boolean;
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
+  onStopGithub?: () => void;
+  stoppingGithub?: boolean;
+  canStopBuild?: boolean;
   showRerun?: boolean;
   failedCount?: number;
   isCurrentSelected?: boolean;
+  /** Another execution of this test run is already in flight. */
+  buildSlotBusy?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -26,33 +32,56 @@ export function AutomatedRunActions({
   rerunningGithub,
   onDispatchGithub,
   onConfirmGithubRerun,
+  onStopGithub,
+  stoppingGithub = false,
+  canStopBuild = false,
   showRerun = true,
   failedCount = 0,
   isCurrentSelected = true,
+  buildSlotBusy = false,
 }: AutomatedRunActionsProps) {
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const selectedInFlight = effectiveStatus === 'pending' || effectiveStatus === 'running' || effectiveStatus === 'ingesting' || effectiveStatus === 'stopping';
+  const slotBusy = selectedInFlight || buildSlotBusy;
   const canRetry = !!selectedExecution?.commit && !!selectedExecution?.githubRunId;
+  const stopDisabled = !canStopBuild || stoppingGithub || effectiveStatus === 'stopping';
   return (
     <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
+      {slotBusy ? (
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          className="border-[var(--border-medium)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--surface-300)] hover:text-[var(--foreground)]"
+          onClick={onStopGithub}
+          disabled={stopDisabled}
+          title={canStopBuild ? 'Stop the active GitHub workflow run' : 'Wait until this build is linked to a workflow run'}
+          data-testid="github-stop-btn"
+        >
+          <Square className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {stoppingGithub || effectiveStatus === 'stopping' ? 'Stopping…' : 'Stop Build'}
+        </Button>
+      ) : (
       <Button
         type="button"
         size="lg"
         variant="cta"
         onClick={onDispatchGithub}
-        disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+        disabled={githubTriggerBusy}
         data-testid="github-dispatch-btn"
       >
         <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
+      )}
+      {!slotBusy && showRerun && isCurrentSelected && failedCount > 0 && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
           size="lg"
-          variant="secondary"
-          className="border-[var(--border-medium)]"
+          variant="outline"
+          className="border-[var(--border-medium)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--surface-300)] hover:text-[var(--foreground)]"
           onClick={onConfirmGithubRerun}
-          disabled={!canRetry || githubTriggerBusy || ['pending', 'running', 'ingesting'].includes(effectiveStatus)}
+          disabled={!canRetry || githubTriggerBusy || slotBusy}
           title={canRetry ? `Retry only failed scenarios in Build #${selectedExecution.executionIndex}` : 'Start a new build when the workflow run is not linked yet'}
           data-testid="github-rerun-btn"
         >
@@ -98,22 +127,39 @@ function lastCompletedResultsHint(execution: TestRunExecution | null, inFlight: 
   return inFlight && reportedRunAttempt(execution) != null;
 }
 
+const WORKFLOW_LINK_HINT = 'The GitHub run name must match this build.';
+
+function workflowLinkNotice(
+  execution: TestRunExecution | null,
+  effectiveStatus: TestRunStatus,
+  inFlight: boolean,
+): string | null {
+  if (execution?.githubWorkflowUrl) return null;
+  if (inFlight) return `Resolving workflow link… ${WORKFLOW_LINK_HINT}`;
+  const dispatched = Boolean(execution?.startedAt || execution?.githubRunId);
+  const terminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'partial' || effectiveStatus === 'timed_out' || effectiveStatus === 'cancelled';
+  return dispatched && terminal ? `Workflow link unavailable. ${WORKFLOW_LINK_HINT}` : null;
+}
+
 export function AutomatedBuildStatus({
   execution,
   effectiveStatus,
   inFlight,
   fallbackLabel,
+  onRecoverWorkflowLink,
 }: {
   execution: TestRunExecution | null;
   effectiveStatus: TestRunStatus;
   inFlight: boolean;
   fallbackLabel: string;
+  onRecoverWorkflowLink?: () => void;
 }) {
-  const label = effectiveStatus === 'pending' ? 'Waiting for GitHub results'
-    : effectiveStatus === 'running' ? 'Running'
+  const label = effectiveStatus === 'pending'
+    ? (execution?.githubWorkflowUrl ? 'Running on GitHub' : 'Waiting for GitHub results')
     : effectiveStatus === 'ingesting' ? 'Receiving results'
-    : fallbackLabel;
+    : TEST_RUN_STATUS_LABELS[effectiveStatus] ?? fallbackLabel;
   const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
+  const linkNotice = workflowLinkNotice(execution, effectiveStatus, inFlight);
   const statusTitle = inFlight
     ? lastCompletedResultsHint(execution, inFlight)
       ? 'GitHub is running again. Scenario results below stay from the last ingest until the new one lands. This page refreshes automatically.'
@@ -121,12 +167,12 @@ export function AutomatedBuildStatus({
     : undefined;
 
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="flex max-w-full flex-nowrap items-center gap-x-3">
       <span
         role="status"
         data-testid="run-status"
         title={statusTitle}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
+        className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
       >
         {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
         {attemptPrefix != null && <span data-testid="github-run-attempt" className="text-[var(--muted-foreground)]">
@@ -134,7 +180,7 @@ export function AutomatedBuildStatus({
         </span>}
         {label}
       </span>
-      {execution?.githubWorkflowUrl && (
+      {execution?.githubWorkflowUrl ? (
         <a
           href={execution.githubWorkflowUrl}
           target="_blank"
@@ -144,7 +190,21 @@ export function AutomatedBuildStatus({
           View workflow run
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
-      )}
+      ) : linkNotice ? (
+        <span className="inline-flex items-center gap-2">
+          <span data-testid="workflow-link-status" className="whitespace-nowrap text-xs text-[var(--muted-foreground)]">{linkNotice}</span>
+          {!inFlight && onRecoverWorkflowLink ? (
+            <button
+              type="button"
+              data-testid="workflow-link-retry"
+              onClick={onRecoverWorkflowLink}
+              className="whitespace-nowrap text-xs text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+            >
+              Retry
+            </button>
+          ) : null}
+        </span>
+      ) : null}
     </div>
   );
 }

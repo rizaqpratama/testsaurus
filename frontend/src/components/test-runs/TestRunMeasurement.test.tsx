@@ -17,8 +17,9 @@ describe('run measurement', () => {
     expect(screen.queryByRole('link')).toBeNull();
     const trigger = screen.getByLabelText('Measurement information');
     fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Include this automated run in project measurement across all builds. Test Runs Measurement.');
-    const link = screen.getByRole('link', { name: 'Test Runs Measurement' });
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toBe('Include this automated run in project measurement across all builds. Test Runs Measurement.');
+    const link = tooltip.querySelector('a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/projects/7/settings/automation-reporting');
     fireEvent.blur(trigger, { relatedTarget: link });
     fireEvent.focus(link);
@@ -38,6 +39,7 @@ describe('run measurement', () => {
     await waitFor(() => expect((star.getAttribute('aria-pressed') === 'true')).toBe(true));
     update.mockResolvedValue({ data: [{ id: 25 }] });
     fireEvent.click(star);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     await screen.findByText('Saved. Dashboard refresh pending.');
     expect(update).toHaveBeenCalledWith(7, [], [12]);
     expect((star.getAttribute('aria-pressed') === 'true')).toBe(false);
@@ -57,6 +59,13 @@ describe('run measurement', () => {
     const star = screen.getByRole('button', { name: 'Is measured' }) as HTMLButtonElement;
     await waitFor(() => expect(star.disabled).toBe(false));
     fireEvent.click(star);
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('confirm-dialog-cancel'));
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(star);
+    fireEvent.click(star);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    expect(screen.getByTestId('confirm-dialog-confirm').textContent).toContain('Saving...');
     fireEvent.click(star);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(7, [12], []);
@@ -81,6 +90,7 @@ describe('run measurement', () => {
     const star = screen.getByRole('button', { name: 'Is measured' }) as HTMLButtonElement;
     await waitFor(() => expect(star.disabled).toBe(false));
     fireEvent.click(star);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     expect((await screen.findByRole('alert')).textContent).toContain('At most 50');
     expect((star.getAttribute('aria-pressed') === 'true')).toBe(false);
     expect(star.disabled).toBe(false);

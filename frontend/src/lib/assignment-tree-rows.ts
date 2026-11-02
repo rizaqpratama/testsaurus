@@ -6,7 +6,8 @@ import {
   folderBranchHasVisibleCases,
 } from '@/lib/test-case-tree-rows';
 
-export const ASSIGNMENT_TREE_ROW_HEIGHT = 48;
+export const ASSIGNMENT_TREE_ROW_HEIGHT = 72;
+export const ASSIGNMENT_TREE_CASE_META_ROW_HEIGHT = 104;
 export const ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT = 40;
 
 export type AssignmentTreeRow =

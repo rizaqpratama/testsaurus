@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -47,7 +47,9 @@ import {
   extractExamplesHeaders,
   diffExamplesHeaders,
   renameExampleColumn,
+  validateGherkinContent,
 } from '@/lib/gherkin';
+import { humanizeGherkinValidationMessage } from '@testsaurus/shared';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
@@ -91,6 +93,10 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [title, setTitle] = useState(testCase?.title || '');
   const [content, setContent] = useState(testCase?.content || '');
+  const gherkinValidationMessage = useMemo(
+    () => (content.trim() ? validateGherkinContent(content) : null),
+    [content],
+  );
   const [description, setDescription] = useState(testCase?.description ?? '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
   const [priority, setPriority] = useState(testCase?.priority || 'medium');
@@ -105,10 +111,42 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [completionSteps, setCompletionSteps] = useState<string[]>([]);
   const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [submitGherkinError, setSubmitGherkinError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [pendingDuplicateSave, setPendingDuplicateSave] = useState(false);
   /** The title the user last chose to save despite a duplicate warning. */
   const confirmedTitleRef = useRef<string | null>(null);
+  const formErrorRef = useRef<HTMLDivElement | null>(null);
+  const gherkinErrorRef = useRef<HTMLDivElement | null>(null);
+
+  const gherkinAlertMessage = gherkinValidationMessage ?? submitGherkinError;
+
+  function focusValidationBlock(ref: React.RefObject<HTMLDivElement | null>) {
+    requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      ref.current?.focus({ preventScroll: true });
+    });
+  }
+
+  function isGherkinRelatedMessage(message: string): boolean {
+    return /Line \d+:|Doc String|placeholder <|Cannot save:|unfinished|Examples column|Gherkin syntax/i.test(message);
+  }
+
+  function showGherkinBlock(message: string) {
+    setSubmitGherkinError(humanizeGherkinValidationMessage(message));
+    setError('');
+    focusValidationBlock(gherkinErrorRef);
+  }
+
+  function showFormError(message: string) {
+    setSubmitGherkinError(null);
+    setError(message);
+    focusValidationBlock(formErrorRef);
+  }
+
+  useEffect(() => {
+    setSubmitGherkinError(null);
+  }, [content]);
 
   const normalizedTitle = title.trim().toLowerCase();
   const { duplicates } = useDuplicateTitleCheck(projectId, title, {
@@ -305,6 +343,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const save = async () => {
     setLoading(true);
     setError('');
+    setSubmitGherkinError(null);
     // The server trims too, but sending the trimmed value keeps what was saved
     // and what the field shows from disagreeing after a save.
     const trimmedTitle = title.trim();
@@ -337,7 +376,12 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       }
       router.refresh();
     } catch (err: any) {
-      setError(err.message || 'Failed to save test case');
+      const message = err.message || 'Failed to save test case';
+      if (isGherkinRelatedMessage(message)) {
+        showGherkinBlock(message);
+      } else {
+        showFormError(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -345,8 +389,20 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return setError('Title is required');
-    if (!folderId) return setError('Please select a folder');
+    if (!title.trim()) {
+      showFormError('Title is required');
+      return;
+    }
+    if (!folderId) {
+      showFormError('Please select a folder');
+      return;
+    }
+
+    const gherkinError = validateGherkinContent(content);
+    if (gherkinError) {
+      showGherkinBlock(gherkinError);
+      return;
+    }
 
     // Soft rule: a duplicate name only interrupts the save once. Confirming is
     // recorded against the exact title confirmed, so editing the title into a
@@ -367,7 +423,12 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
-        <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-3 rounded-md">
+        <div
+          ref={formErrorRef}
+          tabIndex={-1}
+          role="alert"
+          className="rounded-md border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-4 py-3 text-sm text-[var(--destructive)] outline-none"
+        >
           {error}
         </div>
       )}
@@ -650,6 +711,16 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           </button>
         </div>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
+        {gherkinAlertMessage && (
+          <div
+            ref={gherkinErrorRef}
+            tabIndex={-1}
+            role="alert"
+            className="rounded-md border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)] outline-none"
+          >
+            {gherkinAlertMessage}
+          </div>
+        )}
         <p className="text-xs text-[var(--muted-foreground)]">
           Supports Gherkin syntax: Feature, Scenario, Given, When, Then, And, But
         </p>

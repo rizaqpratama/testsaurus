@@ -26,6 +26,13 @@ export interface MetadataKeySuggestion {
   values: string[];
 }
 
+export interface TestCaseGherkinIssue {
+  testCaseId: number;
+  refId: string | null;
+  title: string;
+  reason: string;
+}
+
 export interface TestCaseQuery {
   q?: string;
   projectId?: number;
@@ -94,6 +101,16 @@ export const testCasesApi = {
   listByProject: (projectId: number, query?: TestCaseQuery) =>
     api.get<PaginatedResponse<TestCase>>(
       `/projects/${projectId}/test-cases${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+    ),
+
+  listGherkinIssues: (
+    projectId: number,
+    query?: TestCaseQuery & { page?: number; limit?: number; testCaseId?: number },
+    signal?: AbortSignal,
+  ) =>
+    api.get<PaginatedResponse<TestCaseGherkinIssue>>(
+      `/projects/${projectId}/test-cases/gherkin-issues${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+      { signal },
     ),
 
   listByFolder: (folderId: number, query?: TestCaseQuery) => {

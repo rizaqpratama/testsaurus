@@ -3,17 +3,17 @@ import path from 'node:path';
 import { ApiReference } from '@scalar/nextjs-api-reference';
 
 async function loadOpenApiSpec(): Promise<string> {
-  const candidatePaths = [
-    path.resolve(process.cwd(), '../backend/openapi.yaml'),
-    path.resolve(process.cwd(), 'backend/openapi.yaml'),
-  ];
+  // Keep each read statically scoped so Turbopack traces only the spec file.
+  try {
+    return await readFile(path.join(process.cwd(), '../backend/openapi.yaml'), 'utf8');
+  } catch {
+    // Support starting from the monorepo root as well as the frontend workspace.
+  }
 
-  for (const candidatePath of candidatePaths) {
-    try {
-      return await readFile(candidatePath, 'utf8');
-    } catch {
-      // Try next path candidate.
-    }
+  try {
+    return await readFile(path.join(process.cwd(), 'backend/openapi.yaml'), 'utf8');
+  } catch {
+    // Neither supported working directory contained the spec.
   }
 
   throw new Error('Unable to read backend/openapi.yaml from known paths.');

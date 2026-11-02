@@ -1,3 +1,5 @@
+import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
+import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
 import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
 import { TrackAttemptReportFailures1793000000000 } from './migrations/1793000000000-TrackAttemptReportFailures';
 import { AddBuildAttempts1791800000000 } from './migrations/1791800000000-AddBuildAttempts';
@@ -223,6 +225,8 @@ export const DATABASE_MIGRATIONS = [
   AddBuildAttempts1791800000000,
   TrackAttemptReportFailures1793000000000,
   NativeGithubIngestProvenance1793100000000,
+  VersionCoverageSnapshots1793200000000,
+  AddGithubDispatchAttempt1793300000000,
 ];
 
 export function createDatabaseOptions(

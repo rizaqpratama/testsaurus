@@ -1,4 +1,5 @@
 import type { SnapshotStep } from '@testsaurus/shared';
+import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage, stripTrailingDanglingTagLines } from '@testsaurus/shared';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 
@@ -103,27 +104,184 @@ export class ScenarioOutlineExpansionError extends Error {
   }
 }
 
+export interface UnclosedDocStringLocation {
+  /** 1-based line number of the opening delimiter line */
+  line: number;
+  delimiter: '"""' | '```';
+}
+
+/** Line indexes (0-based) that sit inside a step Doc String body (not delimiter lines). */
+export function docStringBodyLineIndexes(content: string): Set<number> {
+  const lines = content.split('\n');
+  const inside = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(Given|When|Then|And|But)\s+/i.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+    const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+    if (!docStart) continue;
+    const delimiter = docStart[1] as '"""' | '```';
+    const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+    j += 1;
+    while (j < lines.length && !endPattern.test(lines[j])) {
+      inside.add(j);
+      j += 1;
+    }
+    if (j < lines.length && endPattern.test(lines[j])) {
+      i = j;
+    } else {
+      for (let k = j; k < lines.length; k++) inside.add(k);
+      i = lines.length;
+    }
+  }
+  return inside;
+}
+
+export function findUnclosedDocString(content: string): UnclosedDocStringLocation | null {
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(Given|When|Then|And|But)\s+/i.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+    const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+    if (!docStart) continue;
+    const delimiter = docStart[1] as '"""' | '```';
+    const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+    const openLine = j;
+    j += 1;
+    let closed = false;
+    while (j < lines.length) {
+      if (endPattern.test(lines[j])) {
+        closed = true;
+        break;
+      }
+      j += 1;
+    }
+    if (!closed) {
+      return { line: openLine + 1, delimiter };
+    }
+    if (j > i) i = j;
+  }
+  return null;
+}
+
+function collectAnglePlaceholders(text: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of text.matchAll(/<([^>]+)>/g)) {
+    names.add(match[1]);
+  }
+  return names;
+}
+
+function scenarioOutlineHasPlaceholders(scenario: any): boolean {
+  const chunks: string[] = [scenario.name ?? ''];
+  for (const step of scenario.steps ?? []) {
+    chunks.push(step.text ?? '');
+    if (step.docString?.content) chunks.push(step.docString.content);
+    if (step.argument?.rows) {
+      for (const row of step.argument.rows) {
+        for (const cell of row.cells ?? []) chunks.push(cell.value ?? '');
+      }
+    }
+  }
+  return collectAnglePlaceholders(chunks.join('\n')).size > 0;
+}
+
+function assertParsableGherkinScenario(content: string): void {
+  try {
+    const parser = new Parser(
+      new AstBuilder(IdGenerator.uuid()),
+      new GherkinClassicTokenMatcher(),
+    );
+    parser.parse(`Feature: Test case validation\n${content}`);
+  } catch (error: any) {
+    throw new ScenarioOutlineExpansionError(
+      humanizeGherkinValidationMessage(`Invalid Gherkin: ${error?.message ?? error}`),
+    );
+  }
+}
+
+/**
+ * Validates stored test-case Gherkin before save or run expansion.
+ * Throws {@link ScenarioOutlineExpansionError} with an actionable message.
+ */
+export function validateTestCaseGherkinContent(content: string): void {
+  if (!content?.trim()) return;
+  const stripped = stripTrailingDanglingTagLines(content);
+  if (!stripped.trim()) return;
+
+  const misplacedTagLine = findMisplacedTagAfterExamplesLine(stripped);
+  if (misplacedTagLine) {
+    throw new ScenarioOutlineExpansionError(formatMisplacedTagAfterExamplesMessage(stripped, misplacedTagLine));
+  }
+
+  const unclosed = findUnclosedDocString(stripped);
+  if (unclosed) {
+    const closing = unclosed.delimiter === '"""' ? 'triple quotes' : 'triple backticks';
+    throw new ScenarioOutlineExpansionError(
+      `Unclosed Doc String: add closing ${closing} before Examples or end of scenario (opened on line ${unclosed.line}).`,
+    );
+  }
+
+  const isOutline = /^\s*Scenario Outline\s*:/im.test(stripped);
+  if (!isOutline) {
+    assertParsableGherkinScenario(stripped);
+    return;
+  }
+
+  let document: any;
+  try {
+    document = parseScenarioDocument(stripped);
+  } catch (error: any) {
+    throw new ScenarioOutlineExpansionError(`Invalid Scenario Outline: ${error?.message ?? error}`);
+  }
+  const scenarios = (document.feature?.children ?? [])
+    .map((child: any) => child.scenario)
+    .filter(Boolean);
+  if (scenarios.length !== 1 || scenarios[0].keyword !== 'Scenario Outline') {
+    throw new ScenarioOutlineExpansionError('A test case snapshot must contain exactly one Scenario Outline');
+  }
+  const scenario = scenarios[0];
+  const examples = scenario.examples ?? [];
+  const rowCount = examples.reduce((sum: number, block: any) => sum + (block.tableBody?.length ?? 0), 0);
+  const hasPlaceholders = scenarioOutlineHasPlaceholders(scenario);
+  if (hasPlaceholders && rowCount === 0) {
+    const sample = [...collectAnglePlaceholders(scenario.name ?? '')][0]
+      ?? [...collectAnglePlaceholders((scenario.steps ?? []).map((s: any) => s.text).join('\n'))][0]
+      ?? 'placeholder';
+    throw new ScenarioOutlineExpansionError(
+      `Cannot save: placeholder <${sample}> requires a matching Examples column and at least one Examples row.`,
+    );
+  }
+  if (rowCount > 0 || hasPlaceholders) {
+    expandScenarioOutline(stripped);
+  }
+}
+
+/** Returns a validation message for invalid content, or null when valid or empty. */
+export function getTestCaseGherkinValidationMessage(content: string): string | null {
+  try {
+    validateTestCaseGherkinContent(content ?? '');
+    return null;
+  } catch (error) {
+    if (error instanceof ScenarioOutlineExpansionError) {
+      return humanizeGherkinValidationMessage(error.message, stripTrailingDanglingTagLines(content ?? ''));
+    }
+    throw error;
+  }
+}
+
 function parseScenarioDocument(content: string): any {
   // Some legacy imports left tags for the next scenario at the end of the
   // stored snapshot. They are not valid without a following scenario and are
   // already preserved separately in snapshotTags, so exclude that suffix
   // from AST parsing without mutating the immutable raw snapshot.
-  const parseLines = content.split('\n');
-  let last = parseLines.length - 1;
-  while (last >= 0 && parseLines[last].trim() === '') last -= 1;
-  let removedDanglingTags = false;
-  while (last >= 0 && /^\s*@/.test(parseLines[last])) {
-    parseLines.splice(last, 1);
-    removedDanglingTags = true;
-    last -= 1;
-    while (last >= 0 && parseLines[last].trim() === '') last -= 1;
-  }
-  if (removedDanglingTags) parseLines.splice(last + 1);
+  const stripped = stripTrailingDanglingTagLines(content);
   const parser = new Parser(
     new AstBuilder(IdGenerator.uuid()),
     new GherkinClassicTokenMatcher(),
   );
-  return parser.parse(`Feature: Test run snapshot\n${parseLines.join('\n')}`);
+  return parser.parse(`Feature: Test run snapshot\n${stripped}`);
 }
 
 function normalizedPlaceholderName(value: string): string {
@@ -245,8 +403,9 @@ export function parseExamplesTable(content: string): ExamplesTable | null {
   const outlineIdx = lines.findIndex((l) => /^\s*Scenario Outline\s*:/i.test(l));
   if (outlineIdx === -1) return null;
 
+  const docBodyLines = docStringBodyLineIndexes(content);
   const examplesIdx = lines.findIndex(
-    (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l),
+    (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l) && !docBodyLines.has(i),
   );
   if (examplesIdx === -1) return null;
 

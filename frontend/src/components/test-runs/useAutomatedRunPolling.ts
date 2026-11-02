@@ -1,40 +1,45 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { isActiveGithubBuildStatus } from '@testsaurus/shared';
 import type { TestRunStatus } from '@/types';
 
-const IN_FLIGHT_STATUSES = new Set<TestRunStatus>(['pending', 'running', 'ingesting']);
-const POLL_INTERVAL_MS = 10_000;
+const POLL_INTERVAL_MS = 30_000;
+const STOPPING_POLL_INTERVAL_MS = 3_000;
 
 export function isAutomatedRunInFlight(status: TestRunStatus, isCurrentSelected: boolean): boolean {
-  return isCurrentSelected && IN_FLIGHT_STATUSES.has(status);
+  return isCurrentSelected && isActiveGithubBuildStatus(status);
 }
 
 export function useAutomatedRunPolling({
   enabled,
   status,
-  isCurrentSelected,
   onPoll,
   watchGithubRerun,
 }: {
   enabled: boolean;
   status: TestRunStatus;
-  isCurrentSelected: boolean;
   onPoll: () => Promise<void>;
   /** Keep polling after a native failed-job rerun until ingest updates (status may stay failed until callback). */
   watchGithubRerun?: boolean;
 }) {
+  const onPollRef = useRef(onPoll);
+  onPollRef.current = onPoll;
+
   useEffect(() => {
-    const shouldPoll =
-      enabled
-      && isCurrentSelected
-      && (isAutomatedRunInFlight(status, true) || watchGithubRerun);
+    const shouldPoll = enabled && (isActiveGithubBuildStatus(status) || !!watchGithubRerun);
     if (!shouldPoll) return;
 
-    const timer = window.setInterval(() => {
-      void onPoll();
-    }, POLL_INTERVAL_MS);
+    const tick = () => { void onPollRef.current(); };
+    const timer = window.setInterval(tick, status === 'stopping' ? STOPPING_POLL_INTERVAL_MS : POLL_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
-    return () => window.clearInterval(timer);
-  }, [enabled, isCurrentSelected, onPoll, status, watchGithubRerun]);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [enabled, status, watchGithubRerun]);
 }

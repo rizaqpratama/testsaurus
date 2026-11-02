@@ -3,13 +3,16 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Star } from 'lucide-react';
+import { measurementConfirmCopy } from '@/components/test-runs/measurement-confirm';
 import { projectsApi } from '@/lib/api/projects';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
 import { cn } from '@/lib/cn';
+import { TEST_RUN_STATUS_LABELS } from '@testsaurus/shared';
 import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { summarizeItemsExpanded } from '@/lib/gherkin';
 
 function getIntegrationProvider(run: TestRun): 'github' | null {
@@ -19,19 +22,6 @@ function getIntegrationProvider(run: TestRun): 'github' | null {
   return provider === 'github' ? 'github' : null;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  created: 'Created',
-  pending: 'Pending',
-  running: 'Running',
-  ingesting: 'Ingesting',
-  partial: 'Partial',
-  timed_out: 'Timed Out',
-  failed: 'Failed',
-  not_started: 'Not Started',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-};
-
 const STATUS_COLORS: Record<string, string> = {
   created: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   pending: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
@@ -40,6 +30,8 @@ const STATUS_COLORS: Record<string, string> = {
   partial: 'bg-[var(--chart-1)]/20 text-[var(--chart-1)]',
   timed_out: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
   failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  stopping: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  cancelled: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
   completed: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]',
@@ -95,9 +87,12 @@ interface Props {
   runs: TestRun[];
   projectId: number;
   onDelete: (id: number) => void;
+  onMeasurementSaved?: () => void;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
-export default function TestRunList({ runs, projectId, onDelete }: Props) {
+export default function TestRunList({ runs, projectId, onDelete, onMeasurementSaved, emptyTitle = 'No test runs yet', emptyDescription = 'Create your first test run to start executing tests.' }: Props) {
   const canWriteMeasurement = useHasScope(Scope.WRITE_TEST_RUNS);
   const pendingMeasurement = useRef(false);
   const measurementGeneration = useRef(0);
@@ -107,11 +102,13 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
   const [measurement, setMeasurement] = useState<{ projectId: number; ids: Set<number> } | null>(null);
   const [measurementError, setMeasurementError] = useState(false);
   const [measurementRetry, setMeasurementRetry] = useState(0);
+  const [confirmIntent, setConfirmIntent] = useState<{ run: TestRun; include: boolean } | null>(null);
   const hasAutomatedRuns = runs.some((run) => run.executionMode === 'automated');
 
   useEffect(() => {
     measurementGeneration.current++;
     pendingMeasurement.current = false;
+    setConfirmIntent(null);
     setSavingMeasurement(null);
     setMeasurementSaveError(null);
     setMeasurementSaved(false);
@@ -127,19 +124,19 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
 
   const measuredIds = measurement?.projectId === projectId ? measurement.ids : null;
 
-  async function toggleMeasurement(run: TestRun) {
-    if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current) return;
+  async function toggleMeasurement(run: TestRun, include: boolean) {
+    if (!canWriteMeasurement || pendingMeasurement.current) return;
     const generation = measurementGeneration.current;
-    const wasMeasured = measuredIds.has(run.id);
     pendingMeasurement.current = true;
     setSavingMeasurement(run.id);
     setMeasurementSaveError(null);
     setMeasurementSaved(false);
     try {
-      const response = await projectsApi.updateAutomationReportingRuns(projectId, wasMeasured ? [] : [run.id], wasMeasured ? [run.id] : []);
+      const response = await projectsApi.updateAutomationReportingRuns(projectId, include ? [run.id] : [], include ? [] : [run.id]);
       if (generation !== measurementGeneration.current) return;
       setMeasurement({ projectId, ids: new Set(response.data.map((entry) => entry.id)) });
       setMeasurementSaved(true);
+      onMeasurementSaved?.();
     } catch (cause) {
       if (generation === measurementGeneration.current) setMeasurementSaveError(`${run.name}: ${cause instanceof Error ? cause.message : 'Unable to save measurement state.'}`);
     } finally {
@@ -153,8 +150,8 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
   if (runs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-sm font-semibold text-[var(--foreground)]">No test runs yet</p>
-        <p className="text-sm text-[var(--muted-foreground)] mt-1">Create your first test run to start executing tests.</p>
+        <p className="text-sm font-semibold text-[var(--foreground)]">{emptyTitle}</p>
+        <p className="text-sm text-[var(--muted-foreground)] mt-1">{emptyDescription}</p>
       </div>
     );
   }
@@ -177,25 +174,28 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
+                {run.executionMode === 'automated' && (
+                  <button type="button" aria-label={`Is measured: ${run.name}`}
+                    aria-pressed={measuredIds?.has(run.id) ?? false}
+                    aria-busy={(!measuredIds && !measurementError) || savingMeasurement === run.id}
+                    disabled={!canWriteMeasurement || !measuredIds || savingMeasurement !== null}
+                    onClick={() => {
+                      if (!canWriteMeasurement || !measuredIds || pendingMeasurement.current || confirmIntent) return;
+                      setConfirmIntent({ run, include: !measuredIds.has(run.id) });
+                    }}
+                    title={measuredIds ? measuredIds.has(run.id) ? 'Included in Test Runs Measurement' : 'Not included in Test Runs Measurement' : measurementError ? 'Measurement state unavailable' : 'Loading measurement…'}
+                    className={cn('inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50', measuredIds?.has(run.id) ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--primary)]')}>
+                    <Star aria-hidden="true" className="size-5" fill={measuredIds?.has(run.id) ? 'currentColor' : 'none'} />
+                  </button>
+                )}
                 <Link
                   href={`/projects/${projectId}/test-runs/${run.id}`}
                   className="font-medium text-[var(--foreground)] hover:underline truncate"
                 >
                   {run.name}
                 </Link>
-                {run.executionMode === 'automated' && (
-                  <button type="button" aria-label={`Is measured: ${run.name}`}
-                    aria-pressed={measuredIds?.has(run.id) ?? false}
-                    aria-busy={(!measuredIds && !measurementError) || savingMeasurement === run.id}
-                    disabled={!canWriteMeasurement || !measuredIds || savingMeasurement !== null}
-                    onClick={() => void toggleMeasurement(run)}
-                    title={measuredIds ? measuredIds.has(run.id) ? 'Included in Test Runs Measurement' : 'Not included in Test Runs Measurement' : measurementError ? 'Measurement state unavailable' : 'Loading measurement…'}
-                    className={cn('inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-default disabled:opacity-50', measuredIds?.has(run.id) ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--primary)]')}>
-                    <Star aria-hidden="true" className="size-5" fill={measuredIds?.has(run.id) ? 'currentColor' : 'none'} />
-                  </button>
-                )}
                 <span className={`inline-flex items-center rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
-                  {STATUS_LABELS[run.status] ?? run.status}
+                  {TEST_RUN_STATUS_LABELS[run.status] ?? run.status}
                 </span>
                 {getIntegrationProvider(run) && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border border-[var(--border-medium)] bg-[var(--surface-400)] text-[var(--muted-foreground)]">
@@ -230,6 +230,21 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
           </div>
         </div>
       ))}
+      <ConfirmDialog
+        open={confirmIntent !== null}
+        {...measurementConfirmCopy(confirmIntent?.include === true, confirmIntent?.run.name)}
+        loading={savingMeasurement !== null}
+        loadingLabel="Saving..."
+        onConfirm={() => {
+          const intent = confirmIntent;
+          if (!intent || pendingMeasurement.current) return;
+          const generation = measurementGeneration.current;
+          void toggleMeasurement(intent.run, intent.include).finally(() => {
+            if (measurementGeneration.current === generation) setConfirmIntent(null);
+          });
+        }}
+        onCancel={() => { if (savingMeasurement === null) setConfirmIntent(null); }}
+      />
     </div>
   );
 }

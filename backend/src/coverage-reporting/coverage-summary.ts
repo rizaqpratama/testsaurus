@@ -1,4 +1,4 @@
-import { TEST_COVERAGE_CATEGORIES, type TestCoverageCounts } from '@testsaurus/shared';
+import { TEST_COVERAGE_CATEGORIES, TEST_COVERAGE_ELIGIBLE_CATEGORIES, type TestCoverageCounts } from '@testsaurus/shared';
 import type { Repository } from 'typeorm';
 import type { TestCase } from '../test-cases/test-case.entity';
 
@@ -10,6 +10,8 @@ export function eligibleCoverageQuery(repo: Repository<TestCase>, projectId: num
     .where('tc.projectId = :projectId', { projectId })
     .andWhere('tc.status = :status', { status: 'active' })
     .andWhere('tc.isEmbedded = false')
+    .andWhere('tc.priority IN (:...priorities)', { priorities: ['high', 'medium'] })
+    .andWhere('tc.automationTestCoverage IN (:...categories)', { categories: [...TEST_COVERAGE_ELIGIBLE_CATEGORIES] })
     .groupBy('tc.automationTestCoverage');
 }
 
@@ -18,12 +20,11 @@ export function summarizeCoverage(rows: Array<{ category: string | null; count: 
     TEST_COVERAGE_CATEGORIES.map((category) => [category, 0]),
   ) as TestCoverageCounts;
   for (const row of rows) {
-    const category = (TEST_COVERAGE_CATEGORIES as readonly string[]).includes(row.category ?? '')
-      ? (row.category as keyof TestCoverageCounts)
-      : 'unknown';
-    categoryCounts[category] += Number(row.count);
+    if ((TEST_COVERAGE_ELIGIBLE_CATEGORIES as readonly string[]).includes(row.category ?? '')) {
+      categoryCounts[row.category as keyof TestCoverageCounts] += Number(row.count);
+    }
   }
-  // Stale is non-automated, like manual; every eligible category stays in the total.
+  // Modified, stale, and manual are eligible but non-automated.
   const eligibleCount = Object.values(categoryCounts).reduce((a, b) => a + b, 0);
   const autoCount = categoryCounts.auto;
   return {
