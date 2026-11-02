@@ -17,10 +17,12 @@ export const DRIFT_GUIDANCE = {
   },
   index_mismatch: {
     title: 'Scenario and outline rows differ',
-    explanation: 'The reported reference belongs to a selected case, but its scenario or example row does not match.',
-    nextStep: 'Compare the selected example rows with the automation scenarios.',
+    explanation:
+      'The report and this build share a test ID, but one side is a plain scenario and the other is an example row. The result was not applied.',
+    nextStep:
+      'Compare the reported IDs with the IDs selected in this build. An ID ending in #0 is an example row. An ID without # is a plain scenario.',
     action:
-      'Compare Scenario versus Scenario Outline and the selected Examples rows. Row indexes start at #0 and follow source order across Examples blocks. Keep the full outline, or tag separate scenarios with their exact row references.',
+      'Use the same shape in Testsaurus and the feature file. Keep the Scenario Outline and select those example rows, or use a plain scenario on both sides. Row indexes start at #0 and follow source order across Examples blocks.',
   },
   invalid_ref: {
     title: 'Invalid reference format',

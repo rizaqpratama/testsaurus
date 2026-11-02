@@ -5,12 +5,14 @@ import { chartLabel, type ChartLabelMode } from './chart-labels';
 export interface DistributionSegment { key: string; label: string; count: number; color: string }
 
 /** Values live on the card surface, with connectors that remain clear for tiny slices. */
-export default function DistributionChart({ segments, donut, labelMode, ariaLabel, centerLabel = 'total' }: {
+export default function DistributionChart({ segments, donut, labelMode, ariaLabel, centerLabel = 'total', centerValue }: {
   segments: DistributionSegment[];
   donut: boolean;
   labelMode: ChartLabelMode;
   ariaLabel: string;
   centerLabel?: string;
+  /** Replaces the center total. The report donut uses this for the pass rate. */
+  centerValue?: string;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 400, height: 200 });
@@ -54,7 +56,7 @@ export default function DistributionChart({ segments, donut, labelMode, ariaLabe
         {donut ? <circle cx={cx} cy={cy} r={radius * 0.78} fill="none" stroke={arc.color} strokeWidth={radius * 0.36} pathLength="1" strokeDasharray={`${arc.fraction} ${1 - arc.fraction}`} strokeDashoffset={-(arc.start + Math.PI / 2) / (Math.PI * 2)} transform={`rotate(-90 ${cx} ${cy})`} /> : arc.fraction === 1 ? <circle cx={cx} cy={cy} r={radius} fill={arc.color} /> : <path d={`M ${cx},${cy} L ${point(arc.start, radius)} A ${radius},${radius} 0 ${arc.fraction > 0.5 ? 1 : 0} 1 ${point(arc.end, radius)} Z`} fill={arc.color} stroke="var(--surface-card)" strokeWidth="1.5" />}
       </g>;
     })}
-    {donut && <g fill="var(--foreground)" textAnchor="middle" aria-hidden="true"><text x={cx} y={cy} fontSize={Math.min(28, radius * 0.4)} dominantBaseline="middle" className="tabular-nums">{total.toLocaleString()}</text><text x={cx} y={cy + 20} fontSize="11" fill="var(--muted-foreground)">{centerLabel}</text></g>}
+    {donut && <g fill="var(--foreground)" textAnchor="middle" aria-hidden="true"><text x={cx} y={cy} fontSize={Math.min(28, radius * 0.4)} dominantBaseline="middle" className="tabular-nums">{centerValue ?? total.toLocaleString()}</text><text x={cx} y={cy + 20} fontSize="11" fill="var(--muted-foreground)">{centerLabel}</text></g>}
     {labelMode !== 'none' && arcs.map((arc) => {
       const y = labelY.get(arc.key)!;
       const startX = cx + Math.cos(arc.angle) * radius;

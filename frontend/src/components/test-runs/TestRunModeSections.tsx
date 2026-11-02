@@ -141,18 +141,26 @@ function workflowLinkNotice(
   return dispatched && terminal ? `Workflow link unavailable. ${WORKFLOW_LINK_HINT}` : null;
 }
 
+export function executionHasAllureSource(execution: TestRunExecution | null | undefined): boolean {
+  if (!execution) return false;
+  if (execution.hasAllureSource) return true;
+  return (execution.ingestHistory ?? []).some((entry) => Boolean(entry.sourceDigest));
+}
+
 export function AutomatedBuildStatus({
   execution,
   effectiveStatus,
   inFlight,
   fallbackLabel,
   onRecoverWorkflowLink,
+  reportHref,
 }: {
   execution: TestRunExecution | null;
   effectiveStatus: TestRunStatus;
   inFlight: boolean;
   fallbackLabel: string;
   onRecoverWorkflowLink?: () => void;
+  reportHref?: string | null;
 }) {
   const label = effectiveStatus === 'pending'
     ? (execution?.githubWorkflowUrl ? 'Running on GitHub' : 'Waiting for GitHub results')
@@ -203,6 +211,22 @@ export function AutomatedBuildStatus({
               Retry
             </button>
           ) : null}
+        </span>
+      ) : null}
+      {reportHref ? (
+        <a
+          href={reportHref}
+          target="_blank"
+          rel="noreferrer noopener"
+          data-testid="view-allure-report"
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm py-1 text-xs text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+        >
+          View Allure Report
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        </a>
+      ) : execution && !inFlight && !executionHasAllureSource(execution) && (execution.hasAllureSource === false || Array.isArray(execution.ingestHistory)) ? (
+        <span data-testid="allure-report-unavailable" className="whitespace-nowrap text-xs text-[var(--muted-foreground)]">
+          Allure report not available
         </span>
       ) : null}
     </div>

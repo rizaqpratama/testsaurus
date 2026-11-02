@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AutomatedBuildStatus, AutomatedRunActions } from './TestRunModeSections';
+import { AutomatedBuildStatus, AutomatedRunActions, executionHasAllureSource } from './TestRunModeSections';
 
 afterEach(cleanup);
 const execution = { id: 100, executionIndex: 3, status: 'failed', commit: 'saved-sha', githubRunId: '900', jobPlanYaml: 'NV_QA_TESTSAURUS_PLAN: 1' } as any;
@@ -177,5 +177,49 @@ describe('Automated status pill', () => {
     view.rerender(<AutomatedBuildStatus execution={{ ...selected, githubWorkflowUrl: 'https://github.com/example/actions/runs/2' }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
     expect(screen.getByRole('status').textContent).toBe('Failed');
     expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toContain('/runs/2');
+  });
+
+  it('says when a finished build has no Allure results', () => {
+    render(
+      <AutomatedBuildStatus
+        execution={{ ...execution, hasAllureSource: false }}
+        effectiveStatus="completed"
+        inFlight={false}
+        fallbackLabel="Completed"
+      />,
+    );
+    expect(screen.getByTestId('allure-report-unavailable').textContent).toBe('Allure report not available');
+    expect(screen.queryByRole('link', { name: 'View Allure Report' })).toBeNull();
+  });
+
+  it('treats a stored ingest digest as an Allure source', () => {
+    const withDigest = { ...execution, ingestHistory: [{ id: 1, sourceDigest: 'abc', githubRunAttempt: 5, githubRunId: '1', createdAt: '2026-01-01' }] };
+    expect(executionHasAllureSource(withDigest)).toBe(true);
+    expect(executionHasAllureSource({ ...execution, ingestHistory: [{ id: 1, sourceDigest: null, githubRunAttempt: 1, githubRunId: null, createdAt: '2026-01-01' }] })).toBe(false);
+    render(
+      <AutomatedBuildStatus
+        execution={{ ...execution, ingestHistory: [{ id: 1, sourceDigest: 'abc', githubRunAttempt: 5, githubRunId: '1', createdAt: '2026-01-01' }] }}
+        effectiveStatus="completed"
+        inFlight={false}
+        fallbackLabel="Completed"
+        reportHref="/projects/1/test-runs/142/reports?build=4"
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'View Allure Report' }).getAttribute('href')).toContain('build=4');
+  });
+
+  it('opens the selected build report in a new tab', () => {
+    render(
+      <AutomatedBuildStatus
+        execution={execution}
+        effectiveStatus="completed"
+        inFlight={false}
+        fallbackLabel="Completed"
+        reportHref="/projects/1/test-runs/10/reports?build=3"
+      />,
+    );
+    const link = screen.getByRole('link', { name: 'View Allure Report' });
+    expect(link.getAttribute('href')).toBe('/projects/1/test-runs/10/reports?build=3');
+    expect(link.getAttribute('target')).toBe('_blank');
   });
 });
