@@ -12,6 +12,7 @@ import type {
 } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testRunReportsApi } from '@/lib/api/test-run-reports';
+import DistributionChart from '@/components/projects/dashboard/views/DistributionChart';
 import { ReportAttachmentButton } from '@/components/test-runs/ReportAttachmentButton';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -42,6 +43,18 @@ function preferredListView(overview: TestRunReportOverview | null): TestRunRepor
   return 'suites';
 }
 
+function groupIdsNamed(nodes: TestRunReportTreeNode[], name: string): string[] {
+  const ids: string[] = [];
+  const walk = (list: TestRunReportTreeNode[]) => {
+    for (const node of list) {
+      if (node.kind === 'group' && node.name === name) ids.push(node.id);
+      if (node.children) walk(node.children);
+    }
+  };
+  walk(nodes);
+  return ids;
+}
+
 function groupsContaining(nodes: TestRunReportTreeNode[], scenarioId: string): string[] {
   const found: string[] = [];
   const walk = (list: TestRunReportTreeNode[], ancestors: string[]): boolean => {
@@ -69,6 +82,18 @@ export function formatReportDuration(ms: number): string {
   return `${seconds}s`;
 }
 
+/**
+ * Pass rate for the overview donut, matching Allure's status chart:
+ * passed / (passed + failed), with skipped and error left out of the split.
+ * 2 of 3 qualifying → "66.66%". No results → "—".
+ */
+export function formatPassRate(summary: { passed: number; failed: number; total: number }): string {
+  if (!summary.total) return '—';
+  if (!summary.passed) return '0%';
+  const rate = summary.passed / (summary.passed + summary.failed);
+  return `${Math.floor(rate * 10000) / 100}%`;
+}
+
 /** Per-scenario time, kept precise: 2353 → "2s 353ms". */
 export function formatScenarioDuration(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return '—';
@@ -78,6 +103,13 @@ export function formatScenarioDuration(ms: number | null | undefined): string {
   const millis = rounded % 1000;
   return millis > 0 ? `${seconds}s ${String(millis).padStart(3, '0')}ms` : `${seconds}s`;
 }
+
+const OUTCOME_FILL: Record<AllureReportOutcome, string> = {
+  passed: 'var(--report-passed)',
+  failed: 'var(--report-failed)',
+  skipped: 'var(--report-skipped)',
+  error: 'var(--report-error)',
+};
 
 function outcomeBarClass(outcome: AllureReportOutcome): string {
   return {
@@ -106,6 +138,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
   const tag = searchParams.get('tag') ?? '';
   const sort = (searchParams.get('sort') as 'name' | 'outcome' | 'duration') ?? 'name';
   const scenarioId = searchParams.get('scenario');
+  const openGroup = searchParams.get('group');
   const attempt = searchParams.get('attempt') ?? undefined;
 
   const [runName, setRunName] = useState('');
@@ -226,11 +259,13 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
   const status = overview?.status ?? 'queued';
   const summary = overview?.summary;
 
-  const chartSegments = useMemo(() => {
+  const pieSegments = useMemo(() => {
     if (!summary?.total) return [];
-    return OUTCOMES.filter((o) => summary[o] > 0).map((o) => ({
-      outcome: o,
-      width: `${(summary[o] / summary.total) * 100}%`,
+    return OUTCOMES.filter((outcome) => summary[outcome] > 0).map((outcome) => ({
+      key: outcome,
+      label: outcome,
+      count: summary[outcome],
+      color: OUTCOME_FILL[outcome],
     }));
   }, [summary]);
 
@@ -298,7 +333,13 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     ? 'bg-[var(--surface-strong)] text-[var(--ink)]'
                     : 'text-[var(--muted-foreground)] hover:bg-[var(--canvas-soft)]',
                 )}
-                onClick={() => updateParams({ view: tab.id === 'overview' ? null : tab.id, scenario: null })}
+                onClick={() => updateParams({
+                  view: tab.id === 'overview' ? null : tab.id,
+                  scenario: null,
+                  q: null,
+                  tag: null,
+                  group: null,
+                })}
               >
                 {tab.label}
               </button>
@@ -310,11 +351,16 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] p-4">
                   <h2 className="text-sm font-semibold text-[var(--ink)]">Outcomes</h2>
-                  <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-[var(--canvas-soft)]">
-                    {chartSegments.map((seg) => (
-                      <div key={seg.outcome} className={outcomeBarClass(seg.outcome)} style={{ width: seg.width }} title={seg.outcome} />
-                    ))}
-                  </div>
+                  {summary.total > 0 && (
+                    <DistributionChart
+                      segments={pieSegments}
+                      donut
+                      labelMode="none"
+                      centerValue={formatPassRate(summary)}
+                      centerLabel="passed"
+                      ariaLabel={`Outcome split. ${OUTCOMES.map((outcome) => `${outcome} ${summary[outcome]}`).join(', ')}`}
+                    />
+                  )}
                   <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     {OUTCOMES.map((o) => (
                       <li key={o}>
@@ -357,12 +403,12 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
               <GroupBars
                 title="Suites"
                 groups={overview?.suites ?? []}
-                onOpen={(name) => updateParams({ view: 'suites', q: name, scenario: null })}
+                onOpen={(name) => updateParams({ view: 'suites', group: name, q: null, tag: null, scenario: null })}
               />
               <GroupBars
                 title="Behaviors"
                 groups={overview?.behaviors ?? []}
-                onOpen={(name) => updateParams({ view: 'behaviors', q: name, scenario: null })}
+                onOpen={(name) => updateParams({ view: 'behaviors', group: name, q: null, tag: null, scenario: null })}
               />
             </section>
           )}
@@ -372,13 +418,13 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
               <div className={cn('space-y-3', scenarioId && 'hidden lg:block')}>
                 <div className="flex flex-wrap gap-2">
                   <input
-                    className="min-w-[12rem] flex-1 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
+                    className="min-w-[12rem] flex-1 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-100)] px-2 py-1 text-sm"
                     placeholder="Search scenarios"
                     value={q}
                     onChange={(e) => updateParams({ q: e.target.value || null }, 'replace')}
                   />
                   <input
-                    className="w-28 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
+                    className="w-28 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-100)] px-2 py-1 text-sm"
                     placeholder="Tag"
                     value={tag}
                     aria-label="Filter by tag"
@@ -404,7 +450,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     })}
                   </div>
                   <select
-                    className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
+                    className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-100)] px-2 py-1 text-sm"
                     value={sort}
                     aria-label="Sort scenarios"
                     onChange={(e) => updateParams({ sort: e.target.value === 'name' ? null : e.target.value })}
@@ -423,11 +469,18 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                     <span className="text-right">Duration</span>
                     <span className="text-right">Status</span>
                   </div>
-                  <ReportTree
-                    nodes={tree?.nodes ?? []}
-                    scenarioId={scenarioId}
-                    onSelect={(uuid) => updateParams({ scenario: uuid, attempt: null })}
-                  />
+                  {tree && tree.filtered === 0 ? (
+                    <p className="px-3 py-6 text-sm text-[var(--muted-foreground)]">
+                      {outcomeFilter ? `No ${outcomeFilter} scenarios.` : 'No scenarios match.'}
+                    </p>
+                  ) : (
+                    <ReportTree
+                      nodes={tree?.nodes ?? []}
+                      scenarioId={scenarioId}
+                      openGroupName={openGroup}
+                      onSelect={(uuid) => updateParams({ scenario: uuid, attempt: null })}
+                    />
+                  )}
                 </div>
               </div>
               <div className={cn('rounded-[var(--rounded-lg)] border border-[var(--hairline)] p-4', !scenarioId && 'hidden lg:block')}>
@@ -600,7 +653,7 @@ function GroupBars({
     <div>
       <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
       <ul className="mt-2 space-y-2">
-        {named.slice(0, 10).map((group) => (
+        {named.map((group) => (
           <li key={group.name}>
             <button
               type="button"
@@ -636,16 +689,20 @@ function GroupBars({
 function ReportTree({
   nodes,
   scenarioId,
+  openGroupName,
   onSelect,
 }: {
   nodes: TestRunReportTreeNode[];
   scenarioId: string | null;
+  openGroupName: string | null;
   onSelect: (uuid: string) => void;
 }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    if (!scenarioId) return;
-    const groupIds = groupsContaining(nodes, scenarioId);
+    const groupIds = [
+      ...(scenarioId ? groupsContaining(nodes, scenarioId) : []),
+      ...(openGroupName ? groupIdsNamed(nodes, openGroupName) : []),
+    ];
     if (!groupIds.length) return;
     setOpenGroups((current) => {
       if (groupIds.every((id) => current[id])) return current;
@@ -653,7 +710,7 @@ function ReportTree({
       for (const id of groupIds) next[id] = true;
       return next;
     });
-  }, [scenarioId, nodes]);
+  }, [scenarioId, openGroupName, nodes]);
 
   return (
     <ReportTreeNodes
@@ -781,7 +838,7 @@ function StepList({
                 <span className="block">{step.name}</span>
                 {!expanded && detailCount > 0 && (
                   <span className="block text-xs text-[var(--muted-foreground)]">
-                    {detailCount === 1 && step.parameters?.length === 1 ? step.parameters[0].name : `${detailCount} details`}
+                    {detailCount === 1 ? '1 detail' : `${detailCount} details`}
                   </span>
                 )}
               </span>
