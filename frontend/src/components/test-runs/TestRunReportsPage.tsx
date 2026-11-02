@@ -45,13 +45,15 @@ function preferredListView(overview: TestRunReportOverview | null): TestRunRepor
 
 function groupIdsNamed(nodes: TestRunReportTreeNode[], name: string): string[] {
   const ids: string[] = [];
-  const walk = (list: TestRunReportTreeNode[]) => {
+  const walk = (list: TestRunReportTreeNode[], ancestors: string[]) => {
     for (const node of list) {
-      if (node.kind === 'group' && node.name === name) ids.push(node.id);
-      if (node.children) walk(node.children);
+      if (node.kind !== 'group') continue;
+      const fullName = node.path.length > 0 ? node.path.join(' / ') : node.name;
+      if (node.name === name || fullName === name) ids.push(...ancestors, node.id);
+      if (node.children) walk(node.children, [...ancestors, node.id]);
     }
   };
-  walk(nodes);
+  walk(nodes, []);
   return ids;
 }
 
@@ -231,8 +233,6 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
             outcome: outcomeFilter ?? undefined,
             tag: tag || undefined,
             sort,
-            offset: 0,
-            limit: 100,
           });
           if (gen === requestGen.current) setTree(treeRes.data);
         } else {
@@ -698,6 +698,7 @@ function ReportTree({
   onSelect: (uuid: string) => void;
 }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const scrolledGroup = useRef<string | null>(null);
   useEffect(() => {
     const groupIds = [
       ...(scenarioId ? groupsContaining(nodes, scenarioId) : []),
@@ -711,6 +712,15 @@ function ReportTree({
       return next;
     });
   }, [scenarioId, openGroupName, nodes]);
+  useEffect(() => {
+    if (!openGroupName || scrolledGroup.current === openGroupName) return;
+    const id = groupIdsNamed(nodes, openGroupName).at(-1);
+    if (!id || openGroups[id] !== true) return;
+    const button = document.querySelector(`[data-report-group="${CSS.escape(id)}"]`);
+    // 'nearest' stops with the header on the bottom edge, so the open rows stay off screen.
+    button?.scrollIntoView({ block: 'start' });
+    scrolledGroup.current = openGroupName;
+  }, [openGroupName, nodes, openGroups]);
 
   return (
     <ReportTreeNodes
@@ -744,13 +754,14 @@ function ReportTreeNodes({
     : nodes;
 
   return (
-    <ul className={cn(depth === 0 && 'max-h-[32rem] overflow-auto')}>
+    <ul>
       {visible.map((node) => (
         <li key={node.id} className="border-b border-[var(--hairline)] last:border-b-0">
           {node.kind === 'group' ? (
             <div>
               <button
                 type="button"
+                data-report-group={node.id}
                 aria-expanded={openGroups[node.id] === true}
                 className="grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-left text-sm font-medium text-[var(--ink)]"
                 onClick={() => onToggle(node.id)}
