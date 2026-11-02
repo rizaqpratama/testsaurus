@@ -123,6 +123,10 @@ export class TestRunExecution {
   @ApiHideProperty()
   ingestHistory?: TestRunIngestHistoryEntry[];
 
+  /** True when an ingest for this build kept an Allure zip. Not a column. */
+  @ApiHideProperty()
+  hasAllureSource?: boolean;
+
   @CreateDateColumn()
   createdAt: Date;
 
