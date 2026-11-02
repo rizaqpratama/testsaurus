@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachmentIndexKeys,
+  buildOverviewGroups,
   buildScenarioTree,
   isAttachmentPreviewable,
   serializeStepTree,
 } from './report-presenters';
+import type { TestRunReportScenario } from './test-run-report-scenario.entity';
 
 describe('report tree', () => {
   it('nests suites and keeps parameterized scenarios separate', () => {
@@ -44,6 +46,23 @@ describe('report tree', () => {
     expect(auth?.children?.map((child) => child.kind)).toEqual(['group', 'scenario']);
     expect(auth?.children?.find((child) => child.kind === 'scenario')?.scenarioUuid).toBe('a');
     expect(auth?.children?.find((child) => child.name === 'SSO')?.children?.[0].scenarioUuid).toBe('b');
+  });
+
+  it('counts broken with failed and unknown as error', () => {
+    const groups = buildOverviewGroups(
+      [
+        { isLatestAttempt: true, originalStatus: 'broken', labels: [{ name: 'feature', value: 'Auth' }] },
+        { isLatestAttempt: true, originalStatus: 'unknown', labels: [{ name: 'feature', value: 'Auth' }] },
+        { isLatestAttempt: true, originalStatus: 'passed', labels: [{ name: 'feature', value: 'Auth' }] },
+      ] as TestRunReportScenario[],
+      'behaviors',
+    );
+    expect(groups).toEqual([
+      expect.objectContaining({
+        name: 'Auth',
+        counts: { passed: 1, failed: 1, skipped: 0, error: 1, total: 3 },
+      }),
+    ]);
   });
 });
 

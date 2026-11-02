@@ -166,9 +166,8 @@
     /* Native Allure report outcome tokens (issue #184) */
     --report-passed: var(--success-ink);
     --report-failed: var(--destructive);
-    --report-broken: var(--gold);
     --report-skipped: var(--muted-foreground);
-    --report-unknown: var(--chart-3);
+    --report-error: var(--destructive);
 
     /* Sidebar */
     --sidebar: #f2f1ed;
@@ -339,9 +338,8 @@
 
     --report-passed: var(--success-ink);
     --report-failed: var(--destructive);
-    --report-broken: var(--gold);
     --report-skipped: var(--muted-foreground);
-    --report-unknown: var(--chart-3);
+    --report-error: var(--destructive);
 
     /* Sidebar (dark) */
     --sidebar: #26251e;

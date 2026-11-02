@@ -11,7 +11,7 @@ export class ReportTreeQueryDto {
   q?: string;
 
   @IsOptional()
-  @IsIn(['passed', 'failed', 'broken', 'skipped', 'unknown'])
+  @IsIn(['passed', 'failed', 'skipped', 'error'])
   outcome?: string;
 
   @IsOptional()

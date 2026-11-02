@@ -1,9 +1,11 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional, StreamableFile, BadRequestException, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional, BadRequestException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
+import type { Readable } from 'stream';
 import { DataSource, In, Repository } from 'typeorm';
-import type {
-  AllureReportOutcome,
+import {
+  toReportOutcome,
+  type AllureReportOutcome,
   TestRunReportOverview,
   TestRunReportPollStatus,
   TestRunReportScenarioDetail,
@@ -276,7 +278,7 @@ export class TestRunReportsService {
     });
     const summary = emptyStatusCounts();
     for (const row of latest) {
-      incrementOutcome(summary, row.originalStatus as AllureReportOutcome);
+      incrementOutcome(summary, toReportOutcome(row.originalStatus));
     }
     let durationMs: number | null = null;
     const starts = latest.map((r) => (r.start != null ? Number(r.start) : null)).filter((v): v is number => v != null);
@@ -336,7 +338,7 @@ export class TestRunReportsService {
       });
     }
     if (query.outcome) {
-      filtered = filtered.filter((r) => r.originalStatus === query.outcome);
+      filtered = filtered.filter((r) => toReportOutcome(r.originalStatus) === query.outcome);
     }
     if (query.tag) {
       filtered = filtered.filter((r) => r.labels.some((l) => l.name === 'tag' && l.value === query.tag));
@@ -349,7 +351,7 @@ export class TestRunReportsService {
         const db = b.stop != null && b.start != null ? Number(b.stop) - Number(b.start) : 0;
         return db - da;
       }
-      if (sort === 'outcome') return a.originalStatus.localeCompare(b.originalStatus);
+      if (sort === 'outcome') return toReportOutcome(a.originalStatus).localeCompare(toReportOutcome(b.originalStatus));
       return a.name.localeCompare(b.name);
     });
 
@@ -362,7 +364,7 @@ export class TestRunReportsService {
         allureUuid: row.allureUuid,
         name: row.name,
         labels: row.labels,
-        originalStatus: row.originalStatus as AllureReportOutcome,
+        originalStatus: row.originalStatus,
         start: row.start != null ? Number(row.start) : null,
         stop: row.stop != null ? Number(row.stop) : null,
         mappingState: row.mappingState,
@@ -443,7 +445,7 @@ export class TestRunReportsService {
       historyId: scenario.historyId,
       name: scenario.name,
       fullName: scenario.fullName,
-      outcome: scenario.originalStatus as AllureReportOutcome,
+      outcome: toReportOutcome(scenario.originalStatus),
       statusMessage: scenario.statusDetails?.message ?? null,
       statusTrace: scenario.statusDetails?.trace ?? null,
       start: scenario.start != null ? Number(scenario.start) : null,
@@ -471,7 +473,7 @@ export class TestRunReportsService {
       testCaseId: linkedItem?.testCaseId ?? null,
       attempts: attempts.map((a) => ({
         uuid: a.allureUuid,
-        outcome: a.originalStatus as AllureReportOutcome,
+        outcome: toReportOutcome(a.originalStatus),
         start: a.start != null ? Number(a.start) : null,
         stop: a.stop != null ? Number(a.stop) : null,
       })),
@@ -484,7 +486,7 @@ export class TestRunReportsService {
     runId: number,
     attachmentId: string,
     mode: 'download' | 'inline',
-  ): Promise<{ stream: StreamableFile; fileName: string; contentType: string }> {
+  ): Promise<{ body: Readable; fileName: string; contentType: string; contentLength: number; inline: boolean }> {
     const attachment = await this.attachmentRepo.findOne({
       where: { id: attachmentId },
       relations: ['generation', 'generation.testRunExecution', 'generation.testRunExecution.testRun'],
@@ -498,13 +500,14 @@ export class TestRunReportsService {
     }
 
     const storage = this.storageForKey(attachment.storageKey);
-    const { body, contentType } = await storage.getObjectStream(attachment.storageKey);
-    const previewable = isAttachmentPreviewable(attachment.mediaType);
-    const servedType = mode === 'inline' && previewable ? attachment.mediaType : 'application/octet-stream';
+    const object = await storage.getObjectStream(attachment.storageKey);
+    const inline = mode === 'inline' && isAttachmentPreviewable(attachment.mediaType);
     return {
-      stream: new StreamableFile(body, { type: servedType, disposition: mode === 'inline' && previewable ? 'inline' : 'attachment' }),
+      body: object.body,
       fileName: attachment.displayName,
-      contentType: servedType,
+      contentType: inline ? attachment.mediaType : 'application/octet-stream',
+      contentLength: object.contentLength,
+      inline,
     };
   }
 

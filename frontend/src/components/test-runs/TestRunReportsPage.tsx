@@ -12,17 +12,17 @@ import type {
 } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testRunReportsApi } from '@/lib/api/test-run-reports';
+import { ReportAttachmentButton } from '@/components/test-runs/ReportAttachmentButton';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
-const OUTCOMES: AllureReportOutcome[] = ['passed', 'failed', 'broken', 'skipped', 'unknown'];
+const OUTCOMES: AllureReportOutcome[] = ['passed', 'failed', 'skipped', 'error'];
 
 const OUTCOME_STYLE: Record<AllureReportOutcome, string> = {
   passed: 'bg-[var(--report-passed)]/15 text-[var(--report-passed)]',
   failed: 'bg-[var(--report-failed)]/15 text-[var(--report-failed)]',
-  broken: 'bg-[var(--report-broken)]/15 text-[var(--report-broken)]',
   skipped: 'bg-[var(--report-skipped)]/15 text-[var(--report-skipped)]',
-  unknown: 'bg-[var(--report-unknown)]/15 text-[var(--report-unknown)]',
+  error: 'bg-[var(--report-error)]/15 text-[var(--report-error)]',
 };
 
 const VIEW_TABS: { id: TestRunReportTreeView | 'overview'; label: string }[] = [
@@ -32,13 +32,35 @@ const VIEW_TABS: { id: TestRunReportTreeView | 'overview'; label: string }[] = [
   { id: 'packages', label: 'Packages' },
 ];
 
+const UNGROUPED = '(root)';
+
+/** Wall-clock span, floored: 3755s → "1h 2min". Seconds stay only under a minute. */
+export function formatReportDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}min` : `${hours}h`;
+  if (minutes > 0) return seconds > 0 ? `${minutes}min ${seconds}s` : `${minutes}min`;
+  return `${seconds}s`;
+}
+
+/** Per-scenario time, kept precise: 2353 → "2s 353ms". */
+export function formatScenarioDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—';
+  const rounded = Math.round(ms);
+  if (rounded < 1000) return `${rounded}ms`;
+  const seconds = Math.floor(rounded / 1000);
+  const millis = rounded % 1000;
+  return millis > 0 ? `${seconds}s ${String(millis).padStart(3, '0')}ms` : `${seconds}s`;
+}
+
 function outcomeBarClass(outcome: AllureReportOutcome): string {
   return {
     passed: 'bg-[var(--report-passed)]',
     failed: 'bg-[var(--report-failed)]',
-    broken: 'bg-[var(--report-broken)]',
     skipped: 'bg-[var(--report-skipped)]',
-    unknown: 'bg-[var(--report-unknown)]',
+    error: 'bg-[var(--report-error)]',
   }[outcome];
 }
 
@@ -63,8 +85,6 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
   const attempt = searchParams.get('attempt') ?? undefined;
 
   const [runName, setRunName] = useState('');
-  const [executions, setExecutions] = useState<{ executionIndex: number; id: number }[]>([]);
-  const [currentBuild, setCurrentBuild] = useState<number | null>(null);
   const [build, setBuild] = useState<number | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [overview, setOverview] = useState<TestRunReportOverview | null>(null);
@@ -95,9 +115,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
         if (cancelled) return;
         setRunName(res.data.name);
         const execs = (execRes.data ?? []).map((e) => ({ executionIndex: e.executionIndex, id: e.id }));
-        setExecutions(execs);
         const currentIdx = res.data.currentExecution?.executionIndex ?? execs[execs.length - 1]?.executionIndex ?? null;
-        setCurrentBuild(currentIdx);
         const parsed = buildParam ? Number(buildParam) : null;
         if (parsed != null && !Number.isFinite(parsed)) {
           setBuildError('Invalid build number.');
@@ -215,21 +233,6 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
             {overview?.startedAt ? ` · ${new Date(overview.startedAt).toLocaleString()}` : ''}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-sm text-[var(--muted-foreground)]" htmlFor="report-build-select">Build</label>
-          <select
-            id="report-build-select"
-            className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-2 py-1 text-sm"
-            value={build}
-            onChange={(e) => replaceParams({ build: e.target.value, scenario: null, attempt: null })}
-          >
-            {executions.map((e) => (
-              <option key={e.id} value={e.executionIndex}>
-                Build {e.executionIndex}{currentBuild === e.executionIndex ? ' (current)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {(status === 'queued' || status === 'processing') && (
@@ -307,8 +310,7 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                   <dl className="mt-2 space-y-1 text-[var(--muted-foreground)]">
                     <div>Workflow: {overview?.execution.workflowName ?? '—'}</div>
                     <div>Branch: {overview?.execution.branch ?? '—'}</div>
-                    <div>Commit: {overview?.execution.commit ?? '—'}</div>
-                    {overview?.durationMs != null && <div>Duration: {Math.round(overview.durationMs / 1000)}s</div>}
+                    {overview?.durationMs != null && <div>Duration: {formatReportDuration(overview.durationMs)}</div>}
                     {overview?.executor && typeof overview.executor.name === 'string' && <div>Executor: {overview.executor.name}</div>}
                   </dl>
                   {overview?.environment && (
@@ -381,11 +383,18 @@ function TestRunReportsPageInner({ projectId, runId }: { projectId: number; runI
                 <p className="text-xs text-[var(--muted-foreground)]">
                   Showing {tree?.filtered ?? 0} of {tree?.total ?? 0}
                 </p>
-                <ReportTree
-                  nodes={tree?.nodes ?? []}
-                  scenarioId={scenarioId}
-                  onSelect={(uuid) => replaceParams({ scenario: uuid, attempt: null })}
-                />
+                <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)]">
+                  <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-xs font-medium text-[var(--muted-foreground)]">
+                    <span>Name</span>
+                    <span className="text-right">Duration</span>
+                    <span className="text-right">Status</span>
+                  </div>
+                  <ReportTree
+                    nodes={tree?.nodes ?? []}
+                    scenarioId={scenarioId}
+                    onSelect={(uuid) => replaceParams({ scenario: uuid, attempt: null })}
+                  />
+                </div>
               </div>
               <div className={cn('rounded-[var(--rounded-lg)] border border-[var(--hairline)] p-4', !scenarioId && 'hidden lg:block')}>
                 {scenarioId && (
@@ -432,6 +441,7 @@ function ScenarioPanel({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold text-[var(--ink)]">{scenario.name}</h2>
         <span className={cn('rounded px-1.5 py-0.5 capitalize', OUTCOME_STYLE[scenario.outcome])}>{scenario.outcome}</span>
+        <span className="text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(scenario.durationMs)}</span>
       </div>
       {scenario.attempts.length > 1 && (
         <div className="flex flex-wrap gap-1">
@@ -448,7 +458,7 @@ function ScenarioPanel({
       {scenario.setup.length > 0 && (
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Setup</h3>
-          <StepList steps={scenario.setup} depth={0} />
+          <StepList steps={scenario.setup} depth={0} projectId={projectId} runId={runId} />
         </section>
       )}
       {scenario.parameters.length > 0 && (
@@ -465,12 +475,12 @@ function ScenarioPanel({
       )}
       <section>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Steps</h3>
-        <StepList steps={scenario.steps} depth={0} />
+        <StepList steps={scenario.steps} depth={0} projectId={projectId} runId={runId} />
       </section>
       {scenario.teardown.length > 0 && (
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Teardown</h3>
-          <StepList steps={scenario.teardown} depth={0} />
+          <StepList steps={scenario.teardown} depth={0} projectId={projectId} runId={runId} />
         </section>
       )}
       {scenario.labels.length > 0 && (
@@ -493,14 +503,7 @@ function ScenarioPanel({
         <ul className="space-y-1">
           {scenario.attachments.map((a) => (
             <li key={a.id}>
-              <a
-                className="text-[var(--accent)] underline-offset-2 hover:underline"
-                href={testRunReportsApi.attachmentUrl(projectId, runId, a.id, a.previewable)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {a.name}
-              </a>
+              <ReportAttachmentButton attachment={a} projectId={projectId} runId={runId} />
             </li>
           ))}
         </ul>
@@ -524,11 +527,31 @@ function GroupBars({
   onOpen: (name: string) => void;
 }) {
   if (!groups.length) return null;
+  const named = groups.filter((group) => group.name !== UNGROUPED);
+  const ungrouped = groups.find((group) => group.name === UNGROUPED);
+  const noun = title.toLowerCase();
+
+  if (!named.length && ungrouped) {
+    return (
+      <div>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
+          <button type="button" className="text-sm text-[var(--accent)]" onClick={() => onOpen('')}>
+            View all
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          {ungrouped.counts.total} scenarios are not grouped into {noun}.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
       <ul className="mt-2 space-y-2">
-        {groups.slice(0, 10).map((group) => (
+        {named.slice(0, 10).map((group) => (
           <li key={group.name}>
             <button
               type="button"
@@ -552,6 +575,11 @@ function GroupBars({
           </li>
         ))}
       </ul>
+      {ungrouped && (
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          {ungrouped.counts.total} more {ungrouped.counts.total === 1 ? 'scenario is' : 'scenarios are'} not in a {noun === 'suites' ? 'suite' : 'behavior'}.
+        </p>
+      )}
     </div>
   );
 }
@@ -567,17 +595,22 @@ function ReportTree({
   onSelect: (uuid: string) => void;
   depth?: number;
 }) {
+  const visible = depth === 0 && nodes.length === 1 && nodes[0]?.kind === 'group' && nodes[0].name === UNGROUPED
+    ? nodes[0].children ?? []
+    : nodes;
+
   return (
-    <ul className={cn('space-y-1', depth === 0 && 'max-h-[32rem] overflow-auto')}>
-      {nodes.map((node) => (
-        <li key={node.id} style={{ paddingLeft: depth ? 12 : 0 }}>
+    <ul className={cn(depth === 0 && 'max-h-[32rem] overflow-auto')}>
+      {visible.map((node) => (
+        <li key={node.id} className="border-b border-[var(--hairline)] last:border-b-0">
           {node.kind === 'group' ? (
             <div>
-              <div className="flex items-center justify-between px-2 py-1 text-sm font-medium text-[var(--ink)]">
-                <span>{node.name}</span>
-                {node.counts && (
-                  <span className="text-xs text-[var(--muted-foreground)]">{node.counts.total}</span>
-                )}
+              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-sm font-medium text-[var(--ink)]">
+                <span className="min-w-0 truncate" style={{ paddingLeft: depth * 12 }}>{node.name === UNGROUPED ? 'Ungrouped' : node.name}</span>
+                <span />
+                {node.counts ? (
+                  <span className="text-right text-xs font-normal text-[var(--muted-foreground)]">{node.counts.total}</span>
+                ) : <span />}
               </div>
               {node.children && node.children.length > 0 && (
                 <ReportTree nodes={node.children} scenarioId={scenarioId} onSelect={onSelect} depth={depth + 1} />
@@ -587,13 +620,16 @@ function ReportTree({
             <button
               type="button"
               className={cn(
-                'flex w-full items-center justify-between rounded-[var(--rounded-md)] px-2 py-1.5 text-left text-sm',
+                'grid w-full grid-cols-[minmax(0,1fr)_7.5rem_4.75rem] items-center gap-3 px-3 py-2 text-left text-sm',
                 scenarioId === node.scenarioUuid ? 'bg-[var(--surface-strong)]' : 'hover:bg-[var(--canvas-soft)]',
               )}
               onClick={() => onSelect(node.scenarioUuid ?? node.id)}
             >
-              <span>{node.name}</span>
-              {node.outcome && <span className={cn('rounded px-1 text-xs capitalize', OUTCOME_STYLE[node.outcome])}>{node.outcome}</span>}
+              <span className="min-w-0 truncate" style={{ paddingLeft: depth * 12 }}>{node.name}</span>
+              <span className="text-right text-xs tabular-nums text-[var(--muted-foreground)]">{formatScenarioDuration(node.durationMs)}</span>
+              {node.outcome ? (
+                <span className={cn('justify-self-end rounded px-1.5 py-0.5 text-xs capitalize', OUTCOME_STYLE[node.outcome])}>{node.outcome}</span>
+              ) : <span />}
             </button>
           )}
         </li>
@@ -602,21 +638,79 @@ function ReportTree({
   );
 }
 
-function StepList({ steps, depth }: { steps: TestRunReportScenarioDetail['steps']; depth: number }) {
+function stepDuration(step: TestRunReportScenarioDetail['steps'][number]): string | null {
+  if (step.start == null || step.stop == null) return null;
+  return formatScenarioDuration(step.stop - step.start);
+}
+
+function StepList({
+  steps,
+  depth,
+  projectId,
+  runId,
+}: {
+  steps: TestRunReportScenarioDetail['steps'];
+  depth: number;
+  projectId: number;
+  runId: number;
+}) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
-    <ul className="space-y-1">
+    <ul className="divide-y divide-[var(--hairline)]">
       {steps.map((step, idx) => {
         const key = `${depth}-${idx}-${step.name}`;
-        const failed = step.status === 'failed' || step.status === 'broken';
+        const failed = step.status === 'failed' || step.status === 'error';
+        const detailCount = (step.parameters?.length ?? 0) + (step.attachments?.length ?? 0) + (step.steps?.length ?? 0);
         const expanded = open[key] ?? failed;
+        const duration = stepDuration(step);
         return (
-          <li key={key} className="border-l border-[var(--hairline)] pl-2">
-            <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setOpen((s) => ({ ...s, [key]: !expanded }))}>
-              <span>{step.name}</span>
-              <span className="text-xs capitalize text-[var(--muted-foreground)]">{String(step.status)}</span>
+          <li key={key} className="py-1">
+            <button
+              type="button"
+              className="flex w-full items-start justify-between gap-3 text-left"
+              aria-expanded={expanded}
+              onClick={() => setOpen((s) => ({ ...s, [key]: !expanded }))}
+            >
+              <span className="min-w-0">
+                <span className="block">{step.name}</span>
+                {!expanded && detailCount > 0 && (
+                  <span className="block text-xs text-[var(--muted-foreground)]">
+                    {detailCount === 1 && step.parameters?.length === 1 ? step.parameters[0].name : `${detailCount} details`}
+                  </span>
+                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {duration && <span className="text-xs tabular-nums text-[var(--muted-foreground)]">{duration}</span>}
+                <span className="text-xs capitalize text-[var(--muted-foreground)]">{String(step.status)}</span>
+              </span>
             </button>
-            {expanded && step.steps && step.steps.length > 0 && <StepList steps={step.steps} depth={depth + 1} />}
+            {expanded && (
+              <div className="mt-1 space-y-2 border-l border-[var(--hairline)] pl-3">
+                {step.parameters?.map((param) => (
+                  <div key={param.name} className="text-xs">
+                    <div className="font-medium text-[var(--ink)]">{param.name}</div>
+                    <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-[var(--muted-foreground)]">
+                      {param.value ?? (param.mode === 'masked' ? '••••' : '—')}
+                    </pre>
+                  </div>
+                ))}
+                {step.message && (
+                  <pre className="overflow-auto rounded bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{step.message}</pre>
+                )}
+                {step.attachments && step.attachments.length > 0 && (
+                  <ul className="space-y-1">
+                    {step.attachments.map((attachment) => (
+                      <li key={attachment.id}>
+                        <ReportAttachmentButton attachment={attachment} projectId={projectId} runId={runId} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {step.steps && step.steps.length > 0 && (
+                  <StepList steps={step.steps} depth={depth + 1} projectId={projectId} runId={runId} />
+                )}
+              </div>
+            )}
           </li>
         );
       })}

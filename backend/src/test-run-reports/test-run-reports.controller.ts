@@ -6,11 +6,11 @@ import {
   Post,
   Query,
   Res,
-  StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { contentDispositionHeader } from '../test-runs/artifact-file-types';
 import type { AllureReportOutcome, TestRunReportTreeView } from '@testsaurus/shared';
 import { TestRunReportsService } from './test-run-reports.service';
 import { ReportTreeQueryDto } from './dto/report-tree-query.dto';
@@ -98,12 +98,20 @@ export class TestRunReportsController {
     @Param('runId', ParseIntPipe) runId: number,
     @Param('attachmentId') attachmentId: string,
     @Query('inline') inline: string | undefined,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
+    @Res() res: Response,
+  ): Promise<void> {
     const mode = inline === '1' || inline === 'true' ? 'inline' : 'download';
     const file = await this.service.getAttachmentFile(projectId, runId, attachmentId, mode);
-    res.setHeader('Content-Disposition', `${mode === 'inline' ? 'inline' : 'attachment'}; filename="${encodeURIComponent(file.fileName)}"`);
-    return file.stream;
+    // @Res() without passthrough skips the JSON envelope. A StreamableFile
+    // returned through the interceptor is wrapped as { data, meta } and the
+    // viewer receives an error instead of the file.
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', contentDispositionHeader(file.inline, file.fileName));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    if (file.contentLength) res.setHeader('Content-Length', String(file.contentLength));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    file.body.pipe(res);
   }
 
   private tree(projectId: number, runId: number, view: TestRunReportTreeView, query: ReportTreeQueryDto) {

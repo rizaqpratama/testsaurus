@@ -1,4 +1,20 @@
-export type AllureReportOutcome = 'passed' | 'failed' | 'broken' | 'skipped' | 'unknown';
+/** Scenario result statuses shared with the Results tab. */
+export type AllureReportOutcome = 'passed' | 'failed' | 'skipped' | 'error';
+
+/** Allure broken is a failure; unknown and anything else is an error. */
+export function toReportOutcome(status: string | undefined | null): AllureReportOutcome {
+  switch ((status ?? '').toLowerCase()) {
+    case 'passed':
+      return 'passed';
+    case 'failed':
+    case 'broken':
+      return 'failed';
+    case 'skipped':
+      return 'skipped';
+    default:
+      return 'error';
+  }
+}
 
 export type TestRunReportGenerationStatus =
   | 'queued'
@@ -15,9 +31,8 @@ export type TestRunReportTreeView = 'suites' | 'behaviors' | 'packages';
 export interface TestRunReportStatusCounts {
   passed: number;
   failed: number;
-  broken: number;
   skipped: number;
-  unknown: number;
+  error: number;
   total: number;
 }
 

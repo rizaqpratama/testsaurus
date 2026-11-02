@@ -1,19 +1,20 @@
-import type {
-  AllureReportOutcome,
-  TestRunReportOverview,
-  TestRunReportOverviewGroup,
-  TestRunReportPollStatus,
-  TestRunReportScenarioDetail,
-  TestRunReportStatusCounts,
-  TestRunReportTreeNode,
-  TestRunReportTreeResponse,
-  TestRunReportTreeView,
+import {
+  toReportOutcome,
+  type AllureReportOutcome,
+  type TestRunReportOverview,
+  type TestRunReportOverviewGroup,
+  type TestRunReportPollStatus,
+  type TestRunReportScenarioDetail,
+  type TestRunReportStatusCounts,
+  type TestRunReportTreeNode,
+  type TestRunReportTreeResponse,
+  type TestRunReportTreeView,
 } from '@testsaurus/shared';
 import type { ParsedAllureStep } from './allure-zip-parser';
 import type { TestRunReportScenario } from './test-run-report-scenario.entity';
 
 export function emptyStatusCounts(): TestRunReportStatusCounts {
-  return { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0 };
+  return { passed: 0, failed: 0, skipped: 0, error: 0, total: 0 };
 }
 
 export function incrementOutcome(counts: TestRunReportStatusCounts, outcome: AllureReportOutcome): void {
@@ -50,7 +51,7 @@ export type ScenarioTreeRow = {
   allureUuid: string;
   name: string;
   labels: { name: string; value: string }[];
-  originalStatus: AllureReportOutcome;
+  originalStatus: string;
   start: number | null;
   stop: number | null;
   mappingState?: TestRunReportScenario['mappingState'];
@@ -103,13 +104,13 @@ export function buildScenarioTree(rows: ScenarioTreeRow[], view: TestRunReportTr
       kind: 'scenario',
       name: row.name,
       path,
-      outcome: row.originalStatus,
+      outcome: toReportOutcome(row.originalStatus),
       durationMs: row.start != null && row.stop != null ? row.stop - row.start : null,
       scenarioUuid: row.allureUuid,
       mappingState: row.mappingState,
       testRunItemId: row.testRunItemId,
     });
-    for (const ancestor of ancestors) incrementOutcome(ancestor.node.counts!, row.originalStatus);
+    for (const ancestor of ancestors) incrementOutcome(ancestor.node.counts!, toReportOutcome(row.originalStatus));
   }
 
   const sortGroups = (nodes: TestRunReportTreeNode[]): TestRunReportTreeNode[] =>
@@ -121,8 +122,8 @@ export function buildScenarioTree(rows: ScenarioTreeRow[], view: TestRunReportTr
       )
       .sort((a, b) => {
         if (a.kind !== b.kind) return a.kind === 'group' ? -1 : 1;
-        const aFailed = (a.counts?.failed ?? 0) + (a.counts?.broken ?? 0);
-        const bFailed = (b.counts?.failed ?? 0) + (b.counts?.broken ?? 0);
+        const aFailed = (a.counts?.failed ?? 0) + (a.counts?.error ?? 0);
+        const bFailed = (b.counts?.failed ?? 0) + (b.counts?.error ?? 0);
         if (aFailed !== bFailed) return bFailed - aFailed;
         return a.name.localeCompare(b.name);
       });
@@ -152,14 +153,14 @@ export function buildOverviewGroups(
     if (!scenario.isLatestAttempt) continue;
     const name = groupLabel(scenario, treeView);
     const counts = map.get(name) ?? emptyStatusCounts();
-    incrementOutcome(counts, scenario.originalStatus as AllureReportOutcome);
+    incrementOutcome(counts, toReportOutcome(scenario.originalStatus));
     map.set(name, counts);
   }
   return [...map.entries()]
     .map(([name, counts]) => ({ name, counts }))
     .sort((a, b) => {
-      const aFailed = a.counts.failed + a.counts.broken;
-      const bFailed = b.counts.failed + b.counts.broken;
+      const aFailed = a.counts.failed + a.counts.error;
+      const bFailed = b.counts.failed + b.counts.error;
       if (aFailed !== bFailed) return bFailed - aFailed;
       return a.name.localeCompare(b.name);
     });
@@ -185,7 +186,7 @@ export function serializeStepTree(
     const pathKey = [fixtureKind, path.join('\0')].filter((part): part is string => !!part).join('\0');
     return {
       name: step.name,
-      status: step.status,
+      status: toReportOutcome(step.status),
       start: step.start,
       stop: step.stop,
       message: step.message ?? null,

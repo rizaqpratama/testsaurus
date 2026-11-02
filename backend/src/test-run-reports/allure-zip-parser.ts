@@ -1,5 +1,5 @@
 import * as JSZip from 'jszip';
-import type { AllureReportOutcome } from '@testsaurus/shared';
+import { toReportOutcome, type AllureReportOutcome } from '@testsaurus/shared';
 
 type ZipEntry = {
   async(type: 'nodebuffer'): Promise<Buffer>;
@@ -69,25 +69,14 @@ export type ParsedAllureZip = {
   hasAllureResults: boolean;
 };
 
-const HIDDEN_PARAM_NAMES = new Set(['nv_context', 'tcRefId', 'testsaurus.ref', 'testCaseId']);
+const HIDDEN_PARAM_NAMES = new Set(['tcRefId', 'testsaurus.ref', 'testCaseId']);
 
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
 export function normalizeAllureOutcome(status: string | undefined): AllureReportOutcome {
-  switch ((status ?? 'unknown').toLowerCase()) {
-    case 'passed':
-      return 'passed';
-    case 'failed':
-      return 'failed';
-    case 'broken':
-      return 'broken';
-    case 'skipped':
-      return 'skipped';
-    default:
-      return 'unknown';
-  }
+  return toReportOutcome(status);
 }
 
 function parseParameters(raw: unknown): ParsedAllureParameter[] {
@@ -130,7 +119,7 @@ function parseSteps(raw: unknown): ParsedAllureStep[] {
     const details = entry.statusDetails as Record<string, unknown> | undefined;
     out.push({
       name: entry.name.trim(),
-      status: typeof entry.status === 'string' ? entry.status : 'unknown',
+      status: normalizeAllureOutcome(typeof entry.status === 'string' ? entry.status : undefined),
       start: typeof entry.start === 'number' ? entry.start : undefined,
       stop: typeof entry.stop === 'number' ? entry.stop : undefined,
       message: typeof details?.message === 'string' ? details.message : null,

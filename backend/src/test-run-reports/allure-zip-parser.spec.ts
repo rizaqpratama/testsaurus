@@ -12,9 +12,13 @@ async function zipBuffer(files: Record<string, string | Buffer>): Promise<Buffer
 }
 
 describe('allure-zip-parser', () => {
-  it('preserves original Allure outcomes', () => {
-    expect(normalizeAllureOutcome('broken')).toBe('broken');
-    expect(normalizeAllureOutcome('unknown')).toBe('unknown');
+  it('maps Allure outcomes onto Results statuses', () => {
+    expect(normalizeAllureOutcome('passed')).toBe('passed');
+    expect(normalizeAllureOutcome('failed')).toBe('failed');
+    expect(normalizeAllureOutcome('broken')).toBe('failed');
+    expect(normalizeAllureOutcome('skipped')).toBe('skipped');
+    expect(normalizeAllureOutcome('unknown')).toBe('error');
+    expect(normalizeAllureOutcome(undefined)).toBe('error');
   });
 
   it('omits hidden parameters and keeps masked names only', async () => {
@@ -31,11 +35,21 @@ describe('allure-zip-parser', () => {
           { name: 'user', value: 'alice' },
         ],
         labels: [],
-        steps: [],
+        steps: [
+          {
+            name: 'Given a session',
+            status: 'passed',
+            parameters: [
+              { name: 'nv_context', value: 'NvContext(page=...)' },
+              { name: 'tcRefId', value: '@X' },
+            ],
+          },
+        ],
       }),
     });
     const parsed = await parseAllureZip(buffer);
     expect(parsed.scenarios[0].parameters.map((p) => p.name)).toEqual(['token', 'user']);
+    expect(parsed.scenarios[0].steps[0]?.parameters.map((p) => p.name)).toEqual(['nv_context']);
     expect(parsed.scenarios[0].parameters.find((p) => p.name === 'token')?.value).toBeUndefined();
   });
 
