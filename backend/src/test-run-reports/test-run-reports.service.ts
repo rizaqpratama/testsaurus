@@ -41,7 +41,8 @@ import {
 import { computeLatestAttempts, matchScenarioToItems } from './scenario-matcher';
 
 const MAX_GENERATION_ATTEMPTS = 3;
-const DEFAULT_TREE_LIMIT = 100;
+/** A caller can ask for a slice. The report page omits limit and gets the whole tree. */
+const MAX_TREE_PAGE = 500;
 /** One INSERT stays under Postgres' bind limit. A full suite is hundreds of scenarios and thousands of files. */
 const SAVE_CHUNK = 40;
 
@@ -361,7 +362,7 @@ export class TestRunReportsService {
     });
 
     const offset = query.offset ?? 0;
-    const limit = Math.min(query.limit ?? DEFAULT_TREE_LIMIT, 500);
+    const limit = query.limit == null ? filtered.length : Math.min(query.limit, MAX_TREE_PAGE);
     const page = filtered.slice(offset, offset + limit);
 
     const nodes: TestRunReportTreeNode[] = buildScenarioTree(

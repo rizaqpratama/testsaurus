@@ -255,12 +255,12 @@ describe('TestRunReportsPage', () => {
     expect(screen.queryByText('Edit case from detail page')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'passed 2' }));
-    expect(nav.push).toHaveBeenCalledWith(expect.stringContaining('outcome=passed'));
+    expect(nav.push).toHaveBeenCalledWith(expect.stringContaining('outcome=passed'), { scroll: false });
 
     nav.search = 'build=3&view=behaviors&outcome=passed';
     view.rerender(<TestRunReportsPage projectId={1} runId={10} />);
     fireEvent.click(await screen.findByRole('button', { name: 'passed 2', pressed: true }));
-    expect(nav.push).toHaveBeenLastCalledWith(expect.not.stringContaining('outcome='));
+    expect(nav.push).toHaveBeenLastCalledWith(expect.not.stringContaining('outcome='), { scroll: false });
   });
 
   it('opens a linked feature and clears the search when the view changes', async () => {
@@ -319,11 +319,84 @@ describe('TestRunReportsPage', () => {
     const group = await screen.findByRole('button', { name: /CS Case Detail/, expanded: true });
     expect(group.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Edit case from detail page')).toBeTruthy();
+    expect(testRunReportsApi.tree).toHaveBeenCalledWith(1, 10, 'behaviors', expect.objectContaining({
+      build: 3,
+      q: 'CS Case Detail',
+      tag: 'P0',
+    }));
+    expect(vi.mocked(testRunReportsApi.tree).mock.calls.at(-1)?.[3]).not.toHaveProperty('group');
+    expect(vi.mocked(testRunReportsApi.tree).mock.calls.at(-1)?.[3]).not.toHaveProperty('limit');
     fireEvent.click(screen.getByRole('button', { name: 'Suites', exact: true }));
     const nextUrl = String(nav.push.mock.calls.at(-1)?.[0]);
     expect(nextUrl).toContain('view=suites');
     expect(nextUrl).not.toContain('q=');
     expect(nextUrl).not.toContain('tag=');
+  });
+
+  it('opens a nested overview group down to its scenarios', async () => {
+    nav.search = 'build=3&view=behaviors&group=Web+%2F+Auth';
+    const counts = { passed: 1, failed: 0, skipped: 0, error: 0, total: 1 };
+    vi.mocked(testRunReportsApi.overview).mockResolvedValueOnce({
+      data: {
+        status: 'ready',
+        generationId: 'gen',
+        revision: 1,
+        diagnostic: null,
+        summary: counts,
+        durationMs: null,
+        startedAt: null,
+        finishedAt: null,
+        execution: { executionIndex: 3, executionId: 2, workflowName: null, branch: null, commit: null, trigger: 'github' },
+        environment: null,
+        executor: null,
+        suites: [],
+        behaviors: [{ name: 'Web / Auth', counts }],
+      },
+    });
+    vi.mocked(testRunReportsApi.tree).mockResolvedValueOnce({
+      data: {
+        status: 'ready',
+        view: 'behaviors',
+        total: 4,
+        filtered: 1,
+        offset: 0,
+        limit: 500,
+        counts,
+        nodes: [
+          {
+            id: 'epic',
+            kind: 'group',
+            name: 'Web',
+            path: ['Web'],
+            counts,
+            children: [
+              {
+                id: 'feature',
+                kind: 'group',
+                name: 'Auth',
+                path: ['Web', 'Auth'],
+                counts,
+                children: [
+                  {
+                    id: 'case-1',
+                    kind: 'scenario',
+                    name: 'Sign in',
+                    path: ['Web', 'Auth'],
+                    outcome: 'passed',
+                    durationMs: 10,
+                    scenarioUuid: 'case-1',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(<TestRunReportsPage projectId={1} runId={10} />);
+    expect(await screen.findByText('Sign in')).toBeTruthy();
+    expect(vi.mocked(testRunReportsApi.tree).mock.calls.at(-1)?.[3]).not.toHaveProperty('group');
   });
 
   it('says when a status filter matches nothing', async () => {
