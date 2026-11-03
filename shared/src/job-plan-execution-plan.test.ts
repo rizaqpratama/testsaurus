@@ -248,7 +248,7 @@ describe('planRoutesForCase', () => {
 });
 
 describe('compileJobPlanRefsForJob', () => {
-  it('keeps partial outline refs and collapses a full outline', () => {
+  it('keeps outline row ids when every row is selected', () => {
     const executables = [
       { testCaseId: 10, tcRefId: 'POC-1', tagIds: [1] },
       { testCaseId: 20, tcRefId: 'POC-3#0', tagIds: [2] },
@@ -261,7 +261,10 @@ describe('compileJobPlanRefsForJob', () => {
     expect(compileJobPlanRefsForJob([[2]], [
       { testCaseId: 20, tcRefId: 'POC-3#0', tagIds: [2] },
       { testCaseId: 20, tcRefId: 'POC-3#1', tagIds: [2] },
-    ], outlineSources)).toBe('POC-3');
+    ], outlineSources)).toBe('POC-3#0,POC-3#1');
+    expect(compileJobPlanRefsForJob([[2]], [
+      { testCaseId: 21, tcRefId: 'LM-321#0', tagIds: [2] },
+    ], [{ testCaseId: 21, rowCount: 1 }])).toBe('LM-321#0');
   });
 
   it('requires all tags in an AND group before compiling refs', () => {

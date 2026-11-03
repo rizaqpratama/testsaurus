@@ -223,8 +223,8 @@ Triggering a new build snapshots the current configuration into the new executio
 An automated execution draft initially contains every valid Examples row as a child item. Its child
 items are the execution membership: removing a child deselects that row, and adding the same
 `REF#IDX` is idempotent. Parent items remain when empty and contribute zero to summaries. Dispatch
-resolves bare `REF` when all rows are selected, otherwise selected `REF#IDX` tokens, then freezes
-the execution membership before calling GitHub.
+resolves a `REF#IDX` token for every selected Examples row, including when every row is selected.
+A plain scenario stays bare `REF`. Dispatch then freezes the execution membership before calling GitHub.
 
 Project backups include the next-execution configuration and the current execution snapshot. During
 restore, workflow identity is matched to the target project's default suite by workflow file, then by

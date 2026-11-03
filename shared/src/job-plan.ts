@@ -890,11 +890,10 @@ function parseOutlineRefToken(tcRefId: string): { refId: string; outlineIdx: num
 export function compileJobPlanRefsForJob(
   routingGroups: number[][],
   executables: PlanDispatchExecutableRef[],
-  outlineSources: PlanDispatchOutlineSource[],
+  _outlineSources: PlanDispatchOutlineSource[],
 ): string {
   if (!jobHasRoutingGroups(routingGroups)) return '';
 
-  const sourceRowCount = new Map(outlineSources.map((entry) => [entry.testCaseId, entry.rowCount]));
   const byCase = new Map<number, PlanDispatchExecutableRef[]>();
   for (const row of executables) {
     if (!caseMatchesRoutingGroups(routingGroups, row.tagIds)) continue;
@@ -915,23 +914,7 @@ export function compileJobPlanRefsForJob(
       continue;
     }
 
-    const testCaseId = group[0].testCaseId;
-    const selectedIndexes = new Set(
-      outlineRows
-        .map((row) => (row.tcRefId ? parseOutlineRefToken(row.tcRefId).outlineIdx : null))
-        .filter((value): value is number => value != null),
-    );
-    const sourceRows = sourceRowCount.get(testCaseId) ?? 0;
-    const allRowsSelected = sourceRows > 0 &&
-      sourceRows === selectedIndexes.size &&
-      [...selectedIndexes].every((index) => index >= 0 && index < sourceRows);
-    if (allRowsSelected) {
-      const firstChild = outlineRows.find((row) => row.tcRefId);
-      const ref = firstChild ? parseOutlineRefToken(firstChild.tcRefId!).refId : null;
-      if (ref) refs.push(ref);
-    } else {
-      refs.push(...outlineRows.map((row) => row.tcRefId).filter((ref): ref is string => Boolean(ref)));
-    }
+    refs.push(...outlineRows.map((row) => row.tcRefId).filter((ref): ref is string => Boolean(ref)));
   }
 
   return [...new Set(refs)].join(',');
@@ -1509,7 +1492,7 @@ export function removeLayoutSlotsFromJob(
 export function compileLayoutRefsForJob(
   assignments: JobAssignment[],
   executables: PlanDispatchExecutableRef[],
-  outlineSources: PlanDispatchOutlineSource[],
+  _outlineSources: PlanDispatchOutlineSource[],
 ): string {
   if (!assignments.length) return '';
 
@@ -1543,25 +1526,7 @@ export function compileLayoutRefsForJob(
       continue;
     }
 
-    const testCaseId = group[0].testCaseId;
-    const assignment = assignmentByCase.get(testCaseId);
-    const selectedIndexes = new Set(
-      outlineRows
-        .map((row) => (row.tcRefId ? parseOutlineRefToken(row.tcRefId).outlineIdx : null))
-        .filter((value): value is number => value != null),
-    );
-    const sourceRows = outlineSources.find((entry) => entry.testCaseId === testCaseId)?.rowCount ?? 0;
-    const allRowsSelected = sourceRows > 0 &&
-      sourceRows === selectedIndexes.size &&
-      [...selectedIndexes].every((index) => index >= 0 && index < sourceRows) &&
-      (!assignment?.rowIndexes?.length || assignment.rowIndexes.length === sourceRows);
-    if (allRowsSelected) {
-      const firstChild = outlineRows.find((row) => row.tcRefId);
-      const ref = firstChild ? parseOutlineRefToken(firstChild.tcRefId!).refId : null;
-      if (ref) refs.push(ref);
-    } else {
-      refs.push(...outlineRows.map((row) => row.tcRefId).filter((ref): ref is string => Boolean(ref)));
-    }
+    refs.push(...outlineRows.map((row) => row.tcRefId).filter((ref): ref is string => Boolean(ref)));
   }
 
   return [...new Set(refs)].join(',');
