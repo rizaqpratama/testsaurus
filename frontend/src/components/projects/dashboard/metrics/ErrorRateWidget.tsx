@@ -34,7 +34,7 @@ export default function ErrorRateWidget({
   if (latest?.failureRate === null)
     numberStatus = 'No eligible results in this calculation.';
   else if (history.current.availability === 'stale')
-    numberStatus = 'Daily refresh is overdue.';
+    numberStatus = 'Calculation changes are pending or the daily refresh is overdue.';
   else if (history.current.availability === 'not_configured')
     numberStatus = 'No automated runs currently selected.';
   else if (history.current.availability === 'awaiting_refresh')
@@ -44,7 +44,7 @@ export default function ErrorRateWidget({
     latest &&
     new Date(history.current.selectionsChangedAt) > new Date(latest.calculatedAt)
   )
-    numberStatus = 'Run selection changed after this calculation.';
+    numberStatus = 'Measurement settings changed after this calculation.';
   const rows = calculationRows(history);
   const totalPages = Math.ceil(rows.length / 20);
   const table = (
@@ -219,8 +219,8 @@ export default function ErrorRateWidget({
         new Date(history.current.selectionsChangedAt) >
           new Date(latest.calculatedAt) && (
           <p className="text-xs">
-            The current run selection was updated after this calculation.
-            Snapshot counts describe the selection used at calculation time.
+            Measurement settings were updated after this calculation.
+            Snapshot counts describe the runs and exclusion policy used at calculation time.
           </p>
         )}
     </div>

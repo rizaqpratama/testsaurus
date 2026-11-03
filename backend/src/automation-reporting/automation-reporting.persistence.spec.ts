@@ -1,3 +1,5 @@
+import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
+import { BuildExclusionsService } from './build-exclusions.service';
 import { DataSource, EntitySchema } from 'typeorm';
 import { AutomationReportingService } from './automation-reporting.service';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
@@ -65,6 +67,8 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
       "executionIndex" integer, status varchar, "finishedAt" timestamp, "githubWorkflowUrl" varchar)`);
     await db.query('CREATE TABLE test_run_items (id serial PRIMARY KEY, "testRunExecutionId" integer, "executionStatus" varchar)');
     await new AddProjectAutomationFailureRateReporting1761100000000().up(db.createQueryRunner());
+    await db.query('DROP TABLE IF EXISTS automation_build_exclusions');
+    await new AddErrorRateBuildExclusions1793500000000().up(db.createQueryRunner());
     service = new AutomationReportingService(db, db.getRepository(Selection), db.getRepository(Snapshot),
       db.getRepository(Source), db.getRepository(Settings), db.getRepository(TestRun),
       db.getRepository(TestRunExecution), db.getRepository(TestRunItem), {} as never);
@@ -74,7 +78,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
 
   beforeEach(async () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
-    await db.query(`TRUNCATE projects, test_runs, test_run_executions, test_run_items,
+    await db.query(`TRUNCATE automation_build_exclusions, projects, test_runs, test_run_executions, test_run_items,
       project_automation_failure_rate_snapshots RESTART IDENTITY CASCADE`);
     await db.query('INSERT INTO projects VALUES (1),(2)');
     await db.query(`INSERT INTO test_runs VALUES
@@ -94,6 +98,54 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
         SELECT $1,$2 FROM generate_series(1,$3::int)`, [id, status, count]);
     }
   }
+
+  it('excludes numerator and denominator from project and run rates, restores builds, and preserves history', async () => {
+    await execution(1, 146, 'completed', { passed: 70, failed: 20, error: 10 });
+    await execution(2, 146, 'completed', { passed: 45, failed: 3, error: 2 });
+    await execution(3, 161, 'completed', { passed: 5, failed: 4, error: 1 });
+    const policy = new BuildExclusionsService(db);
+    const actor = { id: 7, name: 'Super Admin' };
+    const latest = () => db.getRepository(Snapshot).findOneOrFail({ where: { projectId: 1 }, order: { id: 'DESC' } });
+    await service.calculateProject(1);
+    const original = await latest();
+    expect(original).toMatchObject({ executedCount: 160, failedCount: 27, errorCount: 13, failureRate: '25.0000' });
+    await policy.update(1, 1, { excluded: true, reason: 'Environment outage' }, actor);
+    await service.calculateProject(1);
+    const filtered = await latest();
+    expect(filtered).toMatchObject({ executedCount: 60, failedCount: 7, errorCount: 3, failureRate: '16.6667', contributingRunCount: 2 });
+    const summary = await reader.runSummaries(1, filtered.id);
+    expect(summary.runs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ testRunId: 146, buildCount: 1, executedCount: 50, failedCount: 3, errorCount: 2, failureRate: 10 }),
+      expect.objectContaining({ testRunId: 161, buildCount: 1, executedCount: 10, failureRate: 50 }),
+    ]));
+    expect(summary.evidence.complete).toBe(true);
+    expect((await reader.contributors(1, filtered.id)).rows.map(row => row.executionId)).not.toContain(1);
+    expect((await reader.runSummaries(1, original.id)).snapshot.failureRate).toBe(25);
+    await policy.update(1, 1, { excluded: false, reason: 'Environment verified' }, actor);
+    await service.calculateProject(1);
+    expect((await latest()).failureRate).toBe('25.0000');
+    const history = await db.query('SELECT * FROM automation_build_exclusions ORDER BY id');
+    expect(history.map(row => row.excluded)).toEqual([true, false]);
+    expect(history[0]).toMatchObject({ reason: 'Environment outage', actorId: 7, actorName: 'Super Admin' });
+    for (const id of [1, 2, 3]) await policy.update(1, id, { excluded: true, reason: 'Invalid fixture' }, actor);
+    await service.calculateProject(1);
+    expect(await latest()).toMatchObject({ executedCount: 0, failedCount: 0, errorCount: 0, failureRate: null, contributingRunCount: 0 });
+    await expect(policy.update(2, 1, { excluded: true, reason: 'Wrong project' }, actor)).rejects.toThrow('unavailable');
+  });
+
+  it('fills excluded slots with the next eligible builds while keeping the cap at 30', async () => {
+    for (let id = 1; id <= 31; id++) await execution(id, 146, 'completed', { passed: 9, error: 1 });
+    await new BuildExclusionsService(db).update(1, 31, { excluded: true, reason: 'Infrastructure issue' }, { id: 7 });
+    await service.calculateProject(1);
+    const snapshot = await db.getRepository(Snapshot).findOneByOrFail({ projectId: 1 });
+    expect(snapshot).toMatchObject({ executedCount: 300, errorCount: 30, failureRate: '10.0000' });
+    const summary = await reader.runSummaries(1, snapshot.id);
+    expect(summary.runs[0]).toMatchObject({ buildCount: 30, failureRate: 10 });
+    const rows = (await reader.contributors(1, snapshot.id, 1, 100)).rows;
+    expect(rows).toHaveLength(30);
+    expect(rows.map(row => row.executionId)).toContain(1);
+    expect(rows.map(row => row.executionId)).not.toContain(31);
+  });
 
   async function reproduce() {
     await execution(358, 146, 'failed', { passed: 60, failed: 10, error: 4, skipped: 3 });

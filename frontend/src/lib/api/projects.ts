@@ -11,12 +11,17 @@ import type {
   ErrorRateHistory,
   ErrorRateContributors,
   ErrorRateRuns,
+  ErrorRateBuildExclusion,
   ProjectGoogleChatNotificationConfig,
   ReplaceProjectGoogleChatNotificationTestRunsPayload,
   UpsertProjectGoogleChatNotificationPayload,
 } from '@testsaurus/shared';
 
 export const projectsApi = {
+  getErrorRateExclusions: (projectId: number, testRunId?: number, signal?: AbortSignal) =>
+    api.get<ApiResponse<ErrorRateBuildExclusion[]>>(`/projects/${projectId}/automation-failure-rate/build-exclusions${testRunId === undefined ? '' : `/${testRunId}`}`, { signal }),
+  updateErrorRateExclusion: (projectId: number, executionId: number, excluded: boolean, reason: string) =>
+    api.put<ApiResponse<ErrorRateBuildExclusion>>(`/projects/${projectId}/automation-failure-rate/build-exclusions/${executionId}`, { excluded, reason }),
   getErrorRateHistory: (projectId: number, from: string, to: string, signal?: AbortSignal) => api.get<ApiResponse<ErrorRateHistory>>(`/projects/${projectId}/automation-failure-rate/history?${new URLSearchParams({from,to})}`, {signal}),
   getErrorRateRuns: (projectId: number, snapshotId: number, signal?: AbortSignal) =>
     api.get<ApiResponse<ErrorRateRuns>>(`/projects/${projectId}/automation-failure-rate/snapshots/${snapshotId}/runs`, { signal }),

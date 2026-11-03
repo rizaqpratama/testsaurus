@@ -35,7 +35,7 @@ describe('Existing Error Rate calculation regression', () => {
     selections = { find: vi.fn() };
     settings = { findOne: vi.fn() };
     service = new AutomationReportingService(
-      {} as any,
+      { query: vi.fn().mockResolvedValue([]) } as any,
       selections,
       snapshots,
       sources,

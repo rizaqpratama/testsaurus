@@ -121,3 +121,18 @@ export function calculationBounds(
     throw new Error('Period must be increasing and at most 396 days');
   return { from: from.toISOString(), to: to.toISOString() };
 }
+
+/** Current policy; historical snapshot counts are never edited by these events. */
+export interface ErrorRateBuildExclusion {
+  id: number;
+  projectId: number;
+  testRunId: number;
+  executionId: number;
+  testRunName: string;
+  executionIndex: number;
+  excluded: boolean;
+  reason: string;
+  actorId: number;
+  actorName: string;
+  changedAt: string;
+}

@@ -25,7 +25,7 @@ Closing the picker adds nothing. Use **Save** to persist your draft or **Cancel*
 
 ### Exploring Error Rate
 
-Choose **View breakdown** on the Error Rate card, click a chart point, or open a calculation from its table to visit the dedicated Error Rate page. It shows the exact saved calculation you opened, including its overall rate and counts. Compare the contributing test runs, then use the **Test run** selector in **Build breakdown** to see a run’s included builds and their individual rates. Builds from different test runs are kept separate. Available build links open the exact build in a new browser tab; deleted builds keep their saved evidence.
+Choose **View breakdown** on the Error Rate card, click a chart point, or open a calculation from its table to visit the dedicated Error Rate page. It shows the exact saved calculation you opened, including its overall rate and counts. Click a contributing test run’s name to expand its included builds directly underneath, in the same table. Click the name again to collapse it. Builds from different test runs are kept separate. Available build links open the exact build in a new browser tab; deleted builds keep their saved evidence.
 
 The calculation includes up to 30 eligible builds per measured test run from the preceding 90 days after outlier filtering. Each build can contain many test results. Error rate combines failed and errored results and divides by all executed passed/failed/errored results; it does not average build percentages. Skipped and unexecuted results are excluded. Changing the run shown on the detail page only changes the breakdown being viewed. The saved project calculation stays the same.
 
@@ -401,3 +401,9 @@ It means the folder this test case belongs to (or a parent folder) has a Backgro
 
 ### Need Help?
 For technical support or feature requests, please contact your internal QA Platform team via the **Feedback** link in the footer.
+
+### Excluding builds from Error Rate
+
+The Error Rate detail page includes **Build exclusion policy**. Super Admins can select a build from the currently viewed build page, enter a reason, and choose **Exclude build**. To undo it, select an excluded build and provide a restoration reason. Readers can see excluded builds, reasons, and who changed the policy, but cannot modify it.
+
+Exclusions affect the next daily calculation, removing all of the build’s passed, failed and errored results. The next eligible older build can fill the slot within the existing 90-day window and 30-build cap. Historical calculations remain unchanged. The project-wide exclusion list remains available even when an excluded run no longer has any included builds.

@@ -1,3 +1,5 @@
+import { BuildExclusionsService, UpdateBuildExclusionDto } from './build-exclusions.service';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
 import {
   Body,
@@ -25,7 +27,28 @@ export class AutomationReportingController {
   constructor(
     private readonly service: AutomationReportingService,
     private readonly reader: AutomationReportingReader,
+    private readonly exclusions: BuildExclusionsService,
   ) {}
+  @Get('automation-failure-rate/build-exclusions')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  projectBuildExclusions(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.exclusions.list(projectId);
+  }
+  @Get('automation-failure-rate/build-exclusions/:testRunId')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  buildExclusions(@Param('projectId', ParseIntPipe) projectId: number, @Param('testRunId', ParseIntPipe) testRunId: number) {
+    return this.exclusions.list(projectId, testRunId);
+  }
+  @Put('automation-failure-rate/build-exclusions/:executionId')
+  @UseGuards(SuperAdminGuard)
+  @RequireScope(Scope.READ_TEST_RUNS)
+  updateBuildExclusion(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Body() input: UpdateBuildExclusionDto, @Req() req: any,
+  ) {
+    return this.exclusions.update(projectId, executionId, input, req.user);
+  }
   @Get('dashboard-automation-test-runs')
   @RequireScope(Scope.READ_TEST_RUNS)
   selections(@Param('projectId', ParseIntPipe) projectId: number) {

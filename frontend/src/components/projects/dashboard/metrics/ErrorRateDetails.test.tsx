@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api/client';
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
+vi.mock('./BuildExclusionsPanel', () => ({ default: () => null }));
 vi.mock('@/lib/api/projects', () => ({ projectsApi: {
   getErrorRateRuns: vi.fn(), getErrorRateContributors: vi.fn(),
 } }));
@@ -44,8 +45,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Error Rate detail page', () => {
-  it('shows saved overall and complete run summaries, with a labeled selector beside the build list', async () => {
-    render(<ErrorRateDetails projectId={1} snapshotId={146} />);
+  it('shows saved overall and complete run summaries, with builds expanded beneath the selected run', async () => {
+    render(<ErrorRateDetails projectId={1} snapshotId={146} runId={4} />);
     await screen.findByRole('link', { name: /^Build #8/ });
     const totals = screen.getByRole('region', { name: 'Calculation summary' });
     expect(within(totals).getByText('18.37%').getAttribute('title')).toBe('18.3712%');
@@ -53,16 +54,32 @@ describe('Error Rate detail page', () => {
     const runs = screen.getByRole('region', { name: 'Error rate by test run' });
     expect(within(runs).getByText('1.75%')).toBeTruthy();
     expect(within(runs).getByText('70.87%')).toBeTruthy();
-    const selector = screen.getByRole('combobox', { name: 'Test run' }) as HTMLSelectElement;
-    expect(selector.value).toBe('4');
-    expect(within(selector).getByRole('option', { name: 'Weekly · 2 builds' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /View builds for/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Daily' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Weekly' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('combobox')).toBeNull();
     const buildLink = screen.getByRole('link', { name: /^Build #8/ });
     expect(buildLink.getAttribute('href')).toBe('/projects/1/test-runs/4?build=8');
     expect(buildLink.getAttribute('target')).toBe('_blank');
     expect(buildLink.getAttribute('rel')).toBe('noopener noreferrer');
     expect(screen.getByText(/selected test run\(s\) contributed no builds/)).toBeTruthy();
     expect(projectsApi.getErrorRateContributors).toHaveBeenCalledWith(1, 146, 1, expect.any(AbortSignal), 4);
+  });
+
+  it('starts collapsed, expands a run from its name, and supports collapsing it again', async () => {
+    const view = render(<ErrorRateDetails projectId={1} snapshotId={146} />);
+    const daily = await screen.findByRole('button', { name: 'Daily' });
+    expect(daily.getAttribute('aria-expanded')).toBe('false');
+    expect(projectsApi.getErrorRateContributors).not.toHaveBeenCalled();
+    fireEvent.click(daily);
+    expect(push).toHaveBeenCalledWith('/projects/1/dashboard/error-rate/146?run=4&page=1', { scroll: false });
+    view.rerender(<ErrorRateDetails projectId={1} snapshotId={146} runId={4} />);
+    const build = await screen.findByRole('link', { name: /^Build #8/ });
+    const runRow = screen.getByRole('button', { name: 'Daily' }).closest('tr')!;
+    expect(runRow.closest('table')).toBe(build.closest('table'));
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    expect(push).toHaveBeenLastCalledWith('/projects/1/dashboard/error-rate/146', { scroll: false });
+    view.rerender(<ErrorRateDetails projectId={1} snapshotId={146} />);
+    expect(screen.queryByRole('link', { name: /^Build #8/ })).toBeNull();
   });
 
   it('restores run/page from URL props and keeps pagination inside that run', async () => {
@@ -74,9 +91,7 @@ describe('Error Rate detail page', () => {
     expect(projectsApi.getErrorRateContributors).toHaveBeenCalledWith(1, 146, 2, expect.any(AbortSignal), 8);
     expect(screen.getByRole('link', { name: 'Previous' }).getAttribute('href')).toBe('/projects/1/dashboard/error-rate/146?run=8&page=1');
     expect(screen.queryByRole('link', { name: 'Next' })).toBeNull();
-    const selector = screen.getByRole('combobox', { name: 'Test run' }) as HTMLSelectElement;
-    expect(selector.value).toBe('8');
-    fireEvent.change(selector, { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
     expect(push).toHaveBeenCalledWith('/projects/1/dashboard/error-rate/146?run=4&page=1', { scroll: false });
   });
 
@@ -98,7 +113,7 @@ describe('Error Rate detail page', () => {
     const data = contributors();
     data.rows[0].navigation = { available: false, externalUrl: null };
     vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValue({ data } as any);
-    render(<ErrorRateDetails projectId={1} snapshotId={146} />);
+    render(<ErrorRateDetails projectId={1} snapshotId={146} runId={4} />);
     await screen.findByText('Live build unavailable');
     expect(screen.getByText('Saved contributor evidence is incomplete')).toBeTruthy();
     expect(screen.getByText('Available saved builds')).toBeTruthy();
