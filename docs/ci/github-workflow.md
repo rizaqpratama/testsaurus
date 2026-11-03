@@ -165,9 +165,9 @@ Automated test runs show a read-only **Execution plan** panel with phase order w
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 
 `testsaurusTestCases` is the comma-joined selected reference token list. A regular case uses bare
-`REF`; a partial Scenario Outline uses `REF#IDX`; and an outline with every row selected collapses
-to bare `REF`. Cases with a blank `refId` are omitted. The workflow should derive its marker from
-the REF part while retaining the complete token list for row-aware reporting.
+`REF`. A Scenario Outline row uses `REF#IDX`, including when every row is selected. Cases with a
+blank `refId` are omitted. The workflow should derive its marker from the REF part while retaining
+the complete token list for row-aware reporting.
 
 ### Examples-row index (`REF#IDX`)
 

@@ -132,7 +132,12 @@ describe('compileLayoutRefsForJob', () => {
       [{ testCaseId: 10, rowIndexes: [0, 1] }],
       executables,
       outlineSources,
-    )).toBe('POC-1');
+    )).toBe('POC-1#0,POC-1#1');
+    expect(compileLayoutRefsForJob(
+      [{ testCaseId: 30 }],
+      [{ testCaseId: 30, tcRefId: 'LM-321#0', tagIds: [] }],
+      [{ testCaseId: 30, rowCount: 1 }],
+    )).toBe('LM-321#0');
   });
 });
 

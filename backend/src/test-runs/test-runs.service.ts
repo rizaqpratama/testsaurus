@@ -2999,19 +2999,7 @@ export class TestRunsService {
         continue;
       }
 
-      const parent = items.find((item) => item.testCaseId === group[0].testCaseId && item.parentOutlineId == null && item.tcRefId == null);
-      const sourceRows = parent ? this.sourceOutlineRows(parent).rows : [];
-      const selectedIndexes = new Set(children.map((item) => item.outlineIdx as number));
-      const allRowsSelected = sourceRows.length > 0 &&
-        sourceRows.length === selectedIndexes.size &&
-        sourceRows.every((row) => selectedIndexes.has(row.outlineIdx));
-      if (allRowsSelected) {
-        const firstChild = children.find((item) => item.tcRefId);
-        const ref = firstChild ? parseTcRefId(firstChild.tcRefId!).refId : null;
-        if (ref) refs.push(ref);
-      } else {
-        refs.push(...children.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref)));
-      }
+      refs.push(...children.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref)));
     }
     return [...new Set(refs)];
   }
