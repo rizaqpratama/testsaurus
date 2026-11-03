@@ -60,6 +60,22 @@ export interface ErrorRateContributors {
     contributingRunCount: number;
   };
 }
+/** Aggregates of all saved contributor builds, independent of build pagination. */
+export interface ErrorRateRunSummary {
+  testRunId: number;
+  testRunName: string;
+  buildCount: number;
+  executedCount: number;
+  failedCount: number;
+  errorCount: number;
+  failureRate: number | null;
+}
+export interface ErrorRateRuns {
+  snapshot: ErrorRateSnapshot;
+  runs: ErrorRateRunSummary[];
+  buildCount: number;
+  evidence: ErrorRateContributors['evidence'];
+}
 export const MAX_CALCULATION_PERIOD_DAYS = 396;
 export function calculationBounds(
   period: CalculationPeriod,
@@ -104,4 +120,19 @@ export function calculationBounds(
   )
     throw new Error('Period must be increasing and at most 396 days');
   return { from: from.toISOString(), to: to.toISOString() };
+}
+
+/** Current policy; historical snapshot counts are never edited by these events. */
+export interface ErrorRateBuildExclusion {
+  id: number;
+  projectId: number;
+  testRunId: number;
+  executionId: number;
+  testRunName: string;
+  executionIndex: number;
+  excluded: boolean;
+  reason: string;
+  actorId: number;
+  actorName: string;
+  changedAt: string;
 }

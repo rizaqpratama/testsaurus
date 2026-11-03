@@ -10,14 +10,26 @@ import type {
 import type {
   ErrorRateHistory,
   ErrorRateContributors,
+  ErrorRateRuns,
+  ErrorRateBuildExclusion,
   ProjectGoogleChatNotificationConfig,
   ReplaceProjectGoogleChatNotificationTestRunsPayload,
   UpsertProjectGoogleChatNotificationPayload,
 } from '@testsaurus/shared';
 
 export const projectsApi = {
+  getErrorRateExclusions: (projectId: number, testRunId?: number, signal?: AbortSignal) =>
+    api.get<ApiResponse<ErrorRateBuildExclusion[]>>(`/projects/${projectId}/automation-failure-rate/build-exclusions${testRunId === undefined ? '' : `/${testRunId}`}`, { signal }),
+  updateErrorRateExclusion: (projectId: number, executionId: number, excluded: boolean, reason: string) =>
+    api.put<ApiResponse<ErrorRateBuildExclusion>>(`/projects/${projectId}/automation-failure-rate/build-exclusions/${executionId}`, { excluded, reason }),
   getErrorRateHistory: (projectId: number, from: string, to: string, signal?: AbortSignal) => api.get<ApiResponse<ErrorRateHistory>>(`/projects/${projectId}/automation-failure-rate/history?${new URLSearchParams({from,to})}`, {signal}),
-  getErrorRateContributors: (projectId: number, snapshotId: number, page = 1, signal?: AbortSignal) => api.get<ApiResponse<ErrorRateContributors>>(`/projects/${projectId}/automation-failure-rate/snapshots/${snapshotId}/contributors?page=${page}&limit=20`, {signal}),
+  getErrorRateRuns: (projectId: number, snapshotId: number, signal?: AbortSignal) =>
+    api.get<ApiResponse<ErrorRateRuns>>(`/projects/${projectId}/automation-failure-rate/snapshots/${snapshotId}/runs`, { signal }),
+  getErrorRateContributors: (projectId: number, snapshotId: number, page = 1, signal?: AbortSignal, testRunId?: number) => {
+    const query = new URLSearchParams({ page: String(page), limit: '20' });
+    if (testRunId !== undefined) query.set('testRunId', String(testRunId));
+    return api.get<ApiResponse<ErrorRateContributors>>(`/projects/${projectId}/automation-failure-rate/snapshots/${snapshotId}/contributors?${query}`, { signal });
+  },
 
   list: () => api.get<ApiResponse<Project[]>>('/projects'),
   get: (id: number) => api.get<ApiResponse<Project>>(`/projects/${id}`),

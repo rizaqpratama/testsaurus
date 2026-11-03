@@ -1,3 +1,4 @@
+import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
 import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
 import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
 import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
@@ -237,6 +238,7 @@ export const DATABASE_MIGRATIONS = [
   VersionCoverageSnapshots1793200000000,
   AddGithubDispatchAttempt1793300000000,
   CreateTestRunReports1793400000000,
+  AddErrorRateBuildExclusions1793500000000,
 ];
 
 export function createDatabaseOptions(

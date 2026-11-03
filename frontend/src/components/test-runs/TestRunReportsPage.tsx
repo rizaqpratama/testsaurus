@@ -13,7 +13,7 @@ import type {
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testRunReportsApi } from '@/lib/api/test-run-reports';
 import DistributionChart from '@/components/projects/dashboard/views/DistributionChart';
-import { ReportAttachmentButton } from '@/components/test-runs/ReportAttachmentButton';
+import { ReportAttachments } from '@/components/test-runs/ReportAttachmentButton';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
@@ -618,13 +618,7 @@ function ScenarioPanel({
         </ul>
       )}
       {scenario.attachments.length > 0 && (
-        <ul className="space-y-1">
-          {scenario.attachments.map((a) => (
-            <li key={a.id}>
-              <ReportAttachmentButton attachment={a} projectId={projectId} runId={runId} />
-            </li>
-          ))}
-        </ul>
+        <ReportAttachments attachments={scenario.attachments} projectId={projectId} runId={runId} />
       )}
       {scenario.testCaseId && (
         <Link className="text-[var(--accent)] underline-offset-2 hover:underline" href={`/projects/${projectId}/test-runs/${runId}/test-cases/${scenario.testCaseId}?build=${build}`}>
@@ -873,13 +867,7 @@ function StepList({
                   <pre className="overflow-auto rounded bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{step.message}</pre>
                 )}
                 {step.attachments && step.attachments.length > 0 && (
-                  <ul className="space-y-1">
-                    {step.attachments.map((attachment) => (
-                      <li key={attachment.id}>
-                        <ReportAttachmentButton attachment={attachment} projectId={projectId} runId={runId} />
-                      </li>
-                    ))}
-                  </ul>
+                  <ReportAttachments attachments={step.attachments} projectId={projectId} runId={runId} />
                 )}
                 {step.steps && step.steps.length > 0 && (
                   <StepList steps={step.steps} depth={depth + 1} projectId={projectId} runId={runId} />

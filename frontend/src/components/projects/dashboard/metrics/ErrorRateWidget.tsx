@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { allowAppNavigation } from '@/lib/navigation-guard';
 import type { ErrorRateHistory, WidgetViewKey } from '@testsaurus/shared';
 import Button from '@/components/ui/Button';
 import { NumberValue, NumericSeries, DataTable } from '../views/NumericViews';
-import { calculationRows, calculationSeries } from './error-rate-presentation';
-import ErrorRateContributorDialog from './ErrorRateContributors';
+import { calculationRows, calculationSeries, errorRateDetailsPath } from './error-rate-presentation';
 import MetricSummary, { metricPeriod } from '../views/MetricSummary';
 import type { ChartLabelMode } from '../views/chart-labels';
 export default function ErrorRateWidget({
@@ -19,18 +20,21 @@ export default function ErrorRateWidget({
   view: WidgetViewKey;
   labelMode?: ChartLabelMode;
 }) {
-  const [selected, setSelected] = useState<number | null>(null);
+  const router = useRouter();
+  const viewCalculation = (id: number) => {
+    const href = errorRateDetailsPath(projectId, id);
+    if (allowAppNavigation(href)) router.push(href);
+  };
   const [page, setPage] = useState(1);
   useEffect(() => {
     setPage(1);
-    setSelected(null);
   }, [history]);
   const latest = view === 'number' ? history.latestOverall : history.latest;
   let numberStatus: string | null = null;
   if (latest?.failureRate === null)
     numberStatus = 'No eligible results in this calculation.';
   else if (history.current.availability === 'stale')
-    numberStatus = 'Daily refresh is overdue.';
+    numberStatus = 'Calculation changes are pending or the daily refresh is overdue.';
   else if (history.current.availability === 'not_configured')
     numberStatus = 'No automated runs currently selected.';
   else if (history.current.availability === 'awaiting_refresh')
@@ -40,7 +44,7 @@ export default function ErrorRateWidget({
     latest &&
     new Date(history.current.selectionsChangedAt) > new Date(latest.calculatedAt)
   )
-    numberStatus = 'Run selection changed after this calculation.';
+    numberStatus = 'Measurement settings changed after this calculation.';
   const rows = calculationRows(history);
   const totalPages = Math.ceil(rows.length / 20);
   const table = (
@@ -73,9 +77,9 @@ export default function ErrorRateWidget({
                 key="evidence"
                 variant="outline"
                 size="sm"
-                onClick={() => setSelected(row.snapshot!.snapshotId)}
+                asChild
               >
-                Calculation #{row.snapshot.snapshotId}
+                <Link href={errorRateDetailsPath(projectId, row.snapshot.snapshotId)}>Calculation #{row.snapshot.snapshotId}</Link>
               </Button>
             ) : (
               'No saved calculation'
@@ -117,7 +121,7 @@ export default function ErrorRateWidget({
           <NumberValue
             value={latest?.failureRate ?? null}
             unit="%"
-            onClick={latest ? () => setSelected(latest.snapshotId) : undefined}
+            onClick={latest ? () => viewCalculation(latest.snapshotId) : undefined}
             actionLabel={
               latest ? `View calculation #${latest.snapshotId}` : undefined
             }
@@ -125,6 +129,7 @@ export default function ErrorRateWidget({
           {latest && latest.executedCount > 0 && <p className="text-center text-sm tabular-nums">
             {(latest.failedCount + latest.errorCount).toLocaleString()} of {latest.executedCount.toLocaleString()} executed results failed or errored
           </p>}
+          {latest && <Link href={errorRateDetailsPath(projectId, latest.snapshotId)} className="rounded-sm text-sm text-[var(--primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">View breakdown →</Link>}
           {!latest && history.current.availability === 'not_configured' && <Link href={`/projects/${projectId}/settings/automation-reporting`} className="rounded-sm text-center text-sm text-[var(--primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">Select runs in Test Runs Measurement →</Link>}
           <p
             className="text-center text-xs text-[var(--muted-foreground)]"
@@ -155,7 +160,7 @@ export default function ErrorRateWidget({
               variant={view === 'bar' ? 'bar' : 'line'}
               unit="%"
               domain={[0, 100]}
-              onSelect={setSelected}
+              onSelect={viewCalculation}
               labelMode={labelMode}
             />
             <p className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -214,15 +219,10 @@ export default function ErrorRateWidget({
         new Date(history.current.selectionsChangedAt) >
           new Date(latest.calculatedAt) && (
           <p className="text-xs">
-            The current run selection was updated after this calculation.
-            Snapshot counts describe the selection used at calculation time.
+            Measurement settings were updated after this calculation.
+            Snapshot counts describe the runs and exclusion policy used at calculation time.
           </p>
         )}
-      <ErrorRateContributorDialog
-        projectId={projectId}
-        snapshotId={selected}
-        onClose={() => setSelected(null)}
-      />
     </div>
   );
 }

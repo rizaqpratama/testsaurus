@@ -21,9 +21,11 @@ function query(rows: any[]) {
     'take',
     'select',
     'addSelect',
+    'groupBy',
   ])
     qb[method] = vi.fn(() => qb);
   qb.getMany = vi.fn().mockResolvedValue(rows);
+  qb.getRawMany = vi.fn().mockResolvedValue([]);
   qb.getRawOne = vi
     .fn()
     .mockResolvedValue({ executed: '10', failed: '2', error: '1', runs: '1' });
@@ -56,6 +58,7 @@ describe('Saved calculation readers', () => {
     sources = {
       createQueryBuilder: vi.fn(() => query([])),
       findAndCount: vi.fn().mockResolvedValue([[], 0]),
+      existsBy: vi.fn().mockResolvedValue(true),
     };
     runs = { find: vi.fn().mockResolvedValue([]) };
     executions = { find: vi.fn().mockResolvedValue([]) };
@@ -135,6 +138,52 @@ describe('Saved calculation readers', () => {
       where: { id: 1, projectId: 8 },
     });
     expect(sources.findAndCount).not.toHaveBeenCalled();
+    await expect(reader.runSummaries(8, 1)).rejects.toThrow('unavailable');
+    expect(sources.createQueryBuilder).not.toHaveBeenCalled();
+  });
+  it('summarizes every saved build by run using combined counts, preserving the saved overall rate', async () => {
+    snapshots.findOne.mockResolvedValue(row({
+      executedCount: 528, failedCount: 23, errorCount: 74,
+      contributingRunCount: 2, failureRate: '18.3712',
+    }));
+    const grouped = query([]);
+    grouped.getRawMany.mockResolvedValue([
+      { testRunId: '4', testRunName: 'Daily', buildCount: '6', executedCount: '401', failedCount: '7', errorCount: '0' },
+      { testRunId: '8', testRunName: 'Weekly', buildCount: '2', executedCount: '127', failedCount: '16', errorCount: '74' },
+    ]);
+    sources.createQueryBuilder.mockReturnValue(grouped);
+    const result = await reader.runSummaries(7, 1);
+    expect(result.buildCount).toBe(8);
+    expect(result.snapshot.failureRate).toBe(18.3712);
+    expect(result.runs[0].failureRate).toBeCloseTo(7 / 401 * 100);
+    expect(result.runs[1].failureRate).toBeCloseTo(90 / 127 * 100);
+    expect(result.evidence).toEqual({
+      executedCount: 528, failedCount: 23, errorCount: 74,
+      contributingRunCount: 2, complete: true,
+    });
+    expect(grouped.where).toHaveBeenCalledWith('source.snapshotId = :snapshotId', { snapshotId: 1 });
+    expect(reporting.quality).not.toHaveBeenCalled();
+    expect(runs.find).not.toHaveBeenCalled();
+  });
+  it('reports partial evidence without replacing the saved metric or inventing missing runs', async () => {
+    const result = await reader.runSummaries(7, 1);
+    expect(result).toMatchObject({
+      snapshot: { failureRate: 30, selectedRunCount: 3 },
+      runs: [], buildCount: 0, evidence: { complete: false },
+    });
+  });
+  it('filters build pagination to one saved run while keeping reconciliation snapshot-wide', async () => {
+    const result = await reader.contributors(7, 1, 2, 20, 4);
+    expect(sources.findAndCount).toHaveBeenCalledWith({
+      where: { snapshotId: 1, testRunId: 4 },
+      order: { finishedAt: 'DESC', executionIndex: 'DESC', id: 'ASC' },
+      skip: 20, take: 20,
+    });
+    expect(result.evidence.complete).toBe(true);
+    sources.existsBy.mockResolvedValue(false);
+    await expect(reader.contributors(7, 1, 1, 20, 99)).rejects.toThrow('no saved contributors');
+    for (const id of [0, -1, 1.5, NaN])
+      await expect(reader.contributors(7, 1, 1, 20, id)).rejects.toThrow('Invalid contributor test run');
   });
   it('keeps saved evidence after live deletion and flags incomplete evidence', async () => {
     sources.findAndCount.mockResolvedValue([

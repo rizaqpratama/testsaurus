@@ -1,3 +1,4 @@
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import 'reflect-metadata';
 import { validate } from 'class-validator';
 import { AutomationReportingController } from './automation-reporting.controller';
@@ -17,7 +18,7 @@ describe('Measurement API contract', () => {
   });
   it('passes only the explicit changes and authenticated actor to the service', async () => {
     const service = { updateSelections: vi.fn().mockResolvedValue([{ id: 1 }]) };
-    const controller = new AutomationReportingController(service as any, {} as any);
+    const controller = new AutomationReportingController(service as any, {} as any, {} as any);
     await controller.updateSelections(7, { addTestRunIds: [1], removeTestRunIds: [2] }, { user: { id: 8, auth0Sub: 'auth0|8' } });
     expect(service.updateSelections).toHaveBeenCalledWith(7, [1], [2], { id: 8, sub: 'auth0|8' });
   });
@@ -51,5 +52,17 @@ describe('Measurement authorization', () => {
     expect(users.getUserProjectRoles).toHaveBeenCalledWith(8, 7);
     users.getUserProjectRoles.mockResolvedValue([{ scopes: [Scope.WRITE_TEST_RUNS] }]);
     await expect(guard.canActivate(context(request({ id: 8 })))).resolves.toBe(true);
+  });
+});
+
+describe('Build exclusion authorization', () => {
+  it('requires the real SuperAdminGuard on exclusion mutations and refuses project writers', () => {
+    const handler = AutomationReportingController.prototype.updateBuildExclusion;
+    expect(Reflect.getMetadata('__guards__', handler)).toContain(SuperAdminGuard);
+    const guard = new SuperAdminGuard();
+    const context = (user: unknown) => ({ switchToHttp: () => ({ getRequest: () => ({ user }) }) }) as any;
+    expect(() => guard.canActivate(context({ id: 1, isSuperAdmin: false }))).toThrow('Super admin access required');
+    expect(() => guard.canActivate(context(null))).toThrow();
+    expect(guard.canActivate(context({ id: 1, isSuperAdmin: true }))).toBe(true);
   });
 });

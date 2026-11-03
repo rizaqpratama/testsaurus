@@ -194,7 +194,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const { openModal } = useAppStore();
   const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
   const isOverview = pathname === `/projects/${project.id}`;
-  const isDashboard = pathname === `/projects/${project.id}/dashboard`;
+  const isDashboard = pathname === `/projects/${project.id}/dashboard` || pathname.startsWith(`/projects/${project.id}/dashboard/`);
   const isProjects = pathname === '/projects';
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');

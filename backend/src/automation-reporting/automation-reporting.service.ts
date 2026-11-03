@@ -129,10 +129,14 @@ export class AutomationReportingService {
     const runs = await this.runRepo.createQueryBuilder('run')
       .innerJoin(ProjectDashboardAutomationTestRun, 'selection', 'selection.testRunId = run.id AND selection.projectId = :projectId', { projectId })
       .where('run.executionMode = :mode', { mode: 'automated' }).getMany();
+    const excluded = new Set<number>((await this.dataSource.query(
+      `SELECT "executionId" FROM (SELECT DISTINCT ON ("executionId") "executionId", excluded
+       FROM automation_build_exclusions WHERE "projectId" = $1 ORDER BY "executionId", id DESC) latest WHERE excluded`, [projectId],
+    )).map((row: { executionId: number }) => row.executionId));
     const sources: Array<{ run: TestRun; candidate: Candidate }> = [];
     for (const run of runs) {
       const candidates = await this.candidatesForRun(run.id);
-      for (const candidate of this.removeOutliers(candidates).slice(0, MAX_CLEAN_RESULTS_PER_RUN)) sources.push({ run, candidate });
+      for (const candidate of this.removeOutliers(candidates.filter((candidate) => !excluded.has(candidate.execution.id))).slice(0, MAX_CLEAN_RESULTS_PER_RUN)) sources.push({ run, candidate });
     }
     const executedCount = sources.reduce((sum, source) => sum + source.candidate.executedCount, 0);
     const failedCount = sources.reduce((sum, source) => sum + source.candidate.failedCount, 0);

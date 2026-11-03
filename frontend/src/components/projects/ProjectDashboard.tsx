@@ -148,6 +148,7 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
                 </>
               )}
               {failureRate.calculatedAt && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Calculated {new Date(failureRate.calculatedAt).toLocaleString()}.</p>}
+              {failureRate.snapshotId != null && <Link href={`/projects/${project.id}/dashboard/error-rate/${failureRate.snapshotId}`} className="mt-2 inline-block text-sm text-[var(--primary)] underline underline-offset-4">View breakdown →</Link>}
             </div>
             <Link href={`/projects/${project.id}/settings/automation-reporting`} className="text-xs text-[var(--accent)] hover:underline">
               Test Runs Measurement →

@@ -34,6 +34,7 @@ export class TestRunNotificationService {
     executionId: number,
     summary: GoogleChatIngestNotificationContext['summary'],
     unmatchedTitleCount: number,
+    durationMs: number | null,
     ingestDiagnostics?: TestRunIngestDiagnostics,
     attempt?: GoogleChatIngestNotificationContext['attempt'],
   ): Promise<void> {
@@ -56,9 +57,6 @@ export class TestRunNotificationService {
     const rerunNumber = await this.ingestRepo.count({
       where: { testRunExecutionId: executionId },
     });
-    const durationMs = execution.startedAt && execution.finishedAt
-      ? execution.finishedAt.getTime() - execution.startedAt.getTime()
-      : null;
 
     const context: GoogleChatIngestNotificationContext = {
       projectId: run.projectId,

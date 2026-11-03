@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { projectsApi } from '@/lib/api/projects';
+import { BEFORE_APP_NAVIGATION } from '@/lib/navigation-guard';
 import DashboardHeaderControls from './DashboardHeaderControls';
 import type {
   DashboardList,
@@ -140,10 +141,15 @@ function DashboardSession({ projectId }: { projectId: number }) {
         e.stopPropagation();
       }
     };
+    const guardNavigation = (e: Event) => {
+      if (!window.confirm('Discard unsaved dashboard changes and leave?')) e.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
+    window.addEventListener(BEFORE_APP_NAVIGATION, guardNavigation);
     document.addEventListener('click', guardLinks, true);
     return () => {
       window.removeEventListener('beforeunload', warn);
+      window.removeEventListener(BEFORE_APP_NAVIGATION, guardNavigation);
       document.removeEventListener('click', guardLinks, true);
     };
   }, [dirty]);

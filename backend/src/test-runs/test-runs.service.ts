@@ -56,6 +56,7 @@ import {
   parseOutlineRowRef,
   buildRowTcRefId,
 } from './test-run-reference';
+import { notificationDurationMs } from './notification-duration';
 import { TestRunNotificationService } from './test-run-notification.service';
 import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
@@ -3894,17 +3895,97 @@ export class TestRunsService {
 
   private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
     const { run, prepared } = finalized;
+    if (!this.testRunNotificationService) return;
     if (prepared.existingRun || !prepared.execution || !prepared.summary) {
       return;
     }
 
-    await this.testRunNotificationService?.notifyAfterIngest(
+    const durationMs = await this.resolveIngestNotificationDuration(
+      run,
+      prepared.execution,
+      prepared.githubRunAttempt,
+    );
+    await this.testRunNotificationService.notifyAfterIngest(
       run.id,
       prepared.execution.id,
       prepared.summary,
       prepared.unmatchedTitles?.length ?? 0,
+      durationMs,
       prepared.diagnostics,
     );
+  }
+
+  private async resolveIngestNotificationDuration(
+    run: TestRun,
+    execution: TestRunExecution,
+    githubRunAttempt?: number | null,
+  ): Promise<number | null> {
+    const attempt = githubRunAttempt ?? 1;
+    const attemptStartedAt = attempt > 1
+      ? await this.lookupAttemptStartedAt(run, execution, attempt)
+      : null;
+    return notificationDurationMs({
+      startedAt: execution.startedAt,
+      finishedAt: execution.finishedAt,
+      githubRunAttempt: attempt,
+      attemptStartedAt,
+    });
+  }
+
+  private async lookupAttemptStartedAt(
+    run: TestRun,
+    execution: TestRunExecution,
+    attempt: number,
+  ): Promise<Date | null> {
+    if (!this.usersService || !execution.githubActorUserId || !execution.githubRunId) return null;
+    const repo = await this.resolveAttemptRepo(run, execution);
+    if (!repo) return null;
+
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(execution.githubActorUserId);
+    } catch {
+      return null;
+    }
+    if (!githubToken) return null;
+
+    try {
+      const workflowAttempt = await this.githubService.getWorkflowRunAttempt(
+        repo.owner,
+        repo.name,
+        githubToken,
+        execution.githubRunId,
+        attempt,
+      );
+      return workflowAttempt.runStartedAt;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'GitHub attempt lookup failed';
+      this.logger.warn(
+        `GitHub attempt start lookup failed for execution #${execution.id} attempt ${attempt}: ${message}`,
+      );
+      return null;
+    }
+  }
+
+  private async resolveAttemptRepo(
+    run: TestRun,
+    execution: TestRunExecution,
+  ): Promise<{ owner: string; name: string } | null> {
+    let repoOwner = execution.githubRepoOwner?.trim() || '';
+    let repoName = execution.githubRepoName?.trim() || '';
+    if (!repoOwner) {
+      const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+      repoOwner = project?.githubRepoOwner?.trim() || '';
+    }
+    if (!repoName) {
+      const fallbackWorkflowId = execution.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
+      const workflow = fallbackWorkflowId
+        ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId } })
+        : null;
+      repoName = workflow?.githubRepoName?.trim() || '';
+    }
+    if (!repoOwner || !repoName) return null;
+    return { owner: repoOwner, name: repoName };
   }
 
   private async finalizeGithubResults(
