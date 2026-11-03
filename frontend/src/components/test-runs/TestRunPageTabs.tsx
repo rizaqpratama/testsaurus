@@ -4,6 +4,12 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/cn';
 
+function buildQuery(searchParams: URLSearchParams): string {
+  const build = searchParams.get('build');
+  if (!build) return '';
+  return `?build=${encodeURIComponent(build)}`;
+}
+
 export default function TestRunPageTabs({
   projectId,
   runId,
@@ -16,15 +22,17 @@ export default function TestRunPageTabs({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const base = `/projects/${projectId}/test-runs/${runId}`;
-  const isSettings = pathname === `${base}/settings` || pathname.startsWith(`${base}/settings/`) || pathname === `${base}/schedule`;
+  const buildQueryString = buildQuery(searchParams);
+
+  const isSettings =
+    pathname === `${base}/settings` ||
+    pathname.startsWith(`${base}/settings/`) ||
+    pathname === `${base}/schedule`;
   const isReview = pathname === `${base}/review`;
-  const resultsParams = new URLSearchParams(searchParams.toString());
-  if (isReview) {
-    for (const key of ['q', 'page', 'limit', 'status', 'priority', 'automationTestCoverage', 'tags', 'metadata']) resultsParams.delete(key);
-  }
-  const query = resultsParams.toString();
-  const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
-  const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;
+
+  const resultsHref = `${base}${buildQueryString}`;
+  const reviewHref = `${base}/review${buildQueryString}`;
+  const settingsHref = `${base}/settings${buildQueryString}`;
 
   const tabClass = (active: boolean) =>
     cn(
@@ -48,18 +56,18 @@ export default function TestRunPageTabs({
       >
         Results
       </Link>
-      <Link href={`${base}/review`} className={tabClass(isReview)} aria-current={isReview ? 'page' : undefined} data-testid="test-run-tab-review">
+      <Link href={reviewHref} className={tabClass(isReview)} aria-current={isReview ? 'page' : undefined} data-testid="test-run-tab-review">
         Review
       </Link>
       {showSettings && (
-      <Link
-        href={settingsHref}
-        className={tabClass(isSettings)}
-        aria-current={isSettings ? 'page' : undefined}
-        data-testid="test-run-tab-settings"
-      >
-        Settings
-      </Link>
+        <Link
+          href={settingsHref}
+          className={tabClass(isSettings)}
+          aria-current={isSettings ? 'page' : undefined}
+          data-testid="test-run-tab-settings"
+        >
+          Settings
+        </Link>
       )}
     </nav>
   );

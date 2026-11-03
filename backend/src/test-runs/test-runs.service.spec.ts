@@ -204,7 +204,7 @@ describe('TestRunsService', () => {
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
-  let githubService: { headers: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
+  let githubService: { headers: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; getWorkflowRunAttempt: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(async () => {
@@ -252,6 +252,7 @@ describe('TestRunsService', () => {
       }),
       listBranches: vi.fn(),
       getWorkflowRun: vi.fn().mockResolvedValue({ status: 'completed', conclusion: 'failure' }),
+      getWorkflowRunAttempt: vi.fn(),
       rerunFailedJobs: vi.fn().mockResolvedValue(undefined),
       cancelWorkflowRun: vi.fn().mockResolvedValue('accepted'),
     };
@@ -4547,6 +4548,106 @@ branches:
 
       expect(execution.executionPlan?.phased).toBe(true);
       expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
+    });
+  });
+
+  describe('ingest notification duration', () => {
+    const summary = { total: 1, executed: 1, byExecutionStatus: { passed: 1 } };
+    let notifyAfterIngest: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      notifyAfterIngest = vi.fn().mockResolvedValue(undefined);
+      (service as any).testRunNotificationService = { notifyAfterIngest };
+    });
+
+    afterEach(() => {
+      (service as any).testRunNotificationService = undefined;
+    });
+
+    function notifiedExecution(overrides: Partial<TestRunExecution> = {}) {
+      return mockExecution({
+        id: 100,
+        status: 'completed',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+        startedAt: new Date('2026-01-01T10:00:00Z'),
+        finishedAt: new Date('2026-01-01T10:12:00Z'),
+        ...overrides,
+      });
+    }
+
+    it('uses the dispatch span for attempt 1 and does not call GitHub', async () => {
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: { execution: notifiedExecution(), summary, githubRunAttempt: 1 },
+      });
+
+      expect(githubService.getWorkflowRunAttempt).not.toHaveBeenCalled();
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        12 * 60 * 1000,
+        undefined,
+      );
+    });
+
+    it('uses GitHub run_started_at for a later attempt', async () => {
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRunAttempt.mockResolvedValue({
+        runStartedAt: new Date('2026-01-02T09:50:00Z'),
+      });
+
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: {
+          execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),
+          summary,
+          githubRunAttempt: 2,
+        },
+      });
+
+      expect(githubService.getWorkflowRunAttempt).toHaveBeenCalledWith(
+        'testsaurus',
+        'qa-workflows',
+        'github-pat',
+        '555',
+        2,
+      );
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        15 * 60 * 1000,
+        undefined,
+      );
+    });
+
+    it('passes null when the GitHub attempt lookup fails', async () => {
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRunAttempt.mockRejectedValue(new Error('github down'));
+
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: {
+          execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),
+          summary,
+          githubRunAttempt: 3,
+        },
+      });
+
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        null,
+        undefined,
+      );
     });
   });
 

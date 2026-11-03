@@ -89,7 +89,7 @@ describe('TestRunNotificationService', () => {
       total: 2,
       executed: 2,
       byExecutionStatus: { passed: 1, failed: 1 },
-    }, 1);
+    }, 1, 754_000);
 
     expect(googleChat.sendIngestNotification).toHaveBeenCalledWith(
       VALID_WEBHOOK,
@@ -107,6 +107,40 @@ describe('TestRunNotificationService', () => {
     }));
   });
 
+  it('sends the supplied attempt duration when the execution span is much longer', async () => {
+    configRepo.findOne.mockResolvedValue({
+      testRunId: 1,
+      enabled: true,
+      lastNotifiedAt: null,
+      lastNotifiedExecutionId: null,
+      lastError: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    runRepo.findOne.mockResolvedValue({ id: 1, projectId: 10, name: 'Nightly' });
+    executionRepo.findOne.mockResolvedValue({
+      id: 100,
+      testRunId: 1,
+      executionIndex: 2,
+      status: 'completed',
+      branch: 'main',
+      githubWorkflowUrl: null,
+      startedAt: new Date('2026-01-01T10:00:00Z'),
+      finishedAt: new Date('2026-01-02T10:05:00Z'),
+    });
+
+    await service.notifyAfterIngest(1, 100, {
+      total: 1,
+      executed: 1,
+      byExecutionStatus: { passed: 1 },
+    }, 0, 15 * 60 * 1000);
+
+    expect(googleChat.sendIngestNotification).toHaveBeenCalledWith(
+      VALID_WEBHOOK,
+      expect.objectContaining({ durationMs: 15 * 60 * 1000 }),
+    );
+  });
+
   it('skips ingest notifications when the run is disabled', async () => {
     configRepo.findOne.mockResolvedValue({
       testRunId: 1,
@@ -122,7 +156,7 @@ describe('TestRunNotificationService', () => {
       total: 1,
       executed: 1,
       byExecutionStatus: { passed: 1 },
-    }, 0);
+    }, 0, null);
 
     expect(googleChat.sendIngestNotification).not.toHaveBeenCalled();
   });
@@ -155,7 +189,7 @@ describe('TestRunNotificationService', () => {
       total: 1,
       executed: 1,
       byExecutionStatus: { passed: 1 },
-    }, 0)).resolves.toBeUndefined();
+    }, 0, null)).resolves.toBeUndefined();
 
     expect(configRepo.save).toHaveBeenCalledWith(expect.objectContaining({
       lastError: 'webhook failed',

@@ -95,6 +95,8 @@ describe('ingest diagnostics', () => {
       />,
     );
     expect(screen.getByText('Scenario and outline rows differ')).toBeTruthy();
+    expect(screen.getByText(/Compare the reported IDs with the IDs selected in this build/)).toBeTruthy();
+    expect(screen.getByText(/An ID without # is a plain scenario/)).toBeTruthy();
     expect(screen.getByText(/Row indexes start at #0 and follow source order/)).toBeTruthy();
     expect(screen.getByText('Selected in this build')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open SORT-201#1 test case' }).getAttribute('href')).toBe(

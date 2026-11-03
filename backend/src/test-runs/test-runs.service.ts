@@ -9,6 +9,7 @@ import {
   Optional,
   Inject,
   Logger,
+  forwardRef,
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -28,6 +29,7 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
+import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
@@ -54,6 +56,7 @@ import {
   parseOutlineRowRef,
   buildRowTcRefId,
 } from './test-run-reference';
+import { notificationDurationMs } from './notification-duration';
 import { TestRunNotificationService } from './test-run-notification.service';
 import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
@@ -358,6 +361,7 @@ export class TestRunsService {
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
+    @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 
@@ -1461,6 +1465,9 @@ export class TestRunsService {
           githubRunId: ingest.githubRunId,
           createdAt: ingest.createdAt,
         }));
+      execution.hasAllureSource = ingests.some(
+        (ingest) => ingest.testRunExecutionId === execution.id && !!ingest.rawArtifactKey,
+      );
     }
   }
 
@@ -1592,6 +1599,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     parsed: ParsedReportsZip,
     idempotencyKeyHeader?: string,
+    zipBuffer?: Buffer,
   ): Promise<TestRun> {
     const allureOutlineResults = parsed.allureResults.filter((result) => {
       const ref = tryNormalizeTcRefId(result.tcRefId);
@@ -1632,6 +1640,20 @@ export class TestRunsService {
     if (ingestId && finalized.prepared.idempotencyKey) {
       await this.tagIngestArtifactsForKey(finalized.run.id, finalized.prepared.idempotencyKey, ingestId);
     }
+    if (finalized.prepared.execution && dto.sourceDigest) {
+      const storageKey =
+        finalized.prepared.rawArtifactKey ??
+        dto.qaReportsArtifact ??
+        '';
+      void this.testRunReports?.scheduleFromIngest({
+        testRunExecutionId: finalized.prepared.execution.id,
+        testRunIngestId: ingestId,
+        sourceDigest: dto.sourceDigest,
+        githubRunAttempt: finalized.prepared.githubRunAttempt ?? null,
+        storageKey,
+        zipBuffer: storageKey ? undefined : zipBuffer,
+      });
+    }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
@@ -1651,7 +1673,7 @@ export class TestRunsService {
     const digest = dto.sourceDigest ?? createHash('sha256').update(buffer).digest('hex');
     if (dto.sourceDigest && dto.sourceDigest !== digest) throw new BadRequestException('Report digest mismatch');
     dto = { ...dto, sourceDigest: digest };
-    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader);
+    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader, buffer);
   }
 
   /** Routes GitHub ingest to an explicit execution; never maps unknown runs onto the current build. */
@@ -2455,6 +2477,7 @@ export class TestRunsService {
     for (const artifact of artifacts) {
       await this.storage.delete(artifact.storedName);
     }
+    await this.testRunReports?.deleteForTestRun(id);
     await this.runRepo.remove(run);
     this.auditLog?.log('TestRun', runId, projectId, 'deleted', actor, { before });
   }
@@ -3832,7 +3855,7 @@ export class TestRunsService {
         await this.storage.upload(file.buffer, rawKey, 'application/zip');
         dto = { ...dto, qaReportsArtifact: rawKey };
       }
-      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader);
+      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader, file.buffer);
     }
     return this.ingestJunitXmlFile(
       dto,
@@ -3860,23 +3883,109 @@ export class TestRunsService {
       return finalized.run;
     }
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (finalized.prepared.execution) {
+      void this.testRunReports?.markUnavailable(
+        finalized.prepared.execution.id,
+        'This build has no Allure results.',
+      );
+    }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
 
   private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
     const { run, prepared } = finalized;
+    if (!this.testRunNotificationService) return;
     if (prepared.existingRun || !prepared.execution || !prepared.summary) {
       return;
     }
 
-    await this.testRunNotificationService?.notifyAfterIngest(
+    const durationMs = await this.resolveIngestNotificationDuration(
+      run,
+      prepared.execution,
+      prepared.githubRunAttempt,
+    );
+    await this.testRunNotificationService.notifyAfterIngest(
       run.id,
       prepared.execution.id,
       prepared.summary,
       prepared.unmatchedTitles?.length ?? 0,
+      durationMs,
       prepared.diagnostics,
     );
+  }
+
+  private async resolveIngestNotificationDuration(
+    run: TestRun,
+    execution: TestRunExecution,
+    githubRunAttempt?: number | null,
+  ): Promise<number | null> {
+    const attempt = githubRunAttempt ?? 1;
+    const attemptStartedAt = attempt > 1
+      ? await this.lookupAttemptStartedAt(run, execution, attempt)
+      : null;
+    return notificationDurationMs({
+      startedAt: execution.startedAt,
+      finishedAt: execution.finishedAt,
+      githubRunAttempt: attempt,
+      attemptStartedAt,
+    });
+  }
+
+  private async lookupAttemptStartedAt(
+    run: TestRun,
+    execution: TestRunExecution,
+    attempt: number,
+  ): Promise<Date | null> {
+    if (!this.usersService || !execution.githubActorUserId || !execution.githubRunId) return null;
+    const repo = await this.resolveAttemptRepo(run, execution);
+    if (!repo) return null;
+
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(execution.githubActorUserId);
+    } catch {
+      return null;
+    }
+    if (!githubToken) return null;
+
+    try {
+      const workflowAttempt = await this.githubService.getWorkflowRunAttempt(
+        repo.owner,
+        repo.name,
+        githubToken,
+        execution.githubRunId,
+        attempt,
+      );
+      return workflowAttempt.runStartedAt;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'GitHub attempt lookup failed';
+      this.logger.warn(
+        `GitHub attempt start lookup failed for execution #${execution.id} attempt ${attempt}: ${message}`,
+      );
+      return null;
+    }
+  }
+
+  private async resolveAttemptRepo(
+    run: TestRun,
+    execution: TestRunExecution,
+  ): Promise<{ owner: string; name: string } | null> {
+    let repoOwner = execution.githubRepoOwner?.trim() || '';
+    let repoName = execution.githubRepoName?.trim() || '';
+    if (!repoOwner) {
+      const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+      repoOwner = project?.githubRepoOwner?.trim() || '';
+    }
+    if (!repoName) {
+      const fallbackWorkflowId = execution.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
+      const workflow = fallbackWorkflowId
+        ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId } })
+        : null;
+      repoName = workflow?.githubRepoName?.trim() || '';
+    }
+    if (!repoOwner || !repoName) return null;
+    return { owner: repoOwner, name: repoName };
   }
 
   private async finalizeGithubResults(

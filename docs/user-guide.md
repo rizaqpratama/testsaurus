@@ -23,6 +23,14 @@ Open **Dashboards** in project navigation to view a personal dashboard or the sh
 
 Closing the picker adds nothing. Use **Save** to persist your draft or **Cancel** to discard it; **Undo** and **Redo** work on draft changes. Each dashboard supports up to 30 widgets, including hidden widgets. Read-only dashboards and unsupported dashboard versions do not offer the header edit action.
 
+### Exploring Error Rate
+
+Choose **View breakdown** on the Error Rate card, click a chart point, or open a calculation from its table to visit the dedicated Error Rate page. It shows the exact saved calculation you opened, including its overall rate and counts. Click a contributing test run’s name to expand its included builds directly underneath, in the same table. Click the name again to collapse it. Builds from different test runs are kept separate. Available build links open the exact build in a new browser tab; deleted builds keep their saved evidence.
+
+The calculation includes up to 30 eligible builds per measured test run from the preceding 90 days after outlier filtering. Each build can contain many test results. Error rate combines failed and errored results and divides by all executed passed/failed/errored results; it does not average build percentages. Skipped and unexecuted results are excluded. Changing the run shown on the detail page only changes the breakdown being viewed. The saved project calculation stays the same.
+
+The page URL retains the calculation, selected run, and build page for sharing or revisiting. Use **Back to dashboard** to return. If saved contributor evidence is incomplete, run/build summaries are marked as partial and the original overall rate remains visible.
+
 ### The Project Dashboard
 Each project has its own **Dashboard** that provides a bird's-eye view of project health:
 
@@ -393,3 +401,9 @@ It means the folder this test case belongs to (or a parent folder) has a Backgro
 
 ### Need Help?
 For technical support or feature requests, please contact your internal QA Platform team via the **Feedback** link in the footer.
+
+### Excluding builds from Error Rate
+
+Super Admins can expand a test run and choose **Exclude** directly beside a build. A confirmation dialog identifies the run and build and requires a reason. The **Current build exclusions** section lists current exclusions with a **Restore** action on each row; restoration also requires a reason. Readers can see excluded builds, reasons, and who changed the policy, but cannot modify it.
+
+Exclusions affect the next daily calculation, removing all of the build’s passed, failed and errored results. The next eligible older build can fill the slot within the existing 90-day window and 30-build cap. Historical calculations remain unchanged. The project-wide exclusion list remains available even when an excluded run no longer has any included builds.

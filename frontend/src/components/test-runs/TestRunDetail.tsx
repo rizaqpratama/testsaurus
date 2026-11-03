@@ -41,6 +41,7 @@ import TestCaseRefTitle, { formatTestCaseRefTitle } from '@/components/test-case
 import {
   AutomatedBuildStatus,
   AutomatedRunActions,
+  executionHasAllureSource,
   ManualRunActions,
 } from './TestRunModeSections';
 import { getTestRunCapabilities, getTestRunIntegrationProvider } from './test-run-mode';
@@ -1825,6 +1826,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 effectiveStatus={effectiveStatus}
                 inFlight={isBuildInFlight}
                 fallbackLabel={effectiveStatusOption?.label ?? effectiveStatus}
+                reportHref={executionHasAllureSource(selectedExec) ? `/projects/${run.projectId}/test-runs/${run.id}/reports?build=${selectedExec!.executionIndex}` : null}
                 onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
               />
             </div>}

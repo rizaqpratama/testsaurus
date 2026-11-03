@@ -1,3 +1,4 @@
+import { BuildExclusionsService } from './build-exclusions.service';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -31,6 +32,7 @@ import { ProjectDashboardAutomationTestRun } from './project-dashboard-automatio
   ],
   controllers: [AutomationReportingController],
   providers: [
+    BuildExclusionsService,
     AutomationReportingReader,
     AutomationReportingService,
     AutomationReportingExecutor,
