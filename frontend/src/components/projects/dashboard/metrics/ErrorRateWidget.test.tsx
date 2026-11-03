@@ -4,15 +4,12 @@ import {
   screen,
   fireEvent,
   cleanup,
-  waitFor,
 } from '@testing-library/react';
 import ErrorRateWidget from './ErrorRateWidget';
-import ErrorRateContributorDialog from './ErrorRateContributors';
 import { calculationRows, calculationSeries } from './error-rate-presentation';
-import { projectsApi } from '@/lib/api/projects';
-vi.mock('@/lib/api/projects', () => ({
-  projectsApi: { getErrorRateContributors: vi.fn() },
-}));
+import { BEFORE_APP_NAVIGATION } from '@/lib/navigation-guard';
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 const snapshot = (id = 1, value: number | null = 30) => ({
   snapshotId: id,
   calculatedAt: `2026-10-0${id}T00:10:00.000Z`,
@@ -46,19 +43,20 @@ const history = (latest: any = snapshot(3, null)) =>
       selectionsChangedAt: null,
     },
   }) as any;
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValue({
-    data: {
-      snapshot: snapshot(),
-      rows: [],
-      pagination: { page: 1, limit: 20, total: 0, pages: 0 },
-      evidence: { complete: true },
-    },
-  } as any);
-});
+beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 describe('Error Rate saved value views', () => {
+  it('lets an unsaved dashboard veto navigation from a chart point', () => {
+    const prevent = (event: Event) => event.preventDefault();
+    window.addEventListener(BEFORE_APP_NAVIGATION, prevent);
+    try {
+      render(<ErrorRateWidget projectId={7} history={history()} view="line" />);
+      fireEvent.click(screen.getByRole('button', { name: /Calculation #1, 2026-10-01/ }));
+      expect(push).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(BEFORE_APP_NAVIGATION, prevent);
+    }
+  });
   it.each(['number', 'table', 'line', 'bar'] as const)(
     'renders the corrected failed and partial execution snapshot in the %s view',
     async (view) => {
@@ -66,19 +64,13 @@ describe('Error Rate saved value views', () => {
         executedCount: 128, failedCount: 21, errorCount: 5 };
       const h = { ...history(point), points: [point], metadata: { ...history(point).metadata, missingDays: [] },
         current: { ...history(point).current, availability: 'ready', selectedRunCount: 3 } };
-      vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValue({ data: {
-        snapshot: point, rows: [{ id: 1, testRunId: 182, testRunName: 'Finished partial', executionId: 361,
-          executionIndex: 361, finishedAt: point.calculatedAt, executedCount: 4, failedCount: 1, errorCount: 1,
-          failureRate: 50, navigation: { available: true, externalUrl: null } }],
-        pagination: { page: 1, limit: 20, total: 1, pages: 1 }, evidence: { complete: true },
-      } } as any);
       render(<ErrorRateWidget projectId={7} history={h} view={view} />);
       if (view === 'number') {
         expect(screen.getByText('20.3%')).toBeTruthy();
         expect(screen.getByText('26 of 128 executed results failed or errored')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'View calculation #1' }));
-        await screen.findByText(/Finished partial/);
-        expect(screen.queryByText(/Saved contributor evidence is incomplete/)).toBeNull();
+        expect(push).toHaveBeenCalledWith('/projects/7/dashboard/error-rate/1');
+        expect(screen.getByRole('link', { name: /View breakdown/ }).getAttribute('href')).toBe('/projects/7/dashboard/error-rate/1');
       } else if (view === 'table') {
         expect(screen.getByText('20.3125%')).toBeTruthy();
         expect(screen.getByText('128')).toBeTruthy();
@@ -155,14 +147,7 @@ describe('Error Rate saved value views', () => {
       fireEvent.click(
         screen.getByRole('button', { name: /Calculation #1, 2026-10-01/ }),
       );
-      await waitFor(() =>
-        expect(projectsApi.getErrorRateContributors).toHaveBeenCalledWith(
-          7,
-          1,
-          1,
-          expect.any(AbortSignal),
-        ),
-      );
+      expect(push).toHaveBeenCalledWith('/projects/7/dashboard/error-rate/1');
     },
   );
   it('shows unavailable when there are no saved calculations and hides period warnings', () => {
@@ -176,96 +161,10 @@ describe('Error Rate saved value views', () => {
     expect(screen.queryByText(/Older history may have expired/)).toBeNull();
     expect(screen.queryByText('0.0%')).toBeNull();
   });
-  it('retains saved contributors when live builds disappear and reports incomplete evidence', async () => {
-    vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValue({
-      data: {
-        snapshot: snapshot(),
-        rows: [
-          {
-            id: 1,
-            testRunId: 4,
-            testRunName: 'Deleted run',
-            executionIndex: 2,
-            finishedAt: '2026-10-01T00:00:00Z',
-            executedCount: 10,
-            failedCount: 2,
-            errorCount: 1,
-            failureRate: 30,
-            navigation: { available: false, externalUrl: null },
-          },
-        ],
-        pagination: { page: 1, limit: 20, total: 1, pages: 1 },
-        evidence: { complete: false },
-      },
-    } as any);
-    render(
-      <ErrorRateContributorDialog
-        projectId={7}
-        snapshotId={1}
-        onClose={() => {}}
-      />,
-    );
-    await screen.findByText(/Deleted run · Build #2 · Live build unavailable/);
-    expect(
-      screen.getByText(/Saved contributor evidence is incomplete/),
-    ).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Deleted run/ })).toBeNull();
-  });
-  it('links the exact live build and ignores obsolete contributor responses', async () => {
-    let resolve: any;
-    vi.mocked(projectsApi.getErrorRateContributors).mockReturnValueOnce(
-      new Promise((r) => (resolve = r)),
-    );
-    vi.mocked(projectsApi.getErrorRateContributors).mockResolvedValueOnce({
-      data: {
-        snapshot: snapshot(2),
-        rows: [
-          {
-            id: 2,
-            testRunId: 4,
-            testRunName: 'Current run',
-            executionIndex: 9,
-            finishedAt: '2026-10-01T00:00:00Z',
-            executedCount: 10,
-            failedCount: 2,
-            errorCount: 1,
-            failureRate: 30,
-            navigation: { available: true, externalUrl: null },
-          },
-        ],
-        pagination: { page: 1, limit: 20, total: 1, pages: 1 },
-        evidence: { complete: true },
-      },
-    } as any);
-    const view = render(
-      <ErrorRateContributorDialog
-        projectId={7}
-        snapshotId={1}
-        onClose={() => {}}
-      />,
-    );
-    view.rerender(
-      <ErrorRateContributorDialog
-        projectId={7}
-        snapshotId={2}
-        onClose={() => {}}
-      />,
-    );
-    const link = await screen.findByRole('link', {
-      name: 'Current run · Build #9',
-    });
-    expect(link.getAttribute('href')).toBe('/projects/7/test-runs/4?build=9');
-    resolve({
-      data: {
-        snapshot: snapshot(),
-        rows: [],
-        pagination: { page: 1, pages: 0 },
-        evidence: { complete: true },
-      },
-    });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(
-      screen.getByRole('link', { name: 'Current run · Build #9' }),
-    ).toBeTruthy();
+  it('links table evidence to the exact historical calculation', () => {
+    render(<ErrorRateWidget projectId={7} history={history()} view="table" />);
+    expect(screen.getByRole('link', { name: 'Calculation #1' }).getAttribute('href')).toBe('/projects/7/dashboard/error-rate/1');
+    expect(screen.getByRole('link', { name: 'Calculation #3' }).getAttribute('href')).toBe('/projects/7/dashboard/error-rate/3');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

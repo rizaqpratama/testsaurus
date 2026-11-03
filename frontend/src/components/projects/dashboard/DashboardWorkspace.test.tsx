@@ -7,8 +7,10 @@ import {
   cleanup,
   within,
 } from '@testing-library/react';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 import DashboardWorkspace from './DashboardWorkspace';
 import { dashboardsApi } from '@/lib/api/dashboards';
+import { allowAppNavigation } from '@/lib/navigation-guard';
 vi.mock('@/lib/api/projects', () => ({
   projectsApi: {
     list: vi.fn().mockResolvedValue({
@@ -109,6 +111,22 @@ async function dashboardAction(name: string) {
   fireEvent.click(await screen.findByRole('menuitem', { name }));
 }
 describe('DashboardWorkspace', () => {
+  it('protects unsaved dashboard changes when navigating to calculation details', async () => {
+    const previousConfirm = window.confirm;
+    const confirm = vi.fn(() => false);
+    window.confirm = confirm;
+    try {
+      render(<DashboardHarness projectId={1} />);
+      await editDashboard();
+      fireEvent.change(screen.getByLabelText('Dashboard name'), { target: { value: 'Unsaved dashboard' } });
+      expect(allowAppNavigation('/projects/1/dashboard/error-rate/146')).toBe(false);
+      expect(confirm).toHaveBeenCalledWith('Discard unsaved dashboard changes and leave?');
+      confirm.mockReturnValue(true);
+      expect(allowAppNavigation('/projects/1/dashboard/error-rate/146')).toBe(true);
+    } finally {
+      window.confirm = previousConfirm;
+    }
+  });
   it.each(['personal', 'project_default'])('offers a single header action for an editable %s dashboard', async (kind) => {
     api.list.mockResolvedValue({ data: { dashboards: [definition(2, kind)], selectedDashboardId: 2 } } as any);
     render(<DashboardHarness projectId={1} />);

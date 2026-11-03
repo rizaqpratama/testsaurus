@@ -1,5 +1,8 @@
 import type { ErrorRateHistory, ErrorRateSnapshot } from '@testsaurus/shared';
 import type { SeriesPoint } from '../views/NumericViews';
+export function errorRateDetailsPath(projectId: number, snapshotId: number) {
+  return `/projects/${projectId}/dashboard/error-rate/${snapshotId}`;
+}
 export interface CalculationRow {
   at: string;
   snapshot: ErrorRateSnapshot | null;

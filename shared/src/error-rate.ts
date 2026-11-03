@@ -60,6 +60,22 @@ export interface ErrorRateContributors {
     contributingRunCount: number;
   };
 }
+/** Aggregates of all saved contributor builds, independent of build pagination. */
+export interface ErrorRateRunSummary {
+  testRunId: number;
+  testRunName: string;
+  buildCount: number;
+  executedCount: number;
+  failedCount: number;
+  errorCount: number;
+  failureRate: number | null;
+}
+export interface ErrorRateRuns {
+  snapshot: ErrorRateSnapshot;
+  runs: ErrorRateRunSummary[];
+  buildCount: number;
+  evidence: ErrorRateContributors['evidence'];
+}
 export const MAX_CALCULATION_PERIOD_DAYS = 396;
 export function calculationBounds(
   period: CalculationPeriod,

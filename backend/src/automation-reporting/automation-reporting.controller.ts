@@ -69,6 +69,14 @@ export class AutomationReportingController {
   ) {
     return this.reader.history(projectId, { from, to });
   }
+  @Get('automation-failure-rate/snapshots/:snapshotId/runs')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  runSummaries(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('snapshotId', ParseIntPipe) snapshotId: number,
+  ) {
+    return this.reader.runSummaries(projectId, snapshotId);
+  }
   @Get('automation-failure-rate/snapshots/:snapshotId/contributors')
   @RequireScope(Scope.READ_TEST_RUNS)
   contributors(
@@ -76,12 +84,14 @@ export class AutomationReportingController {
     @Param('snapshotId', ParseIntPipe) snapshotId: number,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('testRunId') testRunId?: string,
   ) {
     return this.reader.contributors(
       projectId,
       snapshotId,
       page === undefined ? 1 : Number(page),
       limit === undefined ? 20 : Number(limit),
+      testRunId === undefined ? undefined : Number(testRunId),
     );
   }
 }
