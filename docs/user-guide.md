@@ -404,6 +404,6 @@ For technical support or feature requests, please contact your internal QA Platf
 
 ### Excluding builds from Error Rate
 
-The Error Rate detail page includes **Build exclusion policy**. Super Admins can select a build from the currently viewed build page, enter a reason, and choose **Exclude build**. To undo it, select an excluded build and provide a restoration reason. Readers can see excluded builds, reasons, and who changed the policy, but cannot modify it.
+Super Admins can expand a test run and choose **Exclude** directly beside a build. A confirmation dialog identifies the run and build and requires a reason. The **Current build exclusions** section lists current exclusions with a **Restore** action on each row; restoration also requires a reason. Readers can see excluded builds, reasons, and who changed the policy, but cannot modify it.
 
 Exclusions affect the next daily calculation, removing all of the build’s passed, failed and errored results. The next eligible older build can fill the slot within the existing 90-day window and 30-build cap. Historical calculations remain unchanged. The project-wide exclusion list remains available even when an excluded run no longer has any included builds.

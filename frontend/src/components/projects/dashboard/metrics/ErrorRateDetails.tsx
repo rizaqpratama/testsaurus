@@ -105,31 +105,31 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
           <p className="text-xs text-[var(--muted-foreground)]">Lower is better</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">Executed results</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">Test results counted</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.snapshot.executedCount.toLocaleString()}</p>
           <p className="text-xs text-[var(--muted-foreground)]">{summary.snapshot.failedCount.toLocaleString()} failed + {summary.snapshot.errorCount.toLocaleString()} errored</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">{summary.evidence.complete ? 'Included builds' : 'Available saved builds'}</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">{summary.evidence.complete ? 'Builds counted' : 'Available saved builds'}</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.buildCount.toLocaleString()}</p>
-          <p className="text-xs text-[var(--muted-foreground)]">Up to 30 per measured test run</p>
+          <p className="text-xs text-[var(--muted-foreground)]">Up to 30 builds per test run</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">Contributing test runs</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">Test runs counted</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.snapshot.contributingRunCount}</p>
-          <p className="text-xs text-[var(--muted-foreground)]">Of {summary.snapshot.selectedRunCount} selected at calculation time</p>
+          <p className="text-xs text-[var(--muted-foreground)]">Of {summary.snapshot.selectedRunCount} selected for this calculation</p>
         </div>
       </section>
-      <section aria-labelledby="measured-runs-heading" className="flex flex-col gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
+      <BuildExclusionsPanel key={projectId} projectId={projectId}>{({ canManage, renderBuildAction }) => <section aria-labelledby="measured-runs-heading" className="flex flex-col gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
         <div className="flex flex-col gap-1">
           <h2 id="measured-runs-heading" className="text-lg font-semibold">Error rate by test run</h2>
-          <p className="text-sm text-[var(--muted-foreground)]">Click a test run to expand its included builds. Run rates combine the results of all included builds.</p>
+          <p className="text-sm text-[var(--muted-foreground)]">Expand a test run to see the builds counted in this saved calculation.</p>
         </div>
         {runId !== undefined && !selected && <Alert><AlertTitle>Test run unavailable in this calculation</AlertTitle><AlertDescription>Expand a test run below to see its saved builds.</AlertDescription></Alert>}
         {summary.runs.length ? <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Saved test run totals and included builds</caption>
-            <thead><tr>{['Test run / build', 'Completed (UTC)', 'Builds', 'Executed', 'Failed', 'Errored', 'Error rate', 'Source'].map((heading) => <th key={heading} scope="col" className="whitespace-nowrap border-b border-[var(--border)] p-2 text-xs font-medium text-[var(--muted-foreground)]">{heading}</th>)}</tr></thead>
+            <thead><tr>{['Test run / build', 'Completed (UTC)', 'Builds', 'Test results', 'Failed', 'Errored', 'Error rate', 'CI build', ...(canManage ? ['Action'] : [])].map((heading) => <th key={heading} scope="col" className="whitespace-nowrap border-b border-[var(--border)] p-2 text-xs font-medium text-[var(--muted-foreground)]">{heading}</th>)}</tr></thead>
             {summary.runs.map((run) => {
               const expanded = selectedId === run.testRunId;
               return <Fragment key={run.testRunId}>
@@ -144,15 +144,16 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
                   <td className="p-2 tabular-nums">{run.executedCount.toLocaleString()}</td>
                   <td className="p-2 tabular-nums">{run.failedCount.toLocaleString()}</td>
                   <td className="p-2 tabular-nums">{run.errorCount.toLocaleString()}</td>
-                  <td className="whitespace-nowrap p-2"><span className="block text-xs text-[var(--muted-foreground)]">Combined run rate</span><span className="text-xl font-semibold"><Rate value={run.failureRate} /></span></td>
+                  <td className="whitespace-nowrap p-2"><span className="block text-xs text-[var(--muted-foreground)]">Run error rate</span><span className="text-xl font-semibold"><Rate value={run.failureRate} /></span></td>
                   <td className="p-2 text-[var(--muted-foreground)]">—</td>
+                  {canManage && <td className="p-2" />}
                 </tr></tbody>
                 <tbody id={`run-builds-${run.testRunId}`} hidden={!expanded}><tr>
-                  <td colSpan={8} className={expanded ? 'border-b border-[var(--border)] px-5 py-2 text-xs text-[var(--muted-foreground)]' : undefined}>
+                  <td colSpan={canManage ? 9 : 8} className={expanded ? 'border-b border-[var(--border)] px-5 py-2 text-xs text-[var(--muted-foreground)]' : undefined}>
                     {expanded && <>{run.buildCount} {summary.evidence.complete ? 'included' : 'available saved'} builds · Most recently completed first{switchingRun ? ' · Updating…' : ''}</>}
                   </td>
                 </tr>
-                {expanded && (currentBuilds?.error ? <tr><td colSpan={8} className="p-4"><LoadFailure error={currentBuilds.error} retry={() => setBuildRetry((n) => n + 1)} /></td></tr> : !currentBuilds?.data ? <tr><td colSpan={8} className="p-4"><p role="status">Loading builds for {run.testRunName}…</p></td></tr> : <>
+                {expanded && (currentBuilds?.error ? <tr><td colSpan={canManage ? 9 : 8} className="p-4"><LoadFailure error={currentBuilds.error} retry={() => setBuildRetry((n) => n + 1)} /></td></tr> : !currentBuilds?.data ? <tr><td colSpan={canManage ? 9 : 8} className="p-4"><p role="status">Loading builds for {run.testRunName}…</p></td></tr> : <>
                   {currentBuilds.data.rows.map((build) => <tr key={build.id} className="border-b border-[var(--border)] hover:bg-[var(--muted)]/40">
                     <th scope="row" className="py-3 pl-10 pr-2 font-normal">{build.navigation.available ? <Link className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--primary)] underline underline-offset-4" href={`/projects/${projectId}/test-runs/${build.testRunId}?build=${build.executionIndex}`} target="_blank" rel="noopener noreferrer">Build #{build.executionIndex}<span className="sr-only"> (opens in a new tab)</span><ExternalLink className="size-3" aria-hidden="true" /></Link> : <span className="flex flex-col gap-1">Build #{build.executionIndex}<span className="text-xs text-[var(--muted-foreground)]">Live build unavailable</span></span>}</th>
                     <td className="whitespace-nowrap p-2"><time dateTime={build.finishedAt} title={build.finishedAt}>{dateTime(build.finishedAt)}</time></td>
@@ -162,8 +163,9 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
                     <td className="p-2 tabular-nums">{build.errorCount.toLocaleString()}</td>
                     <td className="p-2"><Rate value={build.failureRate} /></td>
                     <td className="p-2">{build.navigation.externalUrl?.startsWith('https://github.com/') ? <a className="inline-flex items-center gap-1 text-[var(--primary)] underline underline-offset-4" href={build.navigation.externalUrl} target="_blank" rel="noopener noreferrer">GitHub<span className="sr-only"> for build #{build.executionIndex} (opens in a new tab)</span><ExternalLink className="size-3" aria-hidden="true" /></a> : '—'}</td>
+                    {canManage && <td className="p-2">{renderBuildAction(build)}</td>}
                   </tr>)}
-                  <tr><td colSpan={8} className="border-b border-[var(--border)] p-4 pl-10">
+                  <tr><td colSpan={canManage ? 9 : 8} className="border-b border-[var(--border)] p-4 pl-10">
                     <div className="flex flex-col gap-3">
                       {!currentBuilds.data.evidence.complete && summary.evidence.complete && <Alert variant="destructive"><AlertTitle>Saved contributor evidence is incomplete</AlertTitle><AlertDescription>Some evidence is unavailable. Refresh to reload the run summaries.</AlertDescription></Alert>}
                       {!currentBuilds.data.rows.length && <p role="status">No builds on this page. <Link className="text-[var(--primary)] underline" href={runPath(run.testRunId)} scroll={false}>Go to the first page</Link></p>}
@@ -182,8 +184,7 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
           </table>
         </div> : <EmptyState title="No saved builds" description="No contributor builds are available for this calculation. An unavailable rate is not a zero error rate." />}
         {summary.evidence.complete && summary.snapshot.selectedRunCount > summary.snapshot.contributingRunCount && <p className="text-sm text-[var(--muted-foreground)]">{summary.snapshot.selectedRunCount - summary.snapshot.contributingRunCount} selected test run(s) contributed no builds. Their names were not saved with this calculation.</p>}
-      </section>
-      <BuildExclusionsPanel key={`${projectId}:${selectedId}:${page}`} projectId={projectId} builds={currentBuilds?.data?.rows ?? []} />
+      </section>}</BuildExclusionsPanel>
       <details className="rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5 text-sm">
         <summary className="cursor-pointer font-medium">How this error rate is calculated</summary>
         <div className="mt-3 flex flex-col gap-2 text-[var(--muted-foreground)]">

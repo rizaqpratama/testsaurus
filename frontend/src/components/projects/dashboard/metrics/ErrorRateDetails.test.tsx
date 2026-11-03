@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api/client';
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-vi.mock('./BuildExclusionsPanel', () => ({ default: () => null }));
+vi.mock('./BuildExclusionsPanel', () => ({ default: ({ children }: any) => children?.({ canManage: false, renderBuildAction: () => null }) }));
 vi.mock('@/lib/api/projects', () => ({ projectsApi: {
   getErrorRateRuns: vi.fn(), getErrorRateContributors: vi.fn(),
 } }));
