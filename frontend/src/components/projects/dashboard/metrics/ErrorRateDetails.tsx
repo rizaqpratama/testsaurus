@@ -100,22 +100,22 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
       </Alert>}
       <section aria-label="Calculation summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">Overall error rate</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">Error rate for all measured test runs</h2>
           <p className="text-3xl font-normal"><Rate value={summary.snapshot.failureRate} /></p>
           <p className="text-xs text-[var(--muted-foreground)]">Lower is better</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">Test results counted</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">Total executed test results</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.snapshot.executedCount.toLocaleString()}</p>
           <p className="text-xs text-[var(--muted-foreground)]">{summary.snapshot.failedCount.toLocaleString()} failed + {summary.snapshot.errorCount.toLocaleString()} errored</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">{summary.evidence.complete ? 'Builds counted' : 'Available saved builds'}</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">{summary.evidence.complete ? 'Total builds across test runs' : 'Available saved builds'}</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.buildCount.toLocaleString()}</p>
           <p className="text-xs text-[var(--muted-foreground)]">Up to 30 builds per test run</p>
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-5">
-          <h2 className="text-sm text-[var(--muted-foreground)]">Test runs counted</h2>
+          <h2 className="text-sm text-[var(--muted-foreground)]">Measured test runs</h2>
           <p className="text-3xl font-normal tabular-nums">{summary.snapshot.contributingRunCount}</p>
           <p className="text-xs text-[var(--muted-foreground)]">Of {summary.snapshot.selectedRunCount} selected for this calculation</p>
         </div>
@@ -144,7 +144,7 @@ export default function ErrorRateDetails({ projectId, snapshotId, runId, page = 
                   <td className="p-2 tabular-nums">{run.executedCount.toLocaleString()}</td>
                   <td className="p-2 tabular-nums">{run.failedCount.toLocaleString()}</td>
                   <td className="p-2 tabular-nums">{run.errorCount.toLocaleString()}</td>
-                  <td className="whitespace-nowrap p-2"><span className="block text-xs text-[var(--muted-foreground)]">Run error rate</span><span className="text-xl font-semibold"><Rate value={run.failureRate} /></span></td>
+                  <td className="whitespace-nowrap p-2"><span className="block text-xs text-[var(--muted-foreground)]">Test run level error rate</span><span className="text-xl font-semibold"><Rate value={run.failureRate} /></span></td>
                   <td className="p-2 text-[var(--muted-foreground)]">—</td>
                   {canManage && <td className="p-2" />}
                 </tr></tbody>
