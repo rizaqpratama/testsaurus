@@ -2065,7 +2065,12 @@ export class TestRunsService {
     }
   }
 
-  async findOne(id: number, executionId?: number): Promise<TestRun> {
+  async findOne(
+    id: number,
+    executionId?: number,
+    options?: { includeItems?: boolean },
+  ): Promise<TestRun> {
+    const includeItems = options?.includeItems !== false;
     const run = await this.runRepo.findOne({
       where: { id },
       relations: ['testSuiteWorkflow'],
@@ -2074,23 +2079,25 @@ export class TestRunsService {
 
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
-      run.items = await this.loadExecutionItems(execution.id);
+      run.items = includeItems ? await this.loadExecutionItems(execution.id) : [];
       await this.attachIngestDiagnostics([execution]);
       await this.attachIngestHistory([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = await this.itemRepo.find({
-        where: { testRunId: id },
-        relations: [
-          'testCase',
-          'testCase.folder',
-          'testCase.folder.parent',
-          'testCase.folder.parent.parent',
-          'artifacts',
-        ],
-        order: { id: 'ASC' },
-      });
+      run.items = includeItems
+        ? await this.itemRepo.find({
+            where: { testRunId: id },
+            relations: [
+              'testCase',
+              'testCase.folder',
+              'testCase.folder.parent',
+              'testCase.folder.parent.parent',
+              'artifacts',
+            ],
+            order: { id: 'ASC' },
+          })
+        : [];
       run.currentExecution = null;
     }
     return run;

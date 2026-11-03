@@ -397,6 +397,16 @@ describe('TestRunsService', () => {
       expect(result.currentExecution?.id).toBe(90);
     });
 
+    it('skips loading execution items when includeItems is false', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun());
+
+      const result = await service.findOne(1, undefined, { includeItems: false });
+
+      expect(result.items).toEqual([]);
+      expect(result.currentExecution?.id).toBe(100);
+      expect(itemRepo.find).not.toHaveBeenCalled();
+    });
+
     it('throws NotFoundException when not found', async () => {
       runRepo.findOne.mockResolvedValue(null);
 
