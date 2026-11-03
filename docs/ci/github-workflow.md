@@ -59,6 +59,9 @@ execution, the backend sends a `cardsV2` summary to the project webhook.
   returned by the API. The UI shows only a space hint such as `spaces/AAAAIGq4m5c`.
 - **When it fires:** after a new ingest completes (`completed` or `failed`) for an enabled automated
   run. Idempotent ingest replays do not send a second card.
+- **Duration:** the first attempt is the span from dispatch until ingest. A later GitHub attempt
+  reports that attempt's runtime, from GitHub `run_started_at` until ingest. If that lookup fails,
+  the card leaves duration blank.
 - **Best effort:** a Chat outage is recorded on the run config (`lastError`) but does not fail ingest.
 - **Not a GitHub workflow step:** keep PR notifications in repo workflows (for example
   `pr-chat-notifications.yml` in `qa-cs---py`). Do not add a post-CI Chat step to `run-test.yml`.

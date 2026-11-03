@@ -265,6 +265,25 @@ export class GithubService {
     return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
   }
 
+  async getWorkflowRunAttempt(
+    owner: string,
+    repoName: string,
+    token: string,
+    githubRunId: string,
+    attempt: number,
+  ): Promise<{ runStartedAt: Date | null }> {
+    const res = await this.ghFetch(
+      token,
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/attempts/${encodeURIComponent(String(attempt))}`,
+    );
+    const data = (await res.json()) as { run_started_at?: string | null };
+    const runStartedAt = data.run_started_at ? new Date(data.run_started_at) : null;
+    if (!runStartedAt || Number.isNaN(runStartedAt.getTime())) {
+      return { runStartedAt: null };
+    }
+    return { runStartedAt };
+  }
+
   async cancelWorkflowRun(
     owner: string,
     repoName: string,
