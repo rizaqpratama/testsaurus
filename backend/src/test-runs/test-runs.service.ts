@@ -1562,6 +1562,10 @@ export class TestRunsService {
     }
   }
 
+  private isAllureSubReportXml(filename: string): boolean {
+    return /(?:^|\/)allure[-_]results\//i.test(filename);
+  }
+
   private async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
     const zip = await JSZip.loadAsync(buffer);
     const junitResults: NormalizedIngestResult[] = [];
@@ -1572,7 +1576,7 @@ export class TestRunsService {
         zipByBasename.set(filename.split('/').pop()!, file);
       }
       if (file.dir) continue;
-      if (filename.endsWith('.xml')) {
+      if (filename.endsWith('.xml') && !this.isAllureSubReportXml(filename)) {
         try {
           junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
         } catch {
