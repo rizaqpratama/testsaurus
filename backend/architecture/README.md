@@ -39,3 +39,16 @@ graph check rejects dependency cycles,
 including cycles made only of public contracts or module composition.
 
 Run the rule tests with `yarn workspace testsaurus-backend test:architecture`.
+
+The cycle validator additionally checks `cycle-edge-exceptions.json`: each
+exception identifies an exact importer, import specifier, resolved target and
+context pair. Accepting a legacy context cycle does not accept new files or new
+imports on that cycle. Duplicate and stale edge exceptions fail validation;
+remove an entry when its import disappears or no longer participates in a cycle.
+Do not regenerate this inventory to accept new migration dependencies.
+
+Public contract annotations may not expose imported context-internal types,
+including nested generic/union signatures and interface inheritance. Literal
+CommonJS `require()` calls are checked alongside ES/TypeScript imports. These
+syntax checks do not prove that inferred return values are safe; explicit public
+result types and behavioral contract review remain required.

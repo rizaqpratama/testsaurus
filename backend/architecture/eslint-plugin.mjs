@@ -187,6 +187,33 @@ const boundaries = {
           (destination?.kind === 'context' && isPublicPath(destination.layers))) return;
       importedBindings.set(localName, { sourceNode, specifier: sourceNode.value, target });
     }
+    function checkPublicSignature(node) {
+      const source = classify(importer);
+      if (source?.kind !== 'context' || !isPublicPath(source.layers)) return;
+      const visited = new Set();
+      function visit(value) {
+        if (!value || typeof value !== 'object' || visited.has(value)) return;
+        visited.add(value);
+        if (value.accessibility === 'private' || value.accessibility === 'protected') return;
+        if (value.type === 'Identifier' && importedBindings.has(value.name)) {
+          context.report({ node: value, messageId: 'violation', data: {
+            message: 'Public contract signatures cannot expose context internals; declare explicit public data types',
+            specifier: importedBindings.get(value.name).specifier,
+          } });
+          return;
+        }
+        for (const [key, child] of Object.entries(value)) {
+          if (['parent', 'loc', 'range', 'body', 'decorators'].includes(key)) continue;
+          if (Array.isArray(child)) child.forEach(visit);
+          else visit(child);
+        }
+        // Class/interface bodies contain signatures; executable method bodies do not.
+        if (value.type === 'ClassDeclaration' || value.type === 'TSInterfaceDeclaration') {
+          for (const member of value.body.body) visit(member);
+        }
+      }
+      visit(node);
+    }
     function checkLocalExports(node) {
       function checkName(localName, reportNode) {
         const imported = importedBindings.get(localName);
@@ -229,9 +256,17 @@ const boundaries = {
             trackImportedBinding(statement.id.name, statement.moduleReference.expression);
           }
         }
-        for (const statement of program.body) checkLocalExports(statement);
+        for (const statement of program.body) {
+          checkLocalExports(statement);
+          if ((statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration') && statement.declaration) {
+            checkPublicSignature(statement.declaration);
+          }
+        }
       },
       ImportExpression(node) { check(node.source); },
+      CallExpression(node) {
+        if (node.callee.type === 'Identifier' && node.callee.name === 'require' && node.arguments.length === 1) check(node.arguments[0]);
+      },
     };
   },
 };

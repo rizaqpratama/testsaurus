@@ -29,7 +29,7 @@ export function importSpecifiers(sourceText, fileName = '<source>') {
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
       node.moduleReference.expression && ts.isStringLiteral(node.moduleReference.expression)) {
       found.push(node.moduleReference.expression.text);
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
       found.push(node.arguments[0].text);
     }
     ts.forEachChild(node, visit);
@@ -66,21 +66,48 @@ export function findContextCycles(graph) {
   return cycles;
 }
 
-export function buildContextGraph(files = walk(sourceRoot)) {
-  const graph = new Map(contexts.map((context) => [context, new Set()]));
+export function collectContextEdges(files = walk(sourceRoot)) {
+  const edges = [];
   for (const importer of files) {
-    const sourceRelative = path.relative(sourceRoot, importer).split(path.sep);
-    const sourceContext = contexts.includes(sourceRelative[0]) ? sourceRelative[0] : legacyOwner(importer);
-    if (!graph.has(sourceContext)) continue;
+    const sourceContext = legacyOwner(importer);
+    if (!contexts.includes(sourceContext)) continue;
     for (const specifier of importsFrom(importer)) {
       const target = resolveLocalImport(importer, specifier);
       if (!target) continue;
-      const targetRelative = path.relative(sourceRoot, target).split(path.sep);
-      const targetContext = contexts.includes(targetRelative[0]) ? targetRelative[0] : legacyOwner(target);
-      if (targetContext !== sourceContext && graph.has(targetContext)) graph.get(sourceContext).add(targetContext);
+      const targetContext = legacyOwner(target);
+      if (targetContext === sourceContext || !contexts.includes(targetContext)) continue;
+      edges.push({
+        from: path.relative(backendRoot, importer).split(path.sep).join('/'),
+        import: specifier,
+        target: path.relative(backendRoot, target).split(path.sep).join('/'),
+        sourceContext, targetContext,
+      });
     }
   }
+  return [...new Map(edges.map((edge) => [edgeKey(edge), edge])).values()];
+}
+
+export function buildContextGraph(files = walk(sourceRoot)) {
+  return graphFromEdges(collectContextEdges(files));
+}
+
+export function graphFromEdges(edges) {
+  const graph = new Map(contexts.map((context) => [context, new Set()]));
+  for (const edge of edges) graph.get(edge.sourceContext).add(edge.targetContext);
   return graph;
+}
+
+export function cyclicEdges(edges) {
+  const cycles = findContextCycles(graphFromEdges(edges));
+  const pairs = new Set(cycles.flatMap((cycle) => cycle.slice(0, -1).map((source, i) => `${source}:${cycle[i + 1]}`)));
+  return edges.filter((edge) => pairs.has(`${edge.sourceContext}:${edge.targetContext}`));
+}
+
+const edgeKey = (edge) => JSON.stringify([edge.from, edge.import, edge.target, edge.sourceContext, edge.targetContext]);
+
+export function findUnbaselinedEdges(edges, baseline) {
+  const keys = new Set(baseline.map(edgeKey));
+  return cyclicEdges(edges).filter((edge) => !keys.has(edgeKey(edge)));
 }
 
 function cycleKey(cycle) {
@@ -94,7 +121,23 @@ export function findUnbaselinedCycles(cycles, baselineCycles) {
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  const cycles = findContextCycles(buildContextGraph(walk(sourceRoot)));
+  const edges = collectContextEdges();
+  const edgeBaseline = JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture', 'cycle-edge-exceptions.json'), 'utf8')).exceptions;
+  if (!Array.isArray(edgeBaseline) || edgeBaseline.some((edge) =>
+    !['from', 'import', 'target', 'sourceContext', 'targetContext', 'reason', 'ownerIssue', 'removalCondition'].every((key) => typeof edge[key] === 'string' && edge[key].trim()) ||
+    ['from', 'import', 'target'].some((key) => edge[key].includes('*')) ||
+    !contexts.includes(edge.sourceContext) || !contexts.includes(edge.targetContext)
+  )) throw new Error('Cycle edge exceptions require exact paths, contexts, reason, ownerIssue and removalCondition.');
+  if (new Set(edgeBaseline.map(edgeKey)).size !== edgeBaseline.length) throw new Error('Duplicate cycle edge exceptions.');
+  const currentCyclicKeys = new Set(cyclicEdges(edges).map(edgeKey));
+  const stale = edgeBaseline.filter((entry) => !currentCyclicKeys.has(edgeKey(entry)));
+  const added = findUnbaselinedEdges(edges, edgeBaseline);
+  if (stale.length || added.length) {
+    for (const edge of stale) console.error(`Remove stale cycle edge exception: ${edge.from} -> ${edge.import}`);
+    for (const edge of added) console.error(`Unbaselined cyclic dependency: ${edge.from} -> ${edge.import} (${edge.target})`);
+    process.exitCode = 1;
+  }
+  const cycles = findContextCycles(graphFromEdges(edges));
   const baselinePath = path.join(backendRoot, 'architecture', 'cycle-exceptions.json');
   const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')).exceptions;
   if (!Array.isArray(baseline) || baseline.some((exception) =>
@@ -108,7 +151,7 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     console.error(`Unbaselined architecture dependency cycle${newCycles.length === 1 ? '' : 's'} found:`);
     for (const cycle of newCycles) console.error(`  ${cycle.join(' -> ')}`);
     process.exitCode = 1;
-  } else {
+  } else if (!process.exitCode) {
     console.log(`Architecture dependency graph passed (${cycles.length} documented legacy cycle${cycles.length === 1 ? '' : 's'}).`);
   }
 }

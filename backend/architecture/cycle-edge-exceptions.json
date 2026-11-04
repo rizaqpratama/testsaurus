@@ -1,0 +1,2624 @@
+{
+  "exceptions": [
+    {
+      "from": "src/ai-chat/ai-chat-session.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat-session.entity.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.integration.spec.ts",
+      "import": "../common/guards/user-throttler.guard",
+      "target": "src/common/guards/user-throttler.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.integration.spec.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.integration.spec.ts",
+      "import": "../common/guards/auth.guard",
+      "target": "src/common/guards/auth.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.integration.spec.ts",
+      "import": "../common/guards/api-key.guard",
+      "target": "src/common/guards/api-key.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "import": "../common/guards/user-throttler.guard",
+      "target": "src/common/guards/user-throttler.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.module.ts",
+      "import": "../folders/folders.module",
+      "target": "src/folders/folders.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.module.ts",
+      "import": "../users/users.module",
+      "target": "src/users/users.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.module.ts",
+      "import": "../test-cases/test-cases.module",
+      "target": "src/test-cases/test-cases.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.module.ts",
+      "import": "../storage/storage.module",
+      "target": "src/storage/storage.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.service.ts",
+      "import": "../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.service.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.service.ts",
+      "import": "../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.service.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/chat-graph.service.ts",
+      "import": "../../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/chat-graph.service.ts",
+      "import": "../../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/chat-tools.ts",
+      "import": "../../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/chat-tools.ts",
+      "import": "../../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/coverage-pipeline/coverage-pipeline-nodes.ts",
+      "import": "../../../coverage-reporting/coverage-summary",
+      "target": "src/coverage-reporting/coverage-summary.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts",
+      "import": "../../../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
+      "import": "../../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
+      "import": "../../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "import": "../common/guards/user-throttler.guard",
+      "target": "src/common/guards/user-throttler.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.module.ts",
+      "import": "../users/users.module",
+      "target": "src/users/users.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.module.ts",
+      "import": "../test-cases/test-cases.module",
+      "target": "src/test-cases/test-cases.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.module.ts",
+      "import": "../folders/folders.module",
+      "target": "src/folders/folders.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.service.ts",
+      "import": "../test-cases/test-cases.service",
+      "target": "src/test-cases/test-cases.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.service.ts",
+      "import": "../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/ai-generation/graph/generation-graph.ts",
+      "import": "../../folders/folders.service",
+      "target": "src/folders/folders.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/archival.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "target": "src/scheduler/scheduler.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/archival.module.ts",
+      "import": "../scheduler/entities/schedule-execution.entity",
+      "target": "src/scheduler/entities/schedule-execution.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival-policy.entity.ts",
+      "import": "../scheduler/entities/schedule.entity",
+      "target": "src/scheduler/entities/schedule.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.spec.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.spec.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "import": "../common/guards/auth.guard",
+      "target": "src/common/guards/auth.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.service.ts",
+      "import": "../scheduler/entities/schedule-execution.entity",
+      "target": "src/scheduler/entities/schedule-execution.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/archival/test-run-archival.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-health-check/automation-health-check-schedule-bootstrap.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-health-check/automation-health-check.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-health-check/automation-health-check.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "target": "src/scheduler/scheduler.module.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting-reader.persistence.spec.ts",
+      "import": "../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting",
+      "target": "src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting-schedule-bootstrap.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/guards/auth.guard",
+      "target": "src/common/guards/auth.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "target": "src/scheduler/scheduler.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.persistence.spec.ts",
+      "import": "../database/migrations/1793500000000-AddErrorRateBuildExclusions",
+      "target": "src/database/migrations/1793500000000-AddErrorRateBuildExclusions.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.persistence.spec.ts",
+      "import": "../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting",
+      "target": "src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.service.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/measurement.persistence.spec.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/project-automation-failure-rate-snapshot.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/project-automation-reporting-settings.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/automation-reporting/project-dashboard-automation-test-run.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../folders/folder.entity",
+      "target": "src/folders/folder.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-runs/test-run-artifact.entity",
+      "target": "src/test-runs/test-run-artifact.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../tags/tag.entity",
+      "target": "src/tags/tag.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../generation-profiles/generation-profile.entity",
+      "target": "src/generation-profiles/generation-profile.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../product-knowledge/knowledge-document.entity",
+      "target": "src/product-knowledge/knowledge-document.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../ai-chat/ai-chat-session.entity",
+      "target": "src/ai-chat/ai-chat-session.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../ai-chat/ai-chat-message.entity",
+      "target": "src/ai-chat/ai-chat-message.entity.ts",
+      "sourceContext": "identity",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-runs/artifact-storage-key",
+      "target": "src/test-runs/artifact-storage-key.ts",
+      "sourceContext": "identity",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/coverage-reporting/coverage-reporting-schedule-bootstrap.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/coverage-reporting/coverage-reporting.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/coverage-reporting/coverage-reporting.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "target": "src/scheduler/scheduler.module.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/coverage-reporting/coverage-reporting.persistence.spec.ts",
+      "import": "../database/migrations/1761500000000-CreateTestCoverageSnapshots",
+      "target": "src/database/migrations/1761500000000-CreateTestCoverageSnapshots.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/coverage-reporting/coverage-reporting.persistence.spec.ts",
+      "import": "../database/migrations/1793200000000-VersionCoverageSnapshots",
+      "target": "src/database/migrations/1793200000000-VersionCoverageSnapshots.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.module.ts",
+      "import": "../users/users.module",
+      "target": "src/users/users.module.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.service.spec.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-import.service.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/cucumber-import/cucumber-migration-skip.entity.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../coverage-reporting/project-test-coverage-snapshot.entity",
+      "target": "src/coverage-reporting/project-test-coverage-snapshot.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../folders/folder.entity",
+      "target": "src/folders/folder.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-cases/test-case-metadata.entity",
+      "target": "src/test-cases/test-case-metadata.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../tags/tag.entity",
+      "target": "src/tags/tag.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-artifact.entity",
+      "target": "src/test-runs/test-run-artifact.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-snapshot.entity",
+      "target": "src/test-runs/test-run-snapshot.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-ingest.entity",
+      "target": "src/test-runs/test-run-ingest.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-execution.entity",
+      "target": "src/test-runs/test-run-execution.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-automation-config.entity",
+      "target": "src/test-runs/test-run-automation-config.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-configured-test-case.entity",
+      "target": "src/test-runs/test-run-configured-test-case.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/test-run-notification-config.entity",
+      "target": "src/test-runs/test-run-notification-config.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-runs/project-google-chat-notification-settings.entity",
+      "target": "src/test-runs/project-google-chat-notification-settings.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../users/project-member.entity",
+      "target": "src/users/project-member.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../roles/role.entity",
+      "target": "src/roles/role.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../generation-profiles/generation-profile.entity",
+      "target": "src/generation-profiles/generation-profile.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../product-knowledge/knowledge-document.entity",
+      "target": "src/product-knowledge/knowledge-document.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../ai-chat/ai-chat-session.entity",
+      "target": "src/ai-chat/ai-chat-session.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../ai-chat/ai-chat-message.entity",
+      "target": "src/ai-chat/ai-chat-message.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../ai-chat/ai-chat-feedback.entity",
+      "target": "src/ai-chat/ai-chat-feedback.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../ai-chat/ai-chat-context-file.entity",
+      "target": "src/ai-chat/ai-chat-context-file.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../cucumber-import/cucumber-migration-skip.entity",
+      "target": "src/cucumber-import/cucumber-migration-skip.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../prompt-templates/prompt-version.entity",
+      "target": "src/prompt-templates/prompt-version.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../prompt-templates/prompt-block.entity",
+      "target": "src/prompt-templates/prompt-block.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../users/api-key.entity",
+      "target": "src/users/api-key.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../archival/test-run-archival-policy.entity",
+      "target": "src/archival/test-run-archival-policy.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-suites/test-suite.entity",
+      "target": "src/test-suites/test-suite.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../llm-model-cards/llm-model-card.entity",
+      "target": "src/llm-model-cards/llm-model-card.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../llm-model-cards/llm-platform-settings.entity",
+      "target": "src/llm-model-cards/llm-platform-settings.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../automation-reporting/project-dashboard-automation-test-run.entity",
+      "target": "src/automation-reporting/project-dashboard-automation-test-run.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../automation-reporting/project-automation-reporting-settings.entity",
+      "target": "src/automation-reporting/project-automation-reporting-settings.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../automation-reporting/project-automation-failure-rate-snapshot.entity",
+      "target": "src/automation-reporting/project-automation-failure-rate-snapshot.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/database.config.ts",
+      "import": "../automation-reporting/project-automation-failure-rate-source.entity",
+      "target": "src/automation-reporting/project-automation-failure-rate-source.entity.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/migrations/1761200000000-FlattenScenarioOutlineItems.ts",
+      "import": "../../common/gherkin.utils",
+      "target": "src/common/gherkin.utils.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/database/migrations/1761200000001-AddTestRunTcRefIdentity.ts",
+      "import": "../../test-runs/test-run-reference",
+      "target": "src/test-runs/test-run-reference.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/folders/folders.controller.spec.ts",
+      "import": "../../src/users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/folders/folders.controller.spec.ts",
+      "import": "../../src/users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/folders/folders.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/folders/folders.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/folders/folders.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/generation-profiles/generation-profile.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.spec.ts",
+      "import": "../../src/users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/llm-model-cards/llm-model-card.entity.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
+      "import": "../common/guards/user-throttler.guard",
+      "target": "src/common/guards/user-throttler.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/knowledge-document.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.module.ts",
+      "import": "../storage/storage.module",
+      "target": "src/storage/storage.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.module.ts",
+      "import": "../users/users.module",
+      "target": "src/users/users.module.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.service.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects-stats.persistence.spec.ts",
+      "import": "../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects-stats.persistence.spec.ts",
+      "import": "../test-runs/test-run-execution.entity",
+      "target": "src/test-runs/test-run-execution.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects-stats.persistence.spec.ts",
+      "import": "../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.module.ts",
+      "import": "../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.module.ts",
+      "import": "../test-runs/test-run-execution.entity",
+      "target": "src/test-runs/test-run-execution.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.module.ts",
+      "import": "../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.spec.ts",
+      "import": "../test-runs/test-run-execution.entity",
+      "target": "src/test-runs/test-run-execution.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.spec.ts",
+      "import": "../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.spec.ts",
+      "import": "../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.spec.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.ts",
+      "import": "../test-runs/test-run.entity",
+      "target": "src/test-runs/test-run.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.ts",
+      "import": "../test-runs/test-run-item.entity",
+      "target": "src/test-runs/test-run-item.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/projects/projects.service.ts",
+      "import": "../test-runs/test-run-execution.entity",
+      "target": "src/test-runs/test-run-execution.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "test-execution",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "intelligence",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/schedule-runner.service.ts",
+      "import": "../automation-health-check/automation-health-check.errors",
+      "target": "src/automation-health-check/automation-health-check.errors.ts",
+      "sourceContext": "platform",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/scheduler.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/scheduler.controller.ts",
+      "import": "../common/guards/auth.guard",
+      "target": "src/common/guards/auth.guard.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/scheduler.controller.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/scheduler.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/scheduler/scheduler.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "platform",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/tags/tags.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/tags/tags.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.module.ts",
+      "import": "../embedding/embedding.module",
+      "target": "src/embedding/embedding.module.ts",
+      "sourceContext": "test-management",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.spec.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.ts",
+      "import": "../users/project-member.entity",
+      "target": "src/users/project-member.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.ts",
+      "import": "../embedding/embedding.service",
+      "target": "src/embedding/embedding.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.ts",
+      "import": "../embedding/semantic-search.service",
+      "target": "src/embedding/semantic-search.service.ts",
+      "sourceContext": "test-management",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-cases/test-cases.service.ts",
+      "import": "../embedding/gherkin-parser",
+      "target": "src/embedding/gherkin-parser.ts",
+      "sourceContext": "test-management",
+      "targetContext": "intelligence",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/github-dispatch-schedule.service.ts",
+      "import": "../scheduler/entities/schedule-execution.entity",
+      "target": "src/scheduler/entities/schedule-execution.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/github-dispatch-schedule.service.ts",
+      "import": "../scheduler/entities/schedule.entity",
+      "target": "src/scheduler/entities/schedule.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/github-dispatch-schedule.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/github-test-run-dispatch.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/github-test-run-dispatch.executor.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/hung-build-cleanup-schedule-bootstrap.service.ts",
+      "import": "../scheduler/scheduler.service",
+      "target": "src/scheduler/scheduler.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/hung-build-cleanup.executor.ts",
+      "import": "../scheduler/task-executor.interface",
+      "target": "src/scheduler/task-executor.interface.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification-settings.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification.service.spec.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification.service.spec.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification.service.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification.service.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "import": "../common/guards/auth.guard",
+      "target": "src/common/guards/auth.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "import": "../common/guards/project-scope.guard",
+      "target": "src/common/guards/project-scope.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-automation-config.entity.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-configured-test-case.entity.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-item.entity.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-item.factory.spec.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-item.factory.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-item.factory.ts",
+      "import": "../common/gherkin.utils",
+      "target": "src/common/gherkin.utils.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run-snapshot.entity.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run.entity.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run.entity.ts",
+      "import": "../test-suites/test-suite.entity",
+      "target": "src/test-suites/test-suite.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-run.entity.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.spec.ts",
+      "import": "../common/decorators/skip-auth.decorator",
+      "target": "src/common/decorators/skip-auth.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.spec.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.spec.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.spec.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.spec.ts",
+      "import": "../common/guards/api-key.guard",
+      "target": "src/common/guards/api-key.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "target": "src/common/guards/super-admin.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../users/user.entity",
+      "target": "src/users/user.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "import": "../common/guards/api-key.guard",
+      "target": "src/common/guards/api-key.guard.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../test-suites/test-suite.entity",
+      "target": "src/test-suites/test-suite.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../storage/storage.module",
+      "target": "src/storage/storage.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../users/users.module",
+      "target": "src/users/users.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "target": "src/scheduler/scheduler.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../scheduler/entities/schedule.entity",
+      "target": "src/scheduler/entities/schedule.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../scheduler/entities/schedule-execution.entity",
+      "target": "src/scheduler/entities/schedule-execution.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.module.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../test-suites/test-suite.entity",
+      "target": "src/test-suites/test-suite.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.spec.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../test-cases/test-case.entity",
+      "target": "src/test-cases/test-case.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../test-suites/test-suite.entity",
+      "target": "src/test-suites/test-suite.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../test-suites/test-suite-workflow.entity",
+      "target": "src/test-suites/test-suite-workflow.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../projects/project.entity",
+      "target": "src/projects/project.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../tags/tag.entity",
+      "target": "src/tags/tag.entity.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../storage/storage.service",
+      "target": "src/storage/storage.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../storage/storage.tokens",
+      "target": "src/storage/storage.tokens.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../users/users.service",
+      "target": "src/users/users.service.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../common/gherkin.utils",
+      "target": "src/common/gherkin.utils.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-suites/test-suites.controller.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "target": "src/common/decorators/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/test-suites/test-suites.controller.ts",
+      "import": "../common/scopes",
+      "target": "src/common/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/users/users.module.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "identity",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/users/users.service.spec.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "identity",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    },
+    {
+      "from": "src/users/users.service.ts",
+      "import": "../common/crypto/integration-credentials-crypto.service",
+      "target": "src/common/crypto/integration-credentials-crypto.service.ts",
+      "sourceContext": "identity",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-03",
+      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
+      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
+    }
+  ]
+}

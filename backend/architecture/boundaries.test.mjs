@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import architecture from './eslint-plugin.mjs';
-import { findContextCycles, findUnbaselinedCycles, importSpecifiers } from './check-cycles.mjs';
+import { findContextCycles, findUnbaselinedCycles, importSpecifiers, findUnbaselinedEdges } from './check-cycles.mjs';
 
 const backendRoot = path.resolve(import.meta.dirname, '..');
 const sourceRoot = path.join(backendRoot, 'src');
@@ -256,4 +256,37 @@ test('cycle scanner includes TypeScript import assignments and resolves .js subs
     importSpecifiers("import Internal = require('../test-management/test-management.module.js');"),
     ['../test-management/test-management.module.js'],
   );
+});
+
+
+test('rejects a new file edge even when the context cycle is already accepted', () => {
+  const first = { from: 'src/users/old.ts', import: '../projects/project.entity', target: 'src/projects/project.entity.ts', sourceContext: 'identity', targetContext: 'test-management' };
+  const reverse = { from: 'src/projects/old.ts', import: '../users/user.entity', target: 'src/users/user.entity.ts', sourceContext: 'test-management', targetContext: 'identity' };
+  const added = { ...first, from: 'src/users/new.ts' };
+  assert.deepEqual(findUnbaselinedEdges([first, reverse], [first, reverse]), []);
+  assert.deepEqual(findUnbaselinedEdges([first, reverse, added], [first, reverse]), [added]);
+  assert.deepEqual(findUnbaselinedEdges([{ ...first, targetContext: 'platform' }], []), []);
+  assert.deepEqual(findUnbaselinedEdges([first, reverse], [{ ...first, target: 'src/projects/other.ts' }, reverse]), [first]);
+});
+
+
+test('public contracts reject entity types nested in exported signatures', () => {
+  for (const declaration of [
+    'export interface Contract { get(): Promise<Project[]>; }',
+    'export type Contract = { project: Project | null };',
+    'export function get(): Promise<Project> { throw new Error(); }',
+    'export class Facade { get(): Project { throw new Error(); } }',
+    'export interface Contract extends Project {}',
+  ]) {
+    const messages = lint("import { Project } from '../../projects/project.entity'; " + declaration, 'test-management/public/catalog.ts');
+    assert.ok(messages.some(({ message }) => /signatures cannot expose/.test(message)), declaration);
+  }
+  assert.deepEqual(lint("import { Project } from '../../projects/project.entity'; export class Facade { private get(): Project { throw new Error(); } getPublic(): { id: number } { return { id: 1 }; } }", 'test-management/public/catalog.ts'), []);
+});
+
+
+test('literal CommonJS require cannot bypass boundary or cycle scanning', () => {
+  const code = "const internal = require('../../../test-management/test-management.module');";
+  assert.ok(lint(code, 'test-execution/features/list-runs/list-runs.use-case.ts').some(({ message }) => /Cross-context imports/.test(message)));
+  assert.deepEqual(importSpecifiers(code), ['../../../test-management/test-management.module']);
 });
