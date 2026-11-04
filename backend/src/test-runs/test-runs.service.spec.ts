@@ -3385,6 +3385,39 @@ describe('TestRunsService', () => {
       expect(parsed.junitResults).toEqual([]);
     });
 
+    it('ignores nested Maestro JUnit XML files under allure_results inside reports zip', async () => {
+      const zip = new JSZip();
+      zip.file('nv_reports/junit/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="test_valid_phone_number_opens_the_enter_otp_page" tcRefId="@MART-826" time="204.8">
+      <failure message="Maestro flow failed" />
+    </testcase>
+  </testsuite>
+</testsuites>`);
+      zip.file('nv_reports/allure_results/maestro/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Test Suite" tests="1" failures="1">
+    <testcase id="verify_otp_page_correct_phone" name="verify_otp_page_correct_phone" file="samples/mart/login/verify_otp_page_correct_phone.yaml">
+      <failure>Assertion is false</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`);
+      zip.file('nv_reports/allure_results/QAFM-HDFE-H-I-PS1_maestro/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Test Suite" tests="1" failures="0">
+    <testcase id="refresh_and_select_route_1ecf07e8" name="refresh_and_select_route_1ecf07e8" file="driver_app/.generated/refresh_and_select_route_1ecf07e8.yaml" />
+  </testsuite>
+</testsuites>`);
+
+      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      expect(parsed.junitResults).toHaveLength(1);
+      expect(parsed.junitResults[0]).toEqual(expect.objectContaining({
+        tcRefId: '@MART-826',
+        status: 'failed',
+      }));
+    });
+
     const ingestOutlineZip = async (results: Array<Record<string, unknown>>) => {
       const zip = new JSZip();
       zip.file('reports/junit.xml', '<testsuite><testcase name="test_renamed_outline"><failure message="failed" /></testcase></testsuite>');
