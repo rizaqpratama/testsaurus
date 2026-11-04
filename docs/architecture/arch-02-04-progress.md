@@ -4,7 +4,21 @@ Branch: `refactor/arch-02-04-boundaries-identity-catalog`
 Base: `e31205e1ac1a70c7e471ae0c5a587a235eb8927e`
 Target: `release/refactor-hexagon-arch`
 
-This is an incremental implementation record, not completion evidence for #163–165.
+This is an incremental implementation record. Core scoped implementation is now
+consolidated; issue closure still depends on the acceptance limits below.
+
+## Current review status
+
+| Issue | Implemented scope | Remaining acceptance limits |
+| --- | --- | --- |
+| #163 / ARCH-02 | Executable resolved boundary/layer/slice/public-contract/ownership checks, exact legacy inventories, cycle ratchet, retired-root guard, 29 fixtures and CI wiring | Static checks cannot prove raw SQL ownership or transactional meaning; review obligations remain explicit. |
+| #164 / ARCH-03 | Identity entities and 34 operation slices, JWT/API keys/scopes, owner-side authorization, membership and controlled credential capabilities; unchanged crypto in Platform | Cross-cutting backup/metadata dependencies remain exact ARCH-07 exceptions; no new foreign business repositories enter Identity. |
+| #165 / ARCH-04 | Catalog entities/rules and 68 slices, public execution/Intelligence contracts, import, coverage/health orchestration, GitHub discovery and definition formats | D-01–03, joined health evidence and legacy Execution/Intelligence consumers await ARCH-05/06/07 contracts; do not close the full issue yet. |
+
+See [known gaps](arch-02-04-known-gaps.md) for the pre-existing Cucumber schema
+mismatch and precise retained-work boundaries. Historical checkpoints below record
+incremental evidence; the latest consolidated validation supersedes earlier counts.
+
 
 ## Implemented
 
@@ -378,3 +392,26 @@ See arch-02-04-known-gaps.md for precise dependent-work and Cucumber schema limi
 The committed aa9929d checkpoint passed clean configured startup/restart, exact
 routes/OpenAPI, all task registrations/schedules and auth/storage/database checks.
 A final committed comparison will verify the consolidated paths and composition.
+
+## Final consolidated validation — 88c3612
+
+The clean committed comparison against release e31205e passes startup and restart,
+real allowed/denied JWT and API-key authentication, storage roundtrip, migration/table
+comparison, all task registrations/bootstrap schedules, and exact 237 routes / 158
+OpenAPI paths. JSON/YAML schema key and enum-set canonicalization is documented in
+the harness; all other array ordering and API values remain exact. Evidence is saved
+in arch-02-04-startup-evidence.json. No external paid model calls or browser E2E were run.
+
+Node 24 backend build/typecheck pass. Full backend: 99 passing files / 1,146 tests;
+16 opt-in files / 118 skipped without fixture services. All 15 disposable PostgreSQL
+suites pass 117 tests, including the explicitly isolated Cucumber fixture repair.
+Architecture validation passes 701 source files, all 29 fixtures, seven inventoried
+legacy cycles and no migrated-context cycle. No stale/import-edge exceptions remain.
+Graphify AST update completed after the source batches.
+
+This turn added Cucumber slices, GitHub discovery/format ownership and the physical
+catalog/rule/scheduler consolidation, including the coverage registration correction.
+The code is committed locally; no push, PR or issue closure was performed. The
+remaining cross-cutting acceptance limits and the pre-existing Cucumber schema
+mismatch are explicit in arch-02-04-known-gaps.md. They are not silently treated as
+completed migrations or fixed product behavior.

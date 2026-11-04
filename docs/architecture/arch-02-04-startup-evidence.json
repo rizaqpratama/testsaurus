@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-04T09:00:38.753Z",
+  "validatedAt": "2026-11-04T09:11:58.492Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -444,14 +444,14 @@
     ],
     "freshStartupWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ParentChatGraphService] Parent graph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
+      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
     ],
     "restartWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
     ]
   },
   "candidate": {
-    "ref": "aa9929d79ce0e50b9851d9f6be61ecf68243aed7",
+    "ref": "88c3612d096471f78ad27a29ae66808862f750d2",
     "fullStartup": true,
     "restart": true,
     "checks": [

@@ -42,8 +42,8 @@ Architecture: 701 files pass, seven documented legacy cycles, migrated-context g
 acyclic. Backend Scope names/values equal release; frontend's missing AI_CHAT picker
 entry is pre-existing. Graphify update has been run after code batches.
 
-Clean startup comparison passed through aa9929d. Consolidated entity/Gherkin/job
-adapter paths need their final committed comparison before recording final evidence.
+Clean startup comparison passed for consolidated production commit 88c3612. Evidence
+is recorded in arch-02-04-startup-evidence.json and the final progress checkpoint.
 It compares 237 routes, 158 OpenAPI paths, schema/migrations, task registrations/
 schedules, restart, real JWT/API-key authorization and disposable storage roundtrip.
 
