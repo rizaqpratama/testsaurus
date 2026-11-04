@@ -1,5 +1,11 @@
 # ARCH-02–04 compatibility findings and retained work
 
+The [completion audit](arch-02-04-completion-audit.md) checks the live issue criteria.
+#163 meets its stated enforcement scope; #164 and #165 remain partial. In particular,
+backup/restore's Identity repositories and audit's runtime actor hydration still
+violate #164's final public-contract criterion. Exact legacy exceptions permit the
+incremental migration; they do not count as completed acceptance.
+
 ## Cucumber schema repair implemented
 
 The release had a singular migration table versus plural entity mismatch. The new

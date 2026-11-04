@@ -11,12 +11,13 @@ consolidated; issue closure still depends on the acceptance limits below.
 
 | Issue | Implemented scope | Remaining acceptance limits |
 | --- | --- | --- |
-| #163 / ARCH-02 | Executable resolved boundary/layer/slice/public-contract/ownership checks, exact legacy inventories, cycle ratchet, retired-root guard, 29 fixtures and CI wiring | Static checks cannot prove raw SQL ownership or transactional meaning; review obligations remain explicit. |
-| #164 / ARCH-03 | Identity entities and 34 operation slices, JWT/API keys/scopes, owner-side authorization, membership and controlled credential capabilities; unchanged crypto in Platform | Cross-cutting backup/metadata dependencies remain exact ARCH-07 exceptions; no new foreign business repositories enter Identity. |
+| #163 / ARCH-02 | Executable resolved boundary/layer/slice/public-contract/ownership checks, exact legacy inventories, cycle ratchet, retired-root guard, 30 fixtures and CI wiring | Meets its stated enforcement scope. Static checks cannot prove raw SQL ownership or transactional meaning; review obligations remain explicit. |
+| #164 / ARCH-03 | Identity entities and 34 operation slices, JWT/API keys/scopes, owner-side authorization, membership and controlled credential capabilities; unchanged crypto in Platform | Partial: backup/restore queries Identity repositories and audit hydrates Identity actors. D-02/D-03 contracts must replace runtime access; metadata exceptions do not complete this criterion. |
 | #165 / ARCH-04 | Catalog entities/rules and 68 slices, public execution/Intelligence contracts, import, coverage/health orchestration, GitHub discovery and definition formats | D-01–03, joined health evidence and legacy Execution/Intelligence consumers await ARCH-05/06/07 contracts; do not close the full issue yet. |
 
-See [known gaps](arch-02-04-known-gaps.md) for the pre-existing Cucumber schema
-mismatch and precise retained-work boundaries. Historical checkpoints below record
+See the [completion audit](arch-02-04-completion-audit.md) for literal acceptance
+verdicts and the remaining implementation sequence, and [known gaps](arch-02-04-known-gaps.md)
+for the repaired Cucumber schema mismatch and precise retained-work boundaries. Historical checkpoints below record
 incremental evidence; the latest consolidated validation supersedes earlier counts.
 
 

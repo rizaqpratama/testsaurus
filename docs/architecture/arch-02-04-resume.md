@@ -71,7 +71,18 @@ DB was accessed. The migration's safe-deployment and conflict limits remain expl
 D-01–03 dashboards/review, backup/restore and audit stay whole under exact exceptions;
 joined health evidence and legacy Execution/Intelligence SQL/hydration await #166–168.
 Interactive provider login/callback/refresh and external integrations are not covered
-by the fixture-owned session smoke. Do not claim #165's full acceptance is closed.
+by the fixture-owned session smoke. Do not claim #164 or #165's full acceptance is
+closed: backup/restore still queries Identity repositories and audit hydrates actors;
+Execution/Intelligence and cross-cutting consumers retain catalog access. #163 meets
+its stated enforcement scope. See arch-02-04-completion-audit.md for the reviewed
+paths, separate Standards/Spec findings and concrete completion sequence.
+
+The final audit also repaired PR #225's docs build: configure Tailwind's PostCSS
+plugin and pin Fumadocs Core/UI to compatible 16.9.2. Docs production build, immutable
+installation, high-severity audit and repeated architecture checks pass. Full-root
+CI is not claimed green; retain the frontend/MCP limitations above and check the
+latest GitHub run before reporting CI status. Vercel reported deployment blocked;
+no deployment/account settings were changed.
 
 ## Commands
 
