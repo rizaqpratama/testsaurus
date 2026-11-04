@@ -1,3 +1,4 @@
+import { FindTestCaseTitleConflictsController } from '../test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { TestCasesController } from './test-cases.controller';
 import type { TestCasesService } from './test-cases.service';
 
@@ -67,24 +68,24 @@ describe('TestCasesController.searchSemantic', () => {
 });
 
 describe('TestCasesController.findTitleConflicts', () => {
-  let controller: TestCasesController;
-  const service = { findTitleConflicts: vi.fn().mockResolvedValue([]) };
+  let controller: FindTestCaseTitleConflictsController;
+  const operation = { execute: vi.fn().mockResolvedValue([]) };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    controller = new TestCasesController(service as unknown as TestCasesService);
+    controller = new FindTestCaseTitleConflictsController(operation as any);
   });
 
   it('passes the project, title and exclusion through', async () => {
     await controller.findTitleConflicts(3, { title: 'Login works', excludeId: 7 });
 
-    expect(service.findTitleConflicts).toHaveBeenCalledWith(3, 'Login works', 7);
+    expect(operation.execute).toHaveBeenCalledWith({ projectId: 3, title: 'Login works', excludeId: 7 });
   });
 
   it('leaves excludeId undefined when creating', async () => {
     await controller.findTitleConflicts(3, { title: 'Login works' });
 
-    expect(service.findTitleConflicts).toHaveBeenCalledWith(3, 'Login works', undefined);
+    expect(operation.execute).toHaveBeenCalledWith({ projectId: 3, title: 'Login works', excludeId: undefined });
   });
 });
 

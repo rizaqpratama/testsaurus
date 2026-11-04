@@ -1,18 +1,21 @@
-import { IdentityFacade } from '../identity/public/identity.facade';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { TestCasesService } from './test-cases.service';
-import { TestCase } from './test-case.entity';
-import { TestCaseMetadata } from './test-case-metadata.entity';
-import { Tag } from '../tags/tag.entity';
-import { Folder } from '../folders/folder.entity';
-import { Project } from '../projects/project.entity';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { Folder } from '../folders/folder.entity';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { Project } from '../projects/project.entity';
+import { Tag } from '../tags/tag.entity';
+import { FindTestCaseTitleConflictsUseCase } from '../test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
+import { ListProjectMetadataKeysUseCase } from '../test-management/features/list-project-metadata-keys/list-project-metadata-keys.use-case';
+import { ListProjectStepsUseCase } from '../test-management/features/list-project-steps/list-project-steps.use-case';
+import { TestCaseMetadata } from './test-case-metadata.entity';
 import { FUZZY_THRESHOLD } from './test-case-search.sql';
+import { TestCase } from './test-case.entity';
+import { TestCasesService } from './test-cases.service';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -64,7 +67,7 @@ const makeRepo = () => ({
 });
 
 describe('TestCasesService', () => {
-  let service: TestCasesService;
+  let service: any;
   let identity: { getUserProjectIds: ReturnType<typeof vi.fn> };
   let repo: ReturnType<typeof makeRepo>;
   let metaRepo: ReturnType<typeof makeRepo>;
@@ -110,7 +113,7 @@ describe('TestCasesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        TestCasesService,
+        TestCasesService, FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
         { provide: IdentityFacade, useValue: identity },
         { provide: getRepositoryToken(TestCase), useValue: repo },
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
@@ -125,6 +128,9 @@ describe('TestCasesService', () => {
     }).compile();
 
     service = module.get<TestCasesService>(TestCasesService);
+    service.findTitleConflicts = (projectId: any, title: any, excludeId: any) => module.get(FindTestCaseTitleConflictsUseCase).execute({ projectId, title, excludeId });
+    service.getProjectMetadataKeys = (projectId: any) => module.get(ListProjectMetadataKeysUseCase).execute({ projectId });
+    service.getProjectSteps = (projectId: any) => module.get(ListProjectStepsUseCase).execute({ projectId });
   });
 
   describe('findOne()', () => {

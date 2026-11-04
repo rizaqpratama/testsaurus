@@ -35,8 +35,14 @@ const git = (...args) => command('git', args);
 const docker = (...args) => command('docker', args);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
-const canonical = (value) => Array.isArray(value) ? value.map(canonical)
-  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
+// Object-key and OpenAPI enum order are nonsemantic. TypeScript's Swagger plugin
+// can reorder union members when the import graph changes; compare every allowed
+// enum value exactly while retaining order for all other arrays.
+const canonical = (value, property) => Array.isArray(value)
+  ? (property === 'enum' && value.every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item))
+    ? [...value].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))
+    : value.map((item) => canonical(item)))
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key], key)])) : value;
 const hashJson = (value) => sha(JSON.stringify(canonical(value)));
 
 async function freePort() {
@@ -186,7 +192,10 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   const tags = await request(base, tagPath, 200, { headers });
   assert.equal(tags.data[0].name, 'arch01-tag');
   checks.push('project/default-suite creation, DTO rejection, tag persistence and readback');
-  const { Scope } = require(path.join(directory, 'backend/dist/src/common/scopes.js'));
+  const scopeModule = ['identity/public/scopes.js', 'common/scopes.js']
+    .map((relative) => path.join(directory, 'backend/dist/src', relative)).find((file) => fs.existsSync(file));
+  assert.ok(scopeModule, 'Compiled canonical scopes module exists');
+  const { Scope } = require(scopeModule);
   const key = await request(base, '/api/v1/users/me/api-keys', 201, {
     method: 'POST', headers, body: JSON.stringify({ name: 'arch01', scopes: [Scope.READ_TAGS], projectIds: [projects[0]] }),
   });

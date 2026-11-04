@@ -33,6 +33,8 @@ import { DeleteTagController } from './features/delete-tag/delete-tag.controller
 import { DeleteTagUseCase } from './features/delete-tag/delete-tag.use-case';
 import { DeleteTestSuiteController } from './features/delete-test-suite/delete-test-suite.controller';
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
+import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
+import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
 import { GetFolderController } from './features/get-folder/get-folder.controller';
@@ -50,6 +52,10 @@ import { ListEmbeddedDefinitionsUseCase } from './features/list-embedded-definit
 import { ListExecutionPlanTagsUseCase } from './features/list-execution-plan-tags/list-execution-plan-tags.use-case';
 import { ListFoldersController } from './features/list-folders/list-folders.controller';
 import { ListFoldersUseCase } from './features/list-folders/list-folders.use-case';
+import { ListProjectMetadataKeysController } from './features/list-project-metadata-keys/list-project-metadata-keys.controller';
+import { ListProjectMetadataKeysUseCase } from './features/list-project-metadata-keys/list-project-metadata-keys.use-case';
+import { ListProjectStepsController } from './features/list-project-steps/list-project-steps.controller';
+import { ListProjectStepsUseCase } from './features/list-project-steps/list-project-steps.use-case';
 import { ListProjectsController } from './features/list-projects/list-projects.controller';
 import { ListProjectsUseCase } from './features/list-projects/list-projects.use-case';
 import { ListSuiteWorkflowsController } from './features/list-suite-workflows/list-suite-workflows.controller';
@@ -76,6 +82,7 @@ import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 
 @Module({ imports: [AuditLogModule, PlatformModule, IdentityModule, TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata])], providers: [
+    FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
     GetProjectLabelUseCase,
     ListProjectsUseCase, GetProjectUseCase, CreateProjectUseCase, UpdateProjectUseCase, DeleteProjectUseCase, GetProjectOverviewUseCase,
     ProjectExecutionOverviewRegistry,
@@ -104,6 +111,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     UpdateTagUseCase,
     DeleteTagUseCase,
   ], exports: [ProjectExecutionOverviewRegistry, ExecutionCatalogFacade, FolderCatalogFacade], controllers: [
+    FindTestCaseTitleConflictsController, ListProjectMetadataKeysController, ListProjectStepsController,
     ListProjectsController, GetProjectController, CreateProjectController, UpdateProjectController, DeleteProjectController, GetProjectOverviewController,
     ListFoldersController, CountFolderTestCasesController, GetFolderController, CreateFolderController, UpdateFolderController, DeleteFolderController,
     ListTestSuitesController,

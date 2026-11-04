@@ -26,7 +26,6 @@ import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
 import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
-import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCasesService } from './test-cases.service';
 
@@ -70,18 +69,6 @@ export class TestCasesController {
     return this.service.findByFolder(folderId, query);
   }
 
-  @Get('projects/:projectId/steps')
-  @RequireScope(Scope.READ_TEST_CASES)
-  getSteps(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.getProjectSteps(projectId);
-  }
-
-  @Get('projects/:projectId/test-cases/metadata-keys')
-  @RequireScope(Scope.READ_TEST_CASES)
-  getMetadataKeys(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.getProjectMetadataKeys(projectId);
-  }
-
   @Get('projects/:projectId/test-cases/gherkin-issues')
   @RequireScope(Scope.READ_TEST_CASES)
   scanGherkinIssues(
@@ -89,15 +76,6 @@ export class TestCasesController {
     @Query() query: GherkinIssuesQueryDto,
   ) {
     return this.service.scanGherkinIssues(projectId, query);
-  }
-
-  @Get('projects/:projectId/test-cases/title-conflicts')
-  @RequireScope(Scope.READ_TEST_CASES)
-  findTitleConflicts(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Query() query: TitleConflictQueryDto,
-  ) {
-    return this.service.findTitleConflicts(projectId, query.title, query.excludeId);
   }
 
   @Get('projects/:projectId/embedded-scenarios')

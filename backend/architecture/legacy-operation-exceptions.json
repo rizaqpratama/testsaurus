@@ -907,31 +907,7 @@
     {
       "from": "src/test-cases/test-cases.controller.ts",
       "controller": "TestCasesController",
-      "method": "getSteps",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "getMetadataKeys",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
       "method": "scanGherkinIssues",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "findTitleConflicts",
       "ownerIssue": "ARCH-04",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."

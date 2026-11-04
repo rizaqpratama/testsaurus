@@ -2309,6 +2309,66 @@
       "ownerIssue": "ARCH-04",
       "reason": "D-05 composition registers the owner execution evidence query with the catalog-owned public aggregator without a reverse module import.",
       "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-project-metadata-keys/list-project-metadata-keys.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-project-metadata-keys/list-project-metadata-keys.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-project-steps/list-project-steps.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-project-steps/list-project-steps.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]
 }

@@ -1,28 +1,27 @@
-import { Injectable, NotFoundException, BadRequestException, Optional, Inject, Logger } from '@nestjs/common';
+import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager, In, Not } from 'typeorm';
-import { TestCase } from './test-case.entity';
-import { TestCaseMetadata } from './test-case-metadata.entity';
-import { Tag } from '../tags/tag.entity';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
+import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
+import { normalizeName } from '../common/normalize-name';
+import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
+import { generateFingerprint, parseGherkin } from '../embedding/gherkin-parser';
+import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { Folder } from '../folders/folder.entity';
-import { Project } from '../projects/project.entity';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { CreateTestCaseDto } from './dto/create-test-case.dto';
-import { UpdateTestCaseDto } from './dto/update-test-case.dto';
-import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
+import { Project } from '../projects/project.entity';
+import { Tag } from '../tags/tag.entity';
 import { BulkTagMode, BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
-import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { CreateTestCaseDto } from './dto/create-test-case.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
-import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
-import { SemanticSearchService } from '../embedding/semantic-search.service';
-import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
-import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
-import { normalizeName } from '../common/normalize-name';
-import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
-import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { UpdateTestCaseDto } from './dto/update-test-case.dto';
+import { TestCaseMetadata } from './test-case-metadata.entity';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
-import { TestCaseTitleConflict } from '@testsaurus/shared';
+import { TestCase } from './test-case.entity';
 
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
@@ -32,17 +31,6 @@ type TestCaseSearchResult = {
   meta: { page: number; limit: number; total: number; pages: number };
 };
 
-/** Metadata key and the values recorded against it, for filter autocomplete. */
-export interface MetadataKeySuggestion {
-  key: string;
-  values: string[];
-}
-
-/** Per-key cap on suggested values; free text is still accepted. */
-const METADATA_VALUE_SUGGESTION_LIMIT = 100;
-
-/** The form names the first conflict and counts the rest, so a few is plenty. */
-const TITLE_CONFLICT_LIMIT = 5;
 
 /** One row of the phase-1 ranking query. */
 interface RankedRow {
@@ -678,108 +666,6 @@ export class TestCasesService {
       this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
     }
     return updated;
-  }
-
-  /**
-   * Distinct metadata keys in a project, each with the values recorded against
-   * it, for the search dialog's filter autocomplete.
-   *
-   * Values are capped per key so one high-cardinality key (an id, a timestamp)
-   * cannot bloat the payload — the control is a suggestion aid, not an
-   * exhaustive list, and free text is always accepted.
-   */
-  /**
-   * Existing test cases in this project whose title matches `title` exactly,
-   * ignoring case and surrounding whitespace. Backs the soft duplicate-name
-   * warning on the test case form — it never blocks a write.
-   *
-   * Deliberately not routed through `search()`: `q` there is a fuzzy
-   * multi-field ILIKE + trigram match whose results are ranked, paginated and
-   * cached per project generation, so a per-keystroke probe would both miss
-   * exact matches beyond the first page and pollute the list cache.
-   *
-   * Embedded scenarios are excluded — they are a separate namespace, keyed by
-   * title for `call("…")` resolution, and have their own form.
-   */
-  async findTitleConflicts(
-    projectId: number,
-    title: string,
-    excludeId?: number,
-  ): Promise<TestCaseTitleConflict[]> {
-    const normalized = title?.trim() ?? '';
-    if (!normalized) return [];
-
-    const qb = this.repo
-      .createQueryBuilder('tc')
-      .select(['tc.id', 'tc.refId', 'tc.title'])
-      .where('tc."projectId" = :projectId', { projectId })
-      .andWhere('LOWER(BTRIM(tc."title")) = LOWER(BTRIM(:title))', { title: normalized })
-      .andWhere('tc."isEmbedded" = false')
-      .orderBy('tc."id"', 'ASC')
-      .limit(TITLE_CONFLICT_LIMIT);
-
-    if (Number.isInteger(excludeId)) {
-      qb.andWhere('tc."id" != :excludeId', { excludeId });
-    }
-
-    const rows = await qb.getMany();
-    return rows.map((tc) => ({ id: tc.id, refId: tc.refId ?? null, title: tc.title }));
-  }
-
-  async getProjectMetadataKeys(projectId: number): Promise<MetadataKeySuggestion[]> {
-    const cacheKey = `metadata-keys:${projectId}`;
-    const hit = await this.cache.get<MetadataKeySuggestion[]>(cacheKey);
-    if (hit) return hit;
-
-    const rows = await this.dataSource.query<{ key: string; value: string }[]>(
-      `SELECT m."key" AS key, m."value" AS value
-       FROM "test_case_metadata" m
-       JOIN "test_cases" tc ON tc."id" = m."testCaseId"
-       WHERE tc."projectId" = $1
-       GROUP BY m."key", m."value"
-       ORDER BY m."key" ASC, m."value" ASC`,
-      [projectId],
-    );
-
-    const byKey = new Map<string, string[]>();
-    for (const row of rows) {
-      const values = byKey.get(row.key) ?? [];
-      if (values.length < METADATA_VALUE_SUGGESTION_LIMIT && row.value !== null) {
-        values.push(row.value);
-      }
-      byKey.set(row.key, values);
-    }
-
-    const result = [...byKey.entries()].map(([key, values]) => ({ key, values }));
-    await this.cache.set(cacheKey, result, 900_000);
-    return result;
-  }
-
-  async getProjectSteps(projectId: number): Promise<string[]> {
-    const cacheKey = `steps:${projectId}`;
-    const hit = await this.cache.get<string[]>(cacheKey);
-    if (hit) return hit;
-
-    const rows = await this.repo.find({
-      where: { projectId },
-      select: ['content'],
-    });
-
-    const stepPattern = /^\s*(Given|When|Then|And|But)\s+.+/i;
-    const seen = new Set<string>();
-
-    for (const row of rows) {
-      if (!row.content) continue;
-      for (const line of row.content.split('\n')) {
-        if (stepPattern.test(line)) {
-          seen.add(line.trim());
-        }
-      }
-    }
-
-    const result = Array.from(seen).sort();
-    await this.cache.set(cacheKey, result, 900_000);
-    return result;
   }
 
   async findSimilar(id: number, limit: number): Promise<SimilarTestCase[]> {

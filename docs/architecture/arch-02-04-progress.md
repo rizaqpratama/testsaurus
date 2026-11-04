@@ -198,3 +198,20 @@ tests pass, including the original project aggregate assertions against both own
 queries. Backend typecheck passes. Architecture lint: 615 files; 12 documented legacy
 cycles, down from 15. Job-plan composition and the remaining catalog operations are
 still pending; no issue is complete yet.
+
+## Usage-limit handoff
+
+The user requested stopping new work near their usage limit. Three additional
+query slices now own title-conflict checks, metadata-key suggestions and project
+steps; their old handlers and service methods are removed. Existing test-case
+assertions exercise the real query providers (101 affected tests pass). Architecture
+lint passes over 621 files with 12 documented legacy cycles. The remaining test-case
+service stays active for its unmigrated operations.
+
+The corrected project checkpoint c8500e8 passed the full configured comparison with
+e31205e: 237 routes, 158 OpenAPI paths, unchanged migration/table/task/schedule state,
+real JWT/API-key flows, storage and restart. The harness follows the relocated scopes
+module and canonicalizes unordered enum values emitted by the Swagger compiler;
+it still compares every enum value and preserves order for other arrays. A final
+comparison will cover the committed query extraction. See arch-02-04-resume.md for
+remaining work and exact validation commands; no issue is complete yet.

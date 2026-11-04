@@ -10,7 +10,7 @@ apply that standard; they do not replace it or incorporate earlier audit roadmap
 ARCH-02 enforcement and the first ARCH-03/04 operations are implemented on the
 migration branch. Identity owns users, membership, roles, API keys and integration
 credentials; generic crypto is registered by Platform; Management currently owns
-tag slices. Other contexts register their own resource authorization resolvers.
+tag, project, folder, suite/workflow and initial test-case query slices. Other contexts register their own resource authorization resolvers.
 See [migration progress](arch-02-04-progress.md) and
 [startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
 custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership and overview contracts; job-plan integration remains open. The foundation description below records ARCH-01's original state.
