@@ -1,3 +1,4 @@
+import { RepairCucumberMigrationSkips1793600000000 } from './migrations/1793600000000-RepairCucumberMigrationSkips';
 import type { DataSourceOptions } from 'typeorm';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { ProjectTestCoverageSnapshot } from '../test-management/domain/project-test-coverage-snapshot.entity';
@@ -174,6 +175,7 @@ export const DATABASE_ENTITIES = [
 ];
 
 export const DATABASE_MIGRATIONS = [
+  RepairCucumberMigrationSkips1793600000000,
   CreateDashboards1761400000000,
   CreateTestCoverageSnapshots1761500000000,
   IndexTestCaseHealthEvidence1761600000000,

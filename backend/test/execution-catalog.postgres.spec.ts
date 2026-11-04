@@ -284,11 +284,6 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   };
 
   it('preserves Cucumber provenance, skip removal and local-project isolation through real catalog writes', async () => {
-    // Pre-existing release defect: InitialSchema creates the singular table, while
-    // the production entity targets the plural name. This disposable fixture repairs
-    // only its own table so we can verify behavior without changing release schema.
-    const [skipTable] = await source.query("SELECT to_regclass('cucumber_migration_skips') AS name");
-    if (!skipTable.name) await source.query('ALTER TABLE "cucumber_migration_skip" RENAME TO "cucumber_migration_skips"');
     const domain = (slug: string, name: string) => load(`test-management/domain/${slug}`)[name];
     const cache = { get: vi.fn().mockResolvedValue(undefined), set: vi.fn(), del: vi.fn() };
     const remote = { fetch: vi.fn().mockResolvedValue({ data: [] }) };
