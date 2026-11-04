@@ -138,7 +138,6 @@ branches:
         { key: 'NV_QA_PROJECT_ID', value: '5' },
         { key: 'NV_QA_PARALLEL', value: '2' },
         { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
-        { key: 'NV_QA_FORCE_RERUN', value: '1' },
         { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
         { key: 'NV_QA_MOBILE_APP_URL', value: '' },
         { key: 'NV_QA_MOBILE_APP_KEY', value: 'mart-app' },

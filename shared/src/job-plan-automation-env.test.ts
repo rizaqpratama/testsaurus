@@ -26,6 +26,7 @@ describe('automation mode env templates', () => {
   it('builds mobile plan env defaults', () => {
     const env = buildPlanEnvForMode('mobile', '8');
     expect(env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeTruthy();
+    expect(env.find((entry) => entry.key === 'NV_QA_FORCE_RERUN')).toBeUndefined();
     expect(env.find((entry) => entry.key === 'MYSQL_HOST')).toBeUndefined();
   });
 
