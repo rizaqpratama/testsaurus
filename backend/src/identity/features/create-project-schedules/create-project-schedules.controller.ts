@@ -1,5 +1,6 @@
+import { Schedule } from '../../../platform/public/scheduler-response.dto';
 import { Body, Controller, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CreateScheduleDto } from '../../../platform/public/create-schedule.dto';
 import { AuthGuard } from '../../public/auth.guard';
 import { ProjectScopeGuard } from '../../public/project-scope.guard';
@@ -12,7 +13,8 @@ import { CreateProjectSchedulesUseCase } from './create-project-schedules.use-ca
 export class CreateProjectSchedulesController {
   constructor(private readonly operation: CreateProjectSchedulesUseCase) {}
   @Post('projects/:projectId/schedules')
-  @ApiOperation({ operationId: 'SchedulerController_createProject' })
+  @ApiResponse({ status: 201, type: Schedule, isArray: false })
+  @ApiOperation({ operationId: 'SchedulerController_createProject', summary: undefined })
   @UseGuards(AuthGuard, ProjectScopeGuard)
   @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   createProject(@Param('projectId', ParseIntPipe) projectId: number, @Body() dto: CreateScheduleDto) { return this.operation.execute({ projectId, dto }); }
