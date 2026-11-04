@@ -108,9 +108,17 @@ export class TestRunsController {
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @Query('executionId') executionId?: string,
+    @Query('includeItems') includeItems?: string,
   ) {
     const parsed = executionId != null ? Number(executionId) : undefined;
-    return this.service.findOne(id, Number.isFinite(parsed) ? parsed : undefined);
+    const resolvedExecutionId = Number.isFinite(parsed) ? parsed : undefined;
+    const shouldIncludeItems = includeItems == null
+      ? true
+      : !['false', '0'].includes(String(includeItems).trim().toLowerCase());
+    if (shouldIncludeItems) {
+      return this.service.findOne(id, resolvedExecutionId);
+    }
+    return this.service.findOne(id, resolvedExecutionId, { includeItems: false });
   }
 
   @Get('test-runs/:id/executions')

@@ -163,3 +163,31 @@ describe('TestRunsController.serveFile authorization', () => {
     expect(meta?.entityType).toBe('TestRunArtifact');
   });
 });
+
+describe('TestRunsController.findOne', () => {
+  let controller: TestRunsController;
+  let service: { findOne: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    service = { findOne: vi.fn() };
+    controller = new TestRunsController(
+      service as unknown as TestRunsService,
+      {} as StorageService,
+      {} as GithubDispatchScheduleService,
+    );
+  });
+
+  it('includes items by default when includeItems query param is omitted', () => {
+    controller.findOne(375, '806');
+
+    expect(service.findOne).toHaveBeenCalledWith(375, 806);
+  });
+
+  it('forwards includeItems: false when includeItems=false or includeItems=0', () => {
+    controller.findOne(375, undefined, 'false');
+    controller.findOne(375, '806', '0');
+
+    expect(service.findOne).toHaveBeenNthCalledWith(1, 375, undefined, { includeItems: false });
+    expect(service.findOne).toHaveBeenNthCalledWith(2, 375, 806, { includeItems: false });
+  });
+});
