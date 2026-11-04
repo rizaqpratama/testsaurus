@@ -215,3 +215,37 @@ module and canonicalizes unordered enum values emitted by the Swagger compiler;
 it still compares every enum value and preserves order for other arrays. A final
 comparison will cover the committed query extraction. See arch-02-04-resume.md for
 remaining work and exact validation commands; no issue is complete yet.
+
+## Resumed test-case commands and Intelligence seams
+
+After the usage reset, committed the three case query slices as 75dd415; their clean
+startup/restart/API comparison against e31205e passed (237 routes, 158 OpenAPI paths,
+unchanged migration/table/task/schedule state, real JWT/API-key/storage checks).
+
+Seven further catalog slices now own metadata replacement/key deletion, individual
+tag add/remove, bulk tags, folder ordering and reference synchronization. Shared
+record lookup/snapshots and cache invalidation live in the catalog domain because
+both migrated and remaining operations use them. Transaction bodies, project lock
+order, reference conflict handling and post-commit cache/audit behavior are retained.
+Real PostgreSQL failures injected after actual writes verify bulk junction, reference
+clear/reassign and order updates roll back without publishing cache/audit effects.
+All 15 PostgreSQL suites pass: 112 tests, none skipped.
+
+Semantic search, similar-case lookup and project embedding commands now have four
+Intelligence slices, preserving existing routes, authorization, filter normalization,
+limit caps, scores, disabled responses and error handling. Similar-case lookup checks
+case existence through the public catalog definition capability.
+
+Catalog creation/update no longer imports Intelligence providers or parsers. A
+catalog-owned optional post-commit enrichment registry is supplied once by Intelligence.
+Missing enrichment remains a no-op; duplicate registration fails. Tests verify creation
+rollback publishes nothing and successful creation commits and clears caches before
+embedding/audit. This removes 69 obsolete or now-acyclic runtime edge exceptions.
+Architecture lint passes over 646 files; seven documented legacy cycles remain.
+
+Node 24 full backend suite passes: 97 files / 1,137 tests, with 16 files / 113 tests
+skipped without external opt-ins. Additional effect-order/registry assertions pass
+in their 96-test focused run. Backend typecheck passes. Repeat configured startup
+for this committed checkpoint before claiming end-to-end validation of the new wiring.
+Remaining case CRUD/search/anomaly operations, public Intelligence/Cucumber write
+contracts, Cucumber, coverage/health and job-plan configuration are still active work.

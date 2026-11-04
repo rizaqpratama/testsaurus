@@ -9,9 +9,17 @@ import { IdentityFacade } from '../identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { Project } from '../projects/project.entity';
 import { Tag } from '../tags/tag.entity';
+import { AddTestCaseTagUseCase } from '../test-management/features/add-test-case-tag/add-test-case-tag.use-case';
+import { ApplyBulkTestCaseTagsUseCase } from '../test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
+import { DeleteTestCaseMetadataKeyUseCase } from '../test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
 import { FindTestCaseTitleConflictsUseCase } from '../test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
 import { ListProjectMetadataKeysUseCase } from '../test-management/features/list-project-metadata-keys/list-project-metadata-keys.use-case';
 import { ListProjectStepsUseCase } from '../test-management/features/list-project-steps/list-project-steps.use-case';
+import { RemoveTestCaseTagUseCase } from '../test-management/features/remove-test-case-tag/remove-test-case-tag.use-case';
+import { ReorderFolderTestCasesUseCase } from '../test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.use-case';
+import { SyncTestCaseReferencesUseCase } from '../test-management/features/sync-test-case-references/sync-test-case-references.use-case';
+import { UpsertTestCaseMetadataUseCase } from '../test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
+import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { FUZZY_THRESHOLD } from './test-case-search.sql';
 import { TestCase } from './test-case.entity';
@@ -111,9 +119,12 @@ describe('TestCasesService', () => {
     semanticSearchService = { isEnabled: vi.fn().mockReturnValue(false) };
     auditLog = { log: vi.fn() };
 
+    const enrichment = new CatalogEnrichmentRegistry();
+    enrichment.register({ scheduleEmbed: (id) => embeddingService.scheduleEmbed(id), warnDuplicate: vi.fn() });
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        TestCasesService, FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
+        { provide: CatalogEnrichmentRegistry, useValue: enrichment },
+        TestCasesService, UpsertTestCaseMetadataUseCase, DeleteTestCaseMetadataKeyUseCase, AddTestCaseTagUseCase, RemoveTestCaseTagUseCase, ReorderFolderTestCasesUseCase, SyncTestCaseReferencesUseCase, ApplyBulkTestCaseTagsUseCase, FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
         { provide: IdentityFacade, useValue: identity },
         { provide: getRepositoryToken(TestCase), useValue: repo },
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
@@ -128,9 +139,45 @@ describe('TestCasesService', () => {
     }).compile();
 
     service = module.get<TestCasesService>(TestCasesService);
+    service.upsertMetadata = (id: any, items: any, actor: any) => module.get(UpsertTestCaseMetadataUseCase).execute({ id, items, actor });
+    service.deleteMetadataKey = (id: any, key: any, actor: any) => module.get(DeleteTestCaseMetadataKeyUseCase).execute({ id, key, actor });
+    service.addTag = (testCaseId: any, tagId: any, actor: any) => module.get(AddTestCaseTagUseCase).execute({ testCaseId, tagId, actor });
+    service.removeTag = (testCaseId: any, tagId: any, actor: any) => module.get(RemoveTestCaseTagUseCase).execute({ testCaseId, tagId, actor });
+    service.reorderFolderTestCases = (folderId: any, orderedIds: any, actor: any) => module.get(ReorderFolderTestCasesUseCase).execute({ folderId, orderedIds, actor });
+    service.syncRefIds = (projectId: any, actor: any) => module.get(SyncTestCaseReferencesUseCase).execute({ projectId, actor });
+    service.applyBulkTags = (projectId: any, dto: any, actor: any) => module.get(ApplyBulkTestCaseTagsUseCase).execute({ projectId, dto, actor });
     service.findTitleConflicts = (projectId: any, title: any, excludeId: any) => module.get(FindTestCaseTitleConflictsUseCase).execute({ projectId, title, excludeId });
     service.getProjectMetadataKeys = (projectId: any) => module.get(ListProjectMetadataKeysUseCase).execute({ projectId });
     service.getProjectSteps = (projectId: any) => module.get(ListProjectStepsUseCase).execute({ projectId });
+  });
+
+  it('schedules enrichment only after creation commits and derived caches are cleared', async () => {
+    const events: string[] = [];
+    repo.findOne.mockResolvedValue(mockTc());
+    entityManager.findOne.mockResolvedValue(null);
+    dataSource.transaction.mockImplementation(async (work: any) => {
+      const saved = await work(entityManager);
+      events.push('commit');
+      return saved;
+    });
+    cache.set.mockImplementation(async () => { events.push('cache'); });
+    cache.del.mockImplementation(async () => { events.push('cache'); });
+    embeddingService.scheduleEmbed.mockImplementation(() => { events.push('embed'); });
+    auditLog.log.mockImplementation(() => { events.push('audit'); });
+    await service.createInProjectRoot(10, { title: 'Ordered effects', content: 'Scenario: ordered\n  Given a case' });
+    expect(embeddingService.scheduleEmbed).toHaveBeenCalledWith(1);
+    expect(events[0]).toBe('commit');
+    expect(events.slice(-2)).toEqual(['embed', 'audit']);
+    expect(events.indexOf('embed')).toBeGreaterThan(events.lastIndexOf('cache'));
+  });
+
+  it('does not publish enrichment, caches or audit when creation rolls back', async () => {
+    dataSource.transaction.mockRejectedValueOnce(new Error('catalog write failed'));
+    await expect(service.createInProjectRoot(10, { title: 'Rollback case', content: 'Scenario: rollback\n  Given a case' })).rejects.toThrow('catalog write failed');
+    expect(embeddingService.scheduleEmbed).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.del).not.toHaveBeenCalled();
+    expect(auditLog.log).not.toHaveBeenCalled();
   });
 
   describe('findOne()', () => {

@@ -651,34 +651,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
     },
     {
-      "from": "src/test-cases/test-cases.module.ts",
-      "import": "../embedding/embedding.module",
-      "reason": "Pre-existing test-management legacy code imports intelligence implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/embedding.service",
-      "reason": "Pre-existing test-management legacy code imports intelligence implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/gherkin-parser",
-      "reason": "Pre-existing test-management legacy code imports intelligence implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/semantic-search.service",
-      "reason": "Pre-existing test-management legacy code imports intelligence implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-runs/github-dispatch-schedule.service.ts",
       "import": "../scheduler/entities/schedule-execution.entity",
       "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
@@ -1935,6 +1907,62 @@
       "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
       "ownerIssue": "ARCH-04",
       "removalCondition": "Remove when the legacy consumer module migrates to its owning context root module."
+    },
+    {
+      "from": "src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/add-test-case-tag/add-test-case-tag.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/remove-test-case-tag/remove-test-case-tag.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/sync-test-case-references/sync-test-case-references.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
+    },
+    {
+      "from": "src/embedding/embedding.module.ts",
+      "import": "../test-management/test-management.module",
+      "ownerIssue": "ARCH-04",
+      "reason": "Compose the catalog-owned post-commit enrichment registry; Intelligence registers its optional provider without a reverse catalog dependency.",
+      "removalCondition": "Remove when this legacy Intelligence module is composed by its owning context root."
     }
   ]
 }

@@ -1,19 +1,18 @@
 import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
 import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { normalizeName } from '../common/normalize-name';
-import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
-import { generateFingerprint, parseGherkin } from '../embedding/gherkin-parser';
-import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { Folder } from '../folders/folder.entity';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { Project } from '../projects/project.entity';
 import { Tag } from '../tags/tag.entity';
-import { BulkTagMode, BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
+import { bumpTestCaseGeneration, invalidateTestCaseCaches } from '../test-management/domain/test-case-cache';
+import { loadTestCase, snapshotTestCase } from '../test-management/domain/test-case-record';
+import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
@@ -43,42 +42,6 @@ interface RankedRow {
   score: number;
 }
 
-function sameTagIds(left: Tag[], right: Tag[]): boolean {
-  if (left.length !== right.length) return false;
-  const ids = new Set(left.map((tag) => tag.id));
-  return right.every((tag) => ids.has(tag.id));
-}
-
-function nextTagSet(mode: BulkTagMode, current: Tag[], chosen: Tag[]): Tag[] {
-  if (mode === 'replace') return chosen;
-  if (mode === 'append') {
-    const have = new Set(current.map((tag) => tag.id));
-    return [...current, ...chosen.filter((tag) => !have.has(tag.id))];
-  }
-  const drop = new Set(chosen.map((tag) => tag.id));
-  return current.filter((tag) => !drop.has(tag.id));
-}
-
-function snapshotTestCase(tc: TestCase): Record<string, any> {
-  return {
-    title: tc.title,
-    content: tc.content,
-    description: tc.description ?? null,
-    status: tc.status,
-    priority: tc.priority,
-    automationTestCoverage: tc.automationTestCoverage,
-    folderId: tc.folderId,
-    projectId: tc.projectId,
-    isEmbedded: tc.isEmbedded,
-    tags: tc.tags?.map((t) => t.name) ?? [],
-    metadata:
-      tc.metadata?.map((item) => ({
-        key: item.key,
-        value: item.value,
-      })) ?? [],
-  };
-}
-
 export interface TestCaseGherkinIssue {
   testCaseId: number;
   refId: string | null;
@@ -100,8 +63,7 @@ export class TestCasesService {
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     private readonly identity: IdentityFacade,
-    @Optional() private readonly embeddingService?: EmbeddingService,
-    @Optional() private readonly semanticSearchService?: SemanticSearchService,
+    private readonly enrichment: CatalogEnrichmentRegistry,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
 
@@ -147,7 +109,7 @@ export class TestCasesService {
   }
 
   private async bumpTcGeneration(projectId: number): Promise<void> {
-    await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
+    return bumpTestCaseGeneration(this.cache, projectId);
   }
 
   /**
@@ -157,11 +119,7 @@ export class TestCasesService {
    * metadata edits left derived caches stale.
    */
   async invalidateProjectCaches(projectId: number): Promise<void> {
-    await Promise.all([
-      this.cache.del(`steps:${projectId}`),
-      this.cache.del(`metadata-keys:${projectId}`),
-      this.bumpTcGeneration(projectId),
-    ]);
+    return invalidateTestCaseCaches(this.cache, projectId);
   }
 
   /**
@@ -281,12 +239,7 @@ export class TestCasesService {
   }
 
   async findOne(id: number): Promise<TestCase> {
-    const tc = await this.repo.findOne({
-      where: { id },
-      relations: ['folder', 'folder.parent', 'folder.parent.parent', 'tags', 'metadata'],
-    });
-    if (!tc) throw new NotFoundException(`Test case #${id} not found`);
-    return tc;
+    return loadTestCase(this.repo, id);
   }
 
   async createEmbedded(projectId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
@@ -361,9 +314,9 @@ export class TestCasesService {
 
     const result = await this.findOne(saved.id);
     await this.invalidateProjectCaches(result.projectId);
-    this.embeddingService?.scheduleEmbed(result.id);
+    this.enrichment.scheduleEmbed(result.id);
     if (!isEmbedded) {
-      this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
+      this.enrichment.warnDuplicate(result.id, result.content, result.projectId);
     }
     this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
@@ -464,7 +417,7 @@ export class TestCasesService {
     await this.invalidateProjectCaches(updated.projectId);
     const contentChanged = rest.title !== undefined || rest.content !== undefined;
     if (contentChanged) {
-      this.embeddingService?.scheduleEmbed(updated.id);
+      this.enrichment.scheduleEmbed(updated.id);
     }
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);
@@ -486,46 +439,6 @@ export class TestCasesService {
     await this.repo.remove(tc);
     await this.invalidateProjectCaches(projectId);
     this.auditLog?.log('TestCase', tcId, projectId, 'deleted', actor, { before });
-  }
-
-  async upsertMetadata(
-    id: number,
-    items: { key: string; value: string }[],
-    actor: AuditActor = { id: null, sub: null },
-  ): Promise<TestCaseMetadata[]> {
-    const tc = await this.findOne(id);
-    const before = snapshotTestCase(tc);
-    await this.metaRepo.delete({ testCaseId: id });
-    let saved: TestCaseMetadata[] = [];
-    if (items.length) {
-      const entities = items.map((m) =>
-        this.metaRepo.create({ ...m, testCaseId: id }),
-      );
-      saved = await this.metaRepo.save(entities);
-    }
-
-    const updated = await this.findOne(id);
-    await this.invalidateProjectCaches(updated.projectId);
-    const after = snapshotTestCase(updated);
-    const changes = computeDiff(before, after);
-    if (Object.keys(changes).length > 0) {
-      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
-    }
-
-    return saved;
-  }
-
-  async deleteMetadataKey(id: number, key: string, actor: AuditActor = { id: null, sub: null }): Promise<void> {
-    const tc = await this.findOne(id);
-    const before = snapshotTestCase(tc);
-    await this.metaRepo.delete({ testCaseId: id, key });
-    const updated = await this.findOne(id);
-    await this.invalidateProjectCaches(updated.projectId);
-    const after = snapshotTestCase(updated);
-    const changes = computeDiff(before, after);
-    if (Object.keys(changes).length > 0) {
-      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
-    }
   }
 
   private gherkinIssueMatchesQuery(issue: TestCaseGherkinIssue, q: string): boolean {
@@ -633,375 +546,8 @@ export class TestCasesService {
     return { data, meta: { page: safePage, limit, total, pages } };
   }
 
-  async addTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
-    const tc = await this.findOne(testCaseId);
-    const before = snapshotTestCase(tc);
-    const tag = await this.tagRepo.findOne({ where: { id: tagId } });
-    if (!tag) throw new NotFoundException(`Tag #${tagId} not found`);
-    if (!tc.tags.find((t) => t.id === tagId)) {
-      tc.tags.push(tag);
-      await this.repo.save(tc);
-      // Search now matches on tag names, so cached lists must be invalidated.
-      await this.bumpTcGeneration(tc.projectId);
-    }
-    const updated = await this.findOne(testCaseId);
-    const after = snapshotTestCase(updated);
-    const changes = computeDiff(before, after);
-    if (Object.keys(changes).length > 0) {
-      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
-    }
-    return updated;
-  }
-
-  async removeTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
-    const tc = await this.findOne(testCaseId);
-    const before = snapshotTestCase(tc);
-    tc.tags = tc.tags.filter((t) => t.id !== tagId);
-    await this.repo.save(tc);
-    await this.bumpTcGeneration(tc.projectId);
-    const updated = await this.findOne(testCaseId);
-    const after = snapshotTestCase(updated);
-    const changes = computeDiff(before, after);
-    if (Object.keys(changes).length > 0) {
-      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
-    }
-    return updated;
-  }
-
-  async findSimilar(id: number, limit: number): Promise<SimilarTestCase[]> {
-    const tc = await this.findOne(id);
-    if (!this.semanticSearchService?.isEnabled) return [];
-    try {
-      const results = await this.semanticSearchService.findSimilar(id, tc.projectId, Math.min(limit, 50));
-      // r.testCase.similarity already contains the Jaccard-blended score from rerankWithJaccard
-      return results.map((r) => ({ ...r.testCase }));
-    } catch (err: any) {
-      this.logger.error(`findSimilar TC-${id}: ${err?.message ?? err}`, err?.stack);
-      return [];
-    }
-  }
-
-  /** Filters mirror the keyword search, so the ⌘K controls mean the same in both modes. */
-  async searchSemantic(
-    projectId: number,
-    query: string,
-    limit: number,
-    filters: {
-      tags?: string[];
-      status?: string[];
-      priority?: string[];
-      automationTestCoverage?: string[];
-      folderId?: number;
-      metadata?: { key: string; value: string }[];
-    } = {},
-  ): Promise<SimilarTestCase[]> {
-    if (!this.semanticSearchService?.isEnabled) return [];
-    const results = await this.semanticSearchService.search({
-      query: query.trim(),
-      projectId,
-      ...filters,
-      topK: Math.min(limit, 50),
-    });
-    return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));
-  }
-
-  /**
-   * Rewrites the manual order of a folder from a complete, explicitly ordered
-   * id list — the drag-and-drop write path.
-   *
-   * The list must be the folder's entire membership: a partial list would
-   * leave unmentioned cases with stale numbers interleaved through the new
-   * order, which reads as silent corruption. The frontend always has the full
-   * list, so completeness costs it nothing.
-   */
-  async reorderFolderTestCases(
-    folderId: number,
-    orderedIds: number[],
-    actor: AuditActor = { id: null, sub: null },
-  ): Promise<{ reordered: number }> {
-    const folder = await this.folderRepo.findOne({ where: { id: folderId } });
-    if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
-
-    await this.dataSource.transaction(async (em) => {
-      // Same lock as create takes via claimNextRef, so a reorder cannot
-      // interleave with a concurrent create's MAX+1.
-      await em.findOne(Project, {
-        where: { id: folder.projectId },
-        lock: { mode: 'pessimistic_write' },
-      });
-
-      const current = await em.find(TestCase, {
-        where: { folderId },
-        select: ['id'],
-      });
-      const currentIds = new Set(current.map((tc) => tc.id));
-      const seen = new Set<number>();
-      for (const id of orderedIds) {
-        if (!currentIds.has(id)) {
-          throw new BadRequestException(`Test case #${id} is not in folder #${folderId}`);
-        }
-        if (seen.has(id)) {
-          throw new BadRequestException(`Test case #${id} appears more than once`);
-        }
-        seen.add(id);
-      }
-      if (seen.size !== currentIds.size) {
-        throw new BadRequestException(
-          `Expected all ${currentIds.size} test cases of folder #${folderId}, got ${seen.size}`,
-        );
-      }
-
-      // One statement; positions are 1-based to match append-on-create.
-      await em.query(
-        `UPDATE "test_cases" tc
-         SET "sequence" = ord.pos
-         FROM unnest($1::int[]) WITH ORDINALITY AS ord(id, pos)
-         WHERE tc."id" = ord.id`,
-        [orderedIds],
-      );
-    });
-
-    // Reordered lists are cached for 5 minutes otherwise.
-    await this.bumpTcGeneration(folder.projectId);
-    // One folder-level entry, not N per-case entries — the action is "the
-    // folder was rearranged", and sequence is deliberately absent from
-    // snapshotTestCase so reorders never flood per-case history.
-    this.auditLog?.log('Folder', folder.id, folder.projectId, 'updated', actor, {
-      changes: { testCaseOrder: { to: orderedIds } },
-    });
-    return { reordered: orderedIds.length };
-  }
-
-  async syncRefIds(projectId: number, actor: AuditActor = { id: null, sub: null }) {
-    const result = await this.dataSource.transaction(async (em) => {
-      const project = await em.findOne(Project, {
-        where: { id: projectId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!project) throw new NotFoundException(`Project #${projectId} not found`);
-
-      const prefix = project.tcPrefix ?? 'TC';
-      const testCases = await em.find(TestCase, {
-        where: { projectId },
-        select: ['id', 'refId'],
-        order: { id: 'ASC' },
-      });
-
-      // Reserve existing owners before planning any rewrites. Otherwise an
-      // old-prefix claimant encountered first can steal an already-synced ref.
-      // Sort locally too so duplicate claimants have a stable winner.
-      testCases.sort((a, b) => a.id - b.id);
-      const targetFor = (tc: { id: number; refId: string | null }) => {
-        const suffix = tc.refId?.match(/-(\d+)$/);
-        return `${prefix}-${suffix ? Number(suffix[1]) : tc.id}`;
-      };
-      const targetRefIds = new Set(testCases
-        .filter((tc) => tc.refId === targetFor(tc))
-        .map((tc) => tc.refId!));
-      const planned: { id: number; from: string | null; to: string; num: number }[] = [];
-      const conflicts: { id: number; refId: string | null; target: string; reason: string }[] = [];
-      let alreadySynced = 0;
-
-      for (const tc of testCases) {
-        // Keep the numeric part of the existing refId; fall back to the row id
-        // (matches the `TC-${id}` default used at creation time)
-        const suffix = tc.refId?.match(/-(\d+)$/);
-        const num = suffix ? Number(suffix[1]) : tc.id;
-        const target = `${prefix}-${num}`;
-        if (tc.refId === target) {
-          alreadySynced++;
-          targetRefIds.add(target);
-          continue;
-        }
-        if (targetRefIds.has(target)) {
-          conflicts.push({ id: tc.id, refId: tc.refId, target, reason: 'duplicate ref number within project' });
-          continue;
-        }
-        targetRefIds.add(target);
-        planned.push({ id: tc.id, from: tc.refId, to: target, num });
-      }
-
-      // refId is globally unique, so a target may already be taken by another project
-      if (planned.length) {
-        const external = await em.find(TestCase, {
-          where: { refId: In(planned.map((p) => p.to)), projectId: Not(projectId) },
-          select: ['refId'],
-        });
-        if (external.length) {
-          const taken = new Set(external.map((tc) => tc.refId));
-          for (let i = planned.length - 1; i >= 0; i--) {
-            if (taken.has(planned[i].to)) {
-              const p = planned[i];
-              conflicts.push({ id: p.id, refId: p.from, target: p.to, reason: 'ref id in use by another project' });
-              planned.splice(i, 1);
-            }
-          }
-        }
-      }
-
-      if (planned.length) {
-        // Clear first so intermediate states never violate the unique constraint
-        // (e.g. a case taking over a refId another case is about to give up)
-        await em.update(TestCase, { id: In(planned.map((p) => p.id)) }, { refId: null });
-        for (const p of planned) {
-          await em.update(TestCase, { id: p.id }, { refId: p.to });
-        }
-      }
-
-      // Keep the counter ahead of every synced number so future creates don't collide
-      if (project.tcPrefix) {
-        const maxNum = Math.max(0, ...testCases.map((tc) => {
-          const p = planned.find((pl) => pl.id === tc.id);
-          if (p) return p.num;
-          const suffix = tc.refId?.match(/-(\d+)$/);
-          return suffix ? Number(suffix[1]) : 0;
-        }));
-        if (maxNum > project.nextRefNumber) {
-          project.nextRefNumber = maxNum;
-          await em.save(Project, project);
-        }
-      }
-
-      return {
-        projectId,
-        refIdPrefix: prefix,
-        total: testCases.length,
-        updated: planned.length,
-        alreadySynced,
-        conflicts,
-        changes: planned.map(({ id, from, to }) => ({ id, from, to })),
-      };
-    });
-
-    if (result.updated > 0) {
-      await this.bumpTcGeneration(projectId);
-      for (const c of result.changes) {
-        this.auditLog?.log('TestCase', c.id, projectId, 'updated', actor, {
-          changes: { refId: { old: c.from, new: c.to } },
-        });
-      }
-    }
-
-    const { changes: _changes, ...summary } = result;
-    return summary;
-  }
-
-  async reembedProject(projectId: number) {
-    if (!this.embeddingService?.isEnabled) {
-      return { total: 0, succeeded: 0, failed: 0, message: 'Embedding service not available' };
-    }
-    return this.embeddingService.reembedProject(projectId);
-  }
-
-  /** Embeds only the project's test cases that have no vector yet. */
-  async embedMissing(projectId: number) {
-    if (!this.embeddingService?.isEnabled) {
-      return { total: 0, succeeded: 0, failed: 0, message: 'Embedding service not available' };
-    }
-    return this.embeddingService.embedMissing(projectId);
-  }
-
-  /**
-   * Sets tags on many cases in this project. The whole request is one
-   * transaction: a missing or foreign id rejects before any join row changes.
-   * Cache invalidation stays outside the transaction so a rollback cannot
-   * publish a generation the database never committed.
-   */
-  async applyBulkTags(
-    projectId: number,
-    dto: BulkTestCaseTagsDto,
-    actor: AuditActor = { id: null, sub: null },
-  ): Promise<{ updated: number }> {
-    const testCaseIds = [...new Set(dto.testCaseIds)];
-    const tagIds = [...new Set(dto.tagIds)];
-    if (testCaseIds.length === 0) {
-      throw new BadRequestException('Select at least one test case');
-    }
-    if (dto.mode !== 'replace' && tagIds.length === 0) {
-      throw new BadRequestException('Select at least one tag');
-    }
-
-    const { updated, audits } = await this.dataSource.transaction(async (em) => {
-      const cases = await em.find(TestCase, {
-        where: { id: In(testCaseIds), projectId },
-        relations: ['tags'],
-      });
-      if (cases.length !== testCaseIds.length) {
-        throw new BadRequestException('One or more test cases are not in this project');
-      }
-
-      const chosen = tagIds.length
-        ? await em.find(Tag, { where: { id: In(tagIds), projectId } })
-        : [];
-      if (chosen.length !== tagIds.length) {
-        throw new BadRequestException('One or more tags are not in this project');
-      }
-
-      const audits: {
-        id: number;
-        before: Record<string, any>;
-        after: Record<string, any>;
-        changes: Record<string, { old: any; new: any }>;
-      }[] = [];
-      let updated = 0;
-
-      for (const tc of cases) {
-        const current = tc.tags ?? [];
-        const next = nextTagSet(dto.mode, current, chosen);
-        if (sameTagIds(current, next)) continue;
-
-        const before = snapshotTestCase(tc);
-        tc.tags = next;
-        await em.save(TestCase, tc);
-        updated += 1;
-
-        const after = snapshotTestCase(tc);
-        const changes = computeDiff(before, after);
-        if (Object.keys(changes).length > 0) {
-          audits.push({ id: tc.id, before, after, changes });
-        }
-      }
-
-      return { updated, audits };
-    });
-
-    if (updated > 0) {
-      await this.invalidateProjectCaches(projectId);
-      for (const entry of audits) {
-        this.auditLog?.log('TestCase', entry.id, projectId, 'updated', actor, {
-          before: entry.before,
-          after: entry.after,
-          changes: entry.changes,
-        });
-      }
-    }
-
-    return { updated };
-  }
-
   // ── Private helpers ────────────────────────────────────────────────────────
 
-  private checkAndWarnDuplicate(
-    testCaseId: number,
-    content: string,
-    projectId: number,
-  ): void {
-    if (!this.semanticSearchService) return;
-    const parsed = parseGherkin(content ?? '');
-    const fingerprint = generateFingerprint(parsed.whenSteps, parsed.thenSteps);
-    if (!fingerprint) return;
-    this.semanticSearchService
-      .checkDuplicate(fingerprint, projectId, testCaseId)
-      .then((dupes) => {
-        if (dupes.length > 0) {
-          const refs = dupes.map((d) => `${d.refId} "${d.title}"`).join(', ');
-          this.logger.warn(
-            `TC-${testCaseId} fingerprint matches existing test case(s): ${refs}`,
-          );
-        }
-      })
-      .catch(() => undefined);
-  }
 
-  private readonly logger = new Logger(TestCasesService.name);
+
 }

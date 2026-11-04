@@ -1,17 +1,17 @@
-import { IdentityModule } from '../identity/identity.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { TestCase } from './test-case.entity';
-import { TestCaseMetadata } from './test-case-metadata.entity';
-import { Tag } from '../tags/tag.entity';
+import { AuditLogModule } from '../audit-log/audit-log.module';
 import { Folder } from '../folders/folder.entity';
+import { IdentityModule } from '../identity/identity.module';
+import { Tag } from '../tags/tag.entity';
+import { TestManagementModule } from '../test-management/test-management.module';
+import { TestCaseMetadata } from './test-case-metadata.entity';
+import { TestCase } from './test-case.entity';
 import { TestCasesController } from './test-cases.controller';
 import { TestCasesService } from './test-cases.service';
-import { EmbeddingModule } from '../embedding/embedding.module';
-import { AuditLogModule } from '../audit-log/audit-log.module';
 
 @Module({
-  imports: [IdentityModule, TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule, AuditLogModule],
+  imports: [IdentityModule, TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), TestManagementModule, AuditLogModule],
   controllers: [TestCasesController],
   providers: [TestCasesService],
   exports: [TestCasesService],

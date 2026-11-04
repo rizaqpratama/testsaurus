@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
   Delete,
   Get,
   HttpCode,
@@ -10,36 +9,19 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  Put,
   Query,
-  Req,
-  UseGuards,
+  Req
 } from '@nestjs/common';
-import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../identity/public/scopes';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
-import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCasesService } from './test-cases.service';
 
-/**
- * These filters became multi-valued, but `search-semantic` takes a raw body with
- * no DTO, so nothing coerces a single value the way TestCaseQueryDto does for the
- * GET routes. A bare string reaching `= ANY($n::text[])` is a 500
- * ("malformed array literal"), so normalise here — existing callers such as
- * mcp-server still send `status: 'active'`.
- */
-const toArray = (value?: string | string[]): string[] | undefined => {
-  if (value === undefined || value === null) return undefined;
-  return Array.isArray(value) ? value : [value];
-};
 
 @Controller()
 export class TestCasesController {
@@ -88,67 +70,6 @@ export class TestCasesController {
   }
 
   // Literal suffixes before :projectId catch-all routes
-  @Post('projects/:projectId/test-cases/search-semantic')
-  @RequireScope(Scope.READ_TEST_CASES)
-  searchSemantic(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Body()
-    body: {
-      query?: string;
-      q?: string;             // backwards-compat alias
-      limit?: number;
-      tags?: string[];
-      // Single values accepted for backwards compatibility; see `toArray`.
-      status?: string | string[];
-      priority?: string | string[];
-      automationTestCoverage?: string | string[];
-      folderId?: number;
-      metadata?: { key: string; value: string }[];
-    },
-  ) {
-    const query = body.query ?? body.q ?? '';
-    return this.service.searchSemantic(projectId, query, body.limit ?? 20, {
-      tags: body.tags,
-      status: toArray(body.status),
-      priority: toArray(body.priority),
-      automationTestCoverage: toArray(body.automationTestCoverage),
-      folderId: body.folderId,
-      metadata: body.metadata,
-    });
-  }
-
-  @Post('projects/:projectId/test-cases/tags')
-  @RequireScope(Scope.WRITE_TEST_CASES)
-  applyBulkTags(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() dto: BulkTestCaseTagsDto,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.applyBulkTags(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('projects/:projectId/test-cases/sync-ref-ids')
-  @RequireScope(Scope.WRITE_TEST_CASES)
-  syncRefIds(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.syncRefIds(projectId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('projects/:projectId/test-cases/reembed')
-  @UseGuards(SuperAdminGuard)
-  @ApiExcludeEndpoint()
-  reembedProject(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.reembedProject(projectId);
-  }
-
-  @Post('projects/:projectId/test-cases/embed-missing')
-  @UseGuards(SuperAdminGuard)
-  @ApiExcludeEndpoint()
-  embedMissing(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.embedMissing(projectId);
-  }
 
   @Post('projects/:projectId/embedded-scenarios')
   @RequireScope(Scope.WRITE_EMBEDDED_SCENARIOS)
@@ -158,19 +79,6 @@ export class TestCasesController {
     @Req() req: { user?: User },
   ) {
     return this.service.createEmbedded(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Put('folders/:folderId/test-cases/order')
-  @RequireScope(Scope.WRITE_TEST_CASES)
-  reorderFolderTestCases(
-    @Param('folderId', ParseIntPipe) folderId: number,
-    @Body() dto: ReorderTestCasesDto,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.reorderFolderTestCases(folderId, dto.orderedIds, {
-      id: req.user?.id ?? null,
-      sub: req.user?.auth0Sub ?? null,
-    });
   }
 
   @Post('folders/:folderId/test-cases')
@@ -191,15 +99,6 @@ export class TestCasesController {
     @Req() req: { user?: User },
   ) {
     return this.service.duplicate(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Get('test-cases/:id/similar')
-  @RequireScope(Scope.READ_TEST_CASES, 'TestCase')
-  findSimilar(
-    @Param('id', ParseIntPipe) id: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-  ) {
-    return this.service.findSimilar(id, limit);
   }
 
   @Get('test-cases/:id')
@@ -231,44 +130,4 @@ export class TestCasesController {
     return this.service.findOne(id).then((tc) => tc.metadata);
   }
 
-  @Put('test-cases/:id/metadata')
-  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
-  upsertMetadata(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: { items: { key: string; value: string }[] },
-    @Req() req: { user?: User },
-  ) {
-    return this.service.upsertMetadata(id, body.items || [], { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Delete('test-cases/:id/metadata/:key')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
-  deleteMetadataKey(
-    @Param('id', ParseIntPipe) id: number,
-    @Param('key') key: string,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.deleteMetadataKey(id, key, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('test-cases/:testCaseId/tags/:tagId')
-  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
-  addTag(
-    @Param('testCaseId', ParseIntPipe) testCaseId: number,
-    @Param('tagId', ParseIntPipe) tagId: number,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.addTag(testCaseId, tagId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Delete('test-cases/:testCaseId/tags/:tagId')
-  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
-  removeTag(
-    @Param('testCaseId', ParseIntPipe) testCaseId: number,
-    @Param('tagId', ParseIntPipe) tagId: number,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.removeTag(testCaseId, tagId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
 }

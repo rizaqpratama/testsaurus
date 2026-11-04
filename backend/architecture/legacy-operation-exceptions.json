@@ -923,55 +923,7 @@
     {
       "from": "src/test-cases/test-cases.controller.ts",
       "controller": "TestCasesController",
-      "method": "searchSemantic",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "applyBulkTags",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "syncRefIds",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "reembedProject",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "embedMissing",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
       "method": "createEmbedded",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "reorderFolderTestCases",
       "ownerIssue": "ARCH-04",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
@@ -988,14 +940,6 @@
       "from": "src/test-cases/test-cases.controller.ts",
       "controller": "TestCasesController",
       "method": "duplicate",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "findSimilar",
       "ownerIssue": "ARCH-04",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
@@ -1028,38 +972,6 @@
       "from": "src/test-cases/test-cases.controller.ts",
       "controller": "TestCasesController",
       "method": "getMetadata",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "upsertMetadata",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "deleteMetadataKey",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "addTag",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "controller": "TestCasesController",
-      "method": "removeTag",
       "ownerIssue": "ARCH-04",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."

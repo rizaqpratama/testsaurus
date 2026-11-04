@@ -11,6 +11,10 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { AddTestCaseTagController } from './features/add-test-case-tag/add-test-case-tag.controller';
+import { AddTestCaseTagUseCase } from './features/add-test-case-tag/add-test-case-tag.use-case';
+import { ApplyBulkTestCaseTagsController } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller';
+import { ApplyBulkTestCaseTagsUseCase } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
 import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
 import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
 import { CreateFolderController } from './features/create-folder/create-folder.controller';
@@ -31,6 +35,8 @@ import { DeleteSuiteWorkflowController } from './features/delete-suite-workflow/
 import { DeleteSuiteWorkflowUseCase } from './features/delete-suite-workflow/delete-suite-workflow.use-case';
 import { DeleteTagController } from './features/delete-tag/delete-tag.controller';
 import { DeleteTagUseCase } from './features/delete-tag/delete-tag.use-case';
+import { DeleteTestCaseMetadataKeyController } from './features/delete-test-case-metadata-key/delete-test-case-metadata-key.controller';
+import { DeleteTestCaseMetadataKeyUseCase } from './features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
 import { DeleteTestSuiteController } from './features/delete-test-suite/delete-test-suite.controller';
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
@@ -64,9 +70,15 @@ import { ListTagsController } from './features/list-tags/list-tags.controller';
 import { ListTagsUseCase } from './features/list-tags/list-tags.use-case';
 import { ListTestSuitesController } from './features/list-test-suites/list-test-suites.controller';
 import { ListTestSuitesUseCase } from './features/list-test-suites/list-test-suites.use-case';
+import { RemoveTestCaseTagController } from './features/remove-test-case-tag/remove-test-case-tag.controller';
+import { RemoveTestCaseTagUseCase } from './features/remove-test-case-tag/remove-test-case-tag.use-case';
+import { ReorderFolderTestCasesController } from './features/reorder-folder-test-cases/reorder-folder-test-cases.controller';
+import { ReorderFolderTestCasesUseCase } from './features/reorder-folder-test-cases/reorder-folder-test-cases.use-case';
 import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.use-case';
 import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
+import { SyncTestCaseReferencesController } from './features/sync-test-case-references/sync-test-case-references.controller';
+import { SyncTestCaseReferencesUseCase } from './features/sync-test-case-references/sync-test-case-references.use-case';
 import { UpdateFolderController } from './features/update-folder/update-folder.controller';
 import { UpdateFolderUseCase } from './features/update-folder/update-folder.use-case';
 import { UpdateProjectController } from './features/update-project/update-project.controller';
@@ -77,11 +89,16 @@ import { UpdateTagController } from './features/update-tag/update-tag.controller
 import { UpdateTagUseCase } from './features/update-tag/update-tag.use-case';
 import { UpdateTestSuiteController } from './features/update-test-suite/update-test-suite.controller';
 import { UpdateTestSuiteUseCase } from './features/update-test-suite/update-test-suite.use-case';
+import { UpsertTestCaseMetadataController } from './features/upsert-test-case-metadata/upsert-test-case-metadata.controller';
+import { UpsertTestCaseMetadataUseCase } from './features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
+import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 
 @Module({ imports: [AuditLogModule, PlatformModule, IdentityModule, TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata])], providers: [
+    CatalogEnrichmentRegistry,
+    UpsertTestCaseMetadataUseCase, DeleteTestCaseMetadataKeyUseCase, AddTestCaseTagUseCase, RemoveTestCaseTagUseCase, ReorderFolderTestCasesUseCase, SyncTestCaseReferencesUseCase, ApplyBulkTestCaseTagsUseCase,
     FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
     GetProjectLabelUseCase,
     ListProjectsUseCase, GetProjectUseCase, CreateProjectUseCase, UpdateProjectUseCase, DeleteProjectUseCase, GetProjectOverviewUseCase,
@@ -110,7 +127,8 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     CreateTagUseCase,
     UpdateTagUseCase,
     DeleteTagUseCase,
-  ], exports: [ProjectExecutionOverviewRegistry, ExecutionCatalogFacade, FolderCatalogFacade], controllers: [
+  ], exports: [CatalogEnrichmentRegistry,ProjectExecutionOverviewRegistry, ExecutionCatalogFacade, FolderCatalogFacade], controllers: [
+    UpsertTestCaseMetadataController, DeleteTestCaseMetadataKeyController, AddTestCaseTagController, RemoveTestCaseTagController, ReorderFolderTestCasesController, SyncTestCaseReferencesController, ApplyBulkTestCaseTagsController,
     FindTestCaseTitleConflictsController, ListProjectMetadataKeysController, ListProjectStepsController,
     ListProjectsController, GetProjectController, CreateProjectController, UpdateProjectController, DeleteProjectController, GetProjectOverviewController,
     ListFoldersController, CountFolderTestCasesController, GetFolderController, CreateFolderController, UpdateFolderController, DeleteFolderController,

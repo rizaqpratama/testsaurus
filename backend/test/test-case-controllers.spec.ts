@@ -1,6 +1,7 @@
-import { FindTestCaseTitleConflictsController } from '../test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
-import { TestCasesController } from './test-cases.controller';
-import type { TestCasesService } from './test-cases.service';
+import { SearchSemanticTestCasesController } from '../src/intelligence/features/search-semantic-test-cases/search-semantic-test-cases.controller';
+import { TestCasesController } from '../src/test-cases/test-cases.controller';
+import type { TestCasesService } from '../src/test-cases/test-cases.service';
+import { FindTestCaseTitleConflictsController } from '../src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 
 /**
  * `search-semantic` takes a raw body with no DTO, so nothing coerces its shape
@@ -9,16 +10,16 @@ import type { TestCasesService } from './test-cases.service';
  * ("malformed array literal") — and mcp-server still sends `status: 'active'`.
  */
 describe('TestCasesController.searchSemantic', () => {
-  let controller: TestCasesController;
-  const service = { searchSemantic: vi.fn().mockResolvedValue([]) };
+  let controller: SearchSemanticTestCasesController;
+  const operation = { execute: vi.fn().mockResolvedValue([]) };
 
-  const filtersOf = () => service.searchSemantic.mock.calls[0][3];
+  const filtersOf = () => operation.execute.mock.calls[0][0].filters;
 
   // Constructed directly rather than through a testing module: the controller's
   // guards pull in the whole DI graph, and none of it is relevant to body shape.
   beforeEach(() => {
     vi.clearAllMocks();
-    controller = new TestCasesController(service as unknown as TestCasesService);
+    controller = new SearchSemanticTestCasesController(operation as any);
   });
 
   it('wraps single-valued filters so existing callers keep working', async () => {
@@ -63,7 +64,7 @@ describe('TestCasesController.searchSemantic', () => {
   it('accepts the legacy `q` alias for `query`', async () => {
     await controller.searchSemantic(1, { q: 'login' });
 
-    expect(service.searchSemantic).toHaveBeenCalledWith(1, 'login', 20, expect.anything());
+    expect(operation.execute).toHaveBeenCalledWith({ projectId: 1, query: 'login', limit: 20, filters: expect.anything() });
   });
 });
 

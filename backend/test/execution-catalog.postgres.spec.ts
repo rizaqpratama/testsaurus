@@ -175,4 +175,87 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     await expect(deletion.execute({ projectId: project.id, id: nonDefault.id })).rejects.toThrow('Cannot delete test suite that contains folders');
     expect(await catalog.suite({ id: nonDefault.id, projectId: project.id })).toMatchObject({ id: nonDefault.id });
   });
+  const commandDoubles = () => ({ cache: { set: vi.fn(), del: vi.fn() }, audit: { log: vi.fn() } });
+  const command = (slug: string, name: string) => load(`test-management/features/${slug}/${slug}.use-case`)[name];
+  const createCase = (title: string, refId: string) => source.getRepository(production.TestCase).save({
+    title, refId, content: `Scenario: ${title}\n  Given a case`, projectId: project.id, folderId: testCase.folderId, tags: [],
+  });
+  // A real transaction with a participant failure after an actual persisted write.
+  // The proxy changes only the test's coordinator callback, never global persistence.
+  const failingSource = (method: 'save' | 'update' | 'query', matches: (args: any[]) => boolean) => ({
+    transaction: (work: (manager: any) => Promise<unknown>) => source.transaction(async (manager) => {
+      const proxy = new Proxy(manager, { get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (property === method) return async (...args: any[]) => {
+          const result = await value.apply(target, args);
+          if (matches(args)) throw new Error('injected catalog write failure');
+          return result;
+        };
+        return typeof value === 'function' ? value.bind(target) : value;
+      } });
+      return work(proxy);
+    }),
+  });
+
+  it('rolls back real bulk-tag junction writes without publishing caches or audit', async () => {
+    const first = await createCase('Bulk first', 'BULK-1');
+    const second = await createCase('Bulk second', 'BULK-2');
+    const tag = await source.getRepository(production.Tag).save({ name: 'Bulk tag', projectId: project.id, color: '#123456' });
+    const { cache, audit } = commandDoubles();
+    const Bulk = command('apply-bulk-test-case-tags', 'ApplyBulkTestCaseTagsUseCase');
+    const failing = new Bulk(failingSource('save', () => true), cache, audit);
+    const input = { projectId: project.id, dto: { testCaseIds: [first.id, second.id], tagIds: [tag.id], mode: 'replace' } };
+    await expect(failing.execute(input)).rejects.toThrow('injected catalog write failure');
+    for (const id of [first.id, second.id]) {
+      expect((await source.getRepository(production.TestCase).findOneOrFail({ where: { id }, relations: ['tags'] })).tags).toEqual([]);
+    }
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.del).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    await expect(new Bulk(source, cache, audit).execute(input)).resolves.toEqual({ updated: 2 });
+    expect(audit.log).toHaveBeenCalledTimes(2);
+    for (const id of [first.id, second.id]) {
+      expect((await source.getRepository(production.TestCase).findOneOrFail({ where: { id }, relations: ['tags'] })).tags.map((item) => item.id)).toEqual([tag.id]);
+    }
+  });
+
+  it('keeps reference clear/reassign writes and the project counter in one rollback boundary', async () => {
+    const isolatedProject = await source.getRepository(production.Project).save({ name: 'Reference contract', slug: 'reference-contract', tcPrefix: 'SYNCX' });
+    const cases = await source.getRepository(production.TestCase).save([
+      { title: 'Reference one', refId: 'OLDX-1', projectId: isolatedProject.id },
+      { title: 'Reference two', refId: 'OLDX-2', projectId: isolatedProject.id },
+    ]);
+    const { cache, audit } = commandDoubles();
+    const Sync = command('sync-test-case-references', 'SyncTestCaseReferencesUseCase');
+    const failed = new Sync(failingSource('update', () => true), cache, audit);
+    await expect(failed.execute({ projectId: isolatedProject.id })).rejects.toThrow('injected catalog write failure');
+    expect((await source.getRepository(production.TestCase).find({ where: { projectId: isolatedProject.id }, order: { id: 'ASC' } })).map((row) => row.refId)).toEqual(['OLDX-1', 'OLDX-2']);
+    expect((await source.getRepository(production.Project).findOneByOrFail({ id: isolatedProject.id })).nextRefNumber).toBe(0);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    await expect(new Sync(source, cache, audit).execute({ projectId: isolatedProject.id })).resolves.toMatchObject({ updated: 2, conflicts: [] });
+    expect((await source.getRepository(production.TestCase).find({ where: { projectId: isolatedProject.id }, order: { id: 'ASC' } })).map((row) => row.refId)).toEqual(['SYNCX-1', 'SYNCX-2']);
+    expect((await source.getRepository(production.Project).findOneByOrFail({ id: isolatedProject.id })).nextRefNumber).toBe(2);
+    expect(audit.log).toHaveBeenCalledTimes(cases.length);
+  });
+
+  it('rolls back a folder reorder after the actual update and keeps post-commit effects outside', async () => {
+    const folder = await source.getRepository(production.Folder).save({ name: 'Reorder contract', projectId: project.id, testSuiteId: suite.id });
+    const cases = await source.getRepository(production.TestCase).save([
+      { title: 'Order one', refId: 'ORDER-1', projectId: project.id, folderId: folder.id, sequence: 1 },
+      { title: 'Order two', refId: 'ORDER-2', projectId: project.id, folderId: folder.id, sequence: 2 },
+    ]);
+    const { cache, audit } = commandDoubles();
+    const Reorder = command('reorder-folder-test-cases', 'ReorderFolderTestCasesUseCase');
+    const input = { folderId: folder.id, orderedIds: [cases[1].id, cases[0].id] };
+    await expect(new Reorder(source.getRepository(production.Folder), failingSource('query', ([sql]) => sql.includes('WITH ORDINALITY')), cache, audit).execute(input)).rejects.toThrow('injected catalog write failure');
+    const order = async () => (await source.getRepository(production.TestCase).find({ where: { folderId: folder.id }, order: { sequence: 'ASC' } })).map((row) => row.id);
+    expect(await order()).toEqual(cases.map((row) => row.id));
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    await expect(new Reorder(source.getRepository(production.Folder), source, cache, audit).execute(input)).resolves.toEqual({ reordered: 2 });
+    expect(await order()).toEqual(input.orderedIds);
+    expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+
 });

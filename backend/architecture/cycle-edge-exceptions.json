@@ -1,116 +1,6 @@
 {
   "exceptions": [
     {
-      "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../test-cases/test-cases.module",
-      "target": "src/test-cases/test-cases.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../storage/storage.module",
-      "target": "src/storage/storage.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "platform",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../storage/storage.service",
-      "target": "src/storage/storage.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "platform",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-graph.service.ts",
-      "import": "../../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-tools.ts",
-      "import": "../../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/graph/coverage-pipeline/coverage-pipeline-nodes.ts",
-      "import": "../../../coverage-reporting/coverage-summary",
-      "target": "src/coverage-reporting/coverage-summary.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts",
-      "import": "../../../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
-      "import": "../../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../test-cases/test-cases.module",
-      "target": "src/test-cases/test-cases.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.service.ts",
-      "import": "../test-cases/test-cases.service",
-      "target": "src/test-cases/test-cases.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
       "from": "src/archival/archival.module.ts",
       "import": "../scheduler/scheduler.module",
       "target": "src/scheduler/scheduler.module.ts",
@@ -281,72 +171,12 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/product-knowledge/product-knowledge.module.ts",
-      "import": "../storage/storage.module",
-      "target": "src/storage/storage.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "platform",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.service.ts",
-      "import": "../storage/storage.service",
-      "target": "src/storage/storage.service.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "platform",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
       "from": "src/scheduler/schedule-runner.service.ts",
       "import": "../automation-health-check/automation-health-check.errors",
       "target": "src/automation-health-check/automation-health-check.errors.ts",
       "sourceContext": "platform",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-cases/test-cases.module.ts",
-      "import": "../embedding/embedding.module",
-      "target": "src/embedding/embedding.module.ts",
-      "sourceContext": "test-management",
-      "targetContext": "intelligence",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/embedding.service",
-      "target": "src/embedding/embedding.service.ts",
-      "sourceContext": "test-management",
-      "targetContext": "intelligence",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/semantic-search.service",
-      "target": "src/embedding/semantic-search.service.ts",
-      "sourceContext": "test-management",
-      "targetContext": "intelligence",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../embedding/gherkin-parser",
-      "target": "src/embedding/gherkin-parser.ts",
-      "sourceContext": "test-management",
-      "targetContext": "intelligence",
-      "ownerIssue": "ARCH-04",
       "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
@@ -501,26 +331,6 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/intelligence/adapters/project-ownership.adapter.ts",
-      "import": "../../identity/public/project-ownership.registry",
-      "target": "src/identity/public/project-ownership.registry.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Owner-side project authorization lookup replaces Identity foreign repository access. The approved public/module edge remains on a cycle only through legacy Platform registration, migrations or scheduling auth wiring.",
-      "removalCondition": "Remove when ARCH-07 separates legacy infrastructure metadata/composition and scheduler authorization from executable business dependencies."
-    },
-    {
-      "from": "src/intelligence/intelligence.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Owner-side project authorization lookup replaces Identity foreign repository access. The approved public/module edge remains on a cycle only through legacy Platform registration, migrations or scheduling auth wiring.",
-      "removalCondition": "Remove when ARCH-07 separates legacy infrastructure metadata/composition and scheduler authorization from executable business dependencies."
-    },
-    {
       "from": "src/test-execution/adapters/project-ownership.adapter.ts",
       "import": "../../identity/public/project-ownership.registry",
       "target": "src/identity/public/project-ownership.registry.ts",
@@ -559,86 +369,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Owner-side project authorization lookup replaces Identity foreign repository access. The approved public/module edge remains on a cycle only through legacy Platform registration, migrations or scheduling auth wiring.",
       "removalCondition": "Remove when ARCH-07 separates legacy infrastructure metadata/composition and scheduler authorization from executable business dependencies."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.controller.ts",
-      "import": "../identity/public/user-throttler.guard",
-      "target": "src/identity/public/user-throttler.guard.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../identity/public/identity.facade",
-      "target": "src/identity/public/identity.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../identity/public/identity.facade",
-      "target": "src/identity/public/identity.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../identity/public/user-throttler.guard",
-      "target": "src/identity/public/user-throttler.guard.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
     },
     {
       "from": "src/archival/test-run-archival.controller.ts",
@@ -735,16 +465,6 @@
       "import": "../identity/public/identity.facade",
       "target": "src/identity/public/identity.facade.ts",
       "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "intelligence",
       "targetContext": "identity",
       "ownerIssue": "ARCH-07",
       "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
@@ -851,66 +571,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
     },
     {
-      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
-      "import": "../identity/public/super-admin.guard",
-      "target": "src/identity/public/super-admin.guard.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
-      "import": "../identity/public/user-throttler.guard",
-      "target": "src/identity/public/user-throttler.guard.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.controller.ts",
-      "import": "../identity/public/identity.facade",
-      "target": "src/identity/public/identity.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "import": "../identity/public/super-admin.guard",
-      "target": "src/identity/public/super-admin.guard.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
       "from": "src/scheduler/scheduler.controller.ts",
       "import": "../identity/public/super-admin.guard",
       "target": "src/identity/public/super-admin.guard.ts",
@@ -954,16 +614,6 @@
       "from": "src/test-cases/test-cases.controller.ts",
       "import": "../identity/public/require-scope.decorator",
       "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "import": "../identity/public/super-admin.guard",
-      "target": "src/identity/public/super-admin.guard.ts",
       "sourceContext": "test-management",
       "targetContext": "identity",
       "ownerIssue": "ARCH-07",
@@ -1141,26 +791,6 @@
       "removalCondition": "Remove when ARCH-07 removes legacy infrastructure dependencies closing this cycle."
     },
     {
-      "from": "src/ai-chat/ai-chat.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
       "from": "src/cucumber-import/cucumber-import.controller.ts",
       "import": "../identity/public/identity.types",
       "target": "src/identity/public/identity.types.ts",
@@ -1186,36 +816,6 @@
       "target": "src/platform/public/secret-hashing.service.ts",
       "sourceContext": "identity",
       "targetContext": "platform",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
       "ownerIssue": "ARCH-07",
       "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
@@ -1331,26 +931,6 @@
       "removalCondition": "Remove as ARCH-05/07 replace legacy report infrastructure imports and resolve remaining context cycles."
     },
     {
-      "from": "src/ai-chat/ai-chat.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
       "from": "src/archival/test-run-archival.controller.ts",
       "import": "../identity/public/scopes",
       "target": "src/identity/public/scopes.ts",
@@ -1377,26 +957,6 @@
       "sourceContext": "test-management",
       "targetContext": "identity",
       "ownerIssue": "ARCH-04",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-06",
       "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
@@ -1451,26 +1011,6 @@
       "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
     },
     {
-      "from": "src/embedding/embedding.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/embedding/providers/gemini-embedding.provider.ts",
-      "import": "../../identity/public/model-credentials.facade",
-      "target": "src/identity/public/model-credentials.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
       "from": "src/identity/features/resolve-chat-credentials/resolve-chat-credentials.use-case.ts",
       "import": "../../../platform/public/credentials-crypto.service",
       "target": "src/platform/public/credentials-crypto.service.ts",
@@ -1511,66 +1051,6 @@
       "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
     },
     {
-      "from": "src/llm-model-cards/llm-chat-model.factory.ts",
-      "import": "../identity/public/model-credentials.facade",
-      "target": "src/identity/public/model-credentials.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/llm-model-cards/llm-model-cards.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/llm-model-cards/llm-model-cards.service.ts",
-      "import": "../identity/public/model-credentials.facade",
-      "target": "src/identity/public/model-credentials.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/llm-model-cards/llm-provider-models.service.ts",
-      "import": "../identity/public/model-credentials.facade",
-      "target": "src/identity/public/model-credentials.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/llm-model-cards/model-credential-access.ts",
-      "import": "../identity/public/model-credentials.types",
-      "target": "src/identity/public/model-credentials.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.service.ts",
-      "import": "../identity/public/system-integration-credentials.facade",
-      "target": "src/identity/public/system-integration-credentials.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
       "from": "src/test-runs/project-google-chat-notification.service.ts",
       "import": "../identity/public/google-chat-credentials.facade",
       "target": "src/identity/public/google-chat-credentials.facade.ts",
@@ -1579,106 +1059,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
       "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../test-management/test-management.module",
-      "target": "src/test-management/test-management.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace private catalog module/repository registration with catalog owner module composition.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../test-management/public/folder-catalog.types",
-      "target": "src/test-management/public/folder-catalog.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-graph.service.ts",
-      "import": "../../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-tools.ts",
-      "import": "../../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-tools.ts",
-      "import": "../../test-management/public/folder-catalog.types",
-      "target": "src/test-management/public/folder-catalog.types.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
-      "import": "../../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../test-management/test-management.module",
-      "target": "src/test-management/test-management.module.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace private catalog module/repository registration with catalog owner module composition.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.service.ts",
-      "import": "../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
-    },
-    {
-      "from": "src/ai-generation/graph/generation-graph.ts",
-      "import": "../../test-management/public/folder-catalog.facade",
-      "target": "src/test-management/public/folder-catalog.facade.ts",
-      "sourceContext": "intelligence",
-      "targetContext": "test-management",
-      "ownerIssue": "ARCH-04",
-      "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
-      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
     },
     {
       "from": "src/test-management/features/count-folder-test-cases/count-folder-test-cases.controller.ts",
@@ -2368,6 +1748,216 @@
       "targetContext": "identity",
       "ownerIssue": "ARCH-04",
       "reason": "Transfer existing test-case autocomplete/query authorization to its catalog slice; no access-policy change.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/add-test-case-tag/add-test-case-tag.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/add-test-case-tag/add-test-case-tag.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/add-test-case-tag/add-test-case-tag.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/remove-test-case-tag/remove-test-case-tag.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/remove-test-case-tag/remove-test-case-tag.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/remove-test-case-tag/remove-test-case-tag.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-test-case-references/sync-test-case-references.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-test-case-references/sync-test-case-references.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-test-case-references/sync-test-case-references.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
       "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]
