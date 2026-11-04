@@ -6,8 +6,10 @@ It is a new registered migration. InitialSchema and the entity table name stay i
 
 Run the usual backend migration/startup process against a backup-tested database with
 old application writers stopped. The migration requires transaction mode all or each
-and locks both tables while reconciling them. It does not run against a developer's
-existing database as part of this implementation or its tests.
+and locks both tables while reconciling them. Validation uses disposable databases.
+Normal backend startup runs registered migrations automatically: stop an existing dev watcher before editing migration registration if
+you need to defer its application. In this session the already-running dev watcher
+applied the repair locally; a subsequent read-only migration-table check confirmed it.
 
 - Singular only: rename in place, retaining IDs, timestamps and extra columns.
 - Plural only: retain rows/IDs and ensure the declared constraints and generated ID.
@@ -29,9 +31,11 @@ actor-delete SET NULL, declared field lengths and an owned sequence above its ID
 The retained archive is a reconciliation artifact, not an active application table;
 keep it secured with the database and remove it only after reviewing reconciliation.
 
-Automatic down is deliberately refused: merging tables and subsequent application
-writes cannot be reversed safely by renaming or dropping a table. Roll back the app
-with a database restore or use a reviewed forward repair. Back up before deployment.
+Automatic database down is deliberately refused: merging tables and subsequent
+writes cannot be reversed safely by renaming or dropping a table. A database rollback
+requires a pre-upgrade restore or a reviewed forward repair. App-only rollback
+compatibility must be checked separately; the canonical plural table matches the
+release entity. Back up before deployment.
 
 PostgreSQL tests cover fresh/full migration and import without a fixture rename,
 singular/plural/dual/neither cases, ID allocation/collision handling, exact-source

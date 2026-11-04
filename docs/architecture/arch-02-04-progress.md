@@ -415,3 +415,100 @@ The code is committed locally; no push, PR or issue closure was performed. The
 remaining cross-cutting acceptance limits and the pre-existing Cucumber schema
 mismatch are explicit in arch-02-04-known-gaps.md. They are not silently treated as
 completed migrations or fixed product behavior.
+
+## Hardening plan and architecture cleanup — 3356b6b
+
+The user approved the remaining-work plan in arch-02-04-hardening-plan.md. Platform
+now defines PartialTaskFailureError; health retains its error name/message/counts
+while inheriting the generic contract. The scheduler persists partial work without
+importing a business error. Ordinary thrown result properties are not interpreted.
+
+The two historical outline/reference migrations use frozen versioned local algorithms,
+including trailing-tag cleanup, rather than live Management/Execution helpers. Golden
+replay checks and existing malformed/error handling tests pass. Cycle baselines now
+reject stale and duplicate cycles. Only obsolete entries were removed: the runtime
+legacy graph drops from seven cycles to the single scheduler HTTP/Identity cycle.
+The independently migrated graph remains acyclic. Thirty architecture fixtures pass.
+
+3356b6b passed the clean c42a496 comparison: exact routes/OpenAPI, migration/table
+names, scheduled jobs, auth/storage and full startup/restart. Raw evidence is under
+/private/tmp/testsaurus-hardening-pure-startup. The following Cucumber fix deliberately
+changes schema and requires the explicit reviewed schema-delta manifest.
+
+## Cucumber repair and production packaging checkpoints
+
+be5b4ff adds the registered, transactional Cucumber table reconciliation migration.
+Singular/plural/neither/dual installations are covered, including ID collisions,
+retained source records, uniqueness/FKs, conflict/orphan/length rollback and deliberate
+refusal of unsafe automatic downgrade. The import contract test no longer patches
+schema itself. All 16 PostgreSQL suites pass 130 tests, including persisted replay
+and reversal of the frozen outline/reference migrations. Validation used disposable databases. The already-running local dev watcher also
+automatically applied the registered repair; this was subsequently confirmed with
+a read-only migration-table query. The earlier statement that the local database
+was untouched was incorrect. Deployment and reconciliation limits are in cucumber-skip-schema-repair.md.
+
+The clean c42a496 → be5b4ff startup/restart comparison passed with the explicit
+cucumber-skip-schema-delta.json manifest: only the new migration and singular-to-plural
+table rename differ. All 237 routes, 158 OpenAPI paths, auth/storage checks, schedules
+and task registrations remain exact. Evidence: /private/tmp/testsaurus-hardening-cucumber-startup.
+The full backend suite passes 101 files / 1,151 tests; 17 opt-in files / 131 tests skip
+without fixture services. Backend typecheck passes.
+
+d9a352d corrects an existing production-image packaging defect discovered by the
+browser stack: @testsaurus/shared was a devDependency despite runtime imports, so
+Yarn production focus omitted it and the backend exited with MODULE_NOT_FOUND.
+It is now a runtime dependency; immutable installation passes without lock changes.
+Developer environment files are excluded from Docker build context. The resulting
+production backend and frontend images both boot and run the browser gates.
+
+## Browser validation checkpoint
+
+All 18 Chromium gates pass against the isolated production images. The formerly
+skipped smoke test now creates a project and creates/edits a case through the UI,
+records step evidence and an explicit manual scenario verdict, reloads both, verifies
+non-member denial, deletes the case and verifies the empty folder and fail-closed
+403 for the deleted resource. Folder/run setup and cleanup use authenticated APIs.
+Step evidence and manual scenario verdict remain independent, as in existing behavior.
+
+The harness has an HTTPS RSA/JWKS issuer and a fixture-owned Auth0 v4 encrypted session;
+production frontend session handling and backend JWT verification remain active. No
+production auth bypass was added. The old unpullable MinIO fixture is replaced with
+the startup harness's pinned RustFS image. All fixture ports bind to loopback; setup
+creates short-lived TLS material and teardown removes its project/certificates.
+Report API tests now retain the /api/v1 prefix, and report page gates authenticate
+instead of following a redirect to an unreachable external test hostname. E2E
+Bundler typechecking passes; setup/teardown globals use the same concrete type.
+
+The ordinary parallel image build exceeded the local Docker memory limit. A dedicated
+single-worker builder completed production builds and the final suite (18 passed,
+zero failed/skipped, 1.1 minutes). Reproduction and coverage limits are in e2e/README.md.
+
+Additional broad checks are not claimed green: nine frontend unit failures were
+reproduced unchanged on c42a496 (ReviewCaseList: one; ProjectTree: eight; 90 passing
+in those baseline suites). The root typecheck reached unchanged MCP sources and hit
+Node's default heap limit; backend/frontend/shared had passed before that step.
+Backend and E2E typechecks, 30 architecture fixtures, and the 706-file architecture
+check pass; one scheduler HTTP/Identity legacy cycle remains. See known-gaps.
+
+## Final hardening verification — 6c7d200
+
+The complete committed hardening checkpoint passed direct comparison with original
+release e31205e1ac1a70c7e471ae0c5a587a235eb8927e. The only accepted schema differences
+are RepairCucumberMigrationSkips1793600000000 and the fresh singular-to-plural table
+rename in the reviewed manifest. Exact routes/OpenAPI (237 routes / 158 paths), real
+JWT/API-key checks, storage roundtrip, all seven task registrations/schedules and
+startup/restart pass. The final evidence replaces arch-02-04-startup-evidence.json;
+the behavior-preserving 3356b6b comparison is retained in the hardening evidence file.
+
+The browser evidence file records the passing 18-test Chromium run, last-run status,
+source hashes, production-code revision and exact fixture/coverage limits. Backend
+build/typecheck, 1,151 backend tests, 130 PostgreSQL tests, 30 architecture fixtures,
+706-file architecture validation and E2E typecheck pass. Full-root validation limits
+remain explicit in known-gaps. Graphify AST update completed; the owned single-worker
+builder and E2E stacks/certificate fixtures were removed. Unrelated local directories
+remain untouched. No merge, issue closure or production-database access was performed.
+
+The five approved fixes are complete. The remaining architectural work is the one
+scheduler HTTP/Identity cycle and the named D-01–03 / ARCH-05–07 integration contracts.
+The local dev watcher's automatic migration application and the correction to the
+earlier untouched-database statement are recorded above and in deployment notes.

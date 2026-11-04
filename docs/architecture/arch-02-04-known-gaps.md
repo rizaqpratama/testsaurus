@@ -1,20 +1,21 @@
 # ARCH-02–04 compatibility findings and retained work
 
-## Pre-existing Cucumber schema mismatch
+## Cucumber schema repair implemented
 
-Release base `e31205e1ac1a70c7e471ae0c5a587a235eb8927e` has an entity targeting
-`cucumber_migration_skips`, while InitialSchema creates `cucumber_migration_skip`.
-No later registered migration renames it. Production uses migrations with
-`synchronize: false`. A fresh migrated database therefore fails Cucumber skip-state
-reads with PostgreSQL `relation "cucumber_migration_skips" does not exist`.
+The release had a singular migration table versus plural entity mismatch. The new
+RepairCucumberMigrationSkips1793600000000 migration reconciles singular/plural/dual
+installations without silently discarding rows, adds the entity's constraints and
+resets generated IDs. The import contract test no longer renames a fixture table.
+All 130 disposable PostgreSQL tests pass, including frozen historical replay and
+conflict/duplicate/orphan/oversized-value rollback. The committed startup comparison
+accepts only the declared migration addition and fresh-database table rename.
 
-The architecture branch preserves that entity table name, migration history and
-schema. Its PostgreSQL import contract test explicitly repairs only the disposable
-fixture's table name before verifying provenance, skip removal and project isolation.
-That test does not claim a fresh release database supports this flow unmodified.
-A separate schema repair needs a data-aware migration for installations containing
-either or both table names, including uniqueness, indexes and relationships; do not
-silently rename a live table as part of this refactor.
+Deployment still requires a backup and stopped old writers. Ambiguous data blocks
+the upgrade for explicit reconciliation; automatic down is refused because merged
+and subsequently written data cannot be safely reconstructed. See
+[cucumber-skip-schema-repair.md](cucumber-skip-schema-repair.md). Validation used
+disposable databases. The existing local dev watcher automatically applied the repair after source registration changed; this was confirmed read-only.
+No production database was accessed.
 
 ## Dependent ownership migrations
 
@@ -36,12 +37,14 @@ These are exact retained exceptions, not new blanket access permissions:
   does not establish correctness of arbitrary raw SQL or finish those workstreams.
 - TypeORM relation callbacks and the central entity registry retain exact metadata
   exceptions. These cannot authorize foreign repository access.
-- The scheduler still recognizes the same business partial-failure error through
-  its now-public path. Its generic error-result mechanism belongs to ARCH-07.
-  The historical outline-flattening migration also retains its exact dependency on
-  the public pure catalog parser until migration-local replay rules are frozen.
+- The scheduler now recognizes Platform PartialTaskFailureError; health keeps its
+  error name/message/counts as a subtype. The two historical outline/reference
+  migrations now use frozen versioned migration-local rules, not business imports.
+  Scheduler HTTP authorization still depends on Identity pending ARCH-07 composition.
 
-Seven documented legacy context cycles remain. The graph among migrated context
+One documented legacy context cycle remains (Identity → Platform → Identity through
+scheduler HTTP authorization). Six cycles and their obsolete edge exceptions were
+removed; stale and duplicate cycle exceptions now fail validation. The graph among migrated context
 implementations must remain acyclic and cannot use that baseline as an exemption.
 Public capability, transaction and boundary checks are executable; policy ownership,
 raw SQL and cross-cutting consistency still require the listed human review.
@@ -55,3 +58,22 @@ retains dispatch compilation and runtime persistence. See the
 [dispatch contract](job-plan-dispatch-contract.md). Backend and frontend scope values
 remain compatible with release; the existing backend-only AI_CHAT scope remains
 absent from the frontend picker as before.
+
+## Validation limits outside this hardening scope
+
+All 18 browser gates now pass against isolated production images, including the new
+authenticated catalog/manual-execution flow. Sessions are fixture-owned Auth0 v4
+cookies with real RSA-signed API tokens and HTTPS JWKS verification; interactive
+provider login/callback/refresh and external integration workflows remain untested.
+The final deleted-case lookup intentionally returns 403 because project ownership
+cannot be resolved and the existing scope guard fails closed.
+
+A broader frontend unit run found nine failures in two unchanged suites:
+ReviewCaseList.test.tsx (one source-shape assertion) and ProjectTree.test.tsx (eight
+UI selector/behavior assertions). The identical nine failures were reproduced from
+a clean c42a496 archive with the same installed dependencies (90 tests passed in
+those two baseline suites). They are pre-existing, not treated as passing or changed
+as part of this backend architecture/E2E hardening. A root typecheck also reached the
+MCP workspace and exhausted Node's default ~2 GiB heap; preceding backend/frontend/
+shared checks passed. MCP sources were unchanged. Full-root checks are not claimed
+as green; backend and E2E typechecks pass separately.

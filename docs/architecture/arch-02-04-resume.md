@@ -5,78 +5,95 @@ Branch: `refactor/arch-02-04-boundaries-identity-catalog`
 Release base: `e31205e1ac1a70c7e471ae0c5a587a235eb8927e`
 Target: `release/refactor-hexagon-arch`
 
-The user resumed after a usage reset and authorized implementation. Use gh CLI for
-GitHub. No issue has been closed, no branch pushed and no PR opened. Preserve the
-unrelated untracked `.local/`, `work/` and `backend/allure-report/` directories.
+The user approved the original implementation, manually tested it, and authorized
+commit/push. c42a496 was pushed. They then approved planning and implementing the
+five hardening fixes in arch-02-04-hardening-plan.md, and resumed after a usage reset.
+Use gh CLI for GitHub. Do not close issues, merge, or alter unrelated `.local/`,
+`work/` and `backend/allure-report/` directories.
 
 ## Consolidated implementation
 
-- #163: resolved-import/layer/slice/ownership/public-contract checks, exact temporary
-  import/runtime-cycle/controller-operation inventories, and 29 enforcement fixtures.
-  Retired Identity/catalog roots reject new source. Local/CI commands are wired.
-- #164: 34 Identity slices, entities, API-key/JWT/auth/scope contracts, owner-side
-  authorization resolvers and controlled credential use. Generic crypto remains
-  unchanged in Platform. Existing-row model-card sealed payload persistence remains.
-- #165: 68 Management slices cover tags, projects, folders, suites/workflows, cases/
-  metadata/search/embedded scenarios, Cucumber browse/import/sync/skips, coverage and
-  health orchestration. Entities and shared catalog rules now live in Management.
-- Execution and Intelligence use plain catalog capabilities for migrated operations.
-  Opaque transaction participation preserves existing connections/isolation/locks.
-  Overview evidence and optional post-commit enrichment register in the acyclic
-  direction. Four semantic/embedding endpoints are Intelligence slices.
-- GitHub catalog discovery belongs to Management; Execution branch configuration uses
-  its public discovery facade. There is no persisted job-plan module in this checkout:
-  Management owns pure definition-format rules; Execution owns compilation/runtime.
-- Coverage/health scheduler adapters/bootstrap/module composition now live in
-  Management. Both remain explicitly loaded by AppModule; all seven tasks must match.
+- #163: resolved import/layer/slice/ownership/public-contract validation, exact legacy
+  import/operation/cycle inventories, retired-root checks, 30 fixtures and CI wiring.
+  Stale/duplicate cycle exceptions fail. Only one legacy cycle remains: Identity /
+  Platform through scheduler HTTP authorization. Migrated contexts remain acyclic.
+- #164: 34 Identity slices, entities, API-key/JWT/auth/scopes, owner-side authorization
+  and controlled credentials. Platform supplies crypto; existing-row custody persists.
+- #165: 68 Management slices, catalog entities/rules, Cucumber import, coverage/health
+  orchestration and schedulers, GitHub catalog discovery and definition formats.
+  Execution/Intelligence consume plain public capabilities on migrated paths.
+- Opaque transaction scopes preserve connection/isolation/locks; overview evidence and
+  post-commit enrichment register in the acyclic direction. Four semantic/embedding
+  endpoints are Intelligence slices. Dispatch compilation/runtime stays Execution.
+- 3356b6b: Platform PartialTaskFailureError replaces the scheduler's business error
+  import while preserving health name/message/counts. Historical outline/reference
+  migrations use frozen migration-local rules. Six legacy cycles were removed.
+- be5b4ff: transactional Cucumber skip table repair, singular/plural/neither/dual data,
+  conflicts/ID allocation/constraints, retained dual source, explicit unsafe-down
+  refusal. The import test no longer patches its own schema. See repair contract.
+- d9a352d: @testsaurus/shared is a backend runtime dependency. Production focus had
+  omitted it and caused MODULE_NOT_FOUND. Developer env files are excluded from builds.
+- 6c7d200 browser hardening: HTTPS JWKS/test session fixture, 18 real production browser gates,
+  authenticated catalog/manual-result smoke, corrected report API prefix and protected
+  page authentication. RustFS replaces the unpullable MinIO test image; production S3
+  config is unchanged. Tests use loopback ports and clean owned stacks/TLS material.
 
-Read arch-02-04-progress.md, arch-02-04-known-gaps.md, the credential/transaction/
-project/dispatch contracts, and canonical architecture conventions before changing
-ownership or transaction timing. The standard is authoritative despite its status.
+Read progress, known-gaps, hardening-plan, repair/deployment and public capability /
+transaction contracts before altering ownership, schema or consistency behavior.
 
-## Validation and limits
+## Validation
 
-Node 24 backend build/typecheck pass. Full backend: 99 files / 1,146 tests pass;
-16 opt-in files / 118 tests skip without fixtures. PostgreSQL: 15 suites / 117 pass.
-Architecture: 701 files pass, seven documented legacy cycles, migrated-context graph
-acyclic. Backend Scope names/values equal release; frontend's missing AI_CHAT picker
-entry is pre-existing. Graphify update has been run after code batches.
+Node 24 backend production build and typecheck pass. Full backend: 101 files / 1,151
+passing tests; 17 opt-in files / 131 skipped without fixtures. Disposable PostgreSQL:
+16 suites / 130 tests pass, including actual historical replay/down and all repair
+cases. Architecture: 706 files / 30 fixtures pass; migrated graph acyclic, one legacy
+cycle. E2E typecheck and all 18 Chromium gates pass (no failures/skips).
 
-Clean startup comparison passed for consolidated production commit 88c3612. Evidence
-is recorded in arch-02-04-startup-evidence.json and the final progress checkpoint.
-It compares 237 routes, 158 OpenAPI paths, schema/migrations, task registrations/
-schedules, restart, real JWT/API-key authorization and disposable storage roundtrip.
+3356b6b passed strict c42a496 startup/API/schema comparison. be5b4ff passed the same
+with the reviewed cucumber-skip-schema-delta.json: one added migration and fresh-table
+rename only. All 237 routes / 158 OpenAPI paths, auth/storage, seven task types,
+schedules and restart checks remain exact. 6c7d200 also passed direct original-release comparison with that exact schema delta.
+Final evidence is recorded with progress and arch-02-04-startup-evidence.json.
 
-The new import persistence test exposed a release defect: singular migration table
-`cucumber_migration_skip` versus plural entity `cucumber_migration_skips`. The test
-repairs only its disposable fixture when necessary. Production schema is unchanged;
-this test is not evidence that fresh release Cucumber import works unmodified.
+A root frontend unit run found nine failures in ReviewCaseList/ProjectTree; the exact
+nine reproduce from a clean c42a496 archive with unchanged dependencies (90 tests pass
+in those two suites). Do not report full frontend units as green. Root typecheck also
+hit the unchanged MCP workspace's default ~2 GiB heap limit after backend/frontend/
+shared passed. Backend and E2E checks pass separately. See known-gaps.
 
-D-01–03 joined dashboards/review, backups and audit remain whole under their exact
-exceptions. Health joined evidence, legacy Execution relation hydration and
-Intelligence hybrid SQL await ARCH-05/06/07 owner contracts. Do not close #165 or
-claim the full multi-context migration complete without resolving those acceptance
-conditions. No blanket baseline regeneration, unrelated operation migration,
-transaction splitting, schema redesign or live-database repair is authorized here.
+Important correction: validation commands used disposable databases, but the already-
+running user dev watcher automatically applied the registered Cucumber repair locally.
+A read-only loopback migration-table query confirmed it. Earlier claims that the local
+DB was untouched were incorrect and are corrected in progress/repair/known-gaps notes.
+Do not attempt automatic down or any further local/live reconciliation. No production
+DB was accessed. The migration's safe-deployment and conflict limits remain explicit.
+
+D-01–03 dashboards/review, backup/restore and audit stay whole under exact exceptions;
+joined health evidence and legacy Execution/Intelligence SQL/hydration await #166–168.
+Interactive provider login/callback/refresh and external integrations are not covered
+by the fixture-owned session smoke. Do not claim #165's full acceptance is closed.
 
 ## Commands
 
-Use Node 24 (the shell default may be Node 22):
+Use Node 24. The user's interactive zsh now switches from .nvmrc automatically; tool
+noninteractive shells may still need the explicit PATH:
 
 ```sh
 export PATH=/Users/ekkisyam/.nvm/versions/node/v24.22.0/bin:$PATH
 corepack yarn build:backend
 corepack yarn workspace testsaurus-backend typecheck
-corepack yarn workspace testsaurus-backend architecture:check
-corepack yarn workspace testsaurus-backend test:architecture
+corepack yarn architecture:check
+corepack yarn test:architecture
 corepack yarn test:backend
 corepack yarn test:migration:persistence
-node backend/scripts/validate-arch01-startup.cjs e31205e1ac1a70c7e471ae0c5a587a235eb8927e HEAD /private/tmp/testsaurus-arch0204-next-startup
+node backend/scripts/validate-arch01-startup.cjs c42a496 HEAD /private/tmp/testsaurus-next-startup docs/architecture/cucumber-skip-schema-delta.json
+cd e2e
+corepack yarn typecheck
+corepack yarn test
 ```
 
-The last two commands use newly owned disposable Docker services and need socket
-access. The persistence driver compiles production metadata and never connects to
-existing local databases. Startup snapshots must be committed. The comparison
-canonicalizes schema object keys and enum value sets, preserving all other array
-order and exact API values. External paid LLM generation and browser E2E are not
-exercised. Run graphify query for code questions and graphify update . after edits.
+Docker checks need socket access and own disposable services. Startup requires committed
+snapshots. E2E needs Chromium/OpenSSL and free loopback ports; memory-constrained Docker
+can use the dedicated serial builder documented in e2e/README.md. Do not run root
+`yarn test` when intending E2E. Root unit failures/heap limits above remain separate.
+Run graphify query for code questions and graphify update . after source changes.

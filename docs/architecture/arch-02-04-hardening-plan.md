@@ -36,3 +36,18 @@ with the explicit Cucumber migration delta, and browser tests. Update progress, 
 gaps and resume/evidence documents. Larger D-01–03 ownership/transaction splits and
 legacy Execution/Intelligence queries remain separate workstreams. Prior push was
 authorized; new checkpoints stay on this branch, with no issue closure or merge.
+
+## Execution status
+
+All five items are implemented. 3356b6b covers items 1–3; be5b4ff covers item 4;
+d9a352d fixes the production runtime packaging prerequisite discovered by item 5.
+6c7d200 covers item 5; all 18 Chromium gates pass with the authenticated smoke and
+corrected fixtures. The final committed checkpoint passed direct original-release
+startup/API comparison with only the reviewed Cucumber schema delta.
+See progress/known-gaps for exact validation and remaining out-of-scope limitations.
+
+Correction to the original intent to leave existing databases untouched: the user's
+already-running dev watcher automatically applied the registered migration locally.
+A read-only query confirmed it. Disposable test commands did not target that database;
+the earlier untouched-local-DB statement was wrong. This behavior is documented in
+the repair deployment notes, and no automatic downgrade/reconciliation is attempted.

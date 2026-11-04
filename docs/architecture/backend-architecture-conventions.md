@@ -218,7 +218,7 @@ does not move or remove its existing types.
 | Guards/scopes under `common/` | ARCH-03 after Identity contracts and consumers are migrated, preserving guard order |
 | Cross-context repository/service use and TypeORM relation imports | Respective context issues with ARCH-02 exact exceptions; replace operations together with approved public contracts/metadata decisions |
 | Backup/dashboard/audit direct data access | ARCH-07 and participating contexts after D-01–03 close and transactional behavior is verified |
-| Legacy database registry and scheduler business error import | ARCH-07 with entity/job owners; retain metadata, task discovery and partial-failure results through explicit infrastructure contracts |
+| Legacy database registry and scheduler HTTP authorization | ARCH-07 with entity/job owners; retain metadata and task discovery; partial-failure results now use Platform PartialTaskFailureError and historical replay helpers are frozen locally |
 
 ## Validation for migration PRs
 

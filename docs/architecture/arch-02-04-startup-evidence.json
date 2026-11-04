@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-04T09:11:58.492Z",
+  "validatedAt": "2026-11-04T13:08:58.699Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -451,7 +451,7 @@
     ]
   },
   "candidate": {
-    "ref": "88c3612d096471f78ad27a29ae66808862f750d2",
+    "ref": "6c7d200784e05851bb9528a28f5309972b3fbdd6",
     "fullStartup": true,
     "restart": true,
     "checks": [
@@ -796,7 +796,8 @@
       "VersionCoverageSnapshots1793200000000",
       "AddGithubDispatchAttempt1793300000000",
       "CreateTestRunReports1793400000000",
-      "AddErrorRateBuildExclusions1793500000000"
+      "AddErrorRateBuildExclusions1793500000000",
+      "RepairCucumberMigrationSkips1793600000000"
     ],
     "tables": [
       "ai_chat_context_files",
@@ -811,7 +812,7 @@
       "checkpoint_migrations",
       "checkpoint_writes",
       "checkpoints",
-      "cucumber_migration_skip",
+      "cucumber_migration_skips",
       "dashboard_preferences",
       "dashboards",
       "folders",
@@ -889,12 +890,24 @@
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
     ]
   },
+  "schemaDelta": {
+    "addedMigrations": [
+      "RepairCucumberMigrationSkips1793600000000"
+    ],
+    "renamedTables": [
+      {
+        "from": "cucumber_migration_skip",
+        "to": "cucumber_migration_skips"
+      }
+    ]
+  },
   "comparison": {
     "routesIdentical": true,
     "openApiIdentical": true,
     "adapterRoutesIdentical": true,
-    "migrationHistoryIdentical": true,
-    "tablesIdentical": true,
+    "migrationHistoryIdentical": false,
+    "tablesIdentical": false,
+    "schemaMatchesDeclaredDelta": true,
     "scheduledJobsIdentical": true,
     "taskExecutorsIdentical": true
   },
