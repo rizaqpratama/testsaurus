@@ -1,6 +1,6 @@
 import { ExecutionContext, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { SuperAdminGuard } from './super-admin.guard';
+import { SuperAdminGuard } from '../../identity/public/super-admin.guard';
 
 const mockContext = (user: any): ExecutionContext => ({
   switchToHttp: () => ({ getRequest: () => ({ user }) }),

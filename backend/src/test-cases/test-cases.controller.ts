@@ -24,10 +24,10 @@ import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import { User } from '../users/user.entity';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
 /**

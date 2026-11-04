@@ -1,10 +1,11 @@
+import { ProjectOwnershipRegistry } from '../identity/public/project-ownership.registry';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GithubController } from './github.controller';
 import { GithubService } from './github.service';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { Reflector } from '@nestjs/core';
 import { DataSource } from 'typeorm';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 describe('GithubController', () => {
   let controller: GithubController;
@@ -28,10 +29,10 @@ describe('GithubController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [GithubController],
-      providers: [
+      providers: [ProjectOwnershipRegistry,
         { provide: GithubService, useValue: service },
         { provide: DataSource, useValue: { getRepository: vi.fn() } },
-        { provide: UsersService, useValue: { getUserProjectRoles: vi.fn() } },
+        { provide: IdentityFacade, useValue: { getUserProjectRoles: vi.fn() } },
         Reflector,
       ],
     }).compile();

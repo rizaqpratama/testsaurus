@@ -56,3 +56,50 @@ Keep dashboards, backup/restore and audit orchestration under #168's existing
 D-01–03 gates. Broader Execution/Intelligence/Platform migrations remain #166–168;
 only required integration seams belong to this branch. Do not close any of the
 three issues based on this checkpoint.
+
+## Second checkpoint — Identity and first catalog slices
+
+Implemented after the initial role checkpoint:
+
+- Extracted 21 user/profile/membership/integration operations into Identity slices,
+  with a separate startup token migration provider and a public Identity facade.
+  Removed the legacy user service/controller/module. Cross-context user-service
+  consumers now import the facade; request types use public principal data.
+- Moved users, memberships, roles and API-key entities into Identity without
+  changing tables or decorators. Existing foreign TypeORM metadata and gated
+  backup access retain exact temporary exceptions.
+- Replaced ProjectScopeGuard's foreign repositories with an Identity-owned lookup
+  registry and owner-side catalog/execution/Intelligence adapters. Existing 52
+  guard assertions run against the actual adapters. Missing resolvers fail closed;
+  duplicate registrations fail startup.
+- Moved auth guards, JWT integration, auth decorators and canonical scopes into
+  Identity. API-key then JWT global guard order is preserved. Removed the duplicate
+  API-key service/provider registration; usage tracking now has one lifecycle owner.
+- Extracted API-key create/list/revoke/validate operations and moved creation
+  permission decisions out of the controller. Preserved hash cost, expiry,
+  restriction defaults, key redaction and write-behind usage updates.
+- Moved both existing encryption mechanisms and secret hashing to Platform public
+  capabilities. Preserved formats and environment variables; generic crypto is
+  registered once. LLM credential custody itself is still pending D-04.
+- Migrated tag routes to four Test Management slices and removed legacy tag wiring.
+- Replaced TestCasesService's direct ProjectMember lookup with Identity membership
+  capability access. Catalog search behavior tests still pass.
+- Added explicit operation IDs/tags to migrated documented routes to preserve
+  OpenAPI identity when controller classes change.
+- Restricted new Platform consumers to public capabilities. Public methods require
+  explicit return types. Migrated context cycles fail independently of the legacy
+  graph baseline. Test-only edges are excluded from the runtime cycle graph;
+  boundary lint still checks test imports. Cycle exceptions were transferred only
+  for the named migrated dependencies, not regenerated to allow arbitrary edges.
+
+Validation: Node 24.22.0 backend suite passed (93 files / 1,120 tests;
+14 files / 100 tests skipped). Backend build and typecheck passed. Architecture
+lint passed over 548 files with 21 documented legacy cycles, down from 53.
+The independently migrated context graph is acyclic. Architecture fixtures: 17.
+
+Remaining: finish metadata/exception enforcement and newer-module ownership;
+D-04 model secret custody; D-05 project-wide composition; catalog migration beyond
+tags (including Cucumber, coverage/health and job plans); transaction contracts;
+configured startup/OpenAPI and real PostgreSQL validation. The original remaining
+list above describes the whole workstream and is superseded by this checkpoint
+where operations are now implemented. No issue is complete yet.

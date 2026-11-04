@@ -18,7 +18,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { DataSource } from 'typeorm';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { GithubService } from '../github/github.service';
 import { Project } from '../projects/project.entity';
 
@@ -276,7 +276,7 @@ describe('TestRunsService', () => {
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
-        { provide: UsersService, useValue: usersService },
+        { provide: IdentityFacade, useValue: usersService },
         { provide: GithubService, useValue: githubService },
       ],
     }).compile();

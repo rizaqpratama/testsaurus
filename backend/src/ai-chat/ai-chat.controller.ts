@@ -21,10 +21,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AiChatService } from './ai-chat.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { User } from '../users/user.entity';
-import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
 
 @ApiTags('AI Chat')
 @ApiBearerAuth()

@@ -8,7 +8,7 @@ import {
   Unique,
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 
 export type CucumberMigrationSkipEntityType = 'folder' | 'scenario';
 

@@ -3,10 +3,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Project } from '../projects/project.entity';
 import { GithubController } from './github.controller';
 import { GithubService } from './github.service';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Project]), UsersModule],
+  imports: [TypeOrmModule.forFeature([Project]), IdentityModule],
   controllers: [GithubController],
   providers: [GithubService],
   exports: [GithubService],

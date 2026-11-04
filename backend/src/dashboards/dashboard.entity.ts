@@ -11,7 +11,7 @@ import {
   PrimaryColumn,
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 import type { DashboardWidget } from '@testsaurus/shared';
 
 @Entity('dashboards')

@@ -1,7 +1,7 @@
 import { Reflector } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { REQUIRED_SCOPE_KEY } from '../common/decorators/require-scope.decorator';
+import { REQUIRED_SCOPE_KEY } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { ReviewController } from './review.controller';
 import { PromoteReviewCasesDto, ReviewQueryDto } from './dto/review-query.dto';

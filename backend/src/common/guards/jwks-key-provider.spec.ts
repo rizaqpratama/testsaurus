@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
-import { Auth0JwksKeyProvider, __testables__ } from './jwks-key-provider';
+import { Auth0JwksKeyProvider, __testables__ } from '../../identity/adapters/auth0/jwks-key-provider';
 
 function createJwtWithHeader(header: Record<string, unknown>) {
   const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');

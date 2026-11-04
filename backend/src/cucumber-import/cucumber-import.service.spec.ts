@@ -12,7 +12,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestCasesService } from '../test-cases/test-cases.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 const actor = { id: 1, sub: 'auth0|123' };
 
@@ -119,7 +119,7 @@ describe('CucumberImportService', () => {
         { provide: getRepositoryToken(TestCase), useValue: {} },
         { provide: TestCasesService, useValue: testCasesService },
         { provide: FoldersService, useValue: foldersService },
-        { provide: UsersService, useValue: usersService },
+        { provide: IdentityFacade, useValue: usersService },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: ConfigService, useValue: configService },
       ],

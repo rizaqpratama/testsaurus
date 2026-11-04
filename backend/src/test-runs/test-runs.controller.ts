@@ -45,7 +45,7 @@ import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import {
   assertAllowedArtifactUpload,
@@ -55,15 +55,15 @@ import {
   MAX_INGEST_UPLOAD_BYTES,
 } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import { User } from '../users/user.entity';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import {
   ApiBadRequestResponse,
   ApiConsumes,
   ApiCreatedResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+import { API_KEY_AUTH_FLAG } from '../identity/public/api-key.guard';
 
 type AuthenticatedRequest = {
   user?: User;

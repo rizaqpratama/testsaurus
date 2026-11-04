@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { IntegrationCredentialsCryptoService } from '../platform/public/integration-credentials-crypto.service';
 import { Project } from '../projects/project.entity';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';

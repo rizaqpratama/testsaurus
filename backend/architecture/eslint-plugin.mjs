@@ -11,6 +11,7 @@ const tsconfig = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
 const compilerOptions = tsconfig.error
   ? {}
   : ts.parseJsonConfigFileContent(tsconfig.config, ts.sys, backendRoot, undefined, tsconfigPath).options;
+const moduleResolutionCache = ts.createModuleResolutionCache(backendRoot, (value) => value, compilerOptions);
 const contexts = [
   'identity',
   'test-management',
@@ -25,7 +26,7 @@ function candidatesFor(base) {
 }
 
 export function resolveLocalImport(importer, specifier) {
-  const typescriptResolution = ts.resolveModuleName(specifier, importer, compilerOptions, ts.sys).resolvedModule?.resolvedFileName;
+  const typescriptResolution = ts.resolveModuleName(specifier, importer, compilerOptions, ts.sys, moduleResolutionCache).resolvedModule?.resolvedFileName;
   if (typescriptResolution && fs.existsSync(typescriptResolution)) return path.resolve(typescriptResolution);
   const roots = [];
   if (specifier.startsWith('.')) roots.push(path.resolve(path.dirname(importer), specifier));
@@ -122,7 +123,7 @@ function boundaryMessage(importer, specifier, target, isReexport = false) {
   }
 
   if (sourceOwner !== destinationOwner) {
-    if (destinationOwner === 'platform' || destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
+    if (destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
     if (source?.kind === 'context' && destination?.kind === 'context' && isRootModule(importer, sourceOwner) && isRootModule(target, destinationOwner)) return null;
     return `Cross-context imports must use ${destinationOwner}/public or the owning context module for Nest composition; legacy internals require an exact temporary exception.`;
   }
@@ -195,6 +196,13 @@ const boundaries = {
         if (!value || typeof value !== 'object' || visited.has(value)) return;
         visited.add(value);
         if (value.accessibility === 'private' || value.accessibility === 'protected') return;
+        if ((value.type === 'MethodDefinition' && value.kind !== 'constructor' && !value.value.returnType) ||
+            (value.type === 'FunctionDeclaration' && !value.returnType)) {
+          context.report({ node: value, messageId: 'violation', data: {
+            message: 'Public capabilities require explicit return types so inferred internal types cannot escape',
+            specifier: path.relative(sourceRoot, importer),
+          } });
+        }
         if (value.type === 'Identifier' && importedBindings.has(value.name)) {
           context.report({ node: value, messageId: 'violation', data: {
             message: 'Public contract signatures cannot expose context internals; declare explicit public data types',

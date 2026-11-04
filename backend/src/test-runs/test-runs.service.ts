@@ -32,7 +32,7 @@ import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { v4 as uuidv4 } from 'uuid';
@@ -359,7 +359,7 @@ export class TestRunsService {
     private readonly dataSource: DataSource,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
-    @Optional() private readonly usersService?: UsersService,
+    @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,

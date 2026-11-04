@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { SkipAuth } from './common/decorators/skip-auth.decorator';
+import { SkipAuth } from './identity/public/skip-auth.decorator';
 import { SemanticSearchService } from './embedding/semantic-search.service';
 
 @Controller()

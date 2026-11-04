@@ -1,11 +1,12 @@
+import { ProjectOwnershipRegistry } from '../identity/public/project-ownership.registry';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersController } from '../../src/folders/folders.controller';
 import { FoldersService } from '../../src/folders/folders.service';
 import { CreateFolderDto } from '../../src/folders/dto/create-folder.dto';
 import { UpdateFolderDto } from '../../src/folders/dto/update-folder.dto';
-import { User } from '../../src/users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { DataSource } from 'typeorm';
-import { UsersService } from '../../src/users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { Reflector } from '@nestjs/core';
 
 describe('FoldersController', () => {
@@ -33,7 +34,7 @@ describe('FoldersController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [FoldersController],
-      providers: [
+      providers: [ProjectOwnershipRegistry,
         {
           provide: FoldersService,
           useValue: mockService,
@@ -43,7 +44,7 @@ describe('FoldersController', () => {
           useValue: { getRepository: vi.fn() },
         },
         {
-          provide: UsersService,
+          provide: IdentityFacade,
           useValue: { getUserProjectRoles: vi.fn() },
         },
         Reflector,

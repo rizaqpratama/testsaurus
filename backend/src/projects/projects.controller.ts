@@ -15,10 +15,10 @@ import {
 import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
 @Controller('projects')

@@ -13,7 +13,7 @@ import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-gener
 import { FoldersService, FolderNode } from '../folders/folders.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { JiraService } from '../jira/jira.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-message.entity';
@@ -282,7 +282,7 @@ export class AiChatService {
     private readonly foldersService: FoldersService,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
     private readonly appManualService: AppManualService,
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,

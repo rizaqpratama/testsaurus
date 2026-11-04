@@ -7,7 +7,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 import { JiraModule } from '../jira/jira.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
 import { FoldersModule } from '../folders/folders.module';
 
@@ -19,7 +19,7 @@ import { FoldersModule } from '../folders/folders.module';
     JiraModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,
-    UsersModule,
+    IdentityModule,
     TestCasesModule,
     FoldersModule,
   ],

@@ -5,7 +5,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { LlmModelCard } from './llm-model-card.entity';
-import { CredentialsCryptoService } from './credentials-crypto.service';
+import { CredentialsCryptoService } from '../platform/public/credentials-crypto.service';
 
 export interface PersonalLlmSecret {
   apiKey: string;

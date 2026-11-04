@@ -16,10 +16,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { Response } from 'express';
 import { ProjectBackupsService } from './project-backups.service';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
-import { User } from '../users/user.entity';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { Scope } from '../common/scopes';
 
 @Controller('projects/:projectId')

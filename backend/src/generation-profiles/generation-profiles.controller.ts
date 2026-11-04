@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { GenerationProfilesService } from './generation-profiles.service';
 import { CreateGenerationProfileDto, UpdateGenerationProfileDto } from './dto/create-generation-profile.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 
 @Controller()

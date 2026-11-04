@@ -3,7 +3,7 @@ import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
 import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CreateDashboards1761400000000 } from '../database/migrations/1761400000000-CreateDashboards';
 import { Dashboard, DashboardPreference } from './dashboard.entity';

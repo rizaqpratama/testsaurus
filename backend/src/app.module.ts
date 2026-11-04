@@ -7,16 +7,13 @@ import { DatabaseModule } from './database/database.module';
 import { ProjectsModule } from './projects/projects.module';
 import { FoldersModule } from './folders/folders.module';
 import { TestCasesModule } from './test-cases/test-cases.module';
-import { TagsModule } from './tags/tags.module';
 import { TestRunsModule } from './test-runs/test-runs.module';
-import { UsersModule } from './users/users.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { JiraModule } from './jira/jira.module';
 import { AiGenerationModule } from './ai-generation/ai-generation.module';
 import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
 import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
 import { AiChatModule } from './ai-chat/ai-chat.module';
-import { GuardsModule } from './common/guards/guards.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
@@ -51,7 +48,6 @@ import { TestRunReportsModule } from './test-run-reports/test-run-reports.module
     QaReportsStorageModule,
     DatabaseModule,
     DashboardsModule,
-    GuardsModule,
     AuditLogModule,
     EmbeddingModule,
     JiraModule,
@@ -69,11 +65,9 @@ import { TestRunReportsModule } from './test-run-reports/test-run-reports.module
     PromptTemplatesModule,
     LlmModelCardsModule,
     AiChatModule,
-    UsersModule,
     ProjectsModule,
     FoldersModule,
     TestCasesModule,
-    TagsModule,
     TestRunsModule,
     TestSuitesModule,
     GithubModule,

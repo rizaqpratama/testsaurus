@@ -3,9 +3,9 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { UsersService } from '../users/users.service';
-import { User } from '../users/user.entity';
-import { ApiKey } from '../users/api-key.entity';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { ApiKeyAuthorization as ApiKey } from '../identity/public/identity.types';
 import { Scope } from '../common/scopes';
 import { Dashboard } from './dashboard.entity';
 export interface DashboardRequest {
@@ -20,7 +20,7 @@ export interface DashboardAccess {
 }
 @Injectable()
 export class DashboardAccessPolicy {
-  constructor(private readonly users: UsersService) {}
+  constructor(private readonly users: IdentityFacade) {}
   async resolve(
     req: DashboardRequest,
     projectId: number,

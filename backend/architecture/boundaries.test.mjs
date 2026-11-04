@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import architecture from './eslint-plugin.mjs';
-import { findContextCycles, findUnbaselinedCycles, importSpecifiers, findUnbaselinedEdges } from './check-cycles.mjs';
+import { findContextCycles, findUnbaselinedCycles, importSpecifiers, findUnbaselinedEdges, findMigratedContextCycles } from './check-cycles.mjs';
 
 const backendRoot = path.resolve(import.meta.dirname, '..');
 const sourceRoot = path.join(backendRoot, 'src');
@@ -289,4 +289,24 @@ test('literal CommonJS require cannot bypass boundary or cycle scanning', () => 
   const code = "const internal = require('../../../test-management/test-management.module');";
   assert.ok(lint(code, 'test-execution/features/list-runs/list-runs.use-case.ts').some(({ message }) => /Cross-context imports/.test(message)));
   assert.deepEqual(importSpecifiers(code), ['../../../test-management/test-management.module']);
+});
+
+
+test('new business consumers can access only the public Platform surface', () => {
+  assert.ok(lint("import { PlatformModule } from '../../../platform/platform.module';", 'identity/features/get-user/get-user.use-case.ts').some(({ message }) => /Cross-context imports/.test(message)));
+  assert.deepEqual(lint("import { CredentialsCryptoService } from '../../../platform/public/credentials-crypto.service';", 'identity/features/get-user/get-user.use-case.ts'), []);
+});
+
+test('public capabilities must annotate return values instead of inferring internal entities', () => {
+  const code = "import { Project } from '../../projects/project.entity'; export class Catalog { get() { return new Project(); } }";
+  assert.ok(lint(code, 'test-management/public/catalog.ts').some(({ message }) => /explicit return types/.test(message)));
+});
+
+test('migrated context cycles cannot use the legacy cycle baseline', () => {
+  const edges = [
+    { from: 'src/identity/public/access.ts', sourceContext: 'identity', targetContext: 'test-management' },
+    { from: 'src/test-management/test-management.module.ts', sourceContext: 'test-management', targetContext: 'identity' },
+  ];
+  assert.deepEqual(findMigratedContextCycles(edges), [['identity', 'test-management', 'identity']]);
+  assert.deepEqual(findMigratedContextCycles([{ ...edges[0], from: 'src/common/guards/legacy.ts' }, edges[1]]), []);
 });

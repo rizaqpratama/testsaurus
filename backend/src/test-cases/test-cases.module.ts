@@ -1,3 +1,4 @@
+import { IdentityModule } from '../identity/identity.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestCase } from './test-case.entity';
@@ -10,7 +11,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule, AuditLogModule],
+  imports: [IdentityModule, TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule, AuditLogModule],
   controllers: [TestCasesController],
   providers: [TestCasesService],
   exports: [TestCasesService],

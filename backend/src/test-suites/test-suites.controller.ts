@@ -13,7 +13,7 @@ import {
 import { TestSuitesService } from './test-suites.service';
 import { CreateTestSuiteDto } from './dto/create-test-suite.dto';
 import { UpdateTestSuiteDto } from './dto/update-test-suite.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { UpsertTestSuiteWorkflowDto } from './dto/upsert-test-suite-workflow.dto';
 

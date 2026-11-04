@@ -1,5 +1,5 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
-import { SuperAdminGuard } from '../../../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../../public/super-admin.guard';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { ListRolesUseCase } from './list-roles.use-case';
 

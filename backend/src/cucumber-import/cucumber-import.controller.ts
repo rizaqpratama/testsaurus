@@ -13,13 +13,13 @@ import {
   Req,
 } from '@nestjs/common';
 import { CucumberImportService } from './cucumber-import.service';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
 import { CucumberSkipDto } from './dto/cucumber-skip.dto';
 import { SyncFolderStructureDto } from './dto/sync-folder-structure.dto';
 import type { CucumberImportResult } from '@testsaurus/shared';
-import type { User } from '../users/user.entity';
+import type { IdentityPrincipal as User } from '../identity/public/identity.types';
 
 @Controller()
 export class CucumberImportController {

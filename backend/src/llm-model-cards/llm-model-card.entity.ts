@@ -7,7 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 import type { LlmModelCardKind, LlmProviderId } from './llm-provider';
 
 @Entity('llm_model_cards')

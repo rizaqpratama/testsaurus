@@ -10,7 +10,7 @@ import { Repository } from 'typeorm';
 import { LlmModelCard } from './llm-model-card.entity';
 import { LlmPlatformSettings } from './llm-platform-settings.entity';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
-import { CredentialsCryptoService } from './credentials-crypto.service';
+import { CredentialsCryptoService } from '../platform/public/credentials-crypto.service';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 import type { LlmProviderId } from './llm-provider';
 import { CreateLlmModelCardDto, CreatePersonalLlmModelCardDto } from './dto/create-llm-model-card.dto';

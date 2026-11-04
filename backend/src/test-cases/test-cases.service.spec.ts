@@ -1,3 +1,4 @@
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
@@ -9,7 +10,7 @@ import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { FUZZY_THRESHOLD } from './test-case-search.sql';
 
@@ -64,6 +65,7 @@ const makeRepo = () => ({
 
 describe('TestCasesService', () => {
   let service: TestCasesService;
+  let identity: { getUserProjectIds: ReturnType<typeof vi.fn> };
   let repo: ReturnType<typeof makeRepo>;
   let metaRepo: ReturnType<typeof makeRepo>;
   let tagRepo: ReturnType<typeof makeRepo>;
@@ -76,6 +78,7 @@ describe('TestCasesService', () => {
   let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock; query: vi.Mock };
 
   beforeEach(async () => {
+    identity = { getUserProjectIds: vi.fn().mockResolvedValue([]) };
     repo = makeRepo();
     metaRepo = makeRepo();
     tagRepo = makeRepo();
@@ -108,6 +111,7 @@ describe('TestCasesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestCasesService,
+        { provide: IdentityFacade, useValue: identity },
         { provide: getRepositoryToken(TestCase), useValue: repo },
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
         { provide: getRepositoryToken(Tag), useValue: tagRepo },
@@ -489,7 +493,7 @@ describe('TestCasesService', () => {
 
   describe('search() — global search', () => {
     it('returns empty for non-super-admin with no project memberships', async () => {
-      dataSource.getRepository.mockReturnValue({ find: vi.fn().mockResolvedValue([]) });
+      identity.getUserProjectIds.mockResolvedValue([]);
 
       const result = await service.search({}, mockUser(false)) as any;
 
@@ -512,9 +516,7 @@ describe('TestCasesService', () => {
 
     it('scopes a non-super-admin to their member projects', async () => {
       cache.get.mockResolvedValue(null);
-      dataSource.getRepository.mockReturnValue({
-        find: vi.fn().mockResolvedValue([{ projectId: 4 }, { projectId: 9 }]),
-      });
+      identity.getUserProjectIds.mockResolvedValue([4, 9]);
 
       await service.search({ q: 'test' }, mockUser(false));
 

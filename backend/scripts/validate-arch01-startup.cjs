@@ -72,7 +72,8 @@ function snapshot(ref, label) {
   command('tar', ['-xf', archive, '-C', directory]);
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(directory, 'node_modules'), 'dir');
   console.log(`Building clean ${label} snapshot: ${git('rev-parse', ref)}`);
-  const build = command('npm', ['run', 'build:backend'], directory);
+  // Invoke the installed compiler directly: archived revisions do not carry Yarn's install-state cache.
+  const build = command(process.execPath, [path.join(repo, 'node_modules/@nestjs/cli/bin/nest.js'), 'build'], path.join(directory, 'backend'));
   fs.writeFileSync(path.join(output, `${label}-build.log`), `${build}\n`);
   return directory;
 }

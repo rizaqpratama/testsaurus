@@ -17,7 +17,7 @@ import { AiGenerationModule } from '../ai-generation/ai-generation.module';
 import { FoldersModule } from '../folders/folders.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { JiraModule } from '../jira/jira.module';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
 import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
 import { StorageModule } from '../storage/storage.module';
@@ -37,7 +37,7 @@ import { ParentChatGraphService } from './graph/parent-chat-graph.service';
     FoldersModule,
     GenerationProfilesModule,
     JiraModule,
-    UsersModule,
+    IdentityModule,
     TestCasesModule,
     PromptTemplatesModule,
     StorageModule,

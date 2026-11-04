@@ -11,7 +11,7 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 

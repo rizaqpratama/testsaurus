@@ -1,4 +1,4 @@
-import { projectIdsTransformer } from './api-key.entity';
+import { projectIdsTransformer } from '../identity/domain/api-key.entity';
 
 describe('projectIdsTransformer', () => {
   it('passes numeric arrays through unchanged on write', () => {

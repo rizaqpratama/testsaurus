@@ -1,3 +1,4 @@
+import { PlatformModule } from '../platform/platform.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from './test-run.entity';
@@ -17,7 +18,7 @@ import { TestRunsController } from './test-runs.controller';
 import { StorageModule } from '../storage/storage.module';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JiraModule } from '../jira/jira.module';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 import { GithubModule } from '../github/github.module';
 import { SchedulerModule } from '../scheduler/scheduler.module';
 import { Schedule } from '../scheduler/entities/schedule.entity';
@@ -32,11 +33,10 @@ import { TestRunNotificationService } from './test-run-notification.service';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
-import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 
 @Module({
-  imports: [
+  imports: [PlatformModule,
     TypeOrmModule.forFeature([
       TestRun,
       TestRunItem,
@@ -58,7 +58,7 @@ import { TestRunReportsModule } from '../test-run-reports/test-run-reports.modul
     StorageModule,
     AuditLogModule,
     JiraModule,
-    UsersModule,
+    IdentityModule,
     GithubModule,
     SchedulerModule,
     forwardRef(() => TestRunReportsModule),
@@ -73,7 +73,6 @@ import { TestRunReportsModule } from '../test-run-reports/test-run-reports.modul
     ProjectGoogleChatNotificationService,
     TestRunNotificationService,
     GoogleChatNotificationService,
-    IntegrationCredentialsCryptoService,
   ],
   exports: [TestRunsService],
 })

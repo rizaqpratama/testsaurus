@@ -1,12 +1,12 @@
 import { TestRunsController } from './test-runs.controller';
-import { IS_PUBLIC_KEY } from '../common/decorators/skip-auth.decorator';
-import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../common/decorators/require-scope.decorator';
+import { IS_PUBLIC_KEY } from '../identity/public/skip-auth.decorator';
+import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import type { TestRunsService } from './test-runs.service';
 import type { StorageService } from '../storage/storage.service';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import type { Response } from 'express';
-import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+import { API_KEY_AUTH_FLAG } from '../identity/public/api-key.guard';
 
 describe('TestRunsController item update authentication context', () => {
   let controller: TestRunsController;

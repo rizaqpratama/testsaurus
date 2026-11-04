@@ -18,16 +18,16 @@ import { memoryStorage } from 'multer';
 import { ProductKnowledgeService } from './product-knowledge.service';
 import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
 import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { UsersService } from '../users/users.service';
-import { User } from '../users/user.entity';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 
 @Controller()
 export class ProductKnowledgeController {
   constructor(
     private readonly service: ProductKnowledgeService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
   ) {}
 
   @Get('projects/:projectId/knowledge')

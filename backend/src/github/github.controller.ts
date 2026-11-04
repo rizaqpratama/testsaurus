@@ -11,10 +11,10 @@ import { GithubService } from './github.service';
 import { ListWorkflowsDto } from './dto/list-workflows.dto';
 import { ListBranchesDto } from './dto/list-branches.dto';
 import { ListTestDataProfilesDto } from './dto/list-test-data-profiles.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { DEFAULT_GITHUB_BRANCH } from '@testsaurus/shared';
 import { Scope } from '../common/scopes';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 
 @Controller('projects/:projectId/github')
 export class GithubController {

@@ -14,7 +14,7 @@ import {
 import { PromptTemplatesService } from './prompt-templates.service';
 import { CreatePromptVersionDto } from './dto/create-prompt-version.dto';
 import { UpdatePromptBlockDto } from './dto/update-prompt-block.dto';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 @ApiExcludeController()

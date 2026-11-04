@@ -16,7 +16,7 @@ import type {
 } from '@testsaurus/shared';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { FoldersService } from '../folders/folders.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { Folder } from '../folders/folder.entity';
@@ -127,7 +127,7 @@ export class CucumberImportService {
     private readonly config: ConfigService,
     private readonly testCasesService: TestCasesService,
     private readonly foldersService: FoldersService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
     @InjectRepository(CucumberMigrationSkip)
     private readonly skipRepo: Repository<CucumberMigrationSkip>,
     @InjectRepository(TestCaseMetadata)

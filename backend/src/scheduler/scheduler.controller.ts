@@ -14,10 +14,10 @@ import {
 import { SchedulerService } from './scheduler.service';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { UpdateScheduleDto } from './dto/update-schedule.dto';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 
 @Controller()

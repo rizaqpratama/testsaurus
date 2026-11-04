@@ -1,9 +1,9 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
-import { ApiKeyGuard, API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.guard';
-import { ApiKeyService } from '../../users/api-key.service';
-import { User } from '../../users/user.entity';
+import { ApiKeyGuard, API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from '../../identity/public/api-key.guard';
+import { ValidateApiKeyUseCase } from '../../identity/features/validate-api-key/validate-api-key.use-case';
+import { IdentityPrincipal as User } from '../../identity/public/identity.types';
 
 const mockContext = (
   headers: Record<string, string | string[]> = {},
@@ -37,16 +37,16 @@ describe('ApiKeyGuard', () => {
         ApiKeyGuard,
         Reflector,
         {
-          provide: ApiKeyService,
+          provide: ValidateApiKeyUseCase,
           useValue: {
-            validate: vi.fn(),
+            execute: vi.fn(),
           },
         },
       ],
     }).compile();
 
     guard = module.get<ApiKeyGuard>(ApiKeyGuard);
-    validateSpy = vi.spyOn(module.get(ApiKeyService), 'validate');
+    validateSpy = vi.spyOn(module.get(ValidateApiKeyUseCase), 'execute');
   });
 
   describe('canActivate()', () => {
@@ -71,7 +71,7 @@ describe('ApiKeyGuard', () => {
       const result = await guard.canActivate(ctx);
 
       expect(result).toBe(true);
-      expect(validateSpy).toHaveBeenCalledWith('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+      expect(validateSpy).toHaveBeenCalledWith({ rawKey: 'tstsk_live_abc12345xxxxxxxxxxxxxxxx' });
       const req = ctx.switchToHttp().getRequest();
       expect(req.user).toBe(mockApiKey.user);
       expect((req as any)[API_KEY_AUTH_FLAG]).toBe(true);
@@ -83,7 +83,7 @@ describe('ApiKeyGuard', () => {
       validateSpy.mockResolvedValue(mockApiKey);
 
       await guard.canActivate(ctx);
-      expect(validateSpy).toHaveBeenCalledWith('tstsk_live_validkey');
+      expect(validateSpy).toHaveBeenCalledWith({ rawKey: 'tstsk_live_validkey' });
     });
 
     it('should accept x-api-key header as string array and use first non-empty value', async () => {
@@ -93,7 +93,7 @@ describe('ApiKeyGuard', () => {
       validateSpy.mockResolvedValue(mockApiKey);
 
       await guard.canActivate(ctx);
-      expect(validateSpy).toHaveBeenCalledWith('tstsk_live_array_key');
+      expect(validateSpy).toHaveBeenCalledWith({ rawKey: 'tstsk_live_array_key' });
     });
   });
 });

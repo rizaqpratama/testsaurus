@@ -1,9 +1,9 @@
 import { ExecutionContext } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
-import { AuthGuard } from './auth.guard';
-import { UsersService } from '../../users/users.service';
-import { API_KEY_AUTH_FLAG } from './api-key.guard';
+import { AuthGuard } from '../../identity/public/auth.guard';
+import { IdentityFacade } from '../../identity/public/identity.facade';
+import { API_KEY_AUTH_FLAG } from '../../identity/public/api-key.guard';
 
 const mockUser = { id: 5, email: 't@t.com', name: 'Test', auth0Sub: 'auth0|123', isSuperAdmin: false } as any;
 
@@ -36,7 +36,7 @@ describe('AuthGuard', () => {
       providers: [
         AuthGuard,
         { provide: Reflector, useFactory: () => makeReflector() },
-        { provide: UsersService, useValue: mockUsersService },
+        { provide: IdentityFacade, useValue: mockUsersService },
       ],
     }).compile();
 

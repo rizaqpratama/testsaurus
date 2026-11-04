@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
-import { REQUIRED_SCOPE_KEY } from '../common/decorators/require-scope.decorator';
+import { REQUIRED_SCOPE_KEY } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { TestRunArchivalController } from './test-run-archival.controller';
 

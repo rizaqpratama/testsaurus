@@ -16,7 +16,7 @@ import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TEST_RUN_STATUSES, type ProjectStats, type TestRunStatus } from '@testsaurus/shared';
 import { eligibleCoverageQuery, summarizeCoverage } from '../coverage-reporting/coverage-summary';

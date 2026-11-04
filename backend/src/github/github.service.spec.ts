@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { GithubService } from './github.service';
 import { Project } from '../projects/project.entity';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 describe('GithubService', () => {
   let service: GithubService;
@@ -35,7 +35,7 @@ describe('GithubService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         GithubService,
-        { provide: UsersService, useValue: usersService },
+        { provide: IdentityFacade, useValue: usersService },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
       ],
     }).compile();

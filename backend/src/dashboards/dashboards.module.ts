@@ -8,13 +8,13 @@ import { FailureTrendsMetric } from './metrics/failure-trends.metric';
 import { FailureTrendsService } from './metrics/failure-trends.service';
 import { CoverageReportingModule } from '../coverage-reporting/coverage-reporting.module';
 import { Module } from '@nestjs/common';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 import { DashboardsController } from './dashboards.controller';
 import { DashboardsService } from './dashboards.service';
 import { DashboardAccessPolicy } from './dashboard-access.policy';
 import { WidgetRegistry } from './widget.registry';
 @Module({
-  imports: [UsersModule, AutomationReportingModule, CoverageReportingModule],
+  imports: [IdentityModule, AutomationReportingModule, CoverageReportingModule],
   controllers: [DashboardsController],
   providers: [ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric, TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, DashboardAccessPolicy, WidgetRegistry],
   exports: [WidgetRegistry, DashboardAccessPolicy],

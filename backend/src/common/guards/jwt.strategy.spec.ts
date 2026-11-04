@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { ExtractJwt } from 'passport-jwt';
-import { buildJwtStrategyOptions, JwtStrategy } from './jwt.strategy';
+import { buildJwtStrategyOptions, JwtStrategy } from '../../identity/adapters/auth0/jwt.strategy';
 
 describe('JwtStrategy', () => {
   const configService = {

@@ -1,5 +1,5 @@
 import { Controller, Patch, Param, Body, ParseIntPipe, UseGuards } from '@nestjs/common';
-import { SuperAdminGuard } from '../../../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../../public/super-admin.guard';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { UpdateRoleUseCase } from './update-role.use-case';
 import { UpdateRoleDto } from './update-role.dto';

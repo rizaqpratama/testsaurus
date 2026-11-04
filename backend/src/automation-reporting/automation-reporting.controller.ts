@@ -1,5 +1,5 @@
 import { BuildExclusionsService, UpdateBuildExclusionDto } from './build-exclusions.service';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
 import {
   Body,
@@ -13,9 +13,9 @@ import {
   UseGuards,
   Query,
 } from '@nestjs/common';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { AutomationReportingService } from './automation-reporting.service';
 import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';

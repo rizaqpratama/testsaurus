@@ -9,7 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
 

@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DEFAULT_GITHUB_BRANCH, sortTestDataProfileNames, type TestDataProfileSummary } from '@testsaurus/shared';
 import { Project } from '../projects/project.entity';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 const TEST_DATA_YML_PATTERN = /^tests\/data\/(.+)\.yml$/;
 const GITHUB_WORKFLOW_FILE_PATTERN = /^\.github\/workflows\/[^/]+\.(ya?ml)$/i;
@@ -19,7 +19,7 @@ export class GithubService {
   private readonly logger = new Logger(GithubService.name);
 
   constructor(
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
     @InjectRepository(Project)
     private readonly projectRepo: Repository<Project>,
   ) {}

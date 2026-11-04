@@ -6,8 +6,8 @@ import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { Project } from '../projects/project.entity';
-import { ProjectMember } from '../users/project-member.entity';
-import { User } from '../users/user.entity';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
@@ -111,6 +111,7 @@ export class TestCasesService {
     private readonly folderRepo: Repository<Folder>,
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly identity: IdentityFacade,
     @Optional() private readonly embeddingService?: EmbeddingService,
     @Optional() private readonly semanticSearchService?: SemanticSearchService,
     @Optional() private readonly auditLog?: AuditLogService,
@@ -198,10 +199,7 @@ export class TestCasesService {
     // on the user and is not cached.
     let memberProjectIds: number[] | undefined;
     if (!projectId && currentUser && !currentUser.isSuperAdmin) {
-      const memberships = await this.dataSource
-        .getRepository(ProjectMember)
-        .find({ where: { userId: currentUser.id }, select: ['projectId'] });
-      memberProjectIds = memberships.map((m) => m.projectId);
+      memberProjectIds = await this.identity.getUserProjectIds(currentUser.id);
       if (memberProjectIds.length === 0) {
         return { data: [], meta: { page, limit, total: 0, pages: 0 } };
       }

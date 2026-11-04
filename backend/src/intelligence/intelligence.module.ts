@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { IntelligenceProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { IdentityModule } from '../identity/identity.module';
 
-// ARCH-06 will register this context's migrated providers and controllers.
-@Module({})
+@Module({ imports: [IdentityModule], providers: [IntelligenceProjectOwnershipAdapter] })
 export class IntelligenceModule {}

@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LlmModelCard } from './llm-model-card.entity';
-import { CredentialsCryptoService } from './credentials-crypto.service';
+import { CredentialsCryptoService } from '../platform/public/credentials-crypto.service';
 import { sanitizeValue } from './llm-error-logging';
 import {
   LLM_PROVIDER_ENV_KEYS,

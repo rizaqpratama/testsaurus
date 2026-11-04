@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Role } from '../../roles/role.entity';
+import { Role } from './role.entity';
 import { ALL_SCOPES, Scope } from '../../common/scopes';
 
 @Injectable()

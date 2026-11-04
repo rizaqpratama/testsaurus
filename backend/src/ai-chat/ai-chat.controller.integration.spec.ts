@@ -2,10 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatService } from './ai-chat.service';
-import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ApiKeyGuard } from '../common/guards/api-key.guard';
+import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ApiKeyGuard } from '../identity/public/api-key.guard';
 
 function makeSseResponse() {
   const writes: string[] = [];

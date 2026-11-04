@@ -1,7 +1,7 @@
 import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Role } from '../../../roles/role.entity';
+import { Role } from '../../domain/role.entity';
 import { CreateRoleDto } from './create-role.dto';
 
 @Injectable()

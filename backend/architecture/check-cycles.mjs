@@ -69,6 +69,8 @@ export function findContextCycles(graph) {
 export function collectContextEdges(files = walk(sourceRoot)) {
   const edges = [];
   for (const importer of files) {
+    // Test-only imports do not create runtime context dependencies; ESLint still checks their boundaries.
+    if (/\.(?:spec|test)\.[cm]?tsx?$/.test(importer)) continue;
     const sourceContext = legacyOwner(importer);
     if (!contexts.includes(sourceContext)) continue;
     for (const specifier of importsFrom(importer)) {
@@ -97,6 +99,10 @@ export function graphFromEdges(edges) {
   return graph;
 }
 
+export function findMigratedContextCycles(edges) {
+  return findContextCycles(graphFromEdges(edges.filter((edge) => edge.from.startsWith(`src/${edge.sourceContext}/`))));
+}
+
 export function cyclicEdges(edges) {
   const cycles = findContextCycles(graphFromEdges(edges));
   const pairs = new Set(cycles.flatMap((cycle) => cycle.slice(0, -1).map((source, i) => `${source}:${cycle[i + 1]}`)));
@@ -122,6 +128,11 @@ export function findUnbaselinedCycles(cycles, baselineCycles) {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   const edges = collectContextEdges();
+  const migratedCycles = findMigratedContextCycles(edges);
+  if (migratedCycles.length) {
+    for (const cycle of migratedCycles) console.error(`Migrated context cycle cannot be baselined: ${cycle.join(' -> ')}`);
+    process.exitCode = 1;
+  }
   const edgeBaseline = JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture', 'cycle-edge-exceptions.json'), 'utf8')).exceptions;
   if (!Array.isArray(edgeBaseline) || edgeBaseline.some((edge) =>
     !['from', 'import', 'target', 'sourceContext', 'targetContext', 'reason', 'ownerIssue', 'removalCondition'].every((key) => typeof edge[key] === 'string' && edge[key].trim()) ||

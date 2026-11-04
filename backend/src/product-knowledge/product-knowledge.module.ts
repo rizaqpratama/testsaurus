@@ -6,7 +6,7 @@ import { ProductKnowledgeService } from './product-knowledge.service';
 import { ProductKnowledgeController } from './product-knowledge.controller';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { StorageModule } from '../storage/storage.module';
-import { UsersModule } from '../users/users.module';
+import { IdentityModule } from '../identity/identity.module';
 
 @Module({
   imports: [
@@ -14,7 +14,7 @@ import { UsersModule } from '../users/users.module';
     ConfigModule,
     EmbeddingModule,
     StorageModule,
-    UsersModule,
+    IdentityModule,
   ],
   providers: [ProductKnowledgeService],
   controllers: [ProductKnowledgeController],

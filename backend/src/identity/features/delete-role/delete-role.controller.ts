@@ -1,5 +1,5 @@
 import { Controller, Delete, Param, ParseIntPipe, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
-import { SuperAdminGuard } from '../../../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../../public/super-admin.guard';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { DeleteRoleUseCase } from './delete-role.use-case';
 

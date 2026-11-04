@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import type { CreateTestRunArchivalPolicyPayload, UpdateTestRunArchivalPolicyPayload } from '@testsaurus/shared';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { CreateTestRunArchivalPolicyDto } from './dto/create-test-run-archival-policy.dto';
 import { UpdateTestRunArchivalPolicyDto } from './dto/update-test-run-archival-policy.dto';
