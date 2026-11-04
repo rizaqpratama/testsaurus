@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loadRuntimeState } from "../src/runtime-state";
+import { authenticate } from "../src/auth-fixture";
 
 /**
  * Release gate for native Reports (issue #184): protected report APIs and
@@ -21,7 +22,7 @@ test.describe("native test-run reports gate", () => {
     ];
 
     for (const path of paths) {
-      const response = await request.get(new URL(path, apiURL!).toString(), { maxRedirects: 0 });
+      const response = await request.get(`${apiURL}${path}`, { maxRedirects: 0 });
       expect([401, 403]).toContain(response.status());
     }
   });
@@ -35,7 +36,8 @@ test.describe("native test-run reports gate", () => {
   ];
 
   for (const path of viewPaths) {
-    test(`reports route loads without server error (${path})`, async ({ page, baseURL }) => {
+    test(`reports route loads without server error (${path})`, async ({ page, request, baseURL }) => {
+      await authenticate(page, request, baseURL!);
       const response = await page.goto(new URL(path, baseURL!).toString(), { waitUntil: "domcontentloaded" });
       expect(response?.status()).toBeLessThan(500);
       await expect(page.locator("body")).toBeVisible();

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { DockerComposeEnvironment, type StartedDockerComposeEnvironment, Wait } from "testcontainers";
 import { saveRuntimeState } from "./runtime-state";
@@ -12,23 +14,49 @@ export default async function globalSetup() {
   const composeDir = path.dirname(composeFile);
   const composeName = `testsaurus-e2e-${Date.now()}`;
 
-  const environment = await new DockerComposeEnvironment(composeDir, path.basename(composeFile))
-    .withProjectName(composeName)
-    .withBuild()
-    .withWaitStrategy("backend", Wait.forHealthCheck())
-    .withWaitStrategy("frontend", Wait.forHealthCheck())
-    .up();
+  const tls = path.resolve(process.cwd(), '.generated/auth');
+  fs.mkdirSync(tls, { recursive: true });
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+    '-keyout', path.join(tls, 'key.pem'), '-out', path.join(tls, 'cert.pem'),
+    '-subj', '/CN=fake-auth', '-addext', 'subjectAltName=DNS:fake-auth'], { stdio: 'ignore' });
+
+  let environment: StartedDockerComposeEnvironment;
+  try {
+    environment = await new DockerComposeEnvironment(composeDir, path.basename(composeFile))
+      .withProjectName(composeName)
+      .withBuild()
+      .withStartupTimeout(180_000)
+      .withWaitStrategy("backend-1", Wait.forHealthCheck())
+      .withWaitStrategy("frontend-1", Wait.forHealthCheck())
+      .up();
+  } catch (error) {
+    // A partial startup may never return a handle. Clean only this owned project.
+    try {
+      const logs = execFileSync('docker', ['compose', '-p', composeName, '-f', composeFile, 'logs', '--no-color', '--tail', '100'], { encoding: 'utf8' });
+      const artifacts = path.resolve(process.cwd(), 'artifacts');
+      fs.mkdirSync(artifacts, { recursive: true });
+      fs.writeFileSync(path.join(artifacts, 'setup.log'), logs);
+      console.error(`E2E startup logs saved to ${path.join(artifacts, 'setup.log')}`);
+    } catch { /* Preserve the original startup failure even if log collection fails. */ }
+    try {
+      execFileSync('docker', ['compose', '-p', composeName, '-f', composeFile, 'down', '--volumes', '--remove-orphans'], { stdio: 'ignore' });
+    } finally {
+      fs.rmSync(tls, { recursive: true, force: true });
+    }
+    throw error;
+  }
 
   globalThis.__TESTSAURUS_E2E_ENV__ = environment;
 
   const frontend = environment.getContainer("frontend-1");
   const backend = environment.getContainer("backend-1");
-  const host = frontend.getHost();
+  const host = frontend.getHost() === "localhost" ? "127.0.0.1" : frontend.getHost();
 
   saveRuntimeState({
     apiURL: `http://${backend.getHost()}:${backend.getMappedPort(3001)}/api/v1`,
     baseURL: `http://${host}:${frontend.getMappedPort(3000)}`,
     composeFile,
     projectName: composeName,
+    authURL: `https://${environment.getContainer("fake-auth-1").getHost()}:${environment.getContainer("fake-auth-1").getMappedPort(443)}`,
   });
 }

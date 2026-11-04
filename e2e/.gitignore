@@ -1,0 +1,4 @@
+.generated/
+artifacts/
+playwright-report/
+node_modules/
