@@ -1,7 +1,8 @@
-import type { SnapshotStep } from '@testsaurus/shared';
-import { humanizeGherkinValidationMessage, findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage, stripTrailingDanglingTagLines } from '@testsaurus/shared';
 import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
+import type { SnapshotStep } from '@testsaurus/shared';
+import { findMisplacedTagAfterExamplesLine, formatMisplacedTagAfterExamplesMessage, humanizeGherkinValidationMessage, stripTrailingDanglingTagLines } from '@testsaurus/shared';
+import { ExamplesTable, ExpandedOutlineRow, ExpandedScenarioOutline, ScenarioOutlineExpansionError, UnclosedDocStringLocation } from '../public/gherkin.types';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,38 +77,6 @@ export function extractRawContent(snapshotSteps: unknown): string {
     if (typeof candidate.rawContent === 'string') return candidate.rawContent;
   }
   return '';
-}
-
-export interface ExamplesTable {
-  headers: string[];
-  rows: string[][];
-}
-
-export interface ExpandedOutlineRow {
-  outlineIdx: number;
-  sourcePosition: number;
-  exampleValues: Record<string, string>;
-  title: string;
-  rawContent: string;
-  steps: SnapshotStep[];
-}
-
-export interface ExpandedScenarioOutline {
-  sourceTitle: string;
-  rows: ExpandedOutlineRow[];
-}
-
-export class ScenarioOutlineExpansionError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ScenarioOutlineExpansionError';
-  }
-}
-
-export interface UnclosedDocStringLocation {
-  /** 1-based line number of the opening delimiter line */
-  line: number;
-  delimiter: '"""' | '```';
 }
 
 /** Line indexes (0-based) that sit inside a step Doc String body (not delimiter lines). */

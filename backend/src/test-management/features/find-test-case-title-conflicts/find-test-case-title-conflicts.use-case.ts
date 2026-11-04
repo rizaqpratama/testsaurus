@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { TestCaseTitleConflict } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { TestCase } from '../../domain/test-case.entity';
 
 const TITLE_CONFLICT_LIMIT = 5;
 

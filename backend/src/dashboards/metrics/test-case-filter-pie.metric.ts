@@ -8,7 +8,7 @@ import {
 } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
 import { Scope } from '../../identity/public/scopes';
-import { buildSearchSql } from '../../test-cases/test-case-search.sql';
+import { buildSearchSql } from '../../test-management/domain/test-case-search.sql';
 import { WidgetRegistry } from '../widget.registry';
 
 function objectWithKeys(value: unknown, keys: string[]): value is Record<string, unknown> {

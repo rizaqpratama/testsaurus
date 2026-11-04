@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { loadTestCase } from '../../domain/test-case-record';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class GetTestCaseUseCase {

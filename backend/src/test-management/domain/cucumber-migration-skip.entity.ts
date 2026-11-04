@@ -1,14 +1,14 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  ManyToOne,
+  Entity,
   JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { User } from '../identity/domain/user.entity';
+import { User } from '../../identity/domain/user.entity';
+import { Project } from './project.entity';
 
 export type CucumberMigrationSkipEntityType = 'folder' | 'scenario';
 

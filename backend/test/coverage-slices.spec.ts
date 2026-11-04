@@ -1,4 +1,4 @@
-import { CoverageReportingScheduleBootstrapService } from '../src/coverage-reporting/coverage-reporting-schedule-bootstrap.service';
+import { CoverageReportingScheduleBootstrapService } from '../src/test-management/adapters/coverage-reporting-schedule-bootstrap.service';
 import { summarizeCoverage } from '../src/test-management/domain/coverage-summary';
 import { CaptureAllProjectCoverageUseCase } from '../src/test-management/features/capture-all-project-coverage/capture-all-project-coverage.use-case';
 

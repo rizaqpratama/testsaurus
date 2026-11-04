@@ -22,8 +22,8 @@ remain unchanged. No new snapshot-consistency promise or stats cache is introduc
 Project creation retains its existing project-save then default-suite-save sequence;
 this migration does not claim it was atomic. Deletion preserves database cascades and
 existing FK behavior. The default suite, row/table relationships and migration history
-are unchanged. Job-plan configuration and its Execution dispatch contract remain a
-separate part of D-05, pending the remaining catalog migration.
+are unchanged. The job-plan definition/Execution dispatch boundary is specified in
+[job-plan-dispatch-contract.md](job-plan-dispatch-contract.md).
 
 Evidence includes the existing project PostgreSQL aggregate assertions, now executing
 the two owner queries through the registry, plus missing/duplicate registration and

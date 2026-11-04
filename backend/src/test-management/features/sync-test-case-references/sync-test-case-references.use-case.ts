@@ -2,9 +2,9 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DataSource, In, Not } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
-import { Project } from '../../../projects/project.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { Project } from '../../domain/project.entity';
 import { bumpTestCaseGeneration } from '../../domain/test-case-cache';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class SyncTestCaseReferencesUseCase {

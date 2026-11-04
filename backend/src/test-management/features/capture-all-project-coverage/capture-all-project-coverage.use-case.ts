@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Project } from '../../../projects/project.entity';
 import { ProjectCoverageCapture } from '../../domain/project-coverage-capture';
+import { Project } from '../../domain/project.entity';
 
 @Injectable()
 export class CaptureAllProjectCoverageUseCase {

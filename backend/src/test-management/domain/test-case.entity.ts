@@ -1,24 +1,24 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
+  TestCaseAutomationCoverage,
+  TestCasePriority,
+  TestCaseStatus,
+} from '@testsaurus/shared';
+import {
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
   ManyToOne,
   OneToMany,
-  ManyToMany,
-  JoinTable,
-  JoinColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { Folder } from '../folders/folder.entity';
+import { Folder } from './folder.entity';
+import { Project } from './project.entity';
+import { Tag } from './tag.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
-import { Tag } from '../tags/tag.entity';
-import {
-  TestCaseStatus,
-  TestCasePriority,
-  TestCaseAutomationCoverage,
-} from '@testsaurus/shared';
 
 @Entity('test_cases')
 export class TestCase {

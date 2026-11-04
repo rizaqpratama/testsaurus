@@ -6,9 +6,9 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { TestRun } from './test-run.entity';
+import { TestCase } from '../test-management/domain/test-case.entity';
 import { TestRunExecution } from './test-run-execution.entity';
-import { TestCase } from '../test-cases/test-case.entity';
+import { TestRun } from './test-run.entity';
 
 @Entity('test_run_snapshots')
 export class TestRunSnapshot {

@@ -1,22 +1,22 @@
+import type { SnapshotStep, StepStatus } from '@testsaurus/shared';
+import { ExecutionStatus } from '@testsaurus/shared';
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
   ManyToOne,
   OneToMany,
-  JoinColumn,
-  Index,
+  PrimaryGeneratedColumn,
   Unique,
+  UpdateDateColumn,
 } from 'typeorm';
-import { TestRun } from './test-run.entity';
-import { TestRunExecution } from './test-run-execution.entity';
-import { TestCase } from '../test-cases/test-case.entity';
+import { TestCase } from '../test-management/domain/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
-import { ExecutionStatus } from '@testsaurus/shared';
+import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
-import type { SnapshotStep, StepStatus } from '@testsaurus/shared';
+import { TestRun } from './test-run.entity';
 
 @Entity('test_run_items')
 @Unique('UQ_test_run_items_identity', ['id', 'testRunId', 'testRunExecutionId'])

@@ -5,8 +5,8 @@ const TEST_DATA_YML_PATTERN = /^tests\/data\/(.+)\.yml$/;
 const GITHUB_WORKFLOW_FILE_PATTERN = /^\.github\/workflows\/[^/]+\.(ya?ml)$/i;
 @Injectable()
 export class GithubCatalogClient implements GithubCatalogSource {
- private readonly logger = new Logger('GithubService');
- headers(token: string): Record<string, string> {
+  private readonly logger = new Logger('GithubService');
+  headers(token: string): Record<string, string> {
     return {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -15,7 +15,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
     };
   }
 
-async listRepos(access: GithubDiscoveryAccess): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }>> {
+  async listRepos(access: GithubDiscoveryAccess): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }>> {
     const { owner, token, projectId } = access;
 
     const orgRepos = await this.fetchOrgRepos(token, owner);
@@ -36,12 +36,12 @@ async listRepos(access: GithubDiscoveryAccess): Promise<Array<{ name: string; fu
     const filtered = data.filter((r) => r.owner.login.toLowerCase() === ownerLower);
     this.logger.log(
       `listRepos: projectId=${projectId} owner="${owner}" via /user/repos fetched ${data.length} repo(s), ` +
-        `owners seen=[${ownerLogins.join(', ')}], matched ${filtered.length} repo(s)`,
+      `owners seen=[${ownerLogins.join(', ')}], matched ${filtered.length} repo(s)`,
     );
     return filtered.map((r) => this.mapRepo(r));
   }
 
-async listWorkflows(
+  async listWorkflows(
     access: GithubDiscoveryAccess, repoName: string,
     ref?: string,
   ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
@@ -53,7 +53,7 @@ async listWorkflows(
     return workflows;
   }
 
-private async resolveWorkflowListingRef(
+  private async resolveWorkflowListingRef(
     token: string,
     repoBase: string,
     ref?: string,
@@ -75,7 +75,7 @@ private async resolveWorkflowListingRef(
     return DEFAULT_GITHUB_BRANCH;
   }
 
-private async listWorkflowFilesAtRef(
+  private async listWorkflowFilesAtRef(
     token: string,
     repoBase: string,
     branchRef: string,
@@ -99,13 +99,13 @@ private async listWorkflowFilesAtRef(
     }
   }
 
-async listBranches(
+  async listBranches(
     access: GithubDiscoveryAccess, repoName: string,
   ): Promise<Array<{ name: string; commitSha: string; protected: boolean }>> {
     const { owner, token, projectId } = access;
     const branches: Array<{ name: string; commitSha: string; protected: boolean }> = [];
 
-    for (let page = 1; ; page += 1) {
+    for (let page = 1;;page += 1) {
       const res = await this.ghFetch(
         token,
         `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/branches?per_page=100&page=${page}`,
@@ -122,7 +122,7 @@ async listBranches(
     return branches;
   }
 
-async listTestDataProfiles(
+  async listTestDataProfiles(
     access: GithubDiscoveryAccess, repoName: string,
     ref?: string,
   ): Promise<TestDataProfileSummary[]> {
@@ -176,7 +176,7 @@ async listTestDataProfiles(
     return profiles;
   }
 
-private mapWorkflowFile(path: string): { id: number; name: string; path: string; state: string } | null {
+  private mapWorkflowFile(path: string): { id: number; name: string; path: string; state: string } | null {
     if (!GITHUB_WORKFLOW_FILE_PATTERN.test(path)) return null;
 
     const fileName = path.split('/').pop() ?? path;
@@ -184,15 +184,15 @@ private mapWorkflowFile(path: string): { id: number; name: string; path: string;
     return { id: this.syntheticWorkflowId(path), name, path, state: 'active' };
   }
 
-private syntheticWorkflowId(path: string): number {
+  private syntheticWorkflowId(path: string): number {
     let hash = 0;
-    for (let index = 0; index < path.length; index += 1) {
+    for (let index = 0;index < path.length;index += 1) {
       hash = (Math.imul(31, hash) + path.charCodeAt(index)) | 0;
     }
     return Math.abs(hash);
   }
 
-private mapTestDataProfile(path: string): TestDataProfileSummary | null {
+  private mapTestDataProfile(path: string): TestDataProfileSummary | null {
     const match = TEST_DATA_YML_PATTERN.exec(path);
     if (!match) return null;
 
@@ -203,11 +203,11 @@ private mapTestDataProfile(path: string): TestDataProfileSummary | null {
     return { name: relativeStem, path };
   }
 
-private mapRepo(r: GithubRepoPayload): { name: string; fullName: string; owner: string; private: boolean } {
+  private mapRepo(r: GithubRepoPayload): { name: string; fullName: string; owner: string; private: boolean } {
     return { name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private };
   }
 
-private async fetchOrgRepos(
+  private async fetchOrgRepos(
     token: string,
     owner: string,
   ): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }> | null> {
@@ -221,13 +221,13 @@ private async fetchOrgRepos(
     return data.map((r) => this.mapRepo(r));
   }
 
-private async ghFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
+  private async ghFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
     const res = await fetch(url, { ...init, headers: { ...this.headers(token), ...(init?.headers ?? {}) } });
     if (res.ok) return res;
     return this.mapGithubError(res);
   }
 
-private async mapGithubError(res: Response): Promise<never> {
+  private async mapGithubError(res: Response): Promise<never> {
     const body = await res.text();
     if (res.status === 401 || res.status === 403) {
       if (/rate limit/i.test(body)) {

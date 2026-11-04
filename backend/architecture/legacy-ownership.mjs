@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url';
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(backendRoot, 'src');
 
+// Retain historical ownership below for inventory interpretation, but do not let
+// completed migrations become new legacy entry points.
+const retiredRoots = new Set([
+  'users', 'roles', 'projects', 'folders', 'test-cases', 'test-suites', 'tags',
+  'cucumber-import', 'coverage-reporting', 'project-job-plans',
+]);
+
 const legacyRoots = new Map([
   ['users', 'identity'],
   ['roles', 'identity'],
@@ -47,6 +54,7 @@ export function ownershipGateRoot(filePath) {
 export function isKnownSourcePath(filePath) {
   const relative = path.relative(sourceRoot, path.resolve(filePath)).split(path.sep);
   if (relative[0] === '..') return true;
+  if (retiredRoots.has(relative[0]) || relative.join('/') === 'common/gherkin.utils.ts') return false;
   if (relative.length === 1) return ['app.controller.ts', 'app.controller.spec.ts', 'app.module.ts', 'main.ts', 'vitest-compat.d.ts'].includes(relative[0]);
   return ['identity', 'test-management', 'test-execution', 'intelligence', 'platform', 'shared', 'common'].includes(relative[0]) || legacyRoots.has(relative[0]) || ownershipGates.has(relative[0]);
 }

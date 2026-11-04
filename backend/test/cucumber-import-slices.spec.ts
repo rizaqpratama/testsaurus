@@ -4,19 +4,20 @@ import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { vi } from 'vitest';
-import { CucumberMigrationSkip } from '../src/cucumber-import/cucumber-migration-skip.entity';
-import { Folder } from '../src/folders/folder.entity';
 import { IdentityFacade } from '../src/identity/public/identity.facade';
 import { SystemIntegrationCredentialsFacade } from '../src/identity/public/system-integration-credentials.facade';
-import { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
-import { TestCase } from '../src/test-cases/test-case.entity';
 import { CucumberStudioClient } from '../src/test-management/adapters/cucumber-studio.client';
 import { CucumberDestination } from '../src/test-management/domain/cucumber-destination';
+import { CucumberMigrationSkip } from '../src/test-management/domain/cucumber-migration-skip.entity';
 import { CucumberMigrationState } from '../src/test-management/domain/cucumber-migration-state';
 import { CucumberScenarioText } from '../src/test-management/domain/cucumber-scenario-text';
 import { CucumberScenariosQuery } from '../src/test-management/domain/cucumber-scenarios-query';
 import { CUCUMBER_SOURCE } from '../src/test-management/domain/cucumber-source';
 import { CucumberSourceCatalog } from '../src/test-management/domain/cucumber-source-catalog';
+import { Folder } from '../src/test-management/domain/folder.entity';
+import { TestCaseMetadata } from '../src/test-management/domain/test-case-metadata.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
+import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { CreateCucumberMigrationSkipUseCase } from '../src/test-management/features/create-cucumber-migration-skip/create-cucumber-migration-skip.use-case';
 import { ImportCucumberScenariosUseCase } from '../src/test-management/features/import-cucumber-scenarios/import-cucumber-scenarios.use-case';
 import { ListCucumberFoldersUseCase } from '../src/test-management/features/list-cucumber-folders/list-cucumber-folders.use-case';
@@ -25,7 +26,6 @@ import { RemoveCucumberMigrationSkipUseCase } from '../src/test-management/featu
 import { SyncCucumberFoldersUseCase } from '../src/test-management/features/sync-cucumber-folders/sync-cucumber-folders.use-case';
 import { CatalogCasesFacade } from '../src/test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../src/test-management/public/folder-catalog.facade';
-import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 const actor = { id: 1, sub: 'auth0|123' };
 

@@ -1,13 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { ScenarioOutlineExpansionError } from '../public/gherkin.types';
 import {
-  parseExamplesTable,
   countExpandedScenarios,
-  extractRawContent,
   expandScenarioOutline,
-  ScenarioOutlineExpansionError,
-  validateTestCaseGherkinContent,
+  extractRawContent,
   findUnclosedDocString,
-} from './gherkin.utils';
+  parseExamplesTable,
+  validateTestCaseGherkinContent,
+} from './gherkin';
 
 describe('expandScenarioOutline', () => {
   it('expands every Examples block and resolves titles, tables, and docstrings', () => {

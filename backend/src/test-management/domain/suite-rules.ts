@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { TestSuite } from '../../test-suites/test-suite.entity';
+import { TestSuite } from './test-suite.entity';
 
 export async function requireSuite(repo: Repository<TestSuite>, projectId: number, id: number): Promise<TestSuite> {
   const suite = await repo.findOne({ where: { id, projectId } });

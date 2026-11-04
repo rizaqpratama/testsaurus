@@ -1,15 +1,15 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  JoinColumn,
   ManyToOne,
   OneToMany,
-  JoinColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { Folder } from '../folders/folder.entity';
+import { Folder } from './folder.entity';
+import { Project } from './project.entity';
 import { TestSuiteWorkflow } from './test-suite-workflow.entity';
 
 @Entity('test_suites')

@@ -1,3 +1,4 @@
+import type { TestCoverageCounts } from '@testsaurus/shared';
 import {
   Column,
   Entity,
@@ -6,8 +7,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import type { TestCoverageCounts } from '@testsaurus/shared';
-import { Project } from '../projects/project.entity';
+import { Project } from './project.entity';
 
 @Entity('project_test_coverage_snapshots')
 @Index('coverage_snapshot_project_day_version', ['projectId', 'captureDate', 'definitionVersion'], { unique: true })

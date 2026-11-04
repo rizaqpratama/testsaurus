@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestSuiteWorkflow } from '../../../test-suites/test-suite-workflow.entity';
-import { TestSuite } from '../../../test-suites/test-suite.entity';
 import { normalizeWorkflowPath, requireSuite } from '../../domain/suite-rules';
+import { TestSuiteWorkflow } from '../../domain/test-suite-workflow.entity';
+import { TestSuite } from '../../domain/test-suite.entity';
 import { UpsertTestSuiteWorkflowDto } from './upsert-test-suite-workflow.dto';
 
 @Injectable()

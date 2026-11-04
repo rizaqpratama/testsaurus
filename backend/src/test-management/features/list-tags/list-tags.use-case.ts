@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Tag } from '../../../tags/tag.entity';
+import { Tag } from '../../domain/tag.entity';
 
 @Injectable()
 export class ListTagsUseCase {

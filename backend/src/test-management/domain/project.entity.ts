@@ -1,15 +1,15 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
   OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Folder } from '../folders/folder.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { Tag } from '../tags/tag.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
+import { Folder } from './folder.entity';
+import { Tag } from './tag.entity';
+import { TestCase } from './test-case.entity';
+import { TestSuite } from './test-suite.entity';
 
 @Entity('projects')
 export class Project {

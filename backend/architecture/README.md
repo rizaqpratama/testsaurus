@@ -78,3 +78,10 @@ Exception metadata must be nonempty and unique, and stale imports fail the check
 These checks validate structure and syntax, not business meaning. Review remains
 necessary for policy ownership, dynamic dependency construction, transaction
 semantics and the unresolved D-01–05 ownership decisions.
+
+Completed Identity/catalog roots are retired: new source under `users`, `roles`,
+`projects`, `folders`, `test-cases`, `test-suites`, `tags`, `cucumber-import`,
+`coverage-reporting` or `project-job-plans` fails ownership validation. The former
+`common/gherkin.utils.ts` business helper is also retired. Historical ownership
+mappings remain available to interpret old inventory evidence, not to reopen those
+paths. Catalog language consumers use its public Gherkin contract.

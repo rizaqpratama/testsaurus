@@ -1,6 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { createHash } from 'crypto';
-import { DataSource } from 'typeorm';
 import {
   TEST_CASE_HEALTH_DEFAULTS,
   TEST_CASE_HEALTH_LIMITS,
@@ -13,9 +11,11 @@ import {
   type TestCaseHealthState,
   type TestCaseHealthSummary,
 } from '@testsaurus/shared';
-import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../common/gherkin.utils';
+import { createHash } from 'crypto';
+import { DataSource } from 'typeorm';
+import { TestCase } from '../../test-management/domain/test-case.entity';
+import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../test-management/public/gherkin';
 import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
-import { TestCase } from '../../test-cases/test-case.entity';
 import { TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 
 type SourceCase = Pick<TestCase, 'id' | 'refId' | 'title' | 'content'>;

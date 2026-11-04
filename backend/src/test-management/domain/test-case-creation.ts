@@ -4,14 +4,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
 import { normalizeName } from '../../common/normalize-name';
-import { Tag } from '../../tags/tag.entity';
-import { TestCaseMetadata } from '../../test-cases/test-case-metadata.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
 import { CatalogEnrichmentRegistry } from '../public/catalog-enrichment.registry';
 import { NewTestCaseDefinition } from './new-test-case';
+import { Tag } from './tag.entity';
 import { invalidateTestCaseCaches } from './test-case-cache';
+import { TestCaseMetadata } from './test-case-metadata.entity';
 import { loadTestCase, snapshotTestCase } from './test-case-record';
 import { assertValidTestCaseContent, claimNextTestCaseRef, nextTestCaseSequence } from './test-case-rules';
+import { TestCase } from './test-case.entity';
 
 @Injectable()
 export class TestCaseCreation {

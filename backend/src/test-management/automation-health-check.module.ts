@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { SchedulerModule } from '../scheduler/scheduler.module';
-import { TestManagementModule } from '../test-management/test-management.module';
-import { AutomationHealthCheckScheduleBootstrapService } from './automation-health-check-schedule-bootstrap.service';
-import { AutomationHealthCheckExecutor } from './automation-health-check.executor';
+import { AutomationHealthCheckScheduleBootstrapService } from './adapters/automation-health-check-schedule-bootstrap.service';
+import { AutomationHealthCheckExecutor } from './adapters/automation-health-check.executor';
+import { TestManagementModule } from './test-management.module';
 
 @Module({
   imports: [SchedulerModule, TestManagementModule],

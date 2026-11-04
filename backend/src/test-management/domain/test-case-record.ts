@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { TestCase } from '../../test-cases/test-case.entity';
+import { TestCase } from './test-case.entity';
 
 export async function loadTestCase(repo: Repository<TestCase>, id: number): Promise<TestCase> {
   const tc = await repo.findOne({

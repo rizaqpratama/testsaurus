@@ -3,11 +3,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CucumberFolder, CucumberScenario, CucumberMigrationState as MigrationStateData } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { CucumberMigrationSkip } from '../../cucumber-import/cucumber-migration-skip.entity';
-import { TestCaseMetadata } from '../../test-cases/test-case-metadata.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
+import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 import { CucumberSourceCatalog } from './cucumber-source-catalog';
 import { ImportedScenarioRow, MAX_FOLDER_SKIP_DEPTH } from './cucumber-source.types';
+import { TestCaseMetadata } from './test-case-metadata.entity';
+import { TestCase } from './test-case.entity';
 
 @Injectable()
 export class CucumberMigrationState {

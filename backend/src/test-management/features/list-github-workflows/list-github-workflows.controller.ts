@@ -17,9 +17,9 @@ import { ListWorkflowsDto } from './list-workflows.dto';
 @ApiTags('Github')
 @Controller('projects/:projectId/github')
 export class ListGithubWorkflowsController {
- private readonly logger = new Logger('GithubController');
- constructor(private readonly operation: ListGithubWorkflowsUseCase) {}
- @Get('workflows')
+  private readonly logger = new Logger('GithubController');
+  constructor(private readonly operation: ListGithubWorkflowsUseCase) { }
+  @Get('workflows')
   @ApiOperation({ operationId: 'GithubController_listWorkflows', summary: undefined })
   @RequireScope(Scope.READ_FOLDERS)
   async listWorkflows(

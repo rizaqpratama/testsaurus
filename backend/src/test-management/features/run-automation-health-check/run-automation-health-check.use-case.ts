@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AUTOMATION_HEALTH_CHECK_ACTOR_SUB, AutomationHealthCheckResult } from '@testsaurus/shared';
-import { AutomationHealthCheckPartialFailureError } from '../../../automation-health-check/automation-health-check.errors';
 import { AUTOMATION_HEALTH_EVIDENCE, AutomationHealthEvidence } from '../../domain/automation-health-evidence';
+import { AutomationHealthCheckPartialFailureError } from '../../public/automation-health-check.errors';
 import { CatalogCasesFacade } from '../../public/catalog-cases.facade';
 
 @Injectable()

@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerService } from '../../scheduler/scheduler.service';
 
 @Injectable()
 export class CoverageReportingScheduleBootstrapService implements OnModuleInit {

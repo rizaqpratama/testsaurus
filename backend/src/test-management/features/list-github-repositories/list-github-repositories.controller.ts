@@ -16,9 +16,9 @@ import { ListGithubRepositoriesUseCase } from './list-github-repositories.use-ca
 @ApiTags('Github')
 @Controller('projects/:projectId/github')
 export class ListGithubRepositoriesController {
- private readonly logger = new Logger('GithubController');
- constructor(private readonly operation: ListGithubRepositoriesUseCase) {}
- @Get('repos')
+  private readonly logger = new Logger('GithubController');
+  constructor(private readonly operation: ListGithubRepositoriesUseCase) { }
+  @Get('repos')
   @ApiOperation({ operationId: 'GithubController_listRepos', summary: undefined })
   @RequireScope(Scope.READ_FOLDERS)
   async listRepos(

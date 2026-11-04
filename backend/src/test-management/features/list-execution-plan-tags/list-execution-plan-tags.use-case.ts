@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { Tag } from '../../../tags/tag.entity';
+import { Tag } from '../../domain/tag.entity';
 
 @Injectable()
 export class ListExecutionPlanTagsUseCase {

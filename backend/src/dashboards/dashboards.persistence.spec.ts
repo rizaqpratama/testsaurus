@@ -4,7 +4,7 @@ import { AuditLog } from '../audit-log/audit-log.entity';
 import { CreateDashboards1761400000000 } from '../database/migrations/1761400000000-CreateDashboards';
 import { User } from '../identity/domain/user.entity';
 import { Scope } from '../identity/public/scopes';
-import { Project } from '../projects/project.entity';
+import { Project } from '../test-management/domain/project.entity';
 import { DashboardAccessPolicy } from './dashboard-access.policy';
 import { Dashboard, DashboardPreference } from './dashboard.entity';
 import { DashboardsService } from './dashboards.service';

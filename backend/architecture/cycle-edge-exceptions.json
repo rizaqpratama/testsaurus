@@ -51,8 +51,8 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/automation-health-check/automation-health-check-schedule-bootstrap.service.ts",
-      "import": "../scheduler/scheduler.service",
+      "from": "src/test-management/adapters/automation-health-check-schedule-bootstrap.service.ts",
+      "import": "../../scheduler/scheduler.service",
       "target": "src/scheduler/scheduler.service.ts",
       "sourceContext": "test-management",
       "targetContext": "platform",
@@ -61,8 +61,8 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/automation-health-check/automation-health-check.executor.ts",
-      "import": "../scheduler/task-executor.interface",
+      "from": "src/test-management/adapters/automation-health-check.executor.ts",
+      "import": "../../scheduler/task-executor.interface",
       "target": "src/scheduler/task-executor.interface.ts",
       "sourceContext": "test-management",
       "targetContext": "platform",
@@ -71,7 +71,7 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/automation-health-check/automation-health-check.module.ts",
+      "from": "src/test-management/automation-health-check.module.ts",
       "import": "../scheduler/scheduler.module",
       "target": "src/scheduler/scheduler.module.ts",
       "sourceContext": "test-management",
@@ -112,8 +112,8 @@
     },
     {
       "from": "src/automation-reporting/automation-reporting.service.ts",
-      "import": "../projects/project.entity",
-      "target": "src/projects/project.entity.ts",
+      "import": "../test-management/domain/project.entity",
+      "target": "src/test-management/domain/project.entity.ts",
       "sourceContext": "test-execution",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-05",
@@ -121,8 +121,8 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/coverage-reporting/coverage-reporting-schedule-bootstrap.service.ts",
-      "import": "../scheduler/scheduler.service",
+      "from": "src/test-management/adapters/coverage-reporting-schedule-bootstrap.service.ts",
+      "import": "../../scheduler/scheduler.service",
       "target": "src/scheduler/scheduler.service.ts",
       "sourceContext": "test-management",
       "targetContext": "platform",
@@ -131,8 +131,8 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/coverage-reporting/coverage-reporting.executor.ts",
-      "import": "../scheduler/task-executor.interface",
+      "from": "src/test-management/adapters/coverage-reporting.executor.ts",
+      "import": "../../scheduler/task-executor.interface",
       "target": "src/scheduler/task-executor.interface.ts",
       "sourceContext": "test-management",
       "targetContext": "platform",
@@ -141,7 +141,7 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/coverage-reporting/coverage-reporting.module.ts",
+      "from": "src/test-management/coverage-reporting.module.ts",
       "import": "../scheduler/scheduler.module",
       "target": "src/scheduler/scheduler.module.ts",
       "sourceContext": "test-management",
@@ -152,8 +152,8 @@
     },
     {
       "from": "src/database/migrations/1761200000000-FlattenScenarioOutlineItems.ts",
-      "import": "../../common/gherkin.utils",
-      "target": "src/common/gherkin.utils.ts",
+      "import": "../../test-management/public/gherkin",
+      "target": "src/test-management/public/gherkin.ts",
       "sourceContext": "platform",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-07",
@@ -172,8 +172,8 @@
     },
     {
       "from": "src/scheduler/schedule-runner.service.ts",
-      "import": "../automation-health-check/automation-health-check.errors",
-      "target": "src/automation-health-check/automation-health-check.errors.ts",
+      "import": "../test-management/public/automation-health-check.errors",
+      "target": "src/test-management/public/automation-health-check.errors.ts",
       "sourceContext": "platform",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-07",
@@ -242,8 +242,8 @@
     },
     {
       "from": "src/test-runs/test-run-item.factory.ts",
-      "import": "../common/gherkin.utils",
-      "target": "src/common/gherkin.utils.ts",
+      "import": "../test-management/public/gherkin",
+      "target": "src/test-management/public/gherkin.ts",
       "sourceContext": "test-execution",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-05",
@@ -322,8 +322,8 @@
     },
     {
       "from": "src/test-runs/test-runs.service.ts",
-      "import": "../common/gherkin.utils",
-      "target": "src/common/gherkin.utils.ts",
+      "import": "../test-management/public/gherkin",
+      "target": "src/test-management/public/gherkin.ts",
       "sourceContext": "test-execution",
       "targetContext": "test-management",
       "ownerIssue": "ARCH-05",

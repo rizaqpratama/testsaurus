@@ -1,16 +1,16 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  JoinColumn,
   ManyToOne,
   OneToMany,
-  JoinColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { TestCase } from '../test-cases/test-case.entity';
+import { Project } from './project.entity';
+import { TestCase } from './test-case.entity';
+import { TestSuite } from './test-suite.entity';
 
 @Entity('folders')
 export class Folder {

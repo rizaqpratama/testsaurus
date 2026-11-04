@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestSuite } from '../../../test-suites/test-suite.entity';
 import { requireSuite } from '../../domain/suite-rules';
+import { TestSuite } from '../../domain/test-suite.entity';
 import { UpdateTestSuiteDto } from './update-test-suite.dto';
 
 @Injectable()

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { TestSuiteWorkflow } from '../../../test-suites/test-suite-workflow.entity';
+import { TestSuiteWorkflow } from '../../domain/test-suite-workflow.entity';
 import { workflowDefinition } from '../../domain/workflow-definition';
 import { CatalogWorkflow } from '../../public/execution-catalog.types';
 

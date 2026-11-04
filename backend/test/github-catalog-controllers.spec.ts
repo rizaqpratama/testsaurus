@@ -34,22 +34,24 @@ describe('GithubController', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      controllers: [ListGithubRepositoriesController,ListGithubWorkflowsController,ListGithubBranchesController,ListGithubTestDataProfilesController],
+      controllers: [ListGithubRepositoriesController, ListGithubWorkflowsController, ListGithubBranchesController, ListGithubTestDataProfilesController],
       providers: [ProjectOwnershipRegistry,
-        { provide: ListGithubRepositoriesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listRepos(projectId, userId) } },
-{ provide: ListGithubWorkflowsUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listWorkflows(projectId, repoName, userId, ref) } },
-{ provide: ListGithubBranchesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listBranches(projectId, repoName, userId) } },
-{ provide: ListGithubTestDataProfilesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listTestDataProfiles(projectId, repoName, userId, ref) } },
+        { provide: ListGithubRepositoriesUseCase, useValue: { execute: ({ projectId, userId, repoName, ref }: any) => service.listRepos(projectId, userId) } },
+        { provide: ListGithubWorkflowsUseCase, useValue: { execute: ({ projectId, userId, repoName, ref }: any) => service.listWorkflows(projectId, repoName, userId, ref) } },
+        { provide: ListGithubBranchesUseCase, useValue: { execute: ({ projectId, userId, repoName, ref }: any) => service.listBranches(projectId, repoName, userId) } },
+        { provide: ListGithubTestDataProfilesUseCase, useValue: { execute: ({ projectId, userId, repoName, ref }: any) => service.listTestDataProfiles(projectId, repoName, userId, ref) } },
         { provide: DataSource, useValue: { getRepository: vi.fn() } },
         { provide: IdentityFacade, useValue: { getUserProjectRoles: vi.fn() } },
         Reflector,
       ],
     }).compile();
 
-    controller = { listRepos: module.get(ListGithubRepositoriesController).listRepos.bind(module.get(ListGithubRepositoriesController)),
-listWorkflows: module.get(ListGithubWorkflowsController).listWorkflows.bind(module.get(ListGithubWorkflowsController)),
-listBranches: module.get(ListGithubBranchesController).listBranches.bind(module.get(ListGithubBranchesController)),
-listTestDataProfiles: module.get(ListGithubTestDataProfilesController).listTestDataProfiles.bind(module.get(ListGithubTestDataProfilesController)) };
+    controller = {
+      listRepos: module.get(ListGithubRepositoriesController).listRepos.bind(module.get(ListGithubRepositoriesController)),
+      listWorkflows: module.get(ListGithubWorkflowsController).listWorkflows.bind(module.get(ListGithubWorkflowsController)),
+      listBranches: module.get(ListGithubBranchesController).listBranches.bind(module.get(ListGithubBranchesController)),
+      listTestDataProfiles: module.get(ListGithubTestDataProfilesController).listTestDataProfiles.bind(module.get(ListGithubTestDataProfilesController))
+    };
   });
 
   afterEach(() => {

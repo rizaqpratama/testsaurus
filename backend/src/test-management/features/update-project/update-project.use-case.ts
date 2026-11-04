@@ -2,8 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Project } from '../../../projects/project.entity';
 import { bumpProjectsGeneration, requireProject, slugify } from '../../domain/project-rules';
+import { Project } from '../../domain/project.entity';
 import { UpdateProjectDto } from './update-project.dto';
 
 @Injectable()

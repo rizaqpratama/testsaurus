@@ -1,6 +1,6 @@
 import { TEST_COVERAGE_CATEGORIES, TEST_COVERAGE_ELIGIBLE_CATEGORIES, type TestCoverageCounts } from '@testsaurus/shared';
 import type { Repository } from 'typeorm';
-import type { TestCase } from '../../test-cases/test-case.entity';
+import type { TestCase } from './test-case.entity';
 
 /** Shared source population for live overview statistics and daily snapshots. */
 export function eligibleCoverageQuery(repo: Repository<TestCase>, projectId: number) {

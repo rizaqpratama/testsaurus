@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { TestSuite } from '../../../test-suites/test-suite.entity';
+import { TestSuite } from '../../domain/test-suite.entity';
 import { CatalogSuite, SuiteSelection } from '../../public/execution-catalog.types';
 
 @Injectable()

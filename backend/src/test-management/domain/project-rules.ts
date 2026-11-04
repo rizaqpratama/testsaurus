@@ -1,7 +1,7 @@
 import { Cache } from '@nestjs/cache-manager';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { Project } from '../../projects/project.entity';
+import { Project } from './project.entity';
 
 export async function requireProject(repo: Repository<Project>, id: number): Promise<Project> {
   const project = await repo.findOne({ where: { id } });

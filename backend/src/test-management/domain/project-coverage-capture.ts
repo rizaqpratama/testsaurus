@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { TEST_COVERAGE_DEFINITION_VERSION } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { ProjectTestCoverageSnapshot as Snapshot } from '../../coverage-reporting/project-test-coverage-snapshot.entity';
-import { Project } from '../../projects/project.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
 import { eligibleCoverageQuery, summarizeCoverage } from './coverage-summary';
+import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
+import { Project } from './project.entity';
+import { TestCase } from './test-case.entity';
 
 @Injectable()
 export class ProjectCoverageCapture {

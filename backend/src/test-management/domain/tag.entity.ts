@@ -1,13 +1,13 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
-  ManyToOne,
-  ManyToMany,
+  Entity,
   JoinColumn,
+  ManyToMany,
+  ManyToOne,
+  PrimaryGeneratedColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { TestCase } from '../test-cases/test-case.entity';
+import { Project } from './project.entity';
+import { TestCase } from './test-case.entity';
 
 @Entity('tags')
 export class Tag {

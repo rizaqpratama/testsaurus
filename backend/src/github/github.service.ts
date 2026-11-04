@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 @Injectable()
 export class GithubService {
-headers(token: string): Record<string, string> {
+  headers(token: string): Record<string, string> {
     return {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -10,13 +10,13 @@ headers(token: string): Record<string, string> {
     };
   }
 
-private async ghFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
+  private async ghFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
     const res = await fetch(url, { ...init, headers: { ...this.headers(token), ...(init?.headers ?? {}) } });
     if (res.ok) return res;
     return this.mapGithubError(res);
   }
 
-async getWorkflowRun(
+  async getWorkflowRun(
     owner: string,
     repoName: string,
     token: string,
@@ -30,7 +30,7 @@ async getWorkflowRun(
     return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
   }
 
-async getWorkflowRunAttempt(
+  async getWorkflowRunAttempt(
     owner: string,
     repoName: string,
     token: string,
@@ -49,7 +49,7 @@ async getWorkflowRunAttempt(
     return { runStartedAt };
   }
 
-async cancelWorkflowRun(
+  async cancelWorkflowRun(
     owner: string,
     repoName: string,
     token: string,
@@ -68,7 +68,7 @@ async cancelWorkflowRun(
     throw new BadRequestException(`GitHub workflow cancellation failed: ${errorText || res.statusText}`);
   }
 
-async rerunFailedJobs(
+  async rerunFailedJobs(
     owner: string,
     repoName: string,
     token: string,
@@ -84,7 +84,7 @@ async rerunFailedJobs(
     }
   }
 
-private async mapGithubError(res: Response): Promise<never> {
+  private async mapGithubError(res: Response): Promise<never> {
     const body = await res.text();
     if (res.status === 401 || res.status === 403) {
       if (/rate limit/i.test(body)) {

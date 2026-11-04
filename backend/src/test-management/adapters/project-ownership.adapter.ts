@@ -1,9 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ProjectOwnershipRegistry, ProjectResourceReference } from '../../identity/public/project-ownership.registry';
-import { Folder } from '../../folders/folder.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
-import { Tag } from '../../tags/tag.entity';
+import { Folder } from '../domain/folder.entity';
+import { Tag } from '../domain/tag.entity';
+import { TestCase } from '../domain/test-case.entity';
 
 @Injectable()
 export class CatalogProjectOwnershipAdapter implements OnModuleInit {

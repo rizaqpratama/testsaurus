@@ -13,9 +13,9 @@
 
 import type { TestCaseMatch, TestCaseMatchField } from '@testsaurus/shared';
 import {
-  TEST_CASE_STATUSES,
-  TEST_CASE_PRIORITIES,
   TEST_CASE_AUTOMATION_COVERAGES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_STATUSES,
 } from '@testsaurus/shared';
 
 export type MatchField = TestCaseMatchField;

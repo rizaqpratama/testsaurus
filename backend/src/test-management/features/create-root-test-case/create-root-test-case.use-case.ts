@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { CatalogCaseActor as AuditActor } from '../../public/catalog-cases.types';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { TestCaseCreation } from '../../domain/test-case-creation';
+import { TestCase } from '../../domain/test-case.entity';
+import { CatalogCaseActor as AuditActor } from '../../public/catalog-cases.types';
 import { CreateTestCaseDto } from './create-test-case.dto';
 
 @Injectable()

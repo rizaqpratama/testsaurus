@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Folder } from '../../../folders/folder.entity';
+import { Folder } from '../../domain/folder.entity';
 
 
 @Injectable()

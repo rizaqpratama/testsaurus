@@ -17,9 +17,9 @@ import { ListGithubBranchesUseCase } from './list-github-branches.use-case';
 @ApiTags('Github')
 @Controller('projects/:projectId/github')
 export class ListGithubBranchesController {
- private readonly logger = new Logger('GithubController');
- constructor(private readonly operation: ListGithubBranchesUseCase) {}
- @Get('branches')
+  private readonly logger = new Logger('GithubController');
+  constructor(private readonly operation: ListGithubBranchesUseCase) { }
+  @Get('branches')
   @ApiOperation({ operationId: 'GithubController_listBranches', summary: undefined })
   @RequireScope(Scope.READ_FOLDERS)
   async listBranches(

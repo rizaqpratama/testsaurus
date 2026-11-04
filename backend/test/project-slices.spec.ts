@@ -13,15 +13,15 @@ import { ListProjectsUseCase } from '../src/test-management/features/list-projec
 import { UpdateProjectUseCase } from '../src/test-management/features/update-project/update-project.use-case';
 import { ProjectExecutionOverviewRegistry } from '../src/test-management/public/project-execution-overview.registry';
 
-import { Folder } from '../src/folders/folder.entity';
 import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
-import { Project } from '../src/projects/project.entity';
-import { Tag } from '../src/tags/tag.entity';
-import { TestCase } from '../src/test-cases/test-case.entity';
+import { Folder } from '../src/test-management/domain/folder.entity';
+import { Project } from '../src/test-management/domain/project.entity';
+import { Tag } from '../src/test-management/domain/tag.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
+import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
 import { TestRunItem } from '../src/test-runs/test-run-item.entity';
 import { TestRun } from '../src/test-runs/test-run.entity';
-import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 

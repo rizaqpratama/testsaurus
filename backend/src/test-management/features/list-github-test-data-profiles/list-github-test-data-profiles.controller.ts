@@ -18,9 +18,9 @@ import { ListTestDataProfilesDto } from './list-test-data-profiles.dto';
 @ApiTags('Github')
 @Controller('projects/:projectId/github')
 export class ListGithubTestDataProfilesController {
- private readonly logger = new Logger('GithubController');
- constructor(private readonly operation: ListGithubTestDataProfilesUseCase) {}
- @Get('test-data-profiles')
+  private readonly logger = new Logger('GithubController');
+  constructor(private readonly operation: ListGithubTestDataProfilesUseCase) { }
+  @Get('test-data-profiles')
   @ApiOperation({ operationId: 'GithubController_listTestDataProfiles', summary: undefined })
   @RequireScope(Scope.READ_FOLDERS)
   async listTestDataProfiles(

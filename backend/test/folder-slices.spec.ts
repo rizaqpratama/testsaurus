@@ -4,9 +4,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditLogService } from '../src/audit-log/audit-log.service';
-import { Folder } from '../src/folders/folder.entity';
-import { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
-import { TestCase } from '../src/test-cases/test-case.entity';
+import { Folder } from '../src/test-management/domain/folder.entity';
+import { TestCaseMetadata } from '../src/test-management/domain/test-case-metadata.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
+import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { CountFolderTestCasesUseCase } from '../src/test-management/features/count-folder-test-cases/count-folder-test-cases.use-case';
 import { CreateFolderUseCase } from '../src/test-management/features/create-folder/create-folder.use-case';
 import { DeleteFolderUseCase } from '../src/test-management/features/delete-folder/delete-folder.use-case';
@@ -14,7 +15,6 @@ import { GetFolderUseCase } from '../src/test-management/features/get-folder/get
 import { ListFoldersUseCase } from '../src/test-management/features/list-folders/list-folders.use-case';
 import { ResolveFolderUseCase } from '../src/test-management/features/resolve-folder/resolve-folder.use-case';
 import { UpdateFolderUseCase } from '../src/test-management/features/update-folder/update-folder.use-case';
-import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 describe('Catalog folder slices', () => {
   let service: any;

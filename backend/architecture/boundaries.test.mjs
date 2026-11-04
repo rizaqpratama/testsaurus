@@ -89,23 +89,23 @@ test('rejects import assignments, resolves TypeScript .js substitutions, and blo
   assert.match(jsExtension[0]?.message ?? '', /Cross-context imports must use/);
 
   const publicReexport = lint(
-    "export { Project } from '../../projects/project.entity';",
+    "export { Project } from '../../test-management/domain/project.entity';",
     'test-management/public/index.ts',
   );
   assert.match(publicReexport[0]?.message ?? '', /Public contracts cannot re-export context internals/);
   const facadeImport = lint(
-    "import { Project } from '../../projects/project.entity'; export interface ProjectContract { id: string; }",
+    "import { Project } from '../../test-management/domain/project.entity'; export interface ProjectContract { id: string; }",
     'test-management/public/index.ts',
   );
   assert.equal(facadeImport.length, 0);
   for (const code of [
-    "import { Project } from '../../projects/project.entity'; export { Project };",
-    "import { Project as InternalProject } from '../../projects/project.entity'; export { InternalProject as Project };",
-    "export { Project }; import { Project } from '../../projects/project.entity';",
-    "import { Project } from '../../projects/project.entity'; export default Project;",
-    "import Projects = require('../../projects/project.entity'); export { Projects };",
-    "export import Projects = require('../../projects/project.entity');",
-    "import { Project } from '../../projects/project.entity'; export = Project;",
+    "import { Project } from '../../test-management/domain/project.entity'; export { Project };",
+    "import { Project as InternalProject } from '../../test-management/domain/project.entity'; export { InternalProject as Project };",
+    "export { Project }; import { Project } from '../../test-management/domain/project.entity';",
+    "import { Project } from '../../test-management/domain/project.entity'; export default Project;",
+    "import Projects = require('../../test-management/domain/project.entity'); export { Projects };",
+    "export import Projects = require('../../test-management/domain/project.entity');",
+    "import { Project } from '../../test-management/domain/project.entity'; export = Project;",
   ]) {
     const localReexport = lint(code, 'test-management/public/index.ts');
     assert.ok(localReexport.some(({ message }) => /Public contracts cannot re-export context internals/.test(message)), code);
@@ -154,14 +154,14 @@ test('allows explicit Nest module composition and rejects business imports from 
 
 test('allows an exact legacy baseline exception and rejects a new legacy cross-owner import', () => {
   const baseline = lint(
-    "import { Project } from '../projects/project.entity';",
+    "import { Project } from '../test-management/domain/project.entity';",
     'ai-chat/ai-chat-session.entity.ts',
   );
   assert.equal(baseline.length, 0);
 
   const newImport = lint(
     "import { User } from '../identity/domain/user.entity';",
-    'test-cases/new-operation.ts',
+    'automation-health-check/new-operation.ts',
   );
   assert.match(newImport[0]?.message ?? '', /exact temporary exception/);
 
@@ -262,7 +262,7 @@ test('cycle scanner includes TypeScript import assignments and resolves .js subs
 
 
 test('rejects a new file edge even when the context cycle is already accepted', () => {
-  const first = { from: 'src/users/old.ts', import: '../projects/project.entity', target: 'src/projects/project.entity.ts', sourceContext: 'identity', targetContext: 'test-management' };
+  const first = { from: 'src/users/old.ts', import: '../test-management/domain/project.entity', target: 'src/test-management/domain/project.entity.ts', sourceContext: 'identity', targetContext: 'test-management' };
   const reverse = { from: 'src/projects/old.ts', import: '../identity/domain/user.entity', target: 'src/users/user.entity.ts', sourceContext: 'test-management', targetContext: 'identity' };
   const added = { ...first, from: 'src/users/new.ts' };
   assert.deepEqual(findUnbaselinedEdges([first, reverse], [first, reverse]), []);
@@ -280,10 +280,10 @@ test('public contracts reject entity types nested in exported signatures', () =>
     'export class Facade { get(): Project { throw new Error(); } }',
     'export interface Contract extends Project {}',
   ]) {
-    const messages = lint("import { Project } from '../../projects/project.entity'; " + declaration, 'test-management/public/catalog.ts');
+    const messages = lint("import { Project } from '../../test-management/domain/project.entity'; " + declaration, 'test-management/public/catalog.ts');
     assert.ok(messages.some(({ message }) => /signatures cannot expose/.test(message)), declaration);
   }
-  assert.deepEqual(lint("import { Project } from '../../projects/project.entity'; export class Facade { private get(): Project { throw new Error(); } getPublic(): { id: number } { return { id: 1 }; } }", 'test-management/public/catalog.ts'), []);
+  assert.deepEqual(lint("import { Project } from '../../test-management/domain/project.entity'; export class Facade { private get(): Project { throw new Error(); } getPublic(): { id: number } { return { id: 1 }; } }", 'test-management/public/catalog.ts'), []);
 });
 
 
@@ -300,7 +300,7 @@ test('new business consumers can access only the public Platform surface', () =>
 });
 
 test('public capabilities must annotate return values instead of inferring internal entities', () => {
-  const code = "import { Project } from '../../projects/project.entity'; export class Catalog { get() { return new Project(); } }";
+  const code = "import { Project } from '../../test-management/domain/project.entity'; export class Catalog { get() { return new Project(); } }";
   assert.ok(lint(code, 'test-management/public/catalog.ts').some(({ message }) => /explicit return types/.test(message)));
 });
 
@@ -316,7 +316,7 @@ test('migrated context cycles cannot use the legacy cycle baseline', () => {
 
 test('an exact TypeORM metadata exception cannot authorize a repository lookup', () => {
   const importer = 'ai-chat/ai-chat-session.entity.ts';
-  const specifier = '../projects/project.entity';
+  const specifier = '../test-management/domain/project.entity';
   assert.deepEqual(lint(`import { Project } from '${specifier}'; class Session { @ManyToOne(() => Project) project: Project; }`, importer), []);
   assert.ok(lint(`import { Project } from '${specifier}'; const repo = dataSource.getRepository(Project);`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
   assert.ok(lint(`const entity = require('${specifier}');`, importer).some(({ message }) => /only to static entity imports/.test(message)));
@@ -330,6 +330,14 @@ test('new source roots cannot bypass ownership and the execution report owner is
   assert.equal(isKnownSourcePath(path.join(sourceRoot, 'review/review.service.ts')), true);
 });
 
+test('completed Identity and catalog migrations cannot reopen retired source roots', () => {
+  for (const area of ['users', 'roles', 'projects', 'folders', 'test-cases', 'test-suites', 'tags', 'cucumber-import', 'coverage-reporting', 'project-job-plans']) {
+    assert.equal(isKnownSourcePath(path.join(sourceRoot, area, 'new-operation.ts')), false);
+    assert.ok(lint('export const operation = 1;', `${area}/new-operation.ts`).some(({ message }) => /ownership must be assigned/.test(message)));
+  }
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'common/gherkin.utils.ts')), false);
+});
+
 test('exception baseline rejects duplicates, empty rationale and metadata exemptions in business use cases', () => {
   const valid = { from: 'src/legacy/owner.ts', import: '../identity/domain/user.entity', reason: 'Legacy coupling', ownerIssue: 'ARCH-03', removalCondition: 'Remove on migration' };
   assert.deepEqual(validateExceptionBaseline([valid]), [valid]);
@@ -341,7 +349,7 @@ test('exception baseline rejects duplicates, empty rationale and metadata exempt
 
 
 test('local aliases cannot hide internal types in public capability signatures', () => {
-  const code = "import { Project } from '../../projects/project.entity'; type Hidden = Promise<Project[]>; export interface Contract { get(): Hidden; }";
+  const code = "import { Project } from '../../test-management/domain/project.entity'; type Hidden = Promise<Project[]>; export interface Contract { get(): Hidden; }";
   assert.ok(lint(code, 'test-management/public/catalog.ts').some(({ message }) => /signatures cannot expose/.test(message)));
   assert.ok(lint('export const lookup = () => 1;', 'identity/public/lookup.ts').some(({ message }) => /explicit return types/.test(message)));
   assert.deepEqual(lint('export const lookup = (): number => 1;', 'identity/public/lookup.ts'), []);
@@ -359,7 +367,7 @@ test('public contracts do not export persistence or SDK implementations', () => 
 test('named unresolved ownership gates do not allow arbitrary new coupling', () => {
   const incoming = lint("import { ReviewService } from '../../../review/review.service';", 'identity/features/create-user/create-user.use-case.ts');
   assert.ok(incoming.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
-  const outgoing = lint("import { Project } from '../projects/project.entity';", 'review/new-operation.ts');
+  const outgoing = lint("import { Project } from '../test-management/domain/project.entity';", 'review/new-operation.ts');
   assert.ok(outgoing.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
   assert.deepEqual(lint("import { IdentityFacade } from '../identity/public/identity.facade';", 'review/new-operation.ts'), []);
 });

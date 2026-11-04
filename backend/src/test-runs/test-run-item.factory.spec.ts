@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+import type { TestCase } from '../test-management/domain/test-case.entity';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
-import type { TestCase } from '../test-cases/test-case.entity';
 import type { TestRunSnapshot } from './test-run-snapshot.entity';
 
 function build(content: string) {

@@ -5,17 +5,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
-import { Dashboard, DashboardPreference } from './dashboard.entity';
+import { DataSource, EntityManager } from 'typeorm';
+import { AuditLog } from '../audit-log/audit-log.entity';
+import { Project } from '../test-management/domain/project.entity';
 import {
   DashboardAccess,
   DashboardAccessPolicy,
 } from './dashboard-access.policy';
+import { Dashboard, DashboardPreference } from './dashboard.entity';
 import { WidgetRegistry } from './widget.registry';
-import { Project } from '../projects/project.entity';
-import { AuditLog } from '../audit-log/audit-log.entity';
-import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 @Injectable()
 export class DashboardsService {
   constructor(

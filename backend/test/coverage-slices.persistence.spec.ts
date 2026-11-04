@@ -1,10 +1,10 @@
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm';
-import { ProjectTestCoverageSnapshot as Snapshot } from '../src/coverage-reporting/project-test-coverage-snapshot.entity';
 import { CreateTestCoverageSnapshots1761500000000 } from '../src/database/migrations/1761500000000-CreateTestCoverageSnapshots';
 import { VersionCoverageSnapshots1793200000000 } from '../src/database/migrations/1793200000000-VersionCoverageSnapshots';
-import { Project } from '../src/projects/project.entity';
-import { TestCase } from '../src/test-cases/test-case.entity';
 import { summarizeCoverage } from '../src/test-management/domain/coverage-summary';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../src/test-management/domain/project-test-coverage-snapshot.entity';
+import { Project } from '../src/test-management/domain/project.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
 import { coverageHistoryFixture, coverageSliceFixture } from './fixtures/coverage-slices.fixture';
 
 /** Disposable PostgreSQL fixture only; run separately from other dashboard persistence suites. */

@@ -1,10 +1,10 @@
+import type { ExecutionStatus } from '@testsaurus/shared';
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import {
   expandScenarioOutline,
   extractRawContent,
   ScenarioOutlineExpansionError,
-} from '../../common/gherkin.utils';
-import type { ExecutionStatus } from '@testsaurus/shared';
+} from '../../test-management/public/gherkin';
 
 type LegacyItem = {
   id: number;

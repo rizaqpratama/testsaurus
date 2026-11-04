@@ -1,16 +1,16 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
 import type { AutomationFailureRate } from '@testsaurus/shared';
+import { DataSource, In, Repository } from 'typeorm';
 import { AuditLogService, type AuditActor } from '../audit-log/audit-log.service';
-import { Project } from '../projects/project.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { Project } from '../test-management/domain/project.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { ProjectDashboardAutomationTestRun } from './project-dashboard-automation-test-run.entity';
+import { TestRun } from '../test-runs/test-run.entity';
 import { ProjectAutomationFailureRateSnapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from './project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings } from './project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun } from './project-dashboard-automation-test-run.entity';
 
 const LOOKBACK_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_CLEAN_RESULTS_PER_RUN = 30;

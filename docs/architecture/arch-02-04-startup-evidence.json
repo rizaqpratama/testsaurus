@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-04T08:55:03.190Z",
+  "validatedAt": "2026-11-04T09:00:38.753Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -444,14 +444,14 @@
     ],
     "freshStartupWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
+      "[ParentChatGraphService] Parent graph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
     ],
     "restartWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
     ]
   },
   "candidate": {
-    "ref": "56c552f34b0e9130e09a729429a5bd845c698878",
+    "ref": "aa9929d79ce0e50b9851d9f6be61ecf68243aed7",
     "fullStartup": true,
     "restart": true,
     "checks": [
@@ -883,7 +883,7 @@
     ],
     "freshStartupWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"checkpoint_migrations_pkey\" — falling back to in-memory"
+      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
     ],
     "restartWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"

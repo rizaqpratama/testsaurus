@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { Project } from '../../../projects/project.entity';
+import { Project } from '../../domain/project.entity';
 import { ProjectDispatchConfiguration } from '../../public/execution-catalog.types';
 
 @Injectable()

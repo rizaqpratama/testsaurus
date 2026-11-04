@@ -2,12 +2,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DataSource } from 'typeorm';
 import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/database/database.config';
-import type { Folder } from '../src/folders/folder.entity';
 import type { TypeOrmTransactionScopes } from '../src/platform/database/typeorm-transaction-scopes';
-import type { Project } from '../src/projects/project.entity';
-import type { Tag } from '../src/tags/tag.entity';
-import type { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
-import type { TestCase } from '../src/test-cases/test-case.entity';
+import type { Folder } from '../src/test-management/domain/folder.entity';
+import type { Project } from '../src/test-management/domain/project.entity';
+import type { Tag } from '../src/test-management/domain/tag.entity';
+import type { TestCaseMetadata } from '../src/test-management/domain/test-case-metadata.entity';
+import type { TestCase } from '../src/test-management/domain/test-case.entity';
+import type { TestSuiteWorkflow } from '../src/test-management/domain/test-suite-workflow.entity';
+import type { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import type { CreateSuiteWorkflowUseCase } from '../src/test-management/features/create-suite-workflow/create-suite-workflow.use-case';
 import type { DeleteTestSuiteUseCase } from '../src/test-management/features/delete-test-suite/delete-test-suite.use-case';
 import type { GetExecutionCaseContentsUseCase } from '../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
@@ -21,8 +23,6 @@ import type { ResolveSuiteWorkflowUseCase } from '../src/test-management/feature
 import type { ResolveTestSuiteUseCase } from '../src/test-management/features/resolve-test-suite/resolve-test-suite.use-case';
 import type { UpdateSuiteWorkflowUseCase } from '../src/test-management/features/update-suite-workflow/update-suite-workflow.use-case';
 import type { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
-import type { TestSuiteWorkflow } from '../src/test-suites/test-suite-workflow.entity';
-import type { TestSuite } from '../src/test-suites/test-suite.entity';
 
 // Only the disposable migration harness supplies this URL (a separate empty database).
 const url = process.env.MIGRATION_CATALOG_DATABASE_URL;
@@ -63,7 +63,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
 
   beforeAll(async () => {
     production = {
-      TestCaseMetadata: load('test-cases/test-case-metadata.entity').TestCaseMetadata,
+      TestCaseMetadata: load('test-management/domain/test-case-metadata.entity').TestCaseMetadata,
       GetProjectLabelUseCase: load('test-management/features/get-project-label/get-project-label.use-case').GetProjectLabelUseCase,
       GetExecutionDefinitionsUseCase: load('test-management/features/get-execution-definitions/get-execution-definitions.use-case').GetExecutionDefinitionsUseCase,
       GetExecutionCaseContentsUseCase: load('test-management/features/get-execution-case-contents/get-execution-case-contents.use-case').GetExecutionCaseContentsUseCase,
@@ -77,12 +77,12 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       DATABASE_MIGRATIONS: load('database/database.config').DATABASE_MIGRATIONS,
       TypeOrmTransactionScopes: load('platform/database/typeorm-transaction-scopes').TypeOrmTransactionScopes,
       ExecutionCatalogFacade: load('test-management/public/execution-catalog.facade').ExecutionCatalogFacade,
-      Project: load('projects/project.entity').Project,
-      Folder: load('folders/folder.entity').Folder,
-      Tag: load('tags/tag.entity').Tag,
-      TestCase: load('test-cases/test-case.entity').TestCase,
-      TestSuite: load('test-suites/test-suite.entity').TestSuite,
-      TestSuiteWorkflow: load('test-suites/test-suite-workflow.entity').TestSuiteWorkflow,
+      Project: load('test-management/domain/project.entity').Project,
+      Folder: load('test-management/domain/folder.entity').Folder,
+      Tag: load('test-management/domain/tag.entity').Tag,
+      TestCase: load('test-management/domain/test-case.entity').TestCase,
+      TestSuite: load('test-management/domain/test-suite.entity').TestSuite,
+      TestSuiteWorkflow: load('test-management/domain/test-suite-workflow.entity').TestSuiteWorkflow,
       CreateSuiteWorkflowUseCase: load('test-management/features/create-suite-workflow/create-suite-workflow.use-case').CreateSuiteWorkflowUseCase,
       UpdateSuiteWorkflowUseCase: load('test-management/features/update-suite-workflow/update-suite-workflow.use-case').UpdateSuiteWorkflowUseCase,
       DeleteTestSuiteUseCase: load('test-management/features/delete-test-suite/delete-test-suite.use-case').DeleteTestSuiteUseCase,
@@ -287,8 +287,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     // Pre-existing release defect: InitialSchema creates the singular table, while
     // the production entity targets the plural name. This disposable fixture repairs
     // only its own table so we can verify behavior without changing release schema.
-    expect(await source.query("SELECT to_regclass('cucumber_migration_skips') AS name")).toEqual([{ name: null }]);
-    await source.query('ALTER TABLE "cucumber_migration_skip" RENAME TO "cucumber_migration_skips"');
+    const [skipTable] = await source.query("SELECT to_regclass('cucumber_migration_skips') AS name");
+    if (!skipTable.name) await source.query('ALTER TABLE "cucumber_migration_skip" RENAME TO "cucumber_migration_skips"');
     const domain = (slug: string, name: string) => load(`test-management/domain/${slug}`)[name];
     const cache = { get: vi.fn().mockResolvedValue(undefined), set: vi.fn(), del: vi.fn() };
     const remote = { fetch: vi.fn().mockResolvedValue({ data: [] }) };
@@ -296,7 +296,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     const Text = domain('cucumber-scenario-text', 'CucumberScenarioText');
     const State = domain('cucumber-migration-state', 'CucumberMigrationState');
     const Destination = domain('cucumber-destination', 'CucumberDestination');
-    const skipRepo = source.getRepository(load('cucumber-import/cucumber-migration-skip.entity').CucumberMigrationSkip);
+    const skipRepo = source.getRepository(load('test-management/domain/cucumber-migration-skip.entity').CucumberMigrationSkip);
     const sourceCatalog = new SourceCatalog(cache, remote, new Text());
     const state = new State(skipRepo, source.getRepository(production.TestCaseMetadata), cache, sourceCatalog);
     const destination = new Destination(source.getRepository(production.Folder), source.getRepository(production.TestSuite));

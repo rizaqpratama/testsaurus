@@ -3,10 +3,10 @@ import { BadRequestException, Inject, Injectable, NotFoundException, Optional } 
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
-import { Folder } from '../../../folders/folder.entity';
-import { Project } from '../../../projects/project.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { Folder } from '../../domain/folder.entity';
+import { Project } from '../../domain/project.entity';
 import { bumpTestCaseGeneration } from '../../domain/test-case-cache';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class ReorderFolderTestCasesUseCase {

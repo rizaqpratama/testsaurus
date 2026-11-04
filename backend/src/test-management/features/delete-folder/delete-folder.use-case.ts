@@ -3,10 +3,10 @@ import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
-import { Folder } from '../../../folders/folder.entity';
-import { TestCaseMetadata } from '../../../test-cases/test-case-metadata.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { snapshotFolder } from '../../domain/folder-snapshot';
+import { Folder } from '../../domain/folder.entity';
+import { TestCaseMetadata } from '../../domain/test-case-metadata.entity';
+import { TestCase } from '../../domain/test-case.entity';
 
 
 @Injectable()

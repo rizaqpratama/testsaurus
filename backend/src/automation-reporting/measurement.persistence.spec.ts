@@ -1,5 +1,5 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { Project } from '../projects/project.entity';
+import { Project } from '../test-management/domain/project.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { AutomationReportingService } from './automation-reporting.service';
 import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';

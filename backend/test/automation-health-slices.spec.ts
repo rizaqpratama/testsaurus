@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTOMATION_HEALTH_CHECK_ACTOR_SUB } from '../src/automation-health-check/automation-health-check.constants';
-import { AutomationHealthCheckPartialFailureError } from '../src/automation-health-check/automation-health-check.errors';
+import { AUTOMATION_HEALTH_CHECK_ACTOR_SUB } from '../src/test-management/domain/automation-health-check.constants';
+import { AutomationHealthCheckPartialFailureError } from '../src/test-management/public/automation-health-check.errors';
 import { automationHealthFixture } from './fixtures/automation-health.fixture';
 
 describe('AutomationHealthCheckService', () => {

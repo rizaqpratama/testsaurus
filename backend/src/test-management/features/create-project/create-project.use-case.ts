@@ -2,9 +2,9 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Project } from '../../../projects/project.entity';
-import { TestSuite } from '../../../test-suites/test-suite.entity';
 import { bumpProjectsGeneration, slugify } from '../../domain/project-rules';
+import { Project } from '../../domain/project.entity';
+import { TestSuite } from '../../domain/test-suite.entity';
 import { CreateProjectDto } from './create-project.dto';
 
 @Injectable()

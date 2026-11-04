@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { getTestCaseGherkinValidationMessage } from '../../../common/gherkin.utils';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { getTestCaseGherkinValidationMessage } from '../../domain/gherkin';
 import { loadTestCase } from '../../domain/test-case-record';
 import { TestCaseSearch } from '../../domain/test-case-search';
+import { TestCase } from '../../domain/test-case.entity';
 import { GherkinIssuesQueryDto } from './gherkin-issues-query.dto';
 
 export interface TestCaseGherkinIssue {

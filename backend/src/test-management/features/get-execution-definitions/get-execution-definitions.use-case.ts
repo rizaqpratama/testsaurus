@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { EXECUTION_SNAPSHOT_RELATIONS, executionDefinition } from '../../domain/execution-definition';
+import { TestCase } from '../../domain/test-case.entity';
 import { ExecutionTestDefinition } from '../../public/execution-catalog.types';
 
 @Injectable()

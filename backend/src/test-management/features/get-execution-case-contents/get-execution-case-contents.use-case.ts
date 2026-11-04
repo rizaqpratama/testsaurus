@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class GetExecutionCaseContentsUseCase {

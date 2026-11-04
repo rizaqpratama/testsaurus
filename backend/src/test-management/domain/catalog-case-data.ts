@@ -1,6 +1,6 @@
 import { Folder as ApiFolder, TestCase as ApiTestCase, TestCaseMatch } from '@testsaurus/shared';
-import { Folder } from '../../folders/folder.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
+import { Folder } from './folder.entity';
+import { TestCase } from './test-case.entity';
 
 function folderData(row: Folder): ApiFolder {
   return { id: row.id, name: row.name, description: row.description, background: row.background,

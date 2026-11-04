@@ -3,9 +3,9 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { invalidateTestCaseCaches } from '../../domain/test-case-cache';
 import { loadTestCase, snapshotTestCase } from '../../domain/test-case-record';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class DeleteTestCaseUseCase {

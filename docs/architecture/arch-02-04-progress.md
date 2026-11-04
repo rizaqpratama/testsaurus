@@ -349,3 +349,32 @@ checks retain the previous credential, API-error, branch/ref and profile asserti
 The clean 56c552f checkpoint passed all configured startup/restart checks, exact
 237 routes / 158 OpenAPI paths, schema/migrations, real auth and storage roundtrips,
 and the restored seven scheduler task types. Repeat after the new commit.
+
+## Catalog ownership consolidation checkpoint
+
+Catalog entities (projects, folders, cases/metadata, suites/workflows, tags, Cucumber
+skip state and coverage snapshots) and SQL search helpers now reside in Management's
+domain. An AST comparison confirms all 11 moved files retain identical declarations
+and decorators, excluding import paths. Exact metadata/legacy exceptions transfer
+with those paths; they are not broadened to authorize new repository access.
+
+Catalog Gherkin rules now live in its domain. Execution, dashboard and historical
+migration consumers use a public plain-data language contract; the error class has
+one public identity shared with the implementation, preserving instanceof handling.
+Coverage and health scheduler modules, executors and bootstrap adapters now reside
+in Management; root composition still loads both explicitly. The only remaining
+legacy health files are the documented joined evidence adapter/SQL island.
+Removed two unreferenced legacy GitHub-connect DTOs; no route uses them.
+
+Retired Identity/catalog flat source roots and the former common Gherkin helper now
+reject new files in architecture validation. The existing historical ownership map
+remains for interpreting inventories. Frontend/backend Scope comparison confirms
+all backend names/values exactly match release; backend-only AI_CHAT is pre-existing.
+
+The backend build, typecheck and all 15 PostgreSQL suites pass (117 tests), including
+relocated production metadata and scheduler/health behavior. The independently
+migrated context graph remains acyclic; seven documented legacy cycles remain.
+See arch-02-04-known-gaps.md for precise dependent-work and Cucumber schema limits.
+The committed aa9929d checkpoint passed clean configured startup/restart, exact
+routes/OpenAPI, all task registrations/schedules and auth/storage/database checks.
+A final committed comparison will verify the consolidated paths and composition.

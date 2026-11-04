@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CucumberMigrationSkip } from '../../../cucumber-import/cucumber-migration-skip.entity';
+import { CucumberMigrationSkip } from '../../domain/cucumber-migration-skip.entity';
 import { CucumberMigrationState } from '../../domain/cucumber-migration-state';
 import { AuditActor } from '../../domain/cucumber-source.types';
 

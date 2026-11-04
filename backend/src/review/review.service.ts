@@ -3,7 +3,7 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
 import type { AuditActor } from '../audit-log/audit-log.service';
-import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
+import { buildTestCaseFilterPredicates } from '../test-management/domain/test-case-search.sql';
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { ReviewQueryDto } from './dto/review-query.dto';
 import { AUTOMATED_REVIEW_MEMBERSHIP, MANUAL_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';

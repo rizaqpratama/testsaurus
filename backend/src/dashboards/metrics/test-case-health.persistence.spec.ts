@@ -1,7 +1,7 @@
 import { DataSource, EntitySchema } from 'typeorm';
 import { vi } from 'vitest';
 import { IndexTestCaseHealthEvidence1761600000000 } from '../../database/migrations/1761600000000-IndexTestCaseHealthEvidence';
-import { TestCase } from '../../test-cases/test-case.entity';
+import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestCaseHealthService } from './test-case-health.service';
 
 /** Dedicated disposable PostgreSQL fixture on 35441; never run against application data. */

@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ProjectStats } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { Folder } from '../../../folders/folder.entity';
-import { Project } from '../../../projects/project.entity';
-import { Tag } from '../../../tags/tag.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { eligibleCoverageQuery, summarizeCoverage } from '../../domain/coverage-summary';
+import { Folder } from '../../domain/folder.entity';
 import { requireProject } from '../../domain/project-rules';
+import { Project } from '../../domain/project.entity';
+import { Tag } from '../../domain/tag.entity';
+import { TestCase } from '../../domain/test-case.entity';
 import { ProjectExecutionOverviewRegistry } from '../../public/project-execution-overview.registry';
 
 

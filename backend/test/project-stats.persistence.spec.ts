@@ -1,17 +1,17 @@
 import { ProjectStats } from '@testsaurus/shared';
 import { DataSource, EntitySchema } from 'typeorm';
-import { ProjectTestCoverageSnapshot as Snapshot } from '../src/coverage-reporting/project-test-coverage-snapshot.entity';
-import { Folder } from '../src/folders/folder.entity';
-import { Project } from '../src/projects/project.entity';
-import { Tag } from '../src/tags/tag.entity';
-import { TestCase } from '../src/test-cases/test-case.entity';
 import { GetProjectExecutionOverviewUseCase } from '../src/test-execution/features/get-project-execution-overview/get-project-execution-overview.use-case';
+import { Folder } from '../src/test-management/domain/folder.entity';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../src/test-management/domain/project-test-coverage-snapshot.entity';
+import { Project } from '../src/test-management/domain/project.entity';
+import { Tag } from '../src/test-management/domain/tag.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
+import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { GetProjectOverviewUseCase } from '../src/test-management/features/get-project-overview/get-project-overview.use-case';
 import { ProjectExecutionOverviewRegistry } from '../src/test-management/public/project-execution-overview.registry';
 import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
 import { TestRunItem } from '../src/test-runs/test-run-item.entity';
 import { TestRun } from '../src/test-runs/test-run.entity';
-import { TestSuite } from '../src/test-suites/test-suite.entity';
 import { coverageSliceFixture } from './fixtures/coverage-slices.fixture';
 
 // Opt in only against a dedicated disposable PostgreSQL instance, never app data.

@@ -2,7 +2,7 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Folder } from '../../../folders/folder.entity';
+import { Folder } from '../../domain/folder.entity';
 import { FolderNode } from '../../public/folder-catalog.types';
 
 

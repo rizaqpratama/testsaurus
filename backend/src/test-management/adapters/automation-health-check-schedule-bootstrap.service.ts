@@ -1,10 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerService } from '../../scheduler/scheduler.service';
 import {
   AUTOMATION_HEALTH_CHECK_JOB_TYPE,
   AUTOMATION_HEALTH_CHECK_SCHEDULE_NAME,
   DEFAULT_AUTOMATION_INACTIVITY_DAYS,
-} from './automation-health-check.constants';
+} from '../domain/automation-health-check.constants';
 
 @Injectable()
 export class AutomationHealthCheckScheduleBootstrapService implements OnModuleInit {

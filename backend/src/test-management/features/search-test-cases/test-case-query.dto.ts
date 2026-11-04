@@ -11,7 +11,7 @@ import {
   TEST_CASE_SORT_FIELDS,
   type TestCaseSortDir,
   type TestCaseSortField,
-} from '../../../test-cases/test-case-search.sql';
+} from '../../domain/test-case-search.sql';
 
 /**
  * A single `?status=active` arrives as a bare string, not a one-element array.

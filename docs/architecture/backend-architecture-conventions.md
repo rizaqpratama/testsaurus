@@ -7,13 +7,16 @@ apply that standard; they do not replace it or incorporate earlier audit roadmap
 
 ## Current migration checkpoint
 
-ARCH-02 enforcement and the first ARCH-03/04 operations are implemented on the
+ARCH-02 enforcement and the scoped ARCH-03/04 implementation are consolidated on the
 migration branch. Identity owns users, membership, roles, API keys and integration
-credentials; generic crypto is registered by Platform; Management currently owns
-tag, project, folder, suite/workflow and initial test-case query slices. Other contexts register their own resource authorization resolvers.
+credentials; generic crypto is registered by Platform; Management owns catalog entities and operations,
+Cucumber import, coverage/health orchestration, GitHub discovery and definition-format
+rules. Other contexts register their own resource authorization resolvers. D-01–03
+and dependent ARCH-05/06 integrations retain the exact exceptions documented in
+[known gaps](arch-02-04-known-gaps.md).
 See [migration progress](arch-02-04-progress.md) and
 [startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
-custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership and overview contracts; job-plan integration remains open. The foundation description below records ARCH-01's original state.
+custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership, overview and job-plan definition/dispatch contracts. The foundation description below records ARCH-01's original state.
 
 ## Foundation and target layout
 
@@ -72,14 +75,14 @@ controller, local persistence, and behavioral tests without adding a production 
 
 Paths below are relative to `backend/src/`. These are target owners, not claims that
 the existing implementation already satisfies the boundaries. Workstream ownership
-refers to issues, not developer assignments. Physical moves belong to those issues.
+refers to issues, not developer assignments. Physical moves belong to those issues. Identity and catalog migrations now reside in `identity/` and `test-management/`, including entities, catalog language rules and scheduler adapters. The retired flat roots cannot accept new source. The table records the original areas; D-01–03 and the joined health evidence island retain exact temporary exceptions.
 
 | Current area | Target owner | Workstream and split |
 | --- | --- | --- |
 | `users/`, `roles/` | Identity | ARCH-03: users, memberships, roles, API keys, integration credential custody |
 | `common/guards/`, auth decorators, `common/scopes.ts` | Identity | ARCH-03: auth integration/policies and scope contracts; generic throttling mechanics coordinate with ARCH-07 |
 | `projects/`, `folders/`, `test-cases/`, `test-suites/`, `tags/` | Test Management | ARCH-04: catalog, embedded/reusable scenarios, metadata, suite/workflow configuration |
-| `project-job-plans/` | Test Management / Test Execution | ARCH-04 owns catalog configuration; ARCH-05 owns dispatch/runtime interpretation; agree serializer contract before moving |
+| `project-job-plans/` | Test Management / Test Execution | ARCH-04 owns catalog configuration; ARCH-05 owns dispatch/runtime interpretation; format rules now live in Management domain/public; Execution retains compilation and runtime state; see job-plan-dispatch-contract.md |
 | `cucumber-import/` | Test Management | ARCH-04 owns import operations/adapter and catalog writes; Identity supplies credentials; Intelligence supplies AI enrichment through public contracts if needed |
 | `test-runs/`, `archival/` | Test Execution | ARCH-05: runs, manual/automated execution, ingestion, artifacts, snapshots, archival policy and jobs |
 | `automation-reporting/` | Test Execution | ARCH-05: execution-derived reporting, reporting selection/settings, scheduled reporting workflows |
@@ -112,7 +115,7 @@ Platform merely because several contexts use it.
 | D-02 project backups | ARCH-07 with ARCH-03/04/05/06 | Assign backup/restore orchestration and persistence to a business owner; each participant owns export/restore of its own data. Agree transaction participation, ID remapping, FK/deletion ordering, storage compensation, and post-commit work. Avoid a new catch-all context or a Platform workflow querying all business repositories. |
 | D-03 audit | ARCH-07 with ARCH-03/04/05/06 | Separate technical log delivery from business audit events, audit persistence/query ownership, actor lookup, and authorization. Agree a sink/query contract and dependency direction without bidirectional context imports. Preserve the existing distinction between best-effort audit and audit written inside business transactions. |
 | D-04 credentials | ARCH-03 with ARCH-06/07 and integration consumers | Selected: Identity owns credential policy/interpretation and sealed payloads; configuration owners retain existing aggregate row persistence, including the opaque model-card payload in the same save. Consumers pass explicit authoritative security projections, not entities. Intelligence owns provider transport; Platform owns unchanged crypto mechanics. See [contract and transaction evidence](credential-custody-contract.md). No schema/row split or independent secret commit is introduced. |
-| D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Selected for listing/overview: Identity supplies membership IDs; Management selects its own projects and assembles the overview; Execution registers a plain-data reader with Management public ProjectExecutionOverviewRegistry. Existing independent query timing and lifecycle persistence/cascades remain unchanged. See [project contract](project-composition-contract.md). Job-plan configuration/dispatch integration remains open. |
+| D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Selected for listing/overview: Identity supplies membership IDs; Management selects its own projects and assembles the overview; Execution registers a plain-data reader with Management public ProjectExecutionOverviewRegistry. Existing independent query timing and lifecycle persistence/cascades remain unchanged. See [project contract](project-composition-contract.md). Definition format and GitHub catalog discovery are now Management-owned; Execution retains ref compilation and runtime YAML persistence. See [dispatch contract](job-plan-dispatch-contract.md). |
 
 ARCH-07 implements the agreed cross-cutting split together with the business owners.
 Record the selected owner, public contract, dependency graph, and transaction evidence

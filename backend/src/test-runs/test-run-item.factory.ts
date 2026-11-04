@@ -1,11 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DeepPartial } from 'typeorm';
+import type { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
 import {
   expandScenarioOutline,
   parseStepsWithTables,
   ScenarioOutlineExpansionError,
-} from '../common/gherkin.utils';
-import type { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
+} from '../test-management/public/gherkin';
 import type { TestRunItem } from './test-run-item.entity';
 import { buildRowTcRefId, normalizeSourceRefId } from './test-run-reference';
 import type { TestRunSnapshot } from './test-run-snapshot.entity';

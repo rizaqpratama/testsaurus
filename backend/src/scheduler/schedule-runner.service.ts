@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Schedule } from './entities/schedule.entity';
+import { AutomationHealthCheckPartialFailureError } from '../test-management/public/automation-health-check.errors';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
-import { AutomationHealthCheckPartialFailureError } from '../automation-health-check/automation-health-check.errors';
-import { TaskRegistry } from './task-registry';
+import { Schedule } from './entities/schedule.entity';
 import { ExecutionContext } from './task-executor.interface';
+import { TaskRegistry } from './task-registry';
 
 @Injectable()
 export class ScheduleRunnerService {

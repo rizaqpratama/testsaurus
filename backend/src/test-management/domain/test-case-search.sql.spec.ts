@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { buildSearchSql, buildTestCaseFilterPredicates } from './test-case-search.sql';
 
 describe('shared test case filter predicates', () => {

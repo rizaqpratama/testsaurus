@@ -1,14 +1,14 @@
+import type { ProjectBackupStatus, ProjectBackupTrigger } from '@testsaurus/shared';
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  ManyToOne,
+  Entity,
   JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import type { ProjectBackupStatus, ProjectBackupTrigger } from '@testsaurus/shared';
+import { Project } from '../test-management/domain/project.entity';
 
 @Entity('project_backups')
 export class ProjectBackup {

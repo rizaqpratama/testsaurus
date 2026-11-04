@@ -11,12 +11,13 @@ import { ListGithubTestDataProfilesUseCase } from '../src/test-management/featur
 import { ListGithubWorkflowsUseCase } from '../src/test-management/features/list-github-workflows/list-github-workflows.use-case';
 
 describe('GithubService', () => {
-  let service: { headers: GithubCatalogClient['headers']; getWorkflowRunAttempt: GithubService['getWorkflowRunAttempt'];
-listRepos(projectId: number, userId: number): ReturnType<ListGithubRepositoriesUseCase['execute']>;
-listWorkflows(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubWorkflowsUseCase['execute']>;
-listBranches(projectId: number, repoName: string, userId: number): ReturnType<ListGithubBranchesUseCase['execute']>;
-listTestDataProfiles(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubTestDataProfilesUseCase['execute']>;
-};
+  let service: {
+    headers: GithubCatalogClient['headers']; getWorkflowRunAttempt: GithubService['getWorkflowRunAttempt'];
+    listRepos(projectId: number, userId: number): ReturnType<ListGithubRepositoriesUseCase['execute']>;
+    listWorkflows(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubWorkflowsUseCase['execute']>;
+    listBranches(projectId: number, repoName: string, userId: number): ReturnType<ListGithubBranchesUseCase['execute']>;
+    listTestDataProfiles(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubTestDataProfilesUseCase['execute']>;
+  };
   let usersService: { resolveGithubToken: vi.Mock };
   let projectRepo: { findOne: vi.Mock };
 

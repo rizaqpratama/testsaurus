@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Folder } from '../../folders/folder.entity';
-import { TestSuite } from '../../test-suites/test-suite.entity';
+import { Folder } from './folder.entity';
+import { TestSuite } from './test-suite.entity';
 
 @Injectable()
 export class CucumberDestination {

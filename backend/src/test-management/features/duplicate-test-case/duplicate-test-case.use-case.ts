@@ -1,12 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CatalogCaseActor as AuditActor } from '../../public/catalog-cases.types';
-import { Folder } from '../../../folders/folder.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { Folder } from '../../domain/folder.entity';
 import { NewTestCaseDefinition } from '../../domain/new-test-case';
 import { TestCaseCreation } from '../../domain/test-case-creation';
 import { loadTestCase } from '../../domain/test-case-record';
+import { TestCase } from '../../domain/test-case.entity';
+import { CatalogCaseActor as AuditActor } from '../../public/catalog-cases.types';
 import { DuplicateTestCaseDto } from './duplicate-test-case.dto';
 
 @Injectable()

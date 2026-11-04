@@ -2,10 +2,10 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { Tag } from '../../../tags/tag.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { Tag } from '../../domain/tag.entity';
 import { invalidateTestCaseCaches } from '../../domain/test-case-cache';
 import { snapshotTestCase } from '../../domain/test-case-record';
+import { TestCase } from '../../domain/test-case.entity';
 import { BulkTagMode, BulkTestCaseTagsDto } from './bulk-test-case-tags.dto';
 
 function sameTagIds(left: Tag[], right: Tag[]): boolean {

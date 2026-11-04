@@ -3,10 +3,10 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { TestCaseMetadata } from '../../../test-cases/test-case-metadata.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
 import { invalidateTestCaseCaches } from '../../domain/test-case-cache';
+import { TestCaseMetadata } from '../../domain/test-case-metadata.entity';
 import { loadTestCase, snapshotTestCase } from '../../domain/test-case-record';
+import { TestCase } from '../../domain/test-case.entity';
 
 @Injectable()
 export class UpsertTestCaseMetadataUseCase {

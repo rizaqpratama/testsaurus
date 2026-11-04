@@ -4,9 +4,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
 import { normalizeName } from '../../../common/normalize-name';
-import { Folder } from '../../../folders/folder.entity';
-import { TestSuite } from '../../../test-suites/test-suite.entity';
 import { snapshotFolder } from '../../domain/folder-snapshot';
+import { Folder } from '../../domain/folder.entity';
+import { TestSuite } from '../../domain/test-suite.entity';
 import { CreateFolderDto } from './create-folder.dto';
 
 @Injectable()

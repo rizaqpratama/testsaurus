@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
-import { getTestCaseGherkinValidationMessage } from '../../common/gherkin.utils';
-import { Project } from '../../projects/project.entity';
+import { getTestCaseGherkinValidationMessage } from './gherkin';
+import { Project } from './project.entity';
 
 export async function claimNextTestCaseRef(projectId: number, em: EntityManager): Promise<{ prefix: string; num: number } | null> {
     const project = await em.findOne(Project, {

@@ -1,4 +1,4 @@
-import { Folder } from '../../folders/folder.entity';
+import { Folder } from './folder.entity';
 
 export function snapshotFolder(f: Folder): Record<string, any> {
   return {

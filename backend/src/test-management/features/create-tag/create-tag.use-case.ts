@@ -1,8 +1,8 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Tag } from '../../../tags/tag.entity';
-import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { Tag } from '../../domain/tag.entity';
 import { CreateTagDto } from './create-tag.dto';
 
 @Injectable()

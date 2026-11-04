@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { calculationBounds, CalculationBounds, TEST_COVERAGE_DEFINITION_VERSION, TestCoverageHistory, TestCoverageSnapshot } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { ProjectTestCoverageSnapshot as Snapshot } from '../../../coverage-reporting/project-test-coverage-snapshot.entity';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../../domain/project-test-coverage-snapshot.entity';
 
 export function savedCoverage(row: Snapshot): TestCoverageSnapshot {
   return {

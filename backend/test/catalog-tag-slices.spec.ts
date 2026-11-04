@@ -1,12 +1,12 @@
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { ListTagsUseCase } from '../src/test-management/features/list-tags/list-tags.use-case';
+import { Tag } from '../src/test-management/domain/tag.entity';
 import { CreateTagUseCase } from '../src/test-management/features/create-tag/create-tag.use-case';
-import { UpdateTagUseCase } from '../src/test-management/features/update-tag/update-tag.use-case';
 import { DeleteTagUseCase } from '../src/test-management/features/delete-tag/delete-tag.use-case';
-import { Tag } from '../src/tags/tag.entity';
+import { ListTagsUseCase } from '../src/test-management/features/list-tags/list-tags.use-case';
+import { UpdateTagUseCase } from '../src/test-management/features/update-tag/update-tag.use-case';
 
 const mockTag = (overrides: Partial<Tag> = {}): Tag =>
   ({ id: 1, name: 'Tag', projectId: 10, color: '#fff', ...overrides } as Tag);

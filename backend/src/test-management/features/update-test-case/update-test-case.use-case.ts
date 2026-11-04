@@ -4,13 +4,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
 import { normalizeName } from '../../../common/normalize-name';
-import { Folder } from '../../../folders/folder.entity';
-import { Tag } from '../../../tags/tag.entity';
-import { TestCaseMetadata } from '../../../test-cases/test-case-metadata.entity';
-import { TestCase } from '../../../test-cases/test-case.entity';
+import { Folder } from '../../domain/folder.entity';
+import { Tag } from '../../domain/tag.entity';
 import { invalidateTestCaseCaches } from '../../domain/test-case-cache';
+import { TestCaseMetadata } from '../../domain/test-case-metadata.entity';
 import { loadTestCase, snapshotTestCase } from '../../domain/test-case-record';
 import { assertValidTestCaseContent, nextTestCaseSequence } from '../../domain/test-case-rules';
+import { TestCase } from '../../domain/test-case.entity';
 import { CatalogEnrichmentRegistry } from '../../public/catalog-enrichment.registry';
 import { UpdateTestCaseDto } from './update-test-case.dto';
 

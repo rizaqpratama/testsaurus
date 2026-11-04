@@ -4,9 +4,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { IdentityFacade } from '../../identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../../identity/public/identity.types';
-import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from '../../test-cases/test-case-search.sql';
-import { TestCase } from '../../test-cases/test-case.entity';
 import { CatalogCaseSearchInput } from '../public/catalog-cases.types';
+import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
+import { TestCase } from './test-case.entity';
 
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };

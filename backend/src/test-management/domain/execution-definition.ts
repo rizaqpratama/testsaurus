@@ -1,6 +1,6 @@
-import { Folder } from '../../folders/folder.entity';
-import { TestCase } from '../../test-cases/test-case.entity';
 import { CatalogFolderBackground, ExecutionTestDefinition } from '../public/execution-catalog.types';
+import { Folder } from './folder.entity';
+import { TestCase } from './test-case.entity';
 
 export const EXECUTION_SNAPSHOT_RELATIONS = ['tags', 'folder', 'folder.parent', 'folder.parent.parent', 'folder.parent.parent.parent'];
 function folderBackground(folder: Folder | null | undefined): CatalogFolderBackground | null | undefined {
