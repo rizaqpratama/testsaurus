@@ -1,25 +1,8 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { SchedulerModule } from '../scheduler/scheduler.module';
-import { Project } from '../projects/project.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { ProjectTestCoverageSnapshot } from './project-test-coverage-snapshot.entity';
-import { CoverageReportingService } from './coverage-reporting.service';
-import { CoverageReportingReader } from './coverage-reporting.reader';
-import { CoverageReportingExecutor } from './coverage-reporting.executor';
+import { TestManagementModule } from '../test-management/test-management.module';
 import { CoverageReportingScheduleBootstrapService } from './coverage-reporting-schedule-bootstrap.service';
+import { CoverageReportingExecutor } from './coverage-reporting.executor';
 
-@Module({
-  imports: [
-    TypeOrmModule.forFeature([Project, TestCase, ProjectTestCoverageSnapshot]),
-    SchedulerModule,
-  ],
-  providers: [
-    CoverageReportingService,
-    CoverageReportingReader,
-    CoverageReportingExecutor,
-    CoverageReportingScheduleBootstrapService,
-  ],
-  exports: [CoverageReportingReader],
-})
+@Module({ imports: [TestManagementModule, SchedulerModule], providers: [CoverageReportingExecutor, CoverageReportingScheduleBootstrapService] })
 export class CoverageReportingModule {}

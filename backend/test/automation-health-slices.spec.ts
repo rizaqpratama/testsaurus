@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { AutomationHealthCheckPartialFailureError } from './automation-health-check.errors';
-import { AutomationHealthCheckService } from './automation-health-check.service';
-import { AUTOMATION_HEALTH_CHECK_ACTOR_SUB } from './automation-health-check.constants';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTOMATION_HEALTH_CHECK_ACTOR_SUB } from '../src/automation-health-check/automation-health-check.constants';
+import { AutomationHealthCheckPartialFailureError } from '../src/automation-health-check/automation-health-check.errors';
+import { automationHealthFixture } from './fixtures/automation-health.fixture';
 
 describe('AutomationHealthCheckService', () => {
   let dataSource: { query: ReturnType<typeof vi.fn> };
@@ -10,7 +10,7 @@ describe('AutomationHealthCheckService', () => {
     findOne: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
-  let service: AutomationHealthCheckService;
+  let service: ReturnType<typeof automationHealthFixture>;
 
   beforeEach(() => {
     dataSource = { query: vi.fn() };
@@ -18,7 +18,7 @@ describe('AutomationHealthCheckService', () => {
       findOne: vi.fn(),
       update: vi.fn(),
     };
-    service = new AutomationHealthCheckService(dataSource as never, testCasesService as never);
+    service = automationHealthFixture(dataSource as never, testCasesService as never);
   });
 
   describe('parseInactivityDays', () => {

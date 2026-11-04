@@ -1,9 +1,9 @@
-import type { CoveragePipelineState, CoverageAnalysisTotals, CoverageGap } from './coverage-pipeline-annotation';
 import { DataSource } from 'typeorm';
-import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
-import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
 import { EmbeddingService } from '../../../embedding/embedding.service';
-import { summarizeCoverage } from '../../../coverage-reporting/coverage-summary';
+import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
+import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { summarizeCoverage } from '../../../test-management/public/coverage-summary';
+import type { CoverageAnalysisTotals, CoverageGap, CoveragePipelineState } from './coverage-pipeline-annotation';
 
 export interface CoveragePipelineServices {
   dataSource: DataSource;

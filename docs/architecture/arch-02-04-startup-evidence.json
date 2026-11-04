@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-04T02:39:47.047Z",
+  "validatedAt": "2026-11-04T08:11:53.972Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -267,7 +267,7 @@
     ],
     "routeCount": 237,
     "routeSha256": "21a4baf339c21b850a3a07aa62e861d6bfec1d2fdc5e0d5e815f2468fc5123db",
-    "openApiSha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03",
+    "openApiSha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390",
     "openApiPathCount": 158,
     "adapterRoutes": [
       {
@@ -282,14 +282,14 @@
         "status": 200,
         "contentType": "text/yaml; charset=utf-8",
         "comparison": "canonical-yaml",
-        "sha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03"
+        "sha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390"
       },
       {
         "route": "/api/docs-yaml",
         "status": 200,
         "contentType": "text/yaml; charset=utf-8",
         "comparison": "canonical-yaml",
-        "sha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03"
+        "sha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390"
       }
     ],
     "migrationNames": [
@@ -443,15 +443,15 @@
       "Intelligence"
     ],
     "freshStartupWarnings": [
-      "[CucumberImportService] Cucumber Studio env vars not set \u2014 CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"checkpoint_migrations_pkey\" \u2014 falling back to in-memory"
+      "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
+      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"pg_type_typname_nsp_index\" — falling back to in-memory"
     ],
     "restartWarnings": [
-      "[CucumberImportService] Cucumber Studio env vars not set \u2014 CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
+      "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
     ]
   },
   "candidate": {
-    "ref": "7430d98c1b09697887d0e9c7c2c35bde95dc7af3",
+    "ref": "45cc74b4225d84e2267bfd9ca1211c9e7c205513",
     "fullStartup": true,
     "restart": true,
     "checks": [
@@ -706,7 +706,7 @@
     ],
     "routeCount": 237,
     "routeSha256": "21a4baf339c21b850a3a07aa62e861d6bfec1d2fdc5e0d5e815f2468fc5123db",
-    "openApiSha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03",
+    "openApiSha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390",
     "openApiPathCount": 158,
     "adapterRoutes": [
       {
@@ -721,14 +721,14 @@
         "status": 200,
         "contentType": "text/yaml; charset=utf-8",
         "comparison": "canonical-yaml",
-        "sha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03"
+        "sha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390"
       },
       {
         "route": "/api/docs-yaml",
         "status": 200,
         "contentType": "text/yaml; charset=utf-8",
         "comparison": "canonical-yaml",
-        "sha256": "73b730042cb11020674c9a6aaaec06b635988f8a5459f40f01302508acc70f03"
+        "sha256": "a687151fca2c729e19cb9a3940516f6e1129426044a759865057899289c71390"
       }
     ],
     "migrationNames": [
@@ -882,11 +882,11 @@
       "Intelligence"
     ],
     "freshStartupWarnings": [
-      "[CucumberImportService] Cucumber Studio env vars not set \u2014 CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"checkpoint_migrations_pkey\" \u2014 falling back to in-memory"
+      "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
+      "[ChatGraphService] LangGraph checkpointer setup failed: relation \"checkpoint_migrations\" already exists — falling back to in-memory"
     ],
     "restartWarnings": [
-      "[CucumberImportService] Cucumber Studio env vars not set \u2014 CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
+      "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"
     ]
   },
   "comparison": {

@@ -278,3 +278,27 @@ The prior 34b41de command/enrichment checkpoint passed that full comparison.
 Remaining scope: Cucumber import slices, coverage/health jobs, job-plan configuration
 and D-05 dispatch contracts; catalog entity/support-file relocation and dependent
 legacy contracts/exceptions as permitted by D-01–03 and #166–168. No issue is closed.
+
+## Coverage and health orchestration checkpoint
+
+Coverage project capture, all-project capture and history retrieval now have catalog
+slices, with shared owner-local capture/summary rules. Dashboard metrics use the public
+CoverageFacade, and Intelligence uses a plain public summary capability instead of a
+private helper. Existing project locks, daily/version deduplication, coverage population,
+per-project retry behavior, bounds and gap metadata are retained. Legacy coverage wiring
+now contains only its unchanged scheduler adapter and bootstrap.
+
+Automation health orchestration now has a catalog use case and maintenance facade.
+Its unchanged joined read statements remain behind a narrow, plain-count/ID evidence
+seam in the legacy adapter pending D-03/ARCH-05 owner contracts. This is an explicit
+remaining ownership exception, not a claim that foreign execution/audit SQL migrated.
+See automation-health-evidence-gate.md. Scheduler names, payload parsing, actors,
+per-case updates, partial-failure error identity and result counts remain unchanged.
+
+Focused scheduler/health/coverage/composition checks pass (17 tests). All 15 real
+PostgreSQL suites pass: 116 tests, none skipped. New health contract evidence covers
+qualifying GitHub results, skipped outcomes, audit transition and creation grace periods,
+low-priority eligibility, excluded populations and subsequent catalog updates.
+Backend typecheck and architecture lint pass (675 source files; seven legacy cycles).
+The full configured case checkpoint 45cc74b passed the release comparison; a fresh
+comparison will verify this new coverage/health composition after commit.

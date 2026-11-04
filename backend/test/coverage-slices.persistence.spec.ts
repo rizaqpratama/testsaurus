@@ -1,12 +1,11 @@
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm';
-import { CreateTestCoverageSnapshots1761500000000 } from '../database/migrations/1761500000000-CreateTestCoverageSnapshots';
-import { VersionCoverageSnapshots1793200000000 } from '../database/migrations/1793200000000-VersionCoverageSnapshots';
-import { Project } from '../projects/project.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { CoverageReportingReader } from './coverage-reporting.reader';
-import { CoverageReportingService } from './coverage-reporting.service';
-import { summarizeCoverage } from './coverage-summary';
-import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../src/coverage-reporting/project-test-coverage-snapshot.entity';
+import { CreateTestCoverageSnapshots1761500000000 } from '../src/database/migrations/1761500000000-CreateTestCoverageSnapshots';
+import { VersionCoverageSnapshots1793200000000 } from '../src/database/migrations/1793200000000-VersionCoverageSnapshots';
+import { Project } from '../src/projects/project.entity';
+import { TestCase } from '../src/test-cases/test-case.entity';
+import { summarizeCoverage } from '../src/test-management/domain/coverage-summary';
+import { coverageHistoryFixture, coverageSliceFixture } from './fixtures/coverage-slices.fixture';
 
 /** Disposable PostgreSQL fixture only; run separately from other dashboard persistence suites. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
@@ -14,8 +13,8 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
   () => {
     let db: DataSource;
     let runner: QueryRunner;
-    let service: CoverageReportingService;
-    let reader: CoverageReportingReader;
+    let service: ReturnType<typeof coverageSliceFixture>;
+    let reader: ReturnType<typeof coverageHistoryFixture>;
     const migration = new CreateTestCoverageSnapshots1761500000000();
     const versioning = new VersionCoverageSnapshots1793200000000();
     beforeAll(async () => {
@@ -109,8 +108,8 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
         }
       }
       await db.query(`UPDATE test_cases SET content = 'Scenario Outline: one source\nExamples:\n| n |\n| 1 |\n| 2 |' WHERE id = 1`);
-      service = new CoverageReportingService(db, db.getRepository(Project));
-      reader = new CoverageReportingReader(db.getRepository(Snapshot));
+      service = coverageSliceFixture(db, db.getRepository(Project));
+      reader = coverageHistoryFixture(db.getRepository(Snapshot));
     });
     afterAll(async () => {
       if (runner) await runner.release();

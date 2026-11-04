@@ -1,9 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import {
-  summarizeCoverage,
-  CoverageReportingService,
-} from './coverage-reporting.service';
-import { CoverageReportingScheduleBootstrapService } from './coverage-reporting-schedule-bootstrap.service';
+import { CoverageReportingScheduleBootstrapService } from '../src/coverage-reporting/coverage-reporting-schedule-bootstrap.service';
+import { summarizeCoverage } from '../src/test-management/domain/coverage-summary';
+import { CaptureAllProjectCoverageUseCase } from '../src/test-management/features/capture-all-project-coverage/capture-all-project-coverage.use-case';
 
 describe('Test Coverage source summary', () => {
   it('counts only the four eligible categories and ignores excluded or unknown values', () => {
@@ -49,20 +46,13 @@ describe('Test Coverage source summary', () => {
     );
   });
   it('isolates project failures while preserving successful captures for retry', async () => {
-    const service = new CoverageReportingService(
-      {} as any,
-      {
-        find: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]),
-      } as any,
-    );
-    const capture = vi
-      .spyOn(service, 'captureProject')
-      .mockImplementation(async (id) => {
-        if (id === 2) throw new Error('temporary source error');
-        return 'created';
-      });
+    const capture = vi.fn().mockImplementation(async (id: number) => {
+      if (id === 2) throw new Error('temporary source error');
+      return 'created';
+    });
+    const service = new CaptureAllProjectCoverageUseCase({ find: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]) } as any, { capture } as any);
     await expect(
-      service.captureAll(new Date('2026-10-08T01:00:00Z')),
+      service.execute({ now: new Date('2026-10-08T01:00:00Z') }),
     ).rejects.toThrow('project(s): 2');
     expect(capture.mock.calls.map((call) => call[0])).toEqual([1, 2, 3]);
   });

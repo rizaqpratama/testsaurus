@@ -327,4 +327,49 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     expect(enrichment.warnDuplicate).not.toHaveBeenCalled();
   });
 
+  it('preserves the gated joined health population, audit grace period and qualifying execution policy', async () => {
+    const old = new Date(Date.now() - 30 * 86400000);
+    const recent = new Date(Date.now() - 86400000);
+    const cohort = await source.getRepository(production.Project).save({ name: 'Health cohort', slug: 'health-cohort' });
+    const other = await source.getRepository(production.Project).save({ name: 'No GitHub cohort', slug: 'no-github-cohort' });
+    const rows = await source.getRepository(production.TestCase).save([
+      { title: 'Health stale', refId: 'HEALTH-1', projectId: cohort.id, status: 'active', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health recently executed', refId: 'HEALTH-2', projectId: cohort.id, status: 'active', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health skipped execution', refId: 'HEALTH-3', projectId: cohort.id, status: 'active', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health recently auto', refId: 'HEALTH-4', projectId: cohort.id, status: 'active', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health newly created', refId: 'HEALTH-5', projectId: cohort.id, status: 'active', automationTestCoverage: 'auto', createdAt: recent },
+      { title: 'Health low priority', refId: 'HEALTH-6', projectId: cohort.id, status: 'active', priority: 'low', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health manual', refId: 'HEALTH-7', projectId: cohort.id, status: 'active', automationTestCoverage: 'manual', createdAt: old },
+      { title: 'Health draft', refId: 'HEALTH-8', projectId: cohort.id, status: 'draft', automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health embedded', refId: 'HEALTH-9', projectId: cohort.id, status: 'active', isEmbedded: true, automationTestCoverage: 'auto', createdAt: old },
+      { title: 'Health no GitHub', refId: 'HEALTH-10', projectId: other.id, status: 'active', automationTestCoverage: 'auto', createdAt: old },
+    ]);
+    const Run = load('test-runs/test-run.entity').TestRun;
+    const Execution = load('test-runs/test-run-execution.entity').TestRunExecution;
+    const Item = load('test-runs/test-run-item.entity').TestRunItem;
+    const Audit = load('audit-log/audit-log.entity').AuditLog;
+    const run = await source.getRepository(Run).save({ name: 'Health GitHub run', projectId: cohort.id, executionMode: 'automated' });
+    const execution = await source.getRepository(Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'github', status: 'completed', finishedAt: recent });
+    await source.getRepository(Item).save([
+      { testRunId: run.id, testRunExecutionId: execution.id, testCaseId: rows[1].id, executionStatus: 'passed' },
+      { testRunId: run.id, testRunExecutionId: execution.id, testCaseId: rows[2].id, executionStatus: 'skipped' },
+    ]);
+    await source.getRepository(Audit).save({ entityType: 'TestCase', entityId: rows[3].id, projectId: cohort.id,
+      action: 'updated', diff: { changes: { automationTestCoverage: { old: 'manual', new: 'auto' } } }, createdAt: recent });
+    const Evidence = load('automation-health-check/automation-health-evidence.adapter').AutomationHealthEvidenceAdapter;
+    const Health = command('run-automation-health-check', 'RunAutomationHealthCheckUseCase');
+    const evidence = new Evidence(source);
+    expect(await evidence.countScannedCandidates()).toBe(6);
+    const staleIds = [rows[0].id, rows[2].id, rows[5].id];
+    expect(await evidence.findStaleTestCaseIds(14)).toEqual(staleIds);
+    const { facade, audit, enrichment } = caseFacade();
+    const operation = new Health(evidence, facade);
+    await expect(operation.execute({ inactivityDays: 14 })).resolves.toEqual({ scanned: 6, stale: 3, flipped: 3, healthy: 3, unchanged: 0, errors: 0 });
+    for (const id of staleIds) expect((await facade.findOne(id)).automationTestCoverage).toBe('stale');
+    expect(enrichment.scheduleEmbed).not.toHaveBeenCalled();
+    expect(audit.log).toHaveBeenCalledTimes(3);
+    expect(audit.log).toHaveBeenCalledWith('TestCase', staleIds[0], cohort.id, 'updated', expect.anything(), expect.objectContaining({ action: 'scheduled_health_check', inactivityDays: 14 }));
+    expect(await evidence.findStaleTestCaseIds(14)).toEqual([]);
+  });
+
 });

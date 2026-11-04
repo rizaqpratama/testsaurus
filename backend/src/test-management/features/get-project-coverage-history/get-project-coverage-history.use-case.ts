@@ -1,14 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { calculationBounds, CalculationBounds, TEST_COVERAGE_DEFINITION_VERSION, TestCoverageHistory, TestCoverageSnapshot } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import {
-  calculationBounds,
-  TEST_COVERAGE_DEFINITION_VERSION,
-  type CalculationBounds,
-  type TestCoverageHistory,
-  type TestCoverageSnapshot,
-} from '@testsaurus/shared';
-import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../../../coverage-reporting/project-test-coverage-snapshot.entity';
 
 export function savedCoverage(row: Snapshot): TestCoverageSnapshot {
   return {
@@ -29,20 +23,14 @@ export function savedCoverage(row: Snapshot): TestCoverageSnapshot {
 }
 
 @Injectable()
-export class CoverageReportingReader {
-  constructor(
-    @InjectRepository(Snapshot)
-    private readonly snapshots: Repository<Snapshot>,
-  ) {}
+export class GetProjectCoverageHistoryUseCase {
+  constructor(@InjectRepository(Snapshot) private readonly snapshots: Repository<Snapshot>) {}
 
-  async history(
-    projectId: number,
-    input: CalculationBounds,
-    definitionVersion = TEST_COVERAGE_DEFINITION_VERSION,
-  ): Promise<TestCoverageHistory> {
+  async execute(input: { projectId: number; bounds: CalculationBounds; definitionVersion?: number }): Promise<TestCoverageHistory> {
+    const { projectId, bounds: inputBounds, definitionVersion = TEST_COVERAGE_DEFINITION_VERSION } = input;
     let period: CalculationBounds;
     try {
-      period = calculationBounds({ kind: 'custom', ...input });
+      period = calculationBounds({ kind: 'custom', ...inputBounds });
     } catch (e) {
       throw new BadRequestException(e.message);
     }

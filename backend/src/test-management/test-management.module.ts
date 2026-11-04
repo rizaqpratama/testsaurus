@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
+import { AutomationHealthEvidenceAdapter } from '../automation-health-check/automation-health-evidence.adapter';
+import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
 import { Folder } from '../folders/folder.entity';
 import { IdentityModule } from '../identity/identity.module';
 import { PlatformModule } from '../platform/platform.module';
@@ -11,12 +13,16 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { AUTOMATION_HEALTH_EVIDENCE } from './domain/automation-health-evidence';
+import { ProjectCoverageCapture } from './domain/project-coverage-capture';
 import { TestCaseCreation } from './domain/test-case-creation';
 import { TestCaseSearch } from './domain/test-case-search';
 import { AddTestCaseTagController } from './features/add-test-case-tag/add-test-case-tag.controller';
 import { AddTestCaseTagUseCase } from './features/add-test-case-tag/add-test-case-tag.use-case';
 import { ApplyBulkTestCaseTagsController } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller';
 import { ApplyBulkTestCaseTagsUseCase } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
+import { CaptureAllProjectCoverageUseCase } from './features/capture-all-project-coverage/capture-all-project-coverage.use-case';
+import { CaptureProjectCoverageUseCase } from './features/capture-project-coverage/capture-project-coverage.use-case';
 import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
 import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
 import { CreateEmbeddedScenarioController } from './features/create-embedded-scenario/create-embedded-scenario.controller';
@@ -56,6 +62,7 @@ import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-c
 import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
 import { GetFolderController } from './features/get-folder/get-folder.controller';
 import { GetFolderUseCase } from './features/get-folder/get-folder.use-case';
+import { GetProjectCoverageHistoryUseCase } from './features/get-project-coverage-history/get-project-coverage-history.use-case';
 import { GetProjectDispatchConfigurationUseCase } from './features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
 import { GetProjectLabelUseCase } from './features/get-project-label/get-project-label.use-case';
 import { GetProjectOverviewController } from './features/get-project-overview/get-project-overview.controller';
@@ -90,6 +97,7 @@ import { ReorderFolderTestCasesUseCase } from './features/reorder-folder-test-ca
 import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.use-case';
 import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
+import { RunAutomationHealthCheckUseCase } from './features/run-automation-health-check/run-automation-health-check.use-case';
 import { ScanTestCaseGherkinIssuesController } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller';
 import { ScanTestCaseGherkinIssuesUseCase } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
 import { SearchTestCasesController } from './features/search-test-cases/search-test-cases.controller';
@@ -112,6 +120,8 @@ import { UpsertTestCaseMetadataController } from './features/upsert-test-case-me
 import { UpsertTestCaseMetadataUseCase } from './features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
 import { CatalogCasesFacade } from './public/catalog-cases.facade';
 import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
+import { CatalogMaintenanceFacade } from './public/catalog-maintenance.facade';
+import { CoverageFacade } from './public/coverage.facade';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
@@ -121,9 +131,17 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     AuditLogModule,
     PlatformModule,
     IdentityModule,
-    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata]),
+    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot]),
   ],
   providers: [
+    { provide: AUTOMATION_HEALTH_EVIDENCE, useClass: AutomationHealthEvidenceAdapter },
+    RunAutomationHealthCheckUseCase,
+    CatalogMaintenanceFacade,
+    ProjectCoverageCapture,
+    CaptureProjectCoverageUseCase,
+    CaptureAllProjectCoverageUseCase,
+    GetProjectCoverageHistoryUseCase,
+    CoverageFacade,
     CatalogCasesFacade,
     TestCaseSearch,
     SearchTestCasesUseCase,
@@ -188,6 +206,8 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     DeleteTagUseCase,
   ],
   exports: [
+    CatalogMaintenanceFacade,
+    CoverageFacade,
     CatalogCasesFacade,
     CatalogEnrichmentRegistry,
     ProjectExecutionOverviewRegistry,

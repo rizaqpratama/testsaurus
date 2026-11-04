@@ -22,7 +22,7 @@ untracked `.local/`, `work/` and `backend/allure-report/` directories.
   Opaque transaction participation preserves existing connection/isolation/locks.
 - D-04 credential custody and D-05 project listing/overview contracts are documented.
   The project overview aggregates owner-supplied Execution evidence without a
-  Management → Execution dependency. All 115 PostgreSQL tests passed after the case CRUD/search contract migration.
+  Management → Execution dependency. All 116 PostgreSQL tests passed after the coverage/health orchestration migration.
 
 Read `arch-02-04-progress.md`, `credential-custody-contract.md`,
 `transaction-participation-contract.md`, `project-composition-contract.md`, and the
@@ -39,8 +39,10 @@ canonical architecture conventions before continuing. The standard is authoritat
    confuse the public facade migration with completing those raw SQL integrations.
    Management → Intelligence orchestration coupling is removed; retain the optional
    CatalogEnrichmentRegistry direction.
-3. Migrate Cucumber import, coverage/health scheduled workflows and catalog job-plan
-   configuration. Complete the D-05 configuration/Execution dispatch contract.
+3. Coverage capture/history and health orchestration are now slices; their legacy
+   modules retain scheduler adapter/bootstrap wiring. Health joined evidence remains
+   explicitly gated by automation-health-evidence-gate.md. Next migrate Cucumber
+   import and catalog job-plan configuration; complete the D-05 dispatch contract.
 4. Preserve D-01 dashboard/review, D-02 backups and D-03 audit whole transactional
    paths under exact exceptions where their #168 contracts are not ready. Do not
    split atomic calls or expand this into unrelated #166–168 migrations.

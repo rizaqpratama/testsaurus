@@ -1,6 +1,5 @@
 import { ProjectStats } from '@testsaurus/shared';
 import { DataSource, EntitySchema } from 'typeorm';
-import { CoverageReportingService } from '../src/coverage-reporting/coverage-reporting.service';
 import { ProjectTestCoverageSnapshot as Snapshot } from '../src/coverage-reporting/project-test-coverage-snapshot.entity';
 import { Folder } from '../src/folders/folder.entity';
 import { Project } from '../src/projects/project.entity';
@@ -13,6 +12,7 @@ import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
 import { TestRunItem } from '../src/test-runs/test-run-item.entity';
 import { TestRun } from '../src/test-runs/test-run.entity';
 import { TestSuite } from '../src/test-suites/test-suite.entity';
+import { coverageSliceFixture } from './fixtures/coverage-slices.fixture';
 
 // Opt in only against a dedicated disposable PostgreSQL instance, never app data.
 describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview PostgreSQL aggregates', () => {
@@ -187,7 +187,7 @@ describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview Post
       (10010,7,'draft','high','Draft','TC-10010','auto',false,now()),
       (10011,7,'active','high','Embedded','TC-10011','auto',true,now())`);
     const overview = await service.getStats(7);
-    await new CoverageReportingService(db, db.getRepository(Project)).captureProject(7);
+    await coverageSliceFixture(db, db.getRepository(Project)).captureProject(7);
     const snapshot = await db.getRepository(Snapshot).findOneByOrFail({ projectId: 7 });
     expect(overview.testCases.total).toBe(12);
     expect(overview.coverage).toMatchObject({ eligibleCount: 4, autoCount: 1, coveragePercent: 25 });
