@@ -778,34 +778,6 @@
       "removalCondition": "Replace this import with the owner-approved Platform public capability when ARCH-07 relocates the infrastructure."
     },
     {
-      "from": "src/scheduler/scheduler.controller.ts",
-      "import": "../identity/public/super-admin.guard",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing scheduling HTTP authorization remains in legacy Platform code until ARCH-07 separates the HTTP adapter; imports now use Identity public contracts.",
-      "removalCondition": "Remove when the legacy scheduler HTTP adapter or integration module moves to its approved owner composition boundary."
-    },
-    {
-      "from": "src/scheduler/scheduler.controller.ts",
-      "import": "../identity/public/auth.guard",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing scheduling HTTP authorization remains in legacy Platform code until ARCH-07 separates the HTTP adapter; imports now use Identity public contracts.",
-      "removalCondition": "Remove when the legacy scheduler HTTP adapter or integration module moves to its approved owner composition boundary."
-    },
-    {
-      "from": "src/scheduler/scheduler.controller.ts",
-      "import": "../identity/public/project-scope.guard",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing scheduling HTTP authorization remains in legacy Platform code until ARCH-07 separates the HTTP adapter; imports now use Identity public contracts.",
-      "removalCondition": "Remove when the legacy scheduler HTTP adapter or integration module moves to its approved owner composition boundary."
-    },
-    {
-      "from": "src/scheduler/scheduler.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing scheduling HTTP authorization remains in legacy Platform code until ARCH-07 separates the HTTP adapter; imports now use Identity public contracts.",
-      "removalCondition": "Remove when the legacy scheduler HTTP adapter or integration module moves to its approved owner composition boundary."
-    },
-    {
       "from": "src/database/database.config.ts",
       "import": "../test-run-reports/test-run-report-attachment.entity",
       "ownerIssue": "ARCH-07",
@@ -1259,27 +1231,6 @@
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../identity/domain/project-member.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../identity/domain/user.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../identity/domain/role.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
       "import": "../generation-profiles/generation-profile.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1462,27 +1413,6 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../identity/domain/project-member.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../identity/domain/user.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../identity/domain/role.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
       "import": "../generation-profiles/generation-profile.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1592,13 +1522,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/scheduler/scheduler.controller.ts",
-      "import": "../identity/public/scopes",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy scheduling HTTP policy consumes the canonical Identity scope enum; scheduling HTTP ownership remains coordinated by ARCH-07.",
-      "removalCondition": "Remove when ARCH-07 separates the scheduling HTTP adapter from generic Platform mechanisms."
     },
     {
       "from": "src/llm-model-cards/llm-model-cards.module.ts",

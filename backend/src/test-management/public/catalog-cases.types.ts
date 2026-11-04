@@ -27,3 +27,4 @@ export interface CatalogCaseSearchInput {
   limit?: number;
 }
 export interface CatalogCaseActor { id: number | null; sub: string | null; }
+export interface RunnableCatalogCase { id: number; refId: string; title: string; content: string; }

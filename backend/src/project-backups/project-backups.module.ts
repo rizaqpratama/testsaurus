@@ -9,9 +9,6 @@ import { ProjectDashboardAutomationTestRun } from '../automation-reporting/proje
 import { DashboardsModule } from '../dashboards/dashboards.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
-import { ProjectMember } from '../identity/domain/project-member.entity';
-import { Role } from '../identity/domain/role.entity';
-import { User } from '../identity/domain/user.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { StorageModule } from '../storage/storage.module';
@@ -52,9 +49,6 @@ import { ProjectBackupsService } from './project-backups.service';
       AiChatMessage,
       AiChatFeedback,
       AuditLog,
-      ProjectMember,
-      User,
-      Role,
       GenerationProfile,
       ProjectDashboardAutomationTestRun,
       ProjectAutomationReportingSettings,

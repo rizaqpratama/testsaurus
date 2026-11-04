@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type {
   ProjectBackupManifest,
@@ -21,9 +21,8 @@ import { Dashboard } from '../dashboards/dashboard.entity';
 import { WidgetRegistry } from '../dashboards/widget.registry';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
-import { ProjectMember } from '../identity/domain/project-member.entity';
-import { Role } from '../identity/domain/role.entity';
-import { User } from '../identity/domain/user.entity';
+import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { StorageService } from '../storage/storage.service';
@@ -78,10 +77,9 @@ export class ProjectBackupsService {
     @InjectRepository(AiChatSession) private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatFeedback) private readonly feedbackRepo: Repository<AiChatFeedback>,
     @InjectRepository(AuditLog) private readonly auditLogRepo: Repository<AuditLog>,
-    @InjectRepository(ProjectMember) private readonly memberRepo: Repository<ProjectMember>,
-    @InjectRepository(User) private readonly userRepo: Repository<User>,
-    @InjectRepository(Role) private readonly roleRepo: Repository<Role>,
     @InjectRepository(GenerationProfile) private readonly profileRepo: Repository<GenerationProfile>,
+    private readonly identity: IdentityDirectoryFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly dataSource: DataSource,
     private readonly storage: StorageService,
     private readonly knowledgeService: ProductKnowledgeService,
@@ -406,21 +404,10 @@ export class ProjectBackupsService {
           ...bundle.aiChatFeedback.map((item) => item.userEmail),
           ...bundle.auditLogs.map((item) => item.actorEmail),
         ].filter(Boolean))];
-        const users = await em.getRepository(User).find({ where: { email: In(userEmails) } });
+        const scope = this.transactions.current();
+        if (!scope) throw new Error('Backup restore requires an active transaction scope');
+        const users = await this.identity.restoreMembers(projectId, bundle.members, userEmails, scope);
         const usersByEmail = new Map(users.map((item) => [item.email.toLowerCase(), item]));
-        const roles = await em.getRepository(Role).find();
-        const rolesByName = new Map(roles.map((item) => [item.name, item]));
-
-        for (const item of bundle.members) {
-          const user = item.userEmail ? usersByEmail.get(String(item.userEmail).toLowerCase()) : null;
-          if (!user) continue;
-          const inserted = await em.insert(ProjectMember, { projectId, userId: user.id });
-          const memberId = Number(inserted.identifiers[0].id);
-          for (const roleName of item.roleNames ?? []) {
-            const role = rolesByName.get(roleName);
-            if (role) await em.query(`INSERT INTO project_member_roles ("projectMemberId", "roleId") VALUES ($1, $2)`, [memberId, role.id]);
-          }
-        }
 
         const sessionMap = new Map<number, number>();
         const messageMap = new Map<number, number>();
@@ -521,8 +508,8 @@ export class ProjectBackupsService {
       this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
       this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
-      this.auditLogRepo.createQueryBuilder('log').leftJoinAndSelect('log.actor', 'actor').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
-      this.memberRepo.find({ where: { projectId }, relations: ['user', 'roles'], order: { createdAt: 'ASC' } }),
+      this.auditLogRepo.createQueryBuilder('log').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
+      this.identity.exportMembers(projectId),
       this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
       this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
     ]);
@@ -534,7 +521,7 @@ export class ProjectBackupsService {
       manifestFiles.push({ path, size: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex') });
     };
     const userIds = [...new Set([...members.map((item) => item.userId), ...sessions.map((item) => item.userId), ...feedback.map((item) => item.userId), ...logs.map((item) => item.actorId).filter(Boolean)])];
-    const users = await this.userRepo.find({ where: { id: In(userIds) } });
+    const users = await this.identity.usersByIds(userIds);
     const usersById = new Map(users.map((item) => [item.id, item]));
 
     const knowledgeDocuments = [];
@@ -633,7 +620,7 @@ export class ProjectBackupsService {
       aiChatSessions: sessions.map((item) => ({ id: item.id, userEmail: usersById.get(item.userId)?.email ?? null, title: item.title, messages: (item.messages ?? []).map((message) => ({ id: message.id, role: message.role, content: message.content, references: message.references, knowledgeReferences: message.knowledgeReferences })) })),
       aiChatFeedback: feedback.map((item) => ({ id: item.id, messageId: item.messageId, sessionId: item.sessionId, userEmail: usersById.get(item.userId)?.email ?? null, rating: item.rating, payload: item.payload })),
       auditLogs: logs.map((item) => ({ id: item.id, entityType: item.entityType, entityId: item.entityId, action: item.action, actorEmail: item.actorId ? usersById.get(item.actorId)?.email ?? null : null, actorSub: item.actorSub, diff: item.diff })),
-      members: members.map((item) => ({ id: item.id, userEmail: item.user?.email ?? null, userName: item.user?.name ?? null, roleNames: (item.roles ?? []).map((role) => role.name) })),
+      members: members.map((item) => ({ id: item.id, userEmail: item.userEmail, userName: item.userName, roleNames: item.roleNames })),
       automationReportingTestRunIds: reportingSelections.map((item) => item.testRunId),
       projectDashboard: projectDashboard ? { name: projectDashboard.name, schemaVersion: projectDashboard.schemaVersion, widgets: projectDashboard.widgets } : null,
       files,
@@ -681,10 +668,9 @@ export class ProjectBackupsService {
     const project = await this.getProject(projectId);
     const memberEmails = bundle.members.map((item) => item.userEmail).filter(Boolean);
     const chatEmails = [...bundle.aiChatSessions.map((item) => item.userEmail), ...bundle.aiChatFeedback.map((item) => item.userEmail)].filter(Boolean);
-    const users = await this.userRepo.find({ where: { email: In([...new Set([...memberEmails, ...chatEmails])]) }, select: ['email'] });
+    const users = await this.identity.usersByEmails([...new Set([...memberEmails, ...chatEmails])]);
     const userEmails = new Set(users.map((item) => item.email.toLowerCase()));
-    const roles = await this.roleRepo.find({ select: ['name'] });
-    const roleNames = new Set(roles.map((item) => item.name));
+    const roleNames = new Set(await this.identity.roleNames());
     const unmatchedMemberEmails = [...new Set(memberEmails.filter((item) => !userEmails.has(String(item).toLowerCase())))];
     const unmatchedChatUserEmails = [...new Set(chatEmails.filter((item) => !userEmails.has(String(item).toLowerCase())))];
     const missingRoleNames = [...new Set(bundle.members.flatMap((item) => item.roleNames ?? []).filter((item) => !roleNames.has(item)))];
@@ -740,8 +726,9 @@ export class ProjectBackupsService {
     await em.query(`DELETE FROM test_cases WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM tags WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM folders WHERE "projectId" = $1`, [projectId]);
-    await em.query(`DELETE FROM project_member_roles WHERE "projectMemberId" IN (SELECT id FROM project_members WHERE "projectId" = $1)`, [projectId]);
-    await em.query(`DELETE FROM project_members WHERE "projectId" = $1`, [projectId]);
+    const scope = this.transactions.current();
+    if (!scope) throw new Error('Backup deletion requires an active transaction scope');
+    await this.identity.clearMembers(projectId, scope);
   }
 
   private mapAuditEntityId(type: string, id: number, folders: Map<number, number>, cases: Map<number, number>, runs: Map<number, number>, items: Map<number, number>) {

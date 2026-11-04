@@ -1,17 +1,18 @@
-import { Global, Module } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { IdentityModule } from '../src/identity/identity.module';
-import { TestManagementModule } from '../src/test-management/test-management.module';
-import { TestExecutionModule } from '../src/test-execution/test-execution.module';
-import { IntelligenceModule } from '../src/intelligence/intelligence.module';
 import { IdentityFacade } from '../src/identity/public/identity.facade';
 import { ProjectOwnershipRegistry } from '../src/identity/public/project-ownership.registry';
 import { ProjectScopeGuard } from '../src/identity/public/project-scope.guard';
+import { IntelligenceModule } from '../src/intelligence/intelligence.module';
+import { TestExecutionModule } from '../src/test-execution/test-execution.module';
+import { TestManagementModule } from '../src/test-management/test-management.module';
 
 const repository = {
+  find: vi.fn().mockResolvedValue([]),
   findOne: vi.fn().mockResolvedValue(null),
   save: vi.fn(async (value) => value),
   create: vi.fn((value) => value),

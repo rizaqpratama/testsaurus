@@ -8,9 +8,10 @@ import { CreateEmbeddedScenarioUseCase } from '../features/create-embedded-scena
 import { CreateRootTestCaseUseCase } from '../features/create-root-test-case/create-root-test-case.use-case';
 import { CreateTestCaseUseCase } from '../features/create-test-case/create-test-case.use-case';
 import { DeleteTestCaseUseCase } from '../features/delete-test-case/delete-test-case.use-case';
+import { FindRunnableCatalogCaseUseCase } from '../features/find-runnable-catalog-case/find-runnable-catalog-case.use-case';
 import { GetTestCaseUseCase } from '../features/get-test-case/get-test-case.use-case';
 import { UpdateTestCaseUseCase } from '../features/update-test-case/update-test-case.use-case';
-import { CatalogCaseActor, CatalogCaseCreateInput, CatalogCaseSearchInput, CatalogCaseUpdateInput } from './catalog-cases.types';
+import { CatalogCaseActor, CatalogCaseCreateInput, CatalogCaseSearchInput, CatalogCaseUpdateInput, RunnableCatalogCase } from './catalog-cases.types';
 
 /** Plain catalog operations for Intelligence, import and maintenance consumers. */
 @Injectable()
@@ -18,8 +19,11 @@ export class CatalogCasesFacade {
   constructor(private readonly queries: TestCaseSearch, private readonly lookup: GetTestCaseUseCase,
     private readonly folderCreation: CreateTestCaseUseCase, private readonly embeddedCreation: CreateEmbeddedScenarioUseCase,
     private readonly rootCreation: CreateRootTestCaseUseCase, private readonly updateCase: UpdateTestCaseUseCase,
-    private readonly deletion: DeleteTestCaseUseCase, @Inject(CACHE_MANAGER) private readonly cache: Cache) {}
+    private readonly deletion: DeleteTestCaseUseCase, @Inject(CACHE_MANAGER) private readonly cache: Cache, private readonly runnable: FindRunnableCatalogCaseUseCase) {}
 
+  findRunnable(projectId: number, selection: { id: number } | { refId: string }): Promise<RunnableCatalogCase | null> {
+    return this.runnable.execute({ projectId, selection });
+  }
   async findOne(id: number): Promise<ApiTestCase> { return catalogCaseData(await this.lookup.execute({ id })); }
   async findByFolder(folderId: number, query: CatalogCaseSearchInput): Promise<{ data: ApiTestCase[]; meta: { page: number; limit: number; total: number; pages: number } }> {
     const result = await this.queries.search({ ...query, folderId }, null);

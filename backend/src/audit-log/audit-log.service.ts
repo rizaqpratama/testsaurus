@@ -1,8 +1,10 @@
-import { Injectable, Inject } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { AuditLog, AuditEntityType, AuditAction } from './audit-log.entity';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { Inject, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { AuditAction, AuditEntityType, AuditLog } from './audit-log.entity';
 
 export interface AuditActor {
   id: number | null;
@@ -30,6 +32,9 @@ export class AuditLogService {
     @InjectRepository(AuditLog)
     private readonly repo: Repository<AuditLog>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly identity: IdentityDirectoryFacade,
+    private readonly source: DataSource,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
   ) {}
 
   /**
@@ -67,29 +72,34 @@ export class AuditLogService {
     const hit = await this.cache.get(cacheKey);
     if (hit) return hit;
 
-    const [created, updated] = await Promise.all([
-      this.repo.findOne({
-        where: { entityType, entityId, action: 'created' },
-        relations: ['actor'],
-        order: { createdAt: 'ASC' },
-      }),
-      this.repo.findOne({
-        where: { entityType, entityId, action: 'updated' },
-        relations: ['actor'],
-        order: { createdAt: 'DESC' },
-      }),
-    ]);
+    const result = await this.readSnapshot(async () => {
+      const [created, updated] = await Promise.all([
+        this.repo.findOne({
+          where: { entityType, entityId, action: 'created' },
+          order: { createdAt: 'ASC' },
+        }),
+        this.repo.findOne({
+          where: { entityType, entityId, action: 'updated' },
+          order: { createdAt: 'DESC' },
+        }),
+      ]);
 
-    const format = (log: AuditLog | null) =>
-      log
-        ? {
-            name: log.actor?.name ?? log.actorSub ?? 'Unknown',
-            email: log.actor?.email ?? null,
-            at: log.createdAt,
-          }
-        : null;
+      const users = await this.identity.usersByIds(
+        [created?.actorId, updated?.actorId].filter((id): id is number => id != null),
+        this.transactions.current(),
+      );
+      const actors = new Map(users.map(user => [user.id, user]));
+      const format = (log: AuditLog | null) =>
+        log
+          ? {
+              name: (log.actorId == null ? null : actors.get(log.actorId))?.name ?? log.actorSub ?? 'Unknown',
+              email: (log.actorId == null ? null : actors.get(log.actorId))?.email ?? null,
+              at: log.createdAt,
+            }
+          : null;
 
-    const result = { createdBy: format(created), updatedBy: format(updated) };
+      return { createdBy: format(created), updatedBy: format(updated) };
+    });
     await this.cache.set(cacheKey, result, 300_000);
     return result;
   }
@@ -108,20 +118,35 @@ export class AuditLogService {
     const hit = await this.cache.get(cacheKey);
     if (hit) return hit;
 
-    const qb = this.repo
-      .createQueryBuilder('al')
-      .leftJoinAndSelect('al.actor', 'actor')
-      .where('al.projectId = :projectId', { projectId })
-      .orderBy('al.createdAt', 'DESC')
-      .skip((page - 1) * limit)
-      .take(limit);
+    const result = await this.readSnapshot(async () => {
+      const qb = this.repo
+        .createQueryBuilder('al')
+        .where('al.projectId = :projectId', { projectId })
+        .orderBy('al.createdAt', 'DESC')
+        .skip((page - 1) * limit)
+        .take(limit);
 
-    if (entityType) qb.andWhere('al.entityType = :entityType', { entityType });
-    if (entityId) qb.andWhere('al.entityId = :entityId', { entityId });
+      if (entityType) qb.andWhere('al.entityType = :entityType', { entityType });
+      if (entityId) qb.andWhere('al.entityId = :entityId', { entityId });
 
-    const [data, total] = await qb.getManyAndCount();
-    const result = { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+      const [data, total] = await qb.getManyAndCount();
+      const users = await this.identity.usersByIds(
+        [...new Set(data.map(log => log.actorId).filter((id): id is number => id != null))],
+        this.transactions.current(),
+      );
+      const actors = new Map(users.map(user => [user.id, user]));
+      return { data: data.map(log => ({ ...log, actor: log.actorId == null ? null : actors.get(log.actorId) ?? null })),
+        meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+    });
     await this.cache.set(cacheKey, result, 120_000);
     return result;
   }
+  /** Keep log rows and owner-supplied actors in one MVCC snapshot after removing the join. */
+  private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const current = this.transactions.current();
+    if (current) return this.transactions.within(current, read);
+    return this.source.transaction('REPEATABLE READ', () =>
+      this.transactions.within(this.transactions.current(), read));
+  }
+
 }

@@ -68,7 +68,6 @@ export class ChatGraphService implements OnModuleInit {
       profilesService: this.profilesService,
       jiraService: this.jiraService,
       testCasesService: this.testCasesService,
-      dataSource: this.dataSource,
       resolveChatModel,
     });
 

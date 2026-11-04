@@ -1,0 +1,18 @@
+import { Controller, Param, ParseIntPipe, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthGuard } from '../../public/auth.guard';
+import { ProjectScopeGuard } from '../../public/project-scope.guard';
+import { RequireScope } from '../../public/require-scope.decorator';
+import { Scope } from '../../public/scopes';
+import { TriggerProjectSchedulesUseCase } from './trigger-project-schedules.use-case';
+
+@ApiTags('Scheduler')
+@Controller()
+export class TriggerProjectSchedulesController {
+  constructor(private readonly operation: TriggerProjectSchedulesUseCase) {}
+  @Post('projects/:projectId/schedules/:id/trigger')
+  @ApiOperation({ operationId: 'SchedulerController_triggerProject' })
+  @UseGuards(AuthGuard, ProjectScopeGuard)
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
+  triggerProject(@Param('projectId', ParseIntPipe) projectId: number, @Param('id', ParseUUIDPipe) id: string) { return this.operation.execute({ projectId, id }); }
+}

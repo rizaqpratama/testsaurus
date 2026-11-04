@@ -10,6 +10,7 @@ import {
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
+import { logGithubDiscovery } from '../../domain/github-discovery-logging';
 
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ListBranchesDto } from './list-branches.dto';
@@ -28,19 +29,8 @@ export class ListGithubBranchesController {
     @Req() req: { user: User },
   ) {
     const userId = req.user.id;
-    this.logger.log(`listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName}`);
-    try {
-      const branches = await this.operation.execute({ projectId, repoName: dto.repoName, userId });
-      this.logger.log(
-        `listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName} returned ${branches.length} branch(es)`,
-      );
-      return branches;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(
-        `listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName} failed — ${message}`,
-      );
-      throw err;
-    }
+    return logGithubDiscovery(this.logger,
+      `listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName}`,
+      'branch(es)', () => this.operation.execute({ projectId, repoName: dto.repoName, userId }));
   }
 }

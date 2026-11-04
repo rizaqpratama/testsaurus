@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsObject, IsInt, IsIn } from 'class-validator';
+import { IsBoolean, IsInt, IsObject, IsOptional, IsString } from 'class-validator';
 
 export class CreateScheduleDto {
   @IsString()

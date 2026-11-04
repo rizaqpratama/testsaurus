@@ -11,6 +11,7 @@ import { DEFAULT_GITHUB_BRANCH } from '@testsaurus/shared';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
+import { logGithubDiscovery } from '../../domain/github-discovery-logging';
 
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ListGithubTestDataProfilesUseCase } from './list-github-test-data-profiles.use-case';
@@ -30,21 +31,8 @@ export class ListGithubTestDataProfilesController {
   ) {
     const userId = req.user.id;
     const ref = dto.ref?.trim() || DEFAULT_GITHUB_BRANCH;
-    this.logger.log(
+    return logGithubDiscovery(this.logger,
       `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref}`,
-    );
-    try {
-      const profiles = await this.operation.execute({ projectId, repoName: dto.repoName, userId, ref });
-      this.logger.log(
-        `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} returned ${profiles.length} profile(s)`,
-      );
-      return profiles;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(
-        `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} failed — ${message}`,
-      );
-      throw err;
-    }
+      'profile(s)', () => this.operation.execute({ projectId, repoName: dto.repoName, userId, ref }));
   }
 }

@@ -69,6 +69,7 @@ import { DeleteTestSuiteController } from './features/delete-test-suite/delete-t
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
 import { DuplicateTestCaseController } from './features/duplicate-test-case/duplicate-test-case.controller';
 import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplicate-test-case.use-case';
+import { FindRunnableCatalogCaseUseCase } from './features/find-runnable-catalog-case/find-runnable-catalog-case.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
@@ -166,6 +167,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
   providers: [
+    FindRunnableCatalogCaseUseCase,
     CatalogDiscoveryFacade,
     GithubDiscoveryAccessResolver,
     { provide: GITHUB_CATALOG_SOURCE, useClass: GithubCatalogClient },

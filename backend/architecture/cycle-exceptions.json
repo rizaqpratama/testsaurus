@@ -1,17 +1,3 @@
 {
-  "exceptions": [
-    {
-      "cycle": [
-        "identity",
-        "platform",
-        "identity"
-      ],
-      "ownerIssues": [
-        "ARCH-03",
-        "ARCH-07"
-      ],
-      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
-      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
-    }
-  ]
+  "exceptions": []
 }
