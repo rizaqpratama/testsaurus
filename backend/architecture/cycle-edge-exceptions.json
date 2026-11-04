@@ -611,16 +611,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
     },
     {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
       "from": "src/test-runs/github-test-run-dispatch.executor.ts",
       "import": "../identity/public/identity.facade",
       "target": "src/identity/public/identity.facade.ts",
@@ -821,46 +811,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
     },
     {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/test-cases/test-cases.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../identity/public/identity.facade",
-      "target": "src/identity/public/identity.facade.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
       "from": "src/test-runs/test-runs.controller.ts",
       "import": "../identity/public/identity.types",
       "target": "src/identity/public/identity.types.ts",
@@ -967,16 +917,6 @@
       "sourceContext": "platform",
       "targetContext": "identity",
       "ownerIssue": "ARCH-07",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-cases/test-cases.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-04",
       "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
@@ -1958,6 +1898,256 @@
       "targetContext": "identity",
       "ownerIssue": "ARCH-04",
       "reason": "Transfer existing test-case mutation authorization and actor edges to catalog slices; scopes and guard behavior are unchanged.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/domain/test-case-search.ts",
+      "import": "../../identity/public/identity.facade",
+      "target": "src/identity/public/identity.facade.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/domain/test-case-search.ts",
+      "import": "../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-embedded-scenario/create-embedded-scenario.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-embedded-scenario/create-embedded-scenario.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-embedded-scenario/create-embedded-scenario.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-test-case/create-test-case.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-test-case/create-test-case.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-test-case/create-test-case.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case/delete-test-case.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case/delete-test-case.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case/delete-test-case.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/duplicate-test-case/duplicate-test-case.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/duplicate-test-case/duplicate-test-case.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/duplicate-test-case/duplicate-test-case.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-test-case/get-test-case.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-test-case/get-test-case.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/search-test-cases/search-test-cases.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/search-test-cases/search-test-cases.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/search-test-cases/search-test-cases.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/search-test-cases/search-test-cases.use-case.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/update-test-case/update-test-case.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/update-test-case/update-test-case.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/update-test-case/update-test-case.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
       "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]

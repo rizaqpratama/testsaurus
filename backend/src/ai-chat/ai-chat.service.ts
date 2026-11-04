@@ -10,7 +10,7 @@ import { GenerationProfilesService } from '../generation-profiles/generation-pro
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraService } from '../jira/jira.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
-import { TestCasesService } from '../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../test-management/public/folder-catalog.types';
 import { AiChatFeedback } from './ai-chat-feedback.entity';
@@ -284,7 +284,7 @@ export class AiChatService {
     private readonly jiraService: JiraService,
     private readonly usersService: IdentityFacade,
     private readonly appManualService: AppManualService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly promptComposer: PromptComposerService,
 private readonly parentChatGraph: ParentChatGraphService,
     private readonly guardrails: AiResponseGuardrailService,

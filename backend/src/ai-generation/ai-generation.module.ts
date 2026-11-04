@@ -6,7 +6,6 @@ import { GenerationProfilesModule } from '../generation-profiles/generation-prof
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
-import { TestCasesModule } from '../test-cases/test-cases.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { AiGenerationController } from './ai-generation.controller';
 import { AiGenerationService } from './ai-generation.service';
@@ -20,7 +19,6 @@ import { AiGenerationService } from './ai-generation.service';
     GenerationProfilesModule,
     ProductKnowledgeModule,
     IdentityModule,
-    TestCasesModule,
     TestManagementModule,
   ],
   providers: [AiGenerationService],

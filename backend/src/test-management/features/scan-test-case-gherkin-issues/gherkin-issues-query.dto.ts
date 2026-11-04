@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
 import { PickType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { TestCaseQueryDto } from './test-case-query.dto';
 

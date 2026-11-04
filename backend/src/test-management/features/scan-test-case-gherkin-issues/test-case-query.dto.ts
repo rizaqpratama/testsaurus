@@ -1,17 +1,17 @@
-import { IsOptional, IsString, IsIn, IsArray, IsBoolean, ValidateNested } from 'class-validator';
-import { Type, Transform, plainToInstance } from 'class-transformer';
 import {
-  TEST_CASE_STATUSES,
-  TEST_CASE_PRIORITIES,
   TEST_CASE_AUTOMATION_COVERAGES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_STATUSES,
 } from '@testsaurus/shared';
-import { PaginationDto } from '../../common/dto/pagination.dto';
+import { Transform, Type, plainToInstance } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { PaginationDto } from '../../../common/dto/pagination.dto';
 import {
-  TEST_CASE_SORT_FIELDS,
   TEST_CASE_SORT_DIRS,
-  type TestCaseSortField,
+  TEST_CASE_SORT_FIELDS,
   type TestCaseSortDir,
-} from '../test-case-search.sql';
+  type TestCaseSortField,
+} from '../../../test-cases/test-case-search.sql';
 
 /**
  * A single `?status=active` arrives as a bare string, not a one-element array.

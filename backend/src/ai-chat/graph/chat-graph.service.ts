@@ -13,7 +13,7 @@ import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factor
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { AiChatMessage } from '../ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat-session.entity';
@@ -40,7 +40,7 @@ export class ChatGraphService implements OnModuleInit {
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}

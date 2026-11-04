@@ -1,7 +1,7 @@
-import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import 'reflect-metadata';
+import { TestCaseQueryDto } from './test-case-query.dto';
 
 /**
  * Query params always reach the DTO as strings (or arrays of strings), so these

@@ -25,7 +25,6 @@ import { PromptTemplatesModule } from './prompt-templates/prompt-templates.modul
 import { ReviewModule } from './review/review.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
-import { TestCasesModule } from './test-cases/test-cases.module';
 import { TestExecutionModule } from './test-execution/test-execution.module';
 import { TestManagementModule } from './test-management/test-management.module';
 import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
@@ -62,7 +61,6 @@ import { TestRunsModule } from './test-runs/test-runs.module';
     PromptTemplatesModule,
     LlmModelCardsModule,
     AiChatModule,
-    TestCasesModule,
     TestRunsModule,
     GithubModule,
   ],

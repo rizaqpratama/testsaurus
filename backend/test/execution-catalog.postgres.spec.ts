@@ -1,3 +1,4 @@
+import type { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DataSource } from 'typeorm';
@@ -28,6 +29,7 @@ const url = process.env.MIGRATION_CATALOG_DATABASE_URL;
 describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   const load = (module: string) => createRequire(path.resolve('package.json'))(path.resolve('dist/src', module));
   let production: {
+    TestCaseMetadata: typeof TestCaseMetadata;
     GetProjectLabelUseCase: typeof GetProjectLabelUseCase;
     GetExecutionDefinitionsUseCase: typeof GetExecutionDefinitionsUseCase;
     GetExecutionCaseContentsUseCase: typeof GetExecutionCaseContentsUseCase;
@@ -61,6 +63,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
 
   beforeAll(async () => {
     production = {
+      TestCaseMetadata: load('test-cases/test-case-metadata.entity').TestCaseMetadata,
       GetProjectLabelUseCase: load('test-management/features/get-project-label/get-project-label.use-case').GetProjectLabelUseCase,
       GetExecutionDefinitionsUseCase: load('test-management/features/get-execution-definitions/get-execution-definitions.use-case').GetExecutionDefinitionsUseCase,
       GetExecutionCaseContentsUseCase: load('test-management/features/get-execution-case-contents/get-execution-case-contents.use-case').GetExecutionCaseContentsUseCase,
@@ -256,6 +259,72 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     await expect(new Reorder(source.getRepository(production.Folder), source, cache, audit).execute(input)).resolves.toEqual({ reordered: 2 });
     expect(await order()).toEqual(input.orderedIds);
     expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+
+  const caseFacade = (dataSource: any = source) => {
+    const { cache, audit } = commandDoubles();
+    const enrichment = { scheduleEmbed: vi.fn(), warnDuplicate: vi.fn() };
+    const Creation = load('test-management/domain/test-case-creation').TestCaseCreation;
+    const creation = new Creation(source.getRepository(production.TestCase), source.getRepository(production.Tag), dataSource, cache, enrichment, audit);
+    const Search = load('test-management/domain/test-case-search').TestCaseSearch;
+    const Facade = load('test-management/public/catalog-cases.facade').CatalogCasesFacade;
+    const Get = command('get-test-case', 'GetTestCaseUseCase');
+    const Create = command('create-test-case', 'CreateTestCaseUseCase');
+    const Embedded = command('create-embedded-scenario', 'CreateEmbeddedScenarioUseCase');
+    const Root = command('create-root-test-case', 'CreateRootTestCaseUseCase');
+    const Update = command('update-test-case', 'UpdateTestCaseUseCase');
+    const Delete = command('delete-test-case', 'DeleteTestCaseUseCase');
+    const facade = new Facade(new Search(source.getRepository(production.TestCase), source, cache, { getUserProjectIds: vi.fn() }),
+      new Get(source.getRepository(production.TestCase)), new Create(source.getRepository(production.Folder), creation),
+      new Embedded(creation), new Root(creation),
+      new Update(source.getRepository(production.TestCase), source.getRepository(production.TestCaseMetadata), source.getRepository(production.Tag),
+        source.getRepository(production.Folder), source, cache, enrichment, audit),
+      new Delete(source.getRepository(production.TestCase), cache, audit), cache);
+    return { facade, cache, audit, enrichment };
+  };
+
+  it('returns plain case/tag/metadata data through the public write and lookup contract', async () => {
+    const { facade, enrichment, audit } = caseFacade();
+    const tag = await source.getRepository(production.Tag).save({ name: 'Contract tag', projectId: project.id, color: '#654321' });
+    const created = await facade.createInProjectRoot(project.id, { title: '  Public case  ', content: 'Scenario: public\n  Given a case',
+      tagIds: [tag.id], metadata: [{ key: 'env', value: 'contract' }] });
+    expect(created).toMatchObject({ title: 'Public case', isEmbedded: false, folderId: null, tags: [{ id: tag.id }], metadata: [{ key: 'env', value: 'contract' }] });
+    expect(Object.getPrototypeOf(created)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(created.tags[0])).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(created.metadata[0])).toBe(Object.prototype);
+    expect(created).not.toHaveProperty('project');
+    expect(created.metadata[0]).not.toHaveProperty('testCase');
+    expect(created.metadata[0]).not.toHaveProperty('testCaseId');
+    expect(enrichment.scheduleEmbed).toHaveBeenCalledWith(created.id);
+    expect(enrichment.warnDuplicate).toHaveBeenCalledWith(created.id, created.content, project.id);
+    const updated = await facade.update(created.id, { automationTestCoverage: 'stale', metadata: [{ key: 'env', value: 'changed' }] }, { id: null, sub: 'contract' }, { reason: 'health contract' });
+    expect(updated.automationTestCoverage).toBe('stale');
+    expect(updated.metadata).toEqual([expect.objectContaining({ key: 'env', value: 'changed' })]);
+    expect(enrichment.scheduleEmbed).toHaveBeenCalledTimes(1);
+    expect(audit.log).toHaveBeenLastCalledWith('TestCase', created.id, project.id, 'updated', { id: null, sub: 'contract' }, expect.objectContaining({ reason: 'health contract' }));
+    expect(await facade.findOne(created.id)).toMatchObject({ title: 'Public case', automationTestCoverage: 'stale' });
+  });
+
+  it('serializes concurrent creations through the existing project reference/sequence lock', async () => {
+    const isolated = await source.getRepository(production.Project).save({ name: 'Creation concurrency', slug: 'creation-concurrency', tcPrefix: 'CRX' });
+    const { facade } = caseFacade();
+    const results = await Promise.all([1, 2].map((index) => facade.createInProjectRoot(isolated.id,
+      { title: `Concurrent ${index}`, content: `Scenario: concurrent ${index}\n  Given a case` })));
+    expect(results.map((row: any) => row.refId).sort()).toEqual(['CRX-1', 'CRX-2']);
+    expect(results.map((row: any) => row.sequence).sort()).toEqual([1, 2]);
+    expect((await source.getRepository(production.Project).findOneByOrFail({ id: isolated.id })).nextRefNumber).toBe(2);
+  });
+
+  it('keeps failed creation writes from publishing any enrichment, cache or audit effects', async () => {
+    const { facade, cache, audit, enrichment } = caseFacade(failingSource('save', () => true));
+    const before = await source.getRepository(production.TestCase).count();
+    await expect(facade.createInProjectRoot(project.id, { title: 'Failed public case', content: 'Scenario: failed\n  Given a case' })).rejects.toThrow('injected catalog write failure');
+    expect(await source.getRepository(production.TestCase).count()).toBe(before);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.del).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    expect(enrichment.scheduleEmbed).not.toHaveBeenCalled();
+    expect(enrichment.warnDuplicate).not.toHaveBeenCalled();
   });
 
 });

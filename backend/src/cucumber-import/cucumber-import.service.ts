@@ -19,7 +19,7 @@ import { Folder } from '../folders/folder.entity';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
-import { TestCasesService } from '../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
@@ -126,7 +126,7 @@ export class CucumberImportService {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly foldersService: FolderCatalogFacade,
     private readonly usersService: IdentityFacade,
     private readonly systemCredentials: SystemIntegrationCredentialsFacade,

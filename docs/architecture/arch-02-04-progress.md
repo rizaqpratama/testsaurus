@@ -249,3 +249,32 @@ in their 96-test focused run. Backend typecheck passes. Repeat configured startu
 for this committed checkpoint before claiming end-to-end validation of the new wiring.
 Remaining case CRUD/search/anomaly operations, public Intelligence/Cucumber write
 contracts, Cucumber, coverage/health and job-plan configuration are still active work.
+
+## Case CRUD, search and public contract checkpoint
+
+All remaining case CRUD, embedded/root creation, duplication, keyword search and
+Gherkin anomaly operations now have catalog slices. Removed the legacy test-case
+service/controller/module and their DTO directory. Shared creation/reference/sequence
+rules and the search implementation live in the catalog domain because multiple
+operations reuse them; no sibling slice import is introduced. Existing lock order,
+nontransactional update behavior, invalid-legacy-content handling, cache timing,
+metadata cascade avoidance and reference conflict rules are preserved.
+
+Intelligence, Cucumber, health and review consumers now import CatalogCasesFacade.
+Its explicit public input shapes expose no membership-filter authority or internal
+SQL types. Results copy established shared API data, including plain folder/tag/
+metadata objects, without persistence prototypes or relation back-references.
+Review's five filter validators are local to its gated DTO, replacing its private
+catalog request-class import while retaining transformation/validation behavior.
+
+Node 24 backend suite passes: 98 files / 1,140 tests; 16 files / 116 tests skipped
+without opt-ins. All 15 PostgreSQL suites pass: 115 tests, including plain public
+write/lookup results, metadata replacement, concurrent creation with project locks,
+reference/sequence allocation, and failed creation with no published effects.
+Backend typecheck passes; architecture lint passes over 670 files with seven legacy
+cycles. A clean configured startup comparison is required for this new checkpoint.
+The prior 34b41de command/enrichment checkpoint passed that full comparison.
+
+Remaining scope: Cucumber import slices, coverage/health jobs, job-plan configuration
+and D-05 dispatch contracts; catalog entity/support-file relocation and dependent
+legacy contracts/exceptions as permitted by D-01–03 and #166–168. No issue is closed.

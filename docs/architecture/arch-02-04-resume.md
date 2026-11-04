@@ -22,7 +22,7 @@ untracked `.local/`, `work/` and `backend/allure-report/` directories.
   Opaque transaction participation preserves existing connection/isolation/locks.
 - D-04 credential custody and D-05 project listing/overview contracts are documented.
   The project overview aggregates owner-supplied Execution evidence without a
-  Management → Execution dependency. All 112 PostgreSQL tests passed after the subsequent case command extraction.
+  Management → Execution dependency. All 115 PostgreSQL tests passed after the case CRUD/search contract migration.
 
 Read `arch-02-04-progress.md`, `credential-custody-contract.md`,
 `transaction-participation-contract.md`, `project-composition-contract.md`, and the
@@ -30,19 +30,15 @@ canonical architecture conventions before continuing. The standard is authoritat
 
 ## Next work
 
-1. Finish test-case/embedded-scenario search and mutation slices. The remaining
-   `test-cases/test-cases.service.ts` and controller are active. Preserve creation
-   project locks/ref sequencing, folder reorder, bulk-tag atomicity, reference
-   synchronization conflicts, cache invalidation and post-commit audit/embedding.
-   Promote genuinely reused rules into the context domain, not sibling imports or
-   a renamed catch-all service. The three autocomplete queries and seven metadata/tag/order/reference commands already moved.
-2. Publish minimal plain catalog read/write contracts for Intelligence/Cucumber and
-   replace their direct legacy service/repository access. Keep HTTP shape unchanged.
-   Management → Intelligence orchestration coupling is removed: semantic endpoints
-   belong to Intelligence, and Intelligence supplies catalog post-commit enrichment
-   through CatalogEnrichmentRegistry. Preserve that direction.
-   Existing hybrid SQL joins, derived search columns and optional provider behavior
-   need an explicit ownership/consistency decision before splitting queries.
+1. Test-case CRUD, embedded/root creation, duplication, keyword search and Gherkin
+   anomaly operations are now slices. The legacy service/controller/module are
+   removed. Intelligence/Cucumber/health/review use CatalogCasesFacade with plain
+   results. Preserve shared domain creation/search rules and existing timing.
+2. Remaining Intelligence hybrid SQL joins, derived search columns and Execution
+   legacy relation hydration still need their owning migration contracts. Do not
+   confuse the public facade migration with completing those raw SQL integrations.
+   Management → Intelligence orchestration coupling is removed; retain the optional
+   CatalogEnrichmentRegistry direction.
 3. Migrate Cucumber import, coverage/health scheduled workflows and catalog job-plan
    configuration. Complete the D-05 configuration/Execution dispatch contract.
 4. Preserve D-01 dashboard/review, D-02 backups and D-03 audit whole transactional

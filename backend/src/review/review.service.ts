@@ -1,10 +1,10 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { DataSource } from 'typeorm';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
+import { DataSource } from 'typeorm';
 import type { AuditActor } from '../audit-log/audit-log.service';
-import { TestCasesService } from '../test-cases/test-cases.service';
 import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { ReviewQueryDto } from './dto/review-query.dto';
 import { AUTOMATED_REVIEW_MEMBERSHIP, MANUAL_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';
 
@@ -14,7 +14,7 @@ export class ReviewService {
 
   constructor(
     private readonly db: DataSource,
-    private readonly testCases: TestCasesService,
+    private readonly testCases: CatalogCasesFacade,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 

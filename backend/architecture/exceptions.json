@@ -25,13 +25,6 @@
     },
     {
       "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../test-cases/test-cases.module",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-chat/ai-chat.module.ts",
       "import": "../identity/identity.module",
       "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
       "ownerIssue": "ARCH-06",
@@ -45,50 +38,8 @@
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-graph.service.ts",
-      "import": "../../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-tools.ts",
-      "import": "../../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
       "from": "src/ai-chat/graph/coverage-pipeline/coverage-pipeline-nodes.ts",
       "import": "../../../coverage-reporting/coverage-summary",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts",
-      "import": "../../../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
-      "import": "../../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../test-cases/test-cases.module",
       "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
@@ -99,13 +50,6 @@
       "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this legacy composition module migrates to its owning context."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.service.ts",
-      "import": "../test-cases/test-cases.service",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
       "from": "src/archival/archival.module.ts",
@@ -925,13 +869,6 @@
       "removalCondition": "Remove when the legacy scheduler HTTP adapter or integration module moves to its approved owner composition boundary."
     },
     {
-      "from": "src/test-cases/test-cases.module.ts",
-      "import": "../identity/identity.module",
-      "ownerIssue": "ARCH-04",
-      "reason": "Legacy catalog module composes Identity to read membership through its public contract, replacing its foreign ProjectMember repository access.",
-      "removalCondition": "Remove when TestCasesModule is replaced by TestManagementModule slice registration."
-    },
-    {
       "from": "src/database/database.config.ts",
       "import": "../test-run-reports/test-run-report-attachment.entity",
       "ownerIssue": "ARCH-07",
@@ -1699,32 +1636,11 @@
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/review/dto/review-query.dto.ts",
-      "import": "../../test-cases/dto/test-case-query.dto",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit review ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the review gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/review/review.module.ts",
-      "import": "../test-cases/test-cases.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit review ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the review gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/review/review.service.ts",
       "import": "../audit-log/audit-log.service",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/review/review.service.ts",
-      "import": "../test-cases/test-cases.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit review ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the review gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/review/review.service.ts",
@@ -1732,27 +1648,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit review ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the review gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-cases/test-cases.module.ts",
-      "import": "../audit-log/audit-log.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.spec.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-cases/test-cases.service.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/test-runs/test-runs.module.ts",
@@ -1963,6 +1858,34 @@
       "ownerIssue": "ARCH-04",
       "reason": "Compose the catalog-owned post-commit enrichment registry; Intelligence registers its optional provider without a reverse catalog dependency.",
       "removalCondition": "Remove when this legacy Intelligence module is composed by its owning context root."
+    },
+    {
+      "from": "src/test-management/domain/test-case-creation.ts",
+      "import": "../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
+    },
+    {
+      "from": "src/test-management/features/update-test-case/update-test-case.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
+    },
+    {
+      "from": "src/test-management/features/delete-test-case/delete-test-case.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
+      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
+    },
+    {
+      "from": "src/review/review.module.ts",
+      "import": "../test-management/test-management.module",
+      "ownerIssue": "ARCH-07",
+      "reason": "D-01: replace private legacy case service composition with the catalog public capabilities; retain whole review transactional operations.",
+      "removalCondition": "Remove when D-01 review composition migrates under ARCH-07."
     }
   ]
 }

@@ -1,6 +1,5 @@
 import { SearchSemanticTestCasesController } from '../src/intelligence/features/search-semantic-test-cases/search-semantic-test-cases.controller';
-import { TestCasesController } from '../src/test-cases/test-cases.controller';
-import type { TestCasesService } from '../src/test-cases/test-cases.service';
+import { DuplicateTestCaseController } from '../src/test-management/features/duplicate-test-case/duplicate-test-case.controller';
 import { FindTestCaseTitleConflictsController } from '../src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 
 /**
@@ -91,23 +90,23 @@ describe('TestCasesController.findTitleConflicts', () => {
 });
 
 describe('TestCasesController.duplicate', () => {
-  let controller: TestCasesController;
-  const service = { duplicate: vi.fn().mockResolvedValue({ id: 99 }) };
+  let controller: DuplicateTestCaseController;
+  const operation = { execute: vi.fn().mockResolvedValue({ id: 99 }) };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    controller = new TestCasesController(service as unknown as TestCasesService);
+    controller = new DuplicateTestCaseController(operation as any);
   });
 
   it('passes the id, body and actor through', async () => {
     await controller.duplicate(7, { title: 'Login flow (1)' }, { user: { id: 5, auth0Sub: 'auth0|1' } as any });
 
-    expect(service.duplicate).toHaveBeenCalledWith(7, { title: 'Login flow (1)' }, { id: 5, sub: 'auth0|1' });
+    expect(operation.execute).toHaveBeenCalledWith({ id: 7, dto: { title: 'Login flow (1)' }, actor: { id: 5, sub: 'auth0|1' } });
   });
 
   it('falls back to a null actor when unauthenticated', async () => {
     await controller.duplicate(7, { title: 'Copy' }, {});
 
-    expect(service.duplicate).toHaveBeenCalledWith(7, { title: 'Copy' }, { id: null, sub: null });
+    expect(operation.execute).toHaveBeenCalledWith({ id: 7, dto: { title: 'Copy' }, actor: { id: null, sub: null } });
   });
 });

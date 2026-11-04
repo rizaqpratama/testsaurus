@@ -10,7 +10,6 @@ import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
 import { StorageModule } from '../storage/storage.module';
-import { TestCasesModule } from '../test-cases/test-cases.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { AiChatFeedback } from './ai-chat-feedback.entity';
@@ -38,7 +37,6 @@ import { IntentControllerService } from './intent-controller.service';
     GenerationProfilesModule,
     JiraModule,
     IdentityModule,
-    TestCasesModule,
     PromptTemplatesModule,
     StorageModule,
   ],

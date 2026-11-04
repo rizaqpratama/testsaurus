@@ -11,7 +11,7 @@ import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../../llm-model-cards/llm-model-cards.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { AiChatSession } from '../ai-chat-session.entity';
 import { IntentControllerService, IntentSessionState } from '../intent-controller.service';
@@ -50,7 +50,7 @@ export class ParentChatGraphService implements OnModuleInit {
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}

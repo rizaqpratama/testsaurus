@@ -6,7 +6,7 @@ import {
   QUALIFYING_AUTOMATION_ITEM_STATUSES,
 } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { TestCasesService } from '../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { AutomationHealthCheckPartialFailureError } from './automation-health-check.errors';
 import { COUNT_SCANNED_CANDIDATES_QUERY, STALE_TEST_CASES_QUERY } from './automation-health-check.sql';
 
@@ -18,7 +18,7 @@ export class AutomationHealthCheckService {
 
   constructor(
     private readonly dataSource: DataSource,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
   ) {}
 
   parseInactivityDays(payload: unknown): number {

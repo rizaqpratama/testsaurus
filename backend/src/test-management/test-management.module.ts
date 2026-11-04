@@ -11,20 +11,27 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { TestCaseCreation } from './domain/test-case-creation';
+import { TestCaseSearch } from './domain/test-case-search';
 import { AddTestCaseTagController } from './features/add-test-case-tag/add-test-case-tag.controller';
 import { AddTestCaseTagUseCase } from './features/add-test-case-tag/add-test-case-tag.use-case';
 import { ApplyBulkTestCaseTagsController } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller';
 import { ApplyBulkTestCaseTagsUseCase } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
 import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
 import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
+import { CreateEmbeddedScenarioController } from './features/create-embedded-scenario/create-embedded-scenario.controller';
+import { CreateEmbeddedScenarioUseCase } from './features/create-embedded-scenario/create-embedded-scenario.use-case';
 import { CreateFolderController } from './features/create-folder/create-folder.controller';
 import { CreateFolderUseCase } from './features/create-folder/create-folder.use-case';
 import { CreateProjectController } from './features/create-project/create-project.controller';
 import { CreateProjectUseCase } from './features/create-project/create-project.use-case';
+import { CreateRootTestCaseUseCase } from './features/create-root-test-case/create-root-test-case.use-case';
 import { CreateSuiteWorkflowController } from './features/create-suite-workflow/create-suite-workflow.controller';
 import { CreateSuiteWorkflowUseCase } from './features/create-suite-workflow/create-suite-workflow.use-case';
 import { CreateTagController } from './features/create-tag/create-tag.controller';
 import { CreateTagUseCase } from './features/create-tag/create-tag.use-case';
+import { CreateTestCaseController } from './features/create-test-case/create-test-case.controller';
+import { CreateTestCaseUseCase } from './features/create-test-case/create-test-case.use-case';
 import { CreateTestSuiteController } from './features/create-test-suite/create-test-suite.controller';
 import { CreateTestSuiteUseCase } from './features/create-test-suite/create-test-suite.use-case';
 import { DeleteFolderController } from './features/delete-folder/delete-folder.controller';
@@ -37,8 +44,12 @@ import { DeleteTagController } from './features/delete-tag/delete-tag.controller
 import { DeleteTagUseCase } from './features/delete-tag/delete-tag.use-case';
 import { DeleteTestCaseMetadataKeyController } from './features/delete-test-case-metadata-key/delete-test-case-metadata-key.controller';
 import { DeleteTestCaseMetadataKeyUseCase } from './features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
+import { DeleteTestCaseController } from './features/delete-test-case/delete-test-case.controller';
+import { DeleteTestCaseUseCase } from './features/delete-test-case/delete-test-case.use-case';
 import { DeleteTestSuiteController } from './features/delete-test-suite/delete-test-suite.controller';
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
+import { DuplicateTestCaseController } from './features/duplicate-test-case/duplicate-test-case.controller';
+import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplicate-test-case.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
@@ -52,6 +63,8 @@ import { GetProjectOverviewUseCase } from './features/get-project-overview/get-p
 import { GetProjectController } from './features/get-project/get-project.controller';
 import { GetProjectUseCase } from './features/get-project/get-project.use-case';
 import { GetSuiteDispatchWorkflowsUseCase } from './features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
+import { GetTestCaseController } from './features/get-test-case/get-test-case.controller';
+import { GetTestCaseUseCase } from './features/get-test-case/get-test-case.use-case';
 import { GetTestSuiteController } from './features/get-test-suite/get-test-suite.controller';
 import { GetTestSuiteUseCase } from './features/get-test-suite/get-test-suite.use-case';
 import { ListEmbeddedDefinitionsUseCase } from './features/list-embedded-definitions/list-embedded-definitions.use-case';
@@ -77,6 +90,10 @@ import { ReorderFolderTestCasesUseCase } from './features/reorder-folder-test-ca
 import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.use-case';
 import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
+import { ScanTestCaseGherkinIssuesController } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller';
+import { ScanTestCaseGherkinIssuesUseCase } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
+import { SearchTestCasesController } from './features/search-test-cases/search-test-cases.controller';
+import { SearchTestCasesUseCase } from './features/search-test-cases/search-test-cases.use-case';
 import { SyncTestCaseReferencesController } from './features/sync-test-case-references/sync-test-case-references.controller';
 import { SyncTestCaseReferencesUseCase } from './features/sync-test-case-references/sync-test-case-references.use-case';
 import { UpdateFolderController } from './features/update-folder/update-folder.controller';
@@ -87,23 +104,65 @@ import { UpdateSuiteWorkflowController } from './features/update-suite-workflow/
 import { UpdateSuiteWorkflowUseCase } from './features/update-suite-workflow/update-suite-workflow.use-case';
 import { UpdateTagController } from './features/update-tag/update-tag.controller';
 import { UpdateTagUseCase } from './features/update-tag/update-tag.use-case';
+import { UpdateTestCaseController } from './features/update-test-case/update-test-case.controller';
+import { UpdateTestCaseUseCase } from './features/update-test-case/update-test-case.use-case';
 import { UpdateTestSuiteController } from './features/update-test-suite/update-test-suite.controller';
 import { UpdateTestSuiteUseCase } from './features/update-test-suite/update-test-suite.use-case';
 import { UpsertTestCaseMetadataController } from './features/upsert-test-case-metadata/upsert-test-case-metadata.controller';
 import { UpsertTestCaseMetadataUseCase } from './features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
+import { CatalogCasesFacade } from './public/catalog-cases.facade';
 import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 
-@Module({ imports: [AuditLogModule, PlatformModule, IdentityModule, TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata])], providers: [
+@Module({
+  imports: [
+    AuditLogModule,
+    PlatformModule,
+    IdentityModule,
+    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata]),
+  ],
+  providers: [
+    CatalogCasesFacade,
+    TestCaseSearch,
+    SearchTestCasesUseCase,
+    ScanTestCaseGherkinIssuesUseCase,
+    TestCaseCreation,
+    GetTestCaseUseCase,
+    CreateTestCaseUseCase,
+    CreateEmbeddedScenarioUseCase,
+    CreateRootTestCaseUseCase,
+    DuplicateTestCaseUseCase,
+    UpdateTestCaseUseCase,
+    DeleteTestCaseUseCase,
     CatalogEnrichmentRegistry,
-    UpsertTestCaseMetadataUseCase, DeleteTestCaseMetadataKeyUseCase, AddTestCaseTagUseCase, RemoveTestCaseTagUseCase, ReorderFolderTestCasesUseCase, SyncTestCaseReferencesUseCase, ApplyBulkTestCaseTagsUseCase,
-    FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
+    UpsertTestCaseMetadataUseCase,
+    DeleteTestCaseMetadataKeyUseCase,
+    AddTestCaseTagUseCase,
+    RemoveTestCaseTagUseCase,
+    ReorderFolderTestCasesUseCase,
+    SyncTestCaseReferencesUseCase,
+    ApplyBulkTestCaseTagsUseCase,
+    FindTestCaseTitleConflictsUseCase,
+    ListProjectMetadataKeysUseCase,
+    ListProjectStepsUseCase,
     GetProjectLabelUseCase,
-    ListProjectsUseCase, GetProjectUseCase, CreateProjectUseCase, UpdateProjectUseCase, DeleteProjectUseCase, GetProjectOverviewUseCase,
+    ListProjectsUseCase,
+    GetProjectUseCase,
+    CreateProjectUseCase,
+    UpdateProjectUseCase,
+    DeleteProjectUseCase,
+    GetProjectOverviewUseCase,
     ProjectExecutionOverviewRegistry,
-    FolderCatalogFacade, ListFoldersUseCase, CountFolderTestCasesUseCase, ResolveFolderUseCase, GetFolderUseCase, CreateFolderUseCase, UpdateFolderUseCase, DeleteFolderUseCase,
+    FolderCatalogFacade,
+    ListFoldersUseCase,
+    CountFolderTestCasesUseCase,
+    ResolveFolderUseCase,
+    GetFolderUseCase,
+    CreateFolderUseCase,
+    UpdateFolderUseCase,
+    DeleteFolderUseCase,
     ExecutionCatalogFacade,
     GetExecutionDefinitionsUseCase,
     GetExecutionCaseContentsUseCase,
@@ -127,11 +186,45 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     CreateTagUseCase,
     UpdateTagUseCase,
     DeleteTagUseCase,
-  ], exports: [CatalogEnrichmentRegistry,ProjectExecutionOverviewRegistry, ExecutionCatalogFacade, FolderCatalogFacade], controllers: [
-    UpsertTestCaseMetadataController, DeleteTestCaseMetadataKeyController, AddTestCaseTagController, RemoveTestCaseTagController, ReorderFolderTestCasesController, SyncTestCaseReferencesController, ApplyBulkTestCaseTagsController,
-    FindTestCaseTitleConflictsController, ListProjectMetadataKeysController, ListProjectStepsController,
-    ListProjectsController, GetProjectController, CreateProjectController, UpdateProjectController, DeleteProjectController, GetProjectOverviewController,
-    ListFoldersController, CountFolderTestCasesController, GetFolderController, CreateFolderController, UpdateFolderController, DeleteFolderController,
+  ],
+  exports: [
+    CatalogCasesFacade,
+    CatalogEnrichmentRegistry,
+    ProjectExecutionOverviewRegistry,
+    ExecutionCatalogFacade,
+    FolderCatalogFacade,
+  ],
+  controllers: [
+    SearchTestCasesController,
+    ScanTestCaseGherkinIssuesController,
+    GetTestCaseController,
+    CreateTestCaseController,
+    CreateEmbeddedScenarioController,
+    DuplicateTestCaseController,
+    UpdateTestCaseController,
+    DeleteTestCaseController,
+    UpsertTestCaseMetadataController,
+    DeleteTestCaseMetadataKeyController,
+    AddTestCaseTagController,
+    RemoveTestCaseTagController,
+    ReorderFolderTestCasesController,
+    SyncTestCaseReferencesController,
+    ApplyBulkTestCaseTagsController,
+    FindTestCaseTitleConflictsController,
+    ListProjectMetadataKeysController,
+    ListProjectStepsController,
+    ListProjectsController,
+    GetProjectController,
+    CreateProjectController,
+    UpdateProjectController,
+    DeleteProjectController,
+    GetProjectOverviewController,
+    ListFoldersController,
+    CountFolderTestCasesController,
+    GetFolderController,
+    CreateFolderController,
+    UpdateFolderController,
+    DeleteFolderController,
     ListTestSuitesController,
     GetTestSuiteController,
     CreateTestSuiteController,
@@ -145,5 +238,6 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     CreateTagController,
     UpdateTagController,
     DeleteTagController,
-  ] })
+  ],
+})
 export class TestManagementModule {}

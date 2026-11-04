@@ -3,27 +3,37 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { AuditLogService } from '../audit-log/audit-log.service';
-import { Folder } from '../folders/folder.entity';
-import { IdentityFacade } from '../identity/public/identity.facade';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { Project } from '../projects/project.entity';
-import { Tag } from '../tags/tag.entity';
-import { AddTestCaseTagUseCase } from '../test-management/features/add-test-case-tag/add-test-case-tag.use-case';
-import { ApplyBulkTestCaseTagsUseCase } from '../test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
-import { DeleteTestCaseMetadataKeyUseCase } from '../test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
-import { FindTestCaseTitleConflictsUseCase } from '../test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
-import { ListProjectMetadataKeysUseCase } from '../test-management/features/list-project-metadata-keys/list-project-metadata-keys.use-case';
-import { ListProjectStepsUseCase } from '../test-management/features/list-project-steps/list-project-steps.use-case';
-import { RemoveTestCaseTagUseCase } from '../test-management/features/remove-test-case-tag/remove-test-case-tag.use-case';
-import { ReorderFolderTestCasesUseCase } from '../test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.use-case';
-import { SyncTestCaseReferencesUseCase } from '../test-management/features/sync-test-case-references/sync-test-case-references.use-case';
-import { UpsertTestCaseMetadataUseCase } from '../test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
-import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
-import { TestCaseMetadata } from './test-case-metadata.entity';
-import { FUZZY_THRESHOLD } from './test-case-search.sql';
-import { TestCase } from './test-case.entity';
-import { TestCasesService } from './test-cases.service';
+import { AuditLogService } from '../src/audit-log/audit-log.service';
+import { Folder } from '../src/folders/folder.entity';
+import { IdentityFacade } from '../src/identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
+import { Project } from '../src/projects/project.entity';
+import { Tag } from '../src/tags/tag.entity';
+import { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
+import { FUZZY_THRESHOLD } from '../src/test-cases/test-case-search.sql';
+import { TestCase } from '../src/test-cases/test-case.entity';
+import { invalidateTestCaseCaches } from '../src/test-management/domain/test-case-cache';
+import { TestCaseCreation } from '../src/test-management/domain/test-case-creation';
+import { TestCaseSearch } from '../src/test-management/domain/test-case-search';
+import { AddTestCaseTagUseCase } from '../src/test-management/features/add-test-case-tag/add-test-case-tag.use-case';
+import { ApplyBulkTestCaseTagsUseCase } from '../src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
+import { CreateEmbeddedScenarioUseCase } from '../src/test-management/features/create-embedded-scenario/create-embedded-scenario.use-case';
+import { CreateRootTestCaseUseCase } from '../src/test-management/features/create-root-test-case/create-root-test-case.use-case';
+import { CreateTestCaseUseCase } from '../src/test-management/features/create-test-case/create-test-case.use-case';
+import { DeleteTestCaseMetadataKeyUseCase } from '../src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
+import { DeleteTestCaseUseCase } from '../src/test-management/features/delete-test-case/delete-test-case.use-case';
+import { DuplicateTestCaseUseCase } from '../src/test-management/features/duplicate-test-case/duplicate-test-case.use-case';
+import { FindTestCaseTitleConflictsUseCase } from '../src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
+import { GetTestCaseUseCase } from '../src/test-management/features/get-test-case/get-test-case.use-case';
+import { ListProjectMetadataKeysUseCase } from '../src/test-management/features/list-project-metadata-keys/list-project-metadata-keys.use-case';
+import { ListProjectStepsUseCase } from '../src/test-management/features/list-project-steps/list-project-steps.use-case';
+import { RemoveTestCaseTagUseCase } from '../src/test-management/features/remove-test-case-tag/remove-test-case-tag.use-case';
+import { ReorderFolderTestCasesUseCase } from '../src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.use-case';
+import { ScanTestCaseGherkinIssuesUseCase } from '../src/test-management/features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
+import { SyncTestCaseReferencesUseCase } from '../src/test-management/features/sync-test-case-references/sync-test-case-references.use-case';
+import { UpdateTestCaseUseCase } from '../src/test-management/features/update-test-case/update-test-case.use-case';
+import { UpsertTestCaseMetadataUseCase } from '../src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
+import { CatalogEnrichmentRegistry } from '../src/test-management/public/catalog-enrichment.registry';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -74,8 +84,9 @@ const makeRepo = () => ({
   createQueryBuilder: vi.fn(() => ({ ...sharedQueryBuilder })),
 });
 
-describe('TestCasesService', () => {
+describe('Catalog test-case slices', () => {
   let service: any;
+  let searchReader: TestCaseSearch;
   let identity: { getUserProjectIds: ReturnType<typeof vi.fn> };
   let repo: ReturnType<typeof makeRepo>;
   let metaRepo: ReturnType<typeof makeRepo>;
@@ -124,7 +135,7 @@ describe('TestCasesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         { provide: CatalogEnrichmentRegistry, useValue: enrichment },
-        TestCasesService, UpsertTestCaseMetadataUseCase, DeleteTestCaseMetadataKeyUseCase, AddTestCaseTagUseCase, RemoveTestCaseTagUseCase, ReorderFolderTestCasesUseCase, SyncTestCaseReferencesUseCase, ApplyBulkTestCaseTagsUseCase, FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
+        TestCaseCreation, GetTestCaseUseCase, CreateTestCaseUseCase, CreateEmbeddedScenarioUseCase, CreateRootTestCaseUseCase, DuplicateTestCaseUseCase, UpdateTestCaseUseCase, DeleteTestCaseUseCase, TestCaseSearch, ScanTestCaseGherkinIssuesUseCase, UpsertTestCaseMetadataUseCase, DeleteTestCaseMetadataKeyUseCase, AddTestCaseTagUseCase, RemoveTestCaseTagUseCase, ReorderFolderTestCasesUseCase, SyncTestCaseReferencesUseCase, ApplyBulkTestCaseTagsUseCase, FindTestCaseTitleConflictsUseCase, ListProjectMetadataKeysUseCase, ListProjectStepsUseCase,
         { provide: IdentityFacade, useValue: identity },
         { provide: getRepositoryToken(TestCase), useValue: repo },
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
@@ -138,7 +149,21 @@ describe('TestCasesService', () => {
       ],
     }).compile();
 
-    service = module.get<TestCasesService>(TestCasesService);
+    searchReader = module.get(TestCaseSearch);
+    service = {
+      search: (query: any, currentUser: any) => searchReader.search(query, currentUser),
+      findByProject: (projectId: number, query: any) => searchReader.search({ ...query, projectId }, null),
+      findByFolder: (folderId: number, query: any) => searchReader.search({ ...query, folderId }, null),
+      scanGherkinIssues: (projectId: number, query: any) => module.get(ScanTestCaseGherkinIssuesUseCase).execute({ projectId, query }),
+      invalidateProjectCaches: (projectId: number) => invalidateTestCaseCaches(cache as any, projectId),
+    };
+    service.findOne = (id: any) => module.get(GetTestCaseUseCase).execute({ id });
+    service.create = (folderId: any, dto: any, actor: any) => module.get(CreateTestCaseUseCase).execute({ folderId, dto, actor });
+    service.createEmbedded = (projectId: any, dto: any, actor: any) => module.get(CreateEmbeddedScenarioUseCase).execute({ projectId, dto, actor });
+    service.createInProjectRoot = (projectId: any, dto: any, actor: any) => module.get(CreateRootTestCaseUseCase).execute({ projectId, dto, actor });
+    service.duplicate = (id: any, dto: any, actor: any) => module.get(DuplicateTestCaseUseCase).execute({ id, dto, actor });
+    service.update = (id: any, dto: any, actor: any, auditExtras: any) => module.get(UpdateTestCaseUseCase).execute({ id, dto, actor, auditExtras });
+    service.remove = (id: any, actor: any) => module.get(DeleteTestCaseUseCase).execute({ id, actor });
     service.upsertMetadata = (id: any, items: any, actor: any) => module.get(UpsertTestCaseMetadataUseCase).execute({ id, items, actor });
     service.deleteMetadataKey = (id: any, key: any, actor: any) => module.get(DeleteTestCaseMetadataKeyUseCase).execute({ id, key, actor });
     service.addTag = (testCaseId: any, tagId: any, actor: any) => module.get(AddTestCaseTagUseCase).execute({ testCaseId, tagId, actor });
@@ -703,7 +728,7 @@ describe('TestCasesService', () => {
 
   describe('scanGherkinIssues()', () => {
     it('returns invalid cases with reasons', async () => {
-      vi.spyOn(service, 'search').mockResolvedValue({
+      vi.spyOn(searchReader, 'search').mockResolvedValue({
         data: [
           { id: 1, refId: 'TC-1', title: 'Good', content: 'Scenario: ok\n  Given x' },
           {
@@ -725,7 +750,7 @@ describe('TestCasesService', () => {
     });
 
     it('filters and paginates issues', async () => {
-      vi.spyOn(service, 'search').mockResolvedValue({
+      vi.spyOn(searchReader, 'search').mockResolvedValue({
         data: [
           { id: 1, refId: 'TC-1', title: 'Alpha', content: 'Scenario Outline: x\n  Given <a>\n  Examples:\n    | b |\n    | c |' },
           { id: 2, refId: 'TC-2', title: 'Beta', content: 'Scenario Outline: y\n  Given <x>\n  Examples:\n    | z |\n    | w |' },
@@ -744,8 +769,8 @@ describe('TestCasesService', () => {
     });
 
     it('loads a focused case by numeric id without SQL title match', async () => {
-      vi.spyOn(service, 'search').mockResolvedValue({ data: [], meta: { page: 1, limit: 100_000, total: 0, pages: 0 } });
-      vi.spyOn(service, 'findOne').mockResolvedValue({
+      vi.spyOn(searchReader, 'search').mockResolvedValue({ data: [], meta: { page: 1, limit: 100_000, total: 0, pages: 0 } });
+      repo.findOne.mockResolvedValue({
         id: 9970,
         projectId: 10,
         isEmbedded: false,

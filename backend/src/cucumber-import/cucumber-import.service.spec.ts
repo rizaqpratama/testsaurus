@@ -9,7 +9,7 @@ import { IdentityFacade } from '../identity/public/identity.facade';
 import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
-import { TestCasesService } from '../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CucumberImportService } from './cucumber-import.service';
@@ -118,7 +118,7 @@ describe('CucumberImportService', () => {
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
         { provide: getRepositoryToken(CucumberMigrationSkip), useValue: skipRepo },
         { provide: getRepositoryToken(TestCase), useValue: {} },
-        { provide: TestCasesService, useValue: testCasesService },
+        { provide: CatalogCasesFacade, useValue: testCasesService },
         { provide: FolderCatalogFacade, useValue: foldersService },
         { provide: IdentityFacade, useValue: usersService },
         { provide: CACHE_MANAGER, useValue: cache },

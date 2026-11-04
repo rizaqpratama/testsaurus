@@ -1,15 +1,15 @@
+import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
+import { Type } from 'class-transformer';
 import {
-  IsString,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
-  IsIn,
-  IsArray,
-  IsInt,
-  IsBoolean,
+  IsString,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
 
 class MetadataItemDto {
   @IsString()

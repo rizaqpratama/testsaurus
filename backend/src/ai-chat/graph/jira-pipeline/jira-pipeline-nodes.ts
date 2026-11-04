@@ -1,14 +1,14 @@
 import { interrupt } from '@langchain/langgraph';
-import type { JiraTicketData, JiraPipelineState, TestCaseSummary } from './jira-pipeline-annotation';
 import type { JiraQualityResult } from '@testsaurus/shared';
-import { JiraQualityEvaluationService } from '../shared/jira-quality-evaluation.service';
-import { JiraService } from '../../../jira/jira.service';
+import { AiGenerationService } from '../../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../../generation-profiles/generation-profiles.service';
-import { AiGenerationService } from '../../../ai-generation/ai-generation.service';
-import { TestCasesService } from '../../../test-cases/test-cases.service';
-import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { JiraService } from '../../../jira/jira.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
+import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { CatalogCasesFacade } from '../../../test-management/public/catalog-cases.facade';
+import { JiraQualityEvaluationService } from '../shared/jira-quality-evaluation.service';
+import type { JiraPipelineState, TestCaseSummary } from './jira-pipeline-annotation';
 
 type ProposalReviewDecision = {
   action?: 'approved' | 'rejected' | 'revise';
@@ -41,7 +41,7 @@ export interface JiraPipelineServices {
   embeddingService: EmbeddingService;
   profilesService: GenerationProfilesService;
   aiGenerationService: AiGenerationService;
-  testCasesService: TestCasesService;
+  testCasesService: CatalogCasesFacade;
   llmModelCards: LlmModelCardsService;
   llmFactory: LlmChatModelFactory;
 }
@@ -275,7 +275,7 @@ export async function writeCasesNode(
     return { references: [] };
   }
 
-  // TODO: Phase 3 - TestCasesService doesn't have bulkCreate, need to use create() in a loop
+  // TODO: Phase 3 - CatalogCasesFacade doesn't have bulkCreate, need to use create() in a loop
   // or add a bulk create method
   try {
     const created: { id: number; refId: string; title: string }[] = [];

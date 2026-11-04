@@ -9,7 +9,7 @@ import { GenerationProfilesService } from '../../generation-profiles/generation-
 import { JiraService } from '../../jira/jira.service';
 import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../../test-management/public/folder-catalog.types';
 import { KnowledgeReference, MessageReference } from '../ai-chat-message.entity';
@@ -28,7 +28,7 @@ export interface ChatToolServices {
   foldersService: FolderCatalogFacade;
   profilesService: GenerationProfilesService;
   jiraService: JiraService;
-  testCasesService: TestCasesService;
+  testCasesService: CatalogCasesFacade;
   dataSource: DataSource;
   resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;
 }
