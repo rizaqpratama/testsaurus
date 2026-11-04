@@ -146,6 +146,29 @@ describe.skipIf(!url)('Semantic catalog owner integration (PostgreSQL)', () => {
     expect(document.text).toContain('checkout');
     expect(await catalog.embeddingInput(-1)).toBeNull();
   });
+  it('keeps the persisted source vector and candidate vectors in the same similarity snapshot', async () => {
+    const expected = await source.query(`SELECT tc.id, tc."refId", tc.title, tc."projectId", tc."folderId", tc.status, tc.priority,
+      1 - (e.embedding <=> $1::vector) AS similarity
+      FROM test_case_embeddings e JOIN test_cases tc ON tc.id=e.test_case_id
+      WHERE tc."projectId"=$2 AND tc."isEmbedded"=false AND tc.id<>$3
+      ORDER BY e.embedding <=> $1::vector LIMIT 20`, [`[${vector().join(',')}]`, projectId, cases[0]]);
+    const other = source.createQueryRunner();
+    await other.connect();
+    const original = catalog.semanticCandidates.bind(catalog);
+    const query = vi.spyOn(catalog, 'semanticCandidates').mockImplementationOnce(async (...args) => {
+      await other.query('UPDATE test_case_embeddings SET embedding=$1::vector WHERE test_case_id=ANY($2::int[])',
+        [`[${vector(42).join(',')}]`, [cases[0], cases[1]]]);
+      return original(...args);
+    });
+    try { expect(await embedding.findSimilar(cases[0], projectId, 20)).toEqual(expected); }
+    finally {
+      query.mockRestore();
+      await other.query('UPDATE test_case_embeddings SET embedding=$1::vector WHERE test_case_id=$2', [`[${vector().join(',')}]`, cases[0]]);
+      await other.query('UPDATE test_case_embeddings SET embedding=$1::vector WHERE test_case_id=$2', [`[${vector(1).join(',')}]`, cases[1]]);
+      await other.release();
+    }
+  });
+
   it('keeps projection memory bounded and the same global top pool across multiple catalog pages', async () => {
     const data = Array.from({ length: 1005 }, (_, i) => ({
       title: `Paged vector ${i}`,

@@ -1,6 +1,7 @@
 import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { readCatalogSnapshot } from '../intelligence/adapters/catalog-read-snapshot';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
 import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
@@ -114,7 +115,7 @@ export class EmbeddingService implements OnModuleInit {
       return { total: 0, succeeded: 0, failed: 0 };
     }
 
-    const ids = await this.readSnapshot(async () => {
+    const ids = await readCatalogSnapshot(this.dataSource, this.transactions, async () => {
       const ids = await this.catalog.indexTargets(projectId, this.transactions.current());
       const rows = await this.dataSource.query<Array<{ test_case_id: number }>>(
         'SELECT test_case_id FROM test_case_embeddings WHERE test_case_id = ANY($1::int[])', [ids]);
@@ -189,27 +190,21 @@ export class EmbeddingService implements OnModuleInit {
   ): Promise<SimilarTestCase[]> {
     if (!this.vectorEnabled) return [];
 
-    const rows = await this.dataSource.query<{ embedding: string }[]>(
-      `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
-      [testCaseId],
-    );
-    if (!rows.length) return [];
-
-    return this.vectorMatches(rows[0].embedding, projectId, testCaseId, limit);
-  }
-
-  private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
-    const scope = this.transactions.current();
-    if (scope) return this.transactions.within(scope, read);
-    return this.dataSource.transaction('REPEATABLE READ', () => {
-      const current = this.transactions.current();
-      if (!current) throw new Error('Embedding projection read requires an active transaction scope');
-      return this.transactions.within(current, read);
+    return readCatalogSnapshot(this.dataSource, this.transactions, async () => {
+      const rows = await this.dataSource.query<{ embedding: string }[]>(
+        `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
+        [testCaseId],
+      );
+      if (!rows.length) return [];
+  
+      return this.vectorMatches(rows[0].embedding, projectId, testCaseId, limit);
     });
   }
 
+
+
   private async vectorMatches(vector: string, projectId: number, excludeId: number | null, limit: number): Promise<SimilarTestCase[]> {
-    return this.readSnapshot(async () => {
+    return readCatalogSnapshot(this.dataSource, this.transactions, async () => {
       let best: Array<SimilarTestCase & { distance: number }> = [];
       let afterId: number | undefined;
       while (true) {

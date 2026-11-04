@@ -15,7 +15,7 @@ unchanged to owner SQL; public evidence uses primitive values and arrays.
 Intelligence combines that evidence with its own vectors through a parameterized
 recordset, using its existing SQL weights and distance calculations. A short
 repeatable-read coordinator scope binds both owners to one MVCC snapshot, including
-all candidate pages. Embedding generation happens before that read scope. Missing
+all candidate pages and the persisted source vector for pure-vector similarity. Embedding generation happens before that read scope. Missing
 index sweeps also combine catalog IDs and Intelligence index IDs in one snapshot.
 Embedding generation and the subsequent catalog-index write retain the original
 separate write ordering rather than inventing an atomic provider transaction.

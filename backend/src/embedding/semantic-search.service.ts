@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { readCatalogSnapshot } from '../intelligence/adapters/catalog-read-snapshot';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
 import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
@@ -141,7 +142,7 @@ export class SemanticSearchService {
   ): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    const sourceRows = await this.readSnapshot(async () => {
+    const sourceRows = await readCatalogSnapshot(this.dataSource, this.transactions, async () => {
       const input = await this.catalog.embeddingInput(testCaseId, this.transactions.current());
       const vectors = await this.dataSource.query<Array<{ embedding_str: string }>>(
         'SELECT embedding::text AS embedding_str FROM test_case_embeddings WHERE test_case_id = $1', [testCaseId]);
@@ -222,7 +223,7 @@ export class SemanticSearchService {
       `sub.vector_score * ${weights.vector} + sub.bm25_score * ${weights.bm25}` +
       (weights.tag > 0 ? ` + sub.tag_score * ${weights.tag}` : '');
     try {
-      return await this.readSnapshot(async () => {
+      return await readCatalogSnapshot(this.dataSource, this.transactions, async () => {
         let best: HybridRow[] = [];
         let afterId: number | undefined;
         while (true) {
@@ -258,15 +259,7 @@ export class SemanticSearchService {
     }
   }
 
-  private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
-    const scope = this.transactions.current();
-    if (scope) return this.transactions.within(scope, read);
-    return this.dataSource.transaction('REPEATABLE READ', () => {
-      const current = this.transactions.current();
-      if (!current) throw new Error('Semantic projection read requires an active transaction scope');
-      return this.transactions.within(current, read);
-    });
-  }
+
 
   // ── MMR reranking ───────────────────────────────────────────────────────────
 
