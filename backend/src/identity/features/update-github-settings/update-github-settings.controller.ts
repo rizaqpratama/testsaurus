@@ -11,7 +11,7 @@ export class UpdateGithubSettingsController {
   constructor(private readonly operation: UpdateGithubSettingsUseCase) {}
 
   @Patch('users/me/github-settings')
-  @ApiOperation({ operationId: 'UsersController_updateGithubSettings' })
+  @ApiOperation({ operationId: 'UsersController_updateGithubSettings', summary: undefined })
   updateGithubSettings(
     @Req() req: { user: User },
     @Body() dto: UpdateGithubSettingsDto,

@@ -10,7 +10,7 @@ export class GetUserProfileController {
   constructor(private readonly operation: GetUserProfileUseCase) {}
 
   @Get('users/me')
-  @ApiOperation({ operationId: 'UsersController_getMe' })
+  @ApiOperation({ operationId: 'UsersController_getMe', summary: undefined })
   getMe(@Req() req: { user: User }) {
     return this.operation.execute({ userId: req.user.id });
   }

@@ -12,7 +12,7 @@ export class UpdateTagController {
   constructor(private readonly operation: UpdateTagUseCase) {}
 
   @Patch('tags/:id')
-  @ApiOperation({ operationId: 'TagsController_update' })
+  @ApiOperation({ operationId: 'TagsController_update', summary: undefined })
   @RequireScope(Scope.WRITE_TAGS, 'Tag')
   update(
     @Param('id', ParseIntPipe) id: number,

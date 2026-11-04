@@ -11,7 +11,7 @@ export class ListProjectMembersController {
   constructor(private readonly operation: ListProjectMembersUseCase) {}
 
   @Get('projects/:projectId/members')
-  @ApiOperation({ operationId: 'UsersController_getProjectMembers' })
+  @ApiOperation({ operationId: 'UsersController_getProjectMembers', summary: undefined })
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
   getProjectMembers(@Param('projectId', ParseIntPipe) projectId: number) {

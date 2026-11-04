@@ -12,7 +12,7 @@ export class SyncUserController {
   constructor(private readonly operation: SyncUserUseCase) {}
 
   @Post('users/sync')
-  @ApiOperation({ operationId: 'UsersController_syncUser' })
+  @ApiOperation({ operationId: 'UsersController_syncUser', summary: undefined })
   @AllowNewUser()
   syncUser(
     @Req() req: { jwtPayload: JwtPayload },

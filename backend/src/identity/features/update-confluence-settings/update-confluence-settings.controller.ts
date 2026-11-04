@@ -11,7 +11,7 @@ export class UpdateConfluenceSettingsController {
   constructor(private readonly operation: UpdateConfluenceSettingsUseCase) {}
 
   @Patch('users/me/confluence-settings')
-  @ApiOperation({ operationId: 'UsersController_updateConfluenceSettings' })
+  @ApiOperation({ operationId: 'UsersController_updateConfluenceSettings', summary: undefined })
   updateConfluenceSettings(
     @Req() req: { user: User },
     @Body() dto: UpdateConfluenceSettingsDto,

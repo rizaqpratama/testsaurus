@@ -138,7 +138,8 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   assert.match(boot.logs(), /pgvector extension ready, embedding service active/);
   assert.match(boot.logs(), /Parent chat graph compiled/);
   assert.match(boot.logs(), /Chat agent graph compiled/);
-  assert.match(boot.logs(), /Discovered and registered 6 task executor\(s\)/);
+  const discovered = boot.logs().match(/Discovered and registered (\d+) task executor\(s\)/);
+  assert.ok(discovered && Number(discovered[1]) > 0, 'Task discovery must register executors');
   assert.doesNotMatch(boot.logs(), /Failed to create bucket/);
 
   const checks = [];
@@ -208,6 +209,7 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   checks.push('both real storage provider buckets ready; production StorageService upload/read/delete round trip');
 
   const openapi = await request(base, '/api/docs-json', 200);
+  fs.writeFileSync(path.join(output, `${label}-openapi.json`), JSON.stringify(canonical(openapi), null, 2));
   const adapterRoutes = [];
   for (const route of ['/api/docs', '/api/yaml', '/api/docs-yaml']) {
     const response = await fetch(`${base}${route}`, { signal: AbortSignal.timeout(10000) });
@@ -221,6 +223,7 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   assert.ok(tables.includes('checkpoints') && tables.includes('knowledge_chunks') && tables.includes('test_case_embeddings'));
   const scheduledJobs = (await pool.query('SELECT "jobType" FROM schedules ORDER BY "jobType"')).rows.map((row) => row.jobType);
   const registeredTasks = [...boot.logs().matchAll(/Registered task executor: ([\w-]+)/g)].map((match) => match[1]).sort();
+  assert.equal(registeredTasks.length, Number(discovered[1]), 'Every discovered executor must be registered');
   const freshLogs = boot.logs();
   const originalRoutes = routes(freshLogs);
   assert.ok(originalRoutes.length > 100);

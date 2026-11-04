@@ -8,6 +8,8 @@ import { legacyOwner } from './legacy-ownership.mjs';
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(backendRoot, 'src');
 export const contexts = ['identity', 'test-management', 'test-execution', 'intelligence', 'platform'];
+const metadataImports = new Set(JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture/exceptions.json'), 'utf8')).exceptions
+  .filter((entry) => entry.kind === 'metadata').map((entry) => JSON.stringify([entry.from, entry.import])));
 
 function walk(directory) {
   if (!fs.existsSync(directory)) return [];
@@ -74,6 +76,8 @@ export function collectContextEdges(files = walk(sourceRoot)) {
     const sourceContext = legacyOwner(importer);
     if (!contexts.includes(sourceContext)) continue;
     for (const specifier of importsFrom(importer)) {
+      const relativeImporter = path.relative(backendRoot, importer).split(path.sep).join('/');
+      if (metadataImports.has(JSON.stringify([relativeImporter, specifier]))) continue;
       const target = resolveLocalImport(importer, specifier);
       if (!target) continue;
       const targetContext = legacyOwner(target);

@@ -10,6 +10,6 @@ import { ListApiKeysUseCase } from './list-api-keys.use-case';
 export class ListApiKeysController {
   constructor(private readonly operation: ListApiKeysUseCase) {}
   @Get('')
-  @ApiOperation({ operationId: 'ApiKeyController_list' })
+  @ApiOperation({ operationId: 'ApiKeyController_list', summary: undefined })
   list(@Req() req: { user: IdentityPrincipal }): Promise<ApiKeyResponseDto[]> { return this.operation.execute({ userId: req.user.id }); }
 }

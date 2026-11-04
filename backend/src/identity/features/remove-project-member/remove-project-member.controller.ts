@@ -11,7 +11,7 @@ export class RemoveProjectMemberController {
   constructor(private readonly operation: RemoveProjectMemberUseCase) {}
 
   @Delete('projects/:projectId/members/:userId')
-  @ApiOperation({ operationId: 'UsersController_removeProjectMember' })
+  @ApiOperation({ operationId: 'UsersController_removeProjectMember', summary: undefined })
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()

@@ -11,7 +11,7 @@ export class UpdateJiraSettingsController {
   constructor(private readonly operation: UpdateJiraSettingsUseCase) {}
 
   @Patch('users/me/jira-settings')
-  @ApiOperation({ operationId: 'UsersController_updateJiraSettings' })
+  @ApiOperation({ operationId: 'UsersController_updateJiraSettings', summary: undefined })
   updateJiraSettings(
     @Req() req: { user: User },
     @Body() dto: UpdateJiraSettingsDto,

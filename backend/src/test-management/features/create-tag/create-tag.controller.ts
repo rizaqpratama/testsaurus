@@ -12,7 +12,7 @@ export class CreateTagController {
   constructor(private readonly operation: CreateTagUseCase) {}
 
   @Post('projects/:projectId/tags')
-  @ApiOperation({ operationId: 'TagsController_create' })
+  @ApiOperation({ operationId: 'TagsController_create', summary: undefined })
   @RequireScope(Scope.WRITE_TAGS)
   create(
     @Param('projectId', ParseIntPipe) projectId: number,

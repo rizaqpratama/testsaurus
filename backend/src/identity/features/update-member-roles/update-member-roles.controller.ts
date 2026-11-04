@@ -11,7 +11,7 @@ export class UpdateMemberRolesController {
   constructor(private readonly operation: UpdateMemberRolesUseCase) {}
 
   @Patch('projects/:projectId/members/:userId')
-  @ApiOperation({ operationId: 'UsersController_updateMemberRoles' })
+  @ApiOperation({ operationId: 'UsersController_updateMemberRoles', summary: undefined })
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
   updateMemberRoles(

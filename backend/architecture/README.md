@@ -52,3 +52,15 @@ including nested generic/union signatures and interface inheritance. Literal
 CommonJS `require()` calls are checked alongside ES/TypeScript imports. These
 syntax checks do not prove that inferred return values are safe; explicit public
 result types and behavioral contract review remain required.
+
+Exact entity-import exceptions marked `kind: metadata` permit only TypeORM
+relation callbacks, type annotations and the named central entity-registration
+array. They do not permit repository lookups or arbitrary runtime expressions,
+including inside a relation callback. Boundary lint validates these uses before
+cycle validation omits these metadata-only edges. Runtime cycle validation also
+omits test-only edges; test imports still pass through the boundary rules.
+
+The graph among migrated contexts must be acyclic even when a legacy exception
+exists. Explicit public return types prevent inferred implementation types from
+becoming part of a capability signature. New consumers may access Platform only
+through its public surface or explicit owning-module composition.

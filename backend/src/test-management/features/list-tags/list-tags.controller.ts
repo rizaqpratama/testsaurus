@@ -11,7 +11,7 @@ export class ListTagsController {
   constructor(private readonly operation: ListTagsUseCase) {}
 
   @Get('projects/:projectId/tags')
-  @ApiOperation({ operationId: 'TagsController_findByProject' })
+  @ApiOperation({ operationId: 'TagsController_findByProject', summary: undefined })
   @RequireScope(Scope.READ_TAGS)
   findByProject(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.operation.execute({ projectId });

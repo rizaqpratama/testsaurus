@@ -84,20 +84,21 @@ const exceptions = JSON.parse(fs.readFileSync(exceptionsPath, 'utf8')).exception
 if (!Array.isArray(exceptions) || exceptions.some((entry) =>
   !entry || typeof entry.from !== 'string' || typeof entry.import !== 'string' ||
   typeof entry.reason !== 'string' || typeof entry.ownerIssue !== 'string' || typeof entry.removalCondition !== 'string' ||
-  entry.from.includes('*') || entry.import.includes('*')
+  entry.from.includes('*') || entry.import.includes('*') ||
+  (entry.kind === 'metadata' && !(entry.from.endsWith('.entity.ts') || entry.from === 'src/database/database.config.ts'))
 )) {
   throw new Error('Architecture exceptions must be exact imports with from, import, reason, ownerIssue, and removalCondition fields.');
 }
 
-function hasException(importer, specifier) {
+function exceptionFor(importer, specifier) {
   const from = path.relative(backendRoot, importer).split(path.sep).join('/');
-  return exceptions.some((exception) => exception.from === from && exception.import === specifier);
+  return exceptions.find((exception) => exception.from === from && exception.import === specifier);
 }
 
 function boundaryMessage(importer, specifier, target, isReexport = false) {
   const source = classify(importer);
   const destination = classify(target);
-  if (hasException(importer, specifier)) return null;
+  if (exceptionFor(importer, specifier)) return null;
 
   const destinationOwner = destination?.kind === 'context' ? destination.context : destination?.kind === 'shared' ? null : legacyOwner(target);
   const sourceOwner = source?.kind === 'context' ? source.context : source?.kind === 'shared' ? null : legacyOwner(importer);
@@ -170,12 +171,40 @@ const boundaries = {
   create(context) {
     const importer = path.resolve(context.filename ?? context.getFilename());
     const importedBindings = new Map();
+    const metadataBindings = new Set();
     function check(sourceNode, isReexport = false) {
       if (typeof sourceNode.value !== 'string') return;
+      const exception = exceptionFor(importer, sourceNode.value);
+      if (exception?.kind === 'metadata' && sourceNode.parent?.type !== 'ImportDeclaration') {
+        context.report({ node: sourceNode, messageId: 'violation', data: {
+          message: 'Metadata exceptions apply only to static entity imports', specifier: sourceNode.value,
+        } });
+        return;
+      }
       const target = resolveLocalImport(importer, sourceNode.value);
       if (!target) return;
       const message = boundaryMessage(importer, sourceNode.value, target, isReexport);
       if (message) context.report({ node: sourceNode, messageId: 'violation', data: { message, specifier: sourceNode.value } });
+    }
+    function checkMetadataIdentifier(node) {
+      if (!metadataBindings.has(node.name)) return;
+      if (['ImportSpecifier', 'ImportDefaultSpecifier', 'ImportNamespaceSpecifier'].includes(node.parent?.type)) return;
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if (['TSTypeReference', 'TSTypeQuery', 'TSQualifiedName'].includes(parent.type)) return;
+      }
+      const arrow = node.parent;
+      const call = arrow?.parent;
+      if (arrow?.type === 'ArrowFunctionExpression' && arrow.body === node && call?.type === 'CallExpression' &&
+          call.arguments[0] === arrow && ['ManyToOne', 'OneToMany', 'ManyToMany', 'OneToOne'].includes(call.callee?.name) &&
+          call.parent?.type === 'Decorator') return;
+      const array = node.parent;
+      const property = array?.parent;
+      if (importer === path.join(sourceRoot, 'database/database.config.ts') && array?.type === 'ArrayExpression' &&
+          ((property?.type === 'Property' && property.key?.name === 'entities') ||
+           (property?.type === 'VariableDeclarator' && property.id?.name === 'DATABASE_ENTITIES'))) return;
+      context.report({ node, messageId: 'violation', data: {
+        message: 'Entity metadata exceptions cannot be used for business persistence access', specifier: node.name,
+      } });
     }
     function trackImportedBinding(localName, sourceNode) {
       if (!sourceNode || typeof sourceNode.value !== 'string') return;
@@ -240,7 +269,10 @@ const boundaries = {
     return {
       ImportDeclaration(node) {
         importSourceNodes(node).forEach(check);
-        for (const specifier of node.specifiers ?? []) trackImportedBinding(specifier.local.name, node.source);
+        for (const specifier of node.specifiers ?? []) {
+          trackImportedBinding(specifier.local.name, node.source);
+          if (exceptionFor(importer, node.source.value)?.kind === 'metadata') metadataBindings.add(specifier.local.name);
+        }
       },
       ExportNamedDeclaration(node) {
         if (node.source) importSourceNodes(node).forEach((sourceNode) => check(sourceNode, true));
@@ -271,6 +303,7 @@ const boundaries = {
           }
         }
       },
+      Identifier: checkMetadataIdentifier,
       ImportExpression(node) { check(node.source); },
       CallExpression(node) {
         if (node.callee.type === 'Identifier' && node.callee.name === 'require' && node.arguments.length === 1) check(node.arguments[0]);

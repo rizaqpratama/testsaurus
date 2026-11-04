@@ -11,7 +11,7 @@ export class UpdateCucumberSettingsController {
   constructor(private readonly operation: UpdateCucumberSettingsUseCase) {}
 
   @Patch('users/me/cucumber-settings')
-  @ApiOperation({ operationId: 'UsersController_updateCucumberSettings' })
+  @ApiOperation({ operationId: 'UsersController_updateCucumberSettings', summary: undefined })
   updateCucumberSettings(
     @Req() req: { user: User },
     @Body() dto: UpdateCucumberSettingsDto,

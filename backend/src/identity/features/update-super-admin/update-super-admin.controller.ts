@@ -11,7 +11,7 @@ export class UpdateSuperAdminController {
   constructor(private readonly operation: UpdateSuperAdminUseCase) {}
 
   @Patch('users/:id/super-admin')
-  @ApiOperation({ operationId: 'UsersController_updateSuperAdmin' })
+  @ApiOperation({ operationId: 'UsersController_updateSuperAdmin', summary: undefined })
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
   updateSuperAdmin(

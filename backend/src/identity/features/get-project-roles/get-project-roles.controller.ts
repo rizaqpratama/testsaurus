@@ -12,7 +12,7 @@ export class GetProjectRolesController {
   constructor(private readonly operation: GetProjectRolesUseCase) {}
 
   @Get('projects/:projectId/members/me')
-  @ApiOperation({ operationId: 'UsersController_getMyProjectRoles' })
+  @ApiOperation({ operationId: 'UsersController_getMyProjectRoles', summary: undefined })
   @RequireScope(ALL_SCOPES)
   getMyProjectRoles(
     @Param('projectId', ParseIntPipe) projectId: number,

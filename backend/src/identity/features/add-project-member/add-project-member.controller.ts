@@ -11,7 +11,7 @@ export class AddProjectMemberController {
   constructor(private readonly operation: AddProjectMemberUseCase) {}
 
   @Post('projects/:projectId/members')
-  @ApiOperation({ operationId: 'UsersController_addProjectMember' })
+  @ApiOperation({ operationId: 'UsersController_addProjectMember', summary: undefined })
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
   addProjectMember(

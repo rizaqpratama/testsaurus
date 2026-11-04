@@ -11,7 +11,7 @@ export class DeleteTagController {
   constructor(private readonly operation: DeleteTagUseCase) {}
 
   @Delete('tags/:id')
-  @ApiOperation({ operationId: 'TagsController_remove' })
+  @ApiOperation({ operationId: 'TagsController_remove', summary: undefined })
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TAGS, 'Tag')
   remove(@Param('id', ParseIntPipe) id: number) {

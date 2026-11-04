@@ -9,7 +9,7 @@ import { RevokeApiKeyUseCase } from './revoke-api-key.use-case';
 export class RevokeApiKeyController {
   constructor(private readonly operation: RevokeApiKeyUseCase) {}
   @Delete(':id')
-  @ApiOperation({ operationId: 'ApiKeyController_revoke' })
+  @ApiOperation({ operationId: 'ApiKeyController_revoke', summary: undefined })
   @HttpCode(HttpStatus.NO_CONTENT)
   revoke(@Param('id', ParseIntPipe) id: number, @Req() req: { user: IdentityPrincipal }): Promise<void> { return this.operation.execute({ id, userId: req.user.id }); }
 }

@@ -11,7 +11,7 @@ export class ListUsersController {
   constructor(private readonly operation: ListUsersUseCase) {}
 
   @Get('users')
-  @ApiOperation({ operationId: 'UsersController_findAll' })
+  @ApiOperation({ operationId: 'UsersController_findAll', summary: undefined })
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
   findAll() {

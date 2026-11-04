@@ -11,6 +11,6 @@ import { CreateApiKeyDto } from './create-api-key.dto';
 export class CreateApiKeyController {
   constructor(private readonly operation: CreateApiKeyUseCase) {}
   @Post('')
-  @ApiOperation({ operationId: 'ApiKeyController_create' })
+  @ApiOperation({ operationId: 'ApiKeyController_create', summary: undefined })
   create(@Body() dto: CreateApiKeyDto, @Req() req: { user: IdentityPrincipal }): Promise<{ key: ApiKeyResponseDto; plainKey: string }> { return this.operation.execute({ user: req.user, dto }); }
 }

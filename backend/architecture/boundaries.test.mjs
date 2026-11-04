@@ -158,13 +158,13 @@ test('allows an exact legacy baseline exception and rejects a new legacy cross-o
   assert.equal(baseline.length, 0);
 
   const newImport = lint(
-    "import { User } from '../users/user.entity';",
+    "import { User } from '../identity/domain/user.entity';",
     'test-cases/new-operation.ts',
   );
   assert.match(newImport[0]?.message ?? '', /exact temporary exception/);
 
   const genericCommon = lint(
-    "import { User } from '../../users/user.entity';",
+    "import { User } from '../../identity/domain/user.entity';",
     'common/dto/pagination.dto.ts',
   );
   assert.match(genericCommon[0]?.message ?? '', /shared code cannot depend/);
@@ -261,7 +261,7 @@ test('cycle scanner includes TypeScript import assignments and resolves .js subs
 
 test('rejects a new file edge even when the context cycle is already accepted', () => {
   const first = { from: 'src/users/old.ts', import: '../projects/project.entity', target: 'src/projects/project.entity.ts', sourceContext: 'identity', targetContext: 'test-management' };
-  const reverse = { from: 'src/projects/old.ts', import: '../users/user.entity', target: 'src/users/user.entity.ts', sourceContext: 'test-management', targetContext: 'identity' };
+  const reverse = { from: 'src/projects/old.ts', import: '../identity/domain/user.entity', target: 'src/users/user.entity.ts', sourceContext: 'test-management', targetContext: 'identity' };
   const added = { ...first, from: 'src/users/new.ts' };
   assert.deepEqual(findUnbaselinedEdges([first, reverse], [first, reverse]), []);
   assert.deepEqual(findUnbaselinedEdges([first, reverse, added], [first, reverse]), [added]);
@@ -309,4 +309,14 @@ test('migrated context cycles cannot use the legacy cycle baseline', () => {
   ];
   assert.deepEqual(findMigratedContextCycles(edges), [['identity', 'test-management', 'identity']]);
   assert.deepEqual(findMigratedContextCycles([{ ...edges[0], from: 'src/common/guards/legacy.ts' }, edges[1]]), []);
+});
+
+
+test('an exact TypeORM metadata exception cannot authorize a repository lookup', () => {
+  const importer = 'ai-chat/ai-chat-session.entity.ts';
+  const specifier = '../projects/project.entity';
+  assert.deepEqual(lint(`import { Project } from '${specifier}'; class Session { @ManyToOne(() => Project) project: Project; }`, importer), []);
+  assert.ok(lint(`import { Project } from '${specifier}'; const repo = dataSource.getRepository(Project);`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
+  assert.ok(lint(`const entity = require('${specifier}');`, importer).some(({ message }) => /only to static entity imports/.test(message)));
+  assert.ok(lint(`import { Project } from '${specifier}'; class Session { @ManyToOne(() => load(Project)) project: Project; }`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
 });

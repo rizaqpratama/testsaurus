@@ -3,16 +3,18 @@
     {
       "from": "src/ai-chat/ai-chat-session.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/ai-chat/ai-chat-session.entity.ts",
       "import": "../identity/domain/user.entity",
-      "reason": "Pre-existing intelligence legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/ai-chat/ai-chat.controller.ts",
@@ -192,9 +194,10 @@
     {
       "from": "src/archival/test-run-archival-policy.entity.ts",
       "import": "../scheduler/entities/schedule.entity",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/archival/test-run-archival.controller.spec.ts",
@@ -311,23 +314,26 @@
     {
       "from": "src/automation-reporting/project-automation-failure-rate-snapshot.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/automation-reporting/project-automation-reporting-settings.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/automation-reporting/project-dashboard-automation-test-run.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/coverage-reporting/coverage-reporting-schedule-bootstrap.service.ts",
@@ -374,275 +380,314 @@
     {
       "from": "src/cucumber-import/cucumber-migration-skip.entity.ts",
       "import": "../identity/domain/user.entity",
-      "reason": "Pre-existing test-management legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../ai-chat/ai-chat-context-file.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../ai-chat/ai-chat-feedback.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../ai-chat/ai-chat-message.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../ai-chat/ai-chat-session.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../archival/test-run-archival-policy.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../automation-reporting/project-automation-failure-rate-snapshot.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../automation-reporting/project-automation-failure-rate-source.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../automation-reporting/project-automation-reporting-settings.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../automation-reporting/project-dashboard-automation-test-run.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../coverage-reporting/project-test-coverage-snapshot.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../cucumber-import/cucumber-migration-skip.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../folders/folder.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../generation-profiles/generation-profile.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../llm-model-cards/llm-model-card.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../llm-model-cards/llm-platform-settings.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../product-knowledge/knowledge-document.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../prompt-templates/prompt-block.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../prompt-templates/prompt-version.entity",
-      "reason": "Pre-existing platform legacy code imports intelligence implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../identity/domain/role.entity",
-      "reason": "Pre-existing platform legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../tags/tag.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-cases/test-case-metadata.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-cases/test-case.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/project-google-chat-notification-settings.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-artifact.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-automation-config.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-configured-test-case.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-execution.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-ingest.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-item.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-notification-config.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run-snapshot.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-runs/test-run.entity",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-suites/test-suite-workflow.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../test-suites/test-suite.entity",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../identity/domain/api-key.entity",
-      "reason": "Pre-existing platform legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../identity/domain/project-member.entity",
-      "reason": "Pre-existing platform legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/database.config.ts",
       "import": "../identity/domain/user.entity",
-      "reason": "Pre-existing platform legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/database/migrations/1761200000000-FlattenScenarioOutlineItems.ts",
@@ -668,9 +713,10 @@
     {
       "from": "src/generation-profiles/generation-profile.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/generation-profiles/generation-profiles.controller.ts",
@@ -682,16 +728,18 @@
     {
       "from": "src/llm-model-cards/llm-model-card.entity.ts",
       "import": "../identity/domain/user.entity",
-      "reason": "Pre-existing intelligence legacy code imports identity implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/product-knowledge/knowledge-document.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing intelligence legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/product-knowledge/product-knowledge.controller.ts",
@@ -892,9 +940,10 @@
     {
       "from": "src/test-runs/project-google-chat-notification-settings.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/project-google-chat-notification.service.spec.ts",
@@ -920,23 +969,26 @@
     {
       "from": "src/test-runs/test-run-automation-config.entity.ts",
       "import": "../test-suites/test-suite-workflow.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run-configured-test-case.entity.ts",
       "import": "../test-cases/test-case.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run-item.entity.ts",
       "import": "../test-cases/test-case.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run-item.factory.spec.ts",
@@ -962,30 +1014,34 @@
     {
       "from": "src/test-runs/test-run-snapshot.entity.ts",
       "import": "../test-cases/test-case.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run.entity.ts",
       "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run.entity.ts",
       "import": "../test-suites/test-suite-workflow.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-run.entity.ts",
       "import": "../test-suites/test-suite.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
+      "kind": "metadata"
     },
     {
       "from": "src/test-runs/test-runs.controller.spec.ts",
