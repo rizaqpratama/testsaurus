@@ -513,3 +513,19 @@ The five approved fixes are complete. The remaining architectural work is the on
 scheduler HTTP/Identity cycle and the named D-01–03 / ARCH-05–07 integration contracts.
 The local dev watcher's automatic migration application and the correction to the
 earlier untouched-database statement are recorded above and in deployment notes.
+
+## Final issue acceptance audit
+
+Live issue descriptions were re-fetched with gh CLI and independently checked along
+Standards and Spec axes against the original release. #163 meets its stated scope;
+#164 and #165 remain partial because retained runtime consumers do not yet all use
+owner public contracts. The exact paths and completion sequence are recorded in
+[the completion audit](arch-02-04-completion-audit.md). No issue was closed.
+
+PR #225's docs build was repaired with Tailwind PostCSS configuration and compatible
+Fumadocs Core/UI pins. Docs build, immutable install, high-severity audit and the
+706-file/30-fixture architecture checks pass. The default-heap root build passed
+four workspaces then exhausted MCP's heap; the complete five-workspace production
+build passes with a 4 GiB Node heap, reusing those four successful build caches.
+Existing frontend unit failures still prevent claiming full-root checks are green.
+Graphify AST update completed after the build configuration change.

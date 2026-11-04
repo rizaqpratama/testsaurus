@@ -104,8 +104,11 @@ restores the docs production build; immutable installation and high-severity aud
 also pass. This does not establish that all CI steps pass.
 
 The default-heap full build passed shared, backend, frontend and docs, then exhausted
-MCP's approximately 2 GiB heap. A separate MCP production build passes with
-`NODE_OPTIONS=--max-old-space-size=4096`. The previously reproduced nine frontend
+MCP's approximately 2 GiB heap. A separate MCP production build and the complete
+five-workspace `yarn build` pass with `NODE_OPTIONS=--max-old-space-size=4096`
+(the final combined run reused four successful workspace build caches). The optional
+parallel MCP typecheck was stopped to free memory for that build; a larger-heap
+MCP typecheck pass is not claimed. The previously reproduced nine frontend
 test failures remain separate; full-root checks are not claimed green. The
 Vercel status reports “Deployment was blocked,” which is not evidence of a code
 build failure and has not been bypassed or changed.

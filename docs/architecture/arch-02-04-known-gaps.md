@@ -82,4 +82,7 @@ those two baseline suites). They are pre-existing, not treated as passing or cha
 as part of this backend architecture/E2E hardening. A root typecheck also reached the
 MCP workspace and exhausted Node's default ~2 GiB heap; preceding backend/frontend/
 shared checks passed. MCP sources were unchanged. Full-root checks are not claimed
-as green; backend and E2E typechecks pass separately.
+as green; backend and E2E typechecks pass separately. The final full production build
+does pass with `NODE_OPTIONS=--max-old-space-size=4096` (five workspaces, four cached
+from the immediately preceding successful builds); the default-heap MCP limit
+remains. No permanent heap setting or compiler-check bypass was added.

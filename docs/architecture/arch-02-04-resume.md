@@ -81,7 +81,9 @@ The final audit also repaired PR #225's docs build: configure Tailwind's PostCSS
 plugin and pin Fumadocs Core/UI to compatible 16.9.2. Docs production build, immutable
 installation, high-severity audit and repeated architecture checks pass. Full-root
 CI is not claimed green; retain the frontend/MCP limitations above and check the
-latest GitHub run before reporting CI status. Vercel reported deployment blocked;
+latest GitHub run before reporting CI status. Final full production build passes
+with `NODE_OPTIONS=--max-old-space-size=4096` (five workspaces, four reused successful
+build caches); default-heap MCP and frontend unit limits remain. Vercel reported deployment blocked;
 no deployment/account settings were changed.
 
 ## Commands
