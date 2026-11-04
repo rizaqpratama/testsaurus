@@ -1,18 +1,19 @@
-import { vi } from 'vitest';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { CucumberImportService } from './cucumber-import.service';
-import { FoldersService } from '../folders/folders.service';
-import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
+import { vi } from 'vitest';
+import { Folder } from '../folders/folder.entity';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
-import { Folder } from '../folders/folder.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestCasesService } from '../test-cases/test-cases.service';
-import { IdentityFacade } from '../identity/public/identity.facade';
+import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
+import { TestSuite } from '../test-suites/test-suite.entity';
+import { CucumberImportService } from './cucumber-import.service';
+import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 
 const actor = { id: 1, sub: 'auth0|123' };
 
@@ -76,7 +77,7 @@ const mockCache = () => ({
   del: vi.fn().mockResolvedValue(undefined),
 });
 
-const mockFoldersService = () => ({
+const mockFolderCatalogFacade = () => ({
   create: vi.fn().mockImplementation((projectId: number, dto: any) =>
     Promise.resolve({ id: Math.floor(Math.random() * 1000) + 100, projectId, ...dto }),
   ),
@@ -96,7 +97,7 @@ describe('CucumberImportService', () => {
   let folderRepo: ReturnType<typeof mockFolderRepo>;
   let testSuiteRepo: ReturnType<typeof mockTestSuiteRepo>;
   let testCasesService: ReturnType<typeof mockTestCasesService>;
-  let foldersService: ReturnType<typeof mockFoldersService>;
+  let foldersService: ReturnType<typeof mockFolderCatalogFacade>;
 
   beforeEach(async () => {
     folderRepo = mockFolderRepo();
@@ -104,13 +105,13 @@ describe('CucumberImportService', () => {
     const metaRepo = mockMetaRepo();
     const skipRepo = mockSkipRepo();
     testCasesService = mockTestCasesService();
-    foldersService = mockFoldersService();
+    foldersService = mockFolderCatalogFacade();
     const usersService = mockUsersService();
     const cache = mockCache();
     const configService = mockConfigService();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
+      providers: [SystemIntegrationCredentialsFacade,
         CucumberImportService,
         { provide: getRepositoryToken(Folder), useValue: folderRepo },
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
@@ -118,7 +119,7 @@ describe('CucumberImportService', () => {
         { provide: getRepositoryToken(CucumberMigrationSkip), useValue: skipRepo },
         { provide: getRepositoryToken(TestCase), useValue: {} },
         { provide: TestCasesService, useValue: testCasesService },
-        { provide: FoldersService, useValue: foldersService },
+        { provide: FolderCatalogFacade, useValue: foldersService },
         { provide: IdentityFacade, useValue: usersService },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: ConfigService, useValue: configService },

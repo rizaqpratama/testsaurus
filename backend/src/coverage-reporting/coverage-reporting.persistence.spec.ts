@@ -1,12 +1,12 @@
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm';
+import { CreateTestCoverageSnapshots1761500000000 } from '../database/migrations/1761500000000-CreateTestCoverageSnapshots';
+import { VersionCoverageSnapshots1793200000000 } from '../database/migrations/1793200000000-VersionCoverageSnapshots';
 import { Project } from '../projects/project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
-import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
-import { CreateTestCoverageSnapshots1761500000000 } from '../database/migrations/1761500000000-CreateTestCoverageSnapshots';
-import { CoverageReportingService } from './coverage-reporting.service';
 import { CoverageReportingReader } from './coverage-reporting.reader';
+import { CoverageReportingService } from './coverage-reporting.service';
 import { summarizeCoverage } from './coverage-summary';
-import { VersionCoverageSnapshots1793200000000 } from '../database/migrations/1793200000000-VersionCoverageSnapshots';
+import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
 
 /** Disposable PostgreSQL fixture only; run separately from other dashboard persistence suites. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
@@ -22,7 +22,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       db = new DataSource({
         type: 'postgres',
         host: '127.0.0.1',
-        port: 35439,
+        port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
         username: 'postgres',
         password: 'dashboard_test',
         database: 'dashboard_test',

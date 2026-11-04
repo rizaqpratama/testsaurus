@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { AiGenerationService } from './ai-generation.service';
-import { AiGenerationController } from './ai-generation.controller';
 import { EmbeddingModule } from '../embedding/embedding.module';
-import { JiraModule } from '../jira/jira.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { IdentityModule } from '../identity/identity.module';
+import { JiraModule } from '../jira/jira.module';
+import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
-import { FoldersModule } from '../folders/folders.module';
+import { TestManagementModule } from '../test-management/test-management.module';
+import { AiGenerationController } from './ai-generation.controller';
+import { AiGenerationService } from './ai-generation.service';
 
 @Module({
   imports: [
@@ -21,7 +21,7 @@ import { FoldersModule } from '../folders/folders.module';
     ProductKnowledgeModule,
     IdentityModule,
     TestCasesModule,
-    FoldersModule,
+    TestManagementModule,
   ],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],

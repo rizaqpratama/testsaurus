@@ -1,13 +1,13 @@
 import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import {
-  TEST_CASE_STATUSES,
-  TEST_CASE_PRIORITIES,
   TEST_CASE_AUTOMATION_COVERAGES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_STATUSES,
   type TestCaseFilterPieConfig,
   type WidgetData,
 } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../identity/public/scopes';
 import { buildSearchSql } from '../../test-cases/test-case-search.sql';
 import { WidgetRegistry } from '../widget.registry';
 

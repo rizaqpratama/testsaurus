@@ -1,10 +1,10 @@
+import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
 // TEMPORARY — remove when Cucumber Studio migration is complete.
 
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import type {
   CucumberFolder,
   CucumberImportResult,
@@ -14,16 +14,17 @@ import type {
   CucumberTag,
   TestCaseAutomationCoverage,
 } from '@testsaurus/shared';
-import { TestCasesService } from '../test-cases/test-cases.service';
-import { FoldersService } from '../folders/folders.service';
+import { Repository } from 'typeorm';
+import { Folder } from '../folders/folder.entity';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
-import { Folder } from '../folders/folder.entity';
+import { TestCasesService } from '../test-cases/test-cases.service';
+import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
 import type { SyncFolderStructureDto } from './dto/sync-folder-structure.dto';
-import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 
 interface JsonApiResource {
   id: string;
@@ -126,8 +127,9 @@ export class CucumberImportService {
   constructor(
     private readonly config: ConfigService,
     private readonly testCasesService: TestCasesService,
-    private readonly foldersService: FoldersService,
+    private readonly foldersService: FolderCatalogFacade,
     private readonly usersService: IdentityFacade,
+    private readonly systemCredentials: SystemIntegrationCredentialsFacade,
     @InjectRepository(CucumberMigrationSkip)
     private readonly skipRepo: Repository<CucumberMigrationSkip>,
     @InjectRepository(TestCaseMetadata)
@@ -138,9 +140,10 @@ export class CucumberImportService {
     private readonly testSuiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {
-    this.fallbackAccessToken = config.get<string>('CUCUMBER_ACCESS_TOKEN') ?? null;
-    this.fallbackClientId = config.get<string>('CUCUMBER_CLIENT_ID') ?? null;
-    this.fallbackUid = config.get<string>('CUCUMBER_UID') ?? null;
+    const fallback = this.systemCredentials.cucumber();
+    this.fallbackAccessToken = fallback.accessToken;
+    this.fallbackClientId = fallback.clientId;
+    this.fallbackUid = fallback.uid;
 
     if (!this.fallbackAccessToken || !this.fallbackClientId || !this.fallbackUid) {
       this.logger.warn(
@@ -995,7 +998,7 @@ export class CucumberImportService {
       const folderName = folder.attributes?.name ?? '';
       const existing = await this.findExistingFolder(testsaurusProjectId, parentFolderId, folderName);
 
-      let targetFolder: Folder;
+      let targetFolder: { id: number };
       if (existing) {
         targetFolder = existing;
         foldersReused++;

@@ -1,7 +1,8 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TestRunItem } from '../test-runs/test-run-item.entity';
 import { parseStepStatuses } from '@testsaurus/shared';
+import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
+import type { TestRunItem } from '../test-runs/test-run-item.entity';
 
 interface StepWithTable {
   text: string;
@@ -35,10 +36,9 @@ export class JiraService {
   private readonly baseUrl: string | null;
   private readonly authHeader: string | null;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(private readonly config: ConfigService, private readonly credentials: SystemIntegrationCredentialsFacade) {
     const base = config.get<string>('JIRA_BASE_URL');
-    const email = config.get<string>('JIRA_USER_EMAIL');
-    const token = config.get<string>('JIRA_API_TOKEN');
+    const { email, token } = this.credentials.atlassianBot();
 
     // baseUrl gates every outbound request, including per-user-token requests, so it must
     // be available whenever an admin configures it — independent of the system bot account

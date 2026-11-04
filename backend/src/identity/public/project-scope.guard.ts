@@ -1,18 +1,17 @@
 import {
-  Injectable,
   CanActivate,
   ExecutionContext,
-  UnauthorizedException,
   ForbiddenException,
+  Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ProjectOwnershipRegistry } from './project-ownership.registry';
-import { IdentityFacade } from './identity.facade';
-import { IdentityPrincipal as User } from './identity.types';
-import { REQUIRED_SCOPE_KEY, ScopeMeta } from './require-scope.decorator';
 import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.guard';
-import { ApiKeyAuthorization as ApiKey } from './identity.types';
-import { Scope } from '../../common/scopes';
+import { IdentityFacade } from './identity.facade';
+import { ApiKeyAuthorization as ApiKey, IdentityPrincipal as User } from './identity.types';
+import { ProjectOwnershipRegistry } from './project-ownership.registry';
+import { REQUIRED_SCOPE_KEY, ScopeMeta } from './require-scope.decorator';
+import { Scope } from './scopes';
 
 @Injectable()
 export class ProjectScopeGuard implements CanActivate {

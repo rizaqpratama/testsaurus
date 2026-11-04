@@ -1,27 +1,27 @@
-import { Logger } from '@nestjs/common';
-import { StateGraph, START, END } from '@langchain/langgraph';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { END, START, StateGraph } from '@langchain/langgraph';
+import { Logger } from '@nestjs/common';
 import { EmbeddingService } from '../../embedding/embedding.service';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
-import { FoldersService } from '../../folders/folders.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import type { ProposedTestCase } from '../ai-generation.service';
 import { GenerationAnnotation, GenerationState } from './generation-state';
 import {
-  validateGherkin,
-  fixGherkin,
-  extractBackground,
-  stripGherkinHeaders,
-  parseProposed,
   buildPrompt,
   buildRefinementPrompt,
+  extractBackground,
+  fixGherkin,
+  parseProposed,
+  stripGherkinHeaders,
+  validateGherkin,
 } from './gherkin-utils';
-import type { ProposedTestCase } from '../ai-generation.service';
 
 export interface GenerationGraphServices {
   embeddingService: EmbeddingService;
   knowledgeService: ProductKnowledgeService;
-  foldersService: FoldersService;
+  foldersService: FolderCatalogFacade;
   profilesService: GenerationProfilesService;
   resolveLlm: (state: GenerationState) => Promise<BaseChatModel>;
 }

@@ -1,25 +1,25 @@
-import { BuildExclusionsService, UpdateBuildExclusionDto } from './build-exclusions.service';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { AutomationReportingReader } from './automation-reporting-reader.service';
 import {
   Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
-  Put,
   Patch,
+  Put,
+  Query,
   Req,
   UseGuards,
-  Query,
 } from '@nestjs/common';
 import { AuthGuard } from '../identity/public/auth.guard';
 import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { AutomationReportingService } from './automation-reporting.service';
-import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';
+import { BuildExclusionsService, UpdateBuildExclusionDto } from './build-exclusions.service';
 import { ReplaceDashboardAutomationTestRunsDto } from './dto/replace-dashboard-automation-test-runs.dto';
+import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';
 
 @Controller('projects/:projectId')
 @UseGuards(AuthGuard, ProjectScopeGuard)

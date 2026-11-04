@@ -1,25 +1,25 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
-  Param,
-  ParseIntPipe,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
-  UseGuards,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
   Req,
+  UseGuards,
 } from '@nestjs/common';
-import { ProjectsService } from './projects.service';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import { ProjectsService } from './projects.service';
 
 @Controller('projects')
 export class ProjectsController {

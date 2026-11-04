@@ -27,7 +27,8 @@
     "test:architecture": "yarn workspace testsaurus-backend test:architecture",
     "test:frontend": "yarn workspace testsaurus-frontend test",
     "build:mcp": "yarn workspace @testsaurus/mcp-server build",
-    "typecheck": "yarn workspace testsaurus-backend typecheck && yarn workspace testsaurus-frontend typecheck && yarn workspace @testsaurus/shared typecheck && yarn workspace @testsaurus/mcp-server typecheck"
+    "typecheck": "yarn workspace testsaurus-backend typecheck && yarn workspace testsaurus-frontend typecheck && yarn workspace @testsaurus/shared typecheck && yarn workspace @testsaurus/mcp-server typecheck",
+    "test:migration:persistence": "yarn workspace testsaurus-backend test:migration:persistence"
   },
   "engines": {
     "node": ">=24.0.0"

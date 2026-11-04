@@ -5,7 +5,7 @@ import {
   type WidgetData,
 } from '@testsaurus/shared';
 import { AutomationReportingReader } from '../../automation-reporting/automation-reporting-reader.service';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../identity/public/scopes';
 import { WidgetRegistry } from '../widget.registry';
 @Injectable()
 export class ErrorRateMetric implements OnModuleInit {

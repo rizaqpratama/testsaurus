@@ -1,9 +1,9 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { AutomationReportingService } from './automation-reporting.service';
 import { Project } from '../projects/project.entity';
 import { TestRun } from '../test-runs/test-run.entity';
-import { ProjectDashboardAutomationTestRun as Selection } from './project-dashboard-automation-test-run.entity';
+import { AutomationReportingService } from './automation-reporting.service';
 import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun as Selection } from './project-dashboard-automation-test-run.entity';
 
 // Opt-in, disposable database only. Never uses the application database.
 describe.skipIf(!process.env.MEASUREMENT_TEST_POSTGRES)('Measurement selection PostgreSQL writes', () => {
@@ -15,7 +15,7 @@ describe.skipIf(!process.env.MEASUREMENT_TEST_POSTGRES)('Measurement selection P
 
   beforeAll(async () => {
     db = new DataSource({
-      type: 'postgres', host: '127.0.0.1', port: 35440,
+      type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35440),
       username: 'postgres', password: 'measurement_test', database: 'measurement_test',
       synchronize: true,
       entities: [

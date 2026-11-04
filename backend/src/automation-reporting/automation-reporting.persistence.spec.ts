@@ -1,17 +1,17 @@
-import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
-import { BuildExclusionsService } from './build-exclusions.service';
 import { DataSource, EntitySchema } from 'typeorm';
-import { AutomationReportingService } from './automation-reporting.service';
+import { ErrorRateMetric } from '../dashboards/metrics/error-rate.metric';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRun } from '../test-runs/test-run.entity';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
+import { AutomationReportingService } from './automation-reporting.service';
+import { BuildExclusionsService } from './build-exclusions.service';
 import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun as Selection } from './project-dashboard-automation-test-run.entity';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
-import { ErrorRateMetric } from '../dashboards/metrics/error-rate.metric';
 
 /** Disposable dashboard fixture database only; run persistence files sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL calculation', () => {
@@ -25,7 +25,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
 
   beforeAll(async () => {
     db = new DataSource({
-      type: 'postgres', host: '127.0.0.1', port: 35439,
+      type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
       username: 'postgres', password: 'dashboard_test', database: 'dashboard_test',
       entities: [
         new EntitySchema<TestRun>({ name: 'TestRun', target: TestRun, tableName: 'test_runs', columns: {

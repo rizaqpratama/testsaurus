@@ -32,4 +32,4 @@ export enum Scope {
   AI_CHAT = 'AI_CHAT',
 }
 
-export const ALL_SCOPES = Object.values(Scope);
+export const ALL_SCOPES: Scope[] = Object.values(Scope);

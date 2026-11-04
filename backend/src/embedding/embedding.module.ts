@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { EmbeddingService } from './embedding.service';
-import { SemanticSearchService } from './semantic-search.service';
-import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
+import { IdentityModule } from '../identity/identity.module';
 import { EMBEDDING_PROVIDER } from './embedding-provider.interface';
+import { EmbeddingService } from './embedding.service';
+import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
+import { SemanticSearchService } from './semantic-search.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, IdentityModule],
   providers: [
     GeminiEmbeddingProvider,
     {

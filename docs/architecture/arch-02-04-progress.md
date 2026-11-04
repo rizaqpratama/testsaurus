@@ -103,3 +103,78 @@ tags (including Cucumber, coverage/health and job plans); transaction contracts;
 configured startup/OpenAPI and real PostgreSQL validation. The original remaining
 list above describes the whole workstream and is superseded by this checkpoint
 where operations are now implemented. No issue is complete yet.
+
+## Enforcement and configured validation checkpoint
+
+- Architecture fixtures now cover exact metadata use, inferred/aliased public
+  type leaks, SDK/persistence exports, unknown roots, ownership gates, class/DTO
+  conventions and legacy controller growth. Exact gate imports are inventoried,
+  and execution reports have an explicit Execution owner. Import exceptions reject
+  duplicates, empty ownership/rationale, and stale entries. The production graph
+  separates lint-validated metadata and test imports; 15 legacy cycles remain.
+- Identity's temporary common/scopes path is removed after all backend consumers
+  moved to public/scopes. Auth and entity tests now sit beside their owners.
+- Configured startup comparison against e31205e passed for candidate 7430d98 on
+  Node 24.22.0: 237 method/path registrations (including multiplicity), canonical
+  OpenAPI for 158 paths, 65 migrations, 59 tables, task registration/schedules,
+  real JWT/API-key access, object-storage round trips and restart persistence.
+  YAML mapping order is canonicalized; Swagger UI HTML is compared as bytes.
+  Evidence is in arch-02-04-startup-evidence.json.
+- All 13 PostgreSQL persistence suites ran against a separate owned, disposable
+  pgvector container: 99 tests passed, none skipped. Existing fixed fixture ports
+  were occupied, so an explicit test-only port override and random loopback mapping
+  were added; the existing database services were not reused or altered. Reproduce
+  with Node 24 and `corepack yarn test:migration:persistence` (Docker required).
+
+Remaining business work is unchanged: D-04 model secret custody; D-05 project
+composition; catalog beyond tags; transaction integration for affected workflows;
+then final compatibility cleanup and repeat configured validation for those changes.
+No issues have been closed and no PR has been opened.
+
+## D-04 credential policy checkpoint
+
+Identity now owns model credential sealing, chat/discovery access policy, environment
+key selection, Google Chat payload handling and existing Atlassian/Cucumber fallback
+credential selection. Intelligence retains synchronous client construction and copies a
+minimal authoritative security projection at the boundary. Configuration and sealed
+payload remain in one existing row save; no schema split or independently committed
+secret write was introduced. See credential-custody-contract.md for the selected storage
+ownership and failure semantics. Existing SSRF/endpoint-pinning, webhook, Cucumber and
+Jira suites pass through the actual Identity policies; added tests cover access denial,
+provider mismatch, purpose differences, real cipher compatibility and failed rotations.
+
+The remaining core business migration is Test Management beyond tags and D-05
+composition/transaction participation. Configured startup validation must be repeated
+for this checkpoint before calling the credential migration validated end to end.
+
+## Catalog suites, folders and execution contract checkpoint
+
+- Suite and workflow HTTP operations now have slice-local controllers/use cases/DTOs.
+  Removed the unused legacy default-suite helpers and legacy suite module/service.
+  Project creation still creates its default suite through its existing save sequence.
+- Folder operations now have seven slices. External Intelligence/Cucumber consumers
+  use a public folder capability returning plain data; subtree deletion, cache keys,
+  normalizing names and best-effort audit call timing are unchanged. D-03 folder
+  audit calls retain exact transferred exceptions.
+- Execution's direct catalog repository registrations and definition/configuration
+  lookups now use a public catalog capability. Snapshot copies preserve tags and the
+  existing four-level folder background depth. Existing relation hydration on legacy
+  execution API responses still needs separate cleanup; this checkpoint does not
+  claim every legacy Execution consumer has migrated.
+- Platform provides an opaque, in-process token for demonstrated transaction sharing.
+  It captures existing DataSource.transaction callbacks and binds explicitly scoped
+  owner repository work to the same runner. No persistence handle crosses a public
+  API. Unscoped calls remain independent; only the original coordinator controls
+  commit/rollback/release. No schema or isolation changes were introduced.
+- Node 24 backend suite: 95 files / 1,128 tests pass; 16 files / 110 tests skipped
+  without opt-in external services. All 15 disposable PostgreSQL suites pass:
+  109 tests, none skipped. This includes actual compiled catalog providers/schema,
+  scoped repeatable-read visibility, uncommitted reads/rollback, background depth,
+  default-workflow demotion and suite deletion restrictions.
+- Architecture lint passes over 603 files; 15 documented legacy cycles remain.
+  Private catalog dependencies were replaced, and exceptions transferred by explicit
+  source/target mapping. The migrated context graph remains acyclic.
+
+Next: D-05 overview composition, projects/test cases/embedded scenarios, Cucumber,
+coverage/health jobs and job-plan configuration. Repeat configured startup/OpenAPI
+comparison for this committed checkpoint and again after subsequent migrations.

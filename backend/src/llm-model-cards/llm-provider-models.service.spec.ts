@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { modelCredentialsFixture } from '../../test/fixtures/model-credentials.fixture';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 
 type FetchStub = ReturnType<typeof vi.fn>;
@@ -20,7 +21,7 @@ function makeService(overrides: {
   const crypto = { decryptJson: vi.fn().mockReturnValue(overrides.decrypted ?? { apiKey: 'card-key-1234' }) };
   const config = { get: vi.fn((k: string) => overrides.env?.[k]) };
 
-  const service = new LlmProviderModelsService(cardRepo as any, crypto as any, config as any);
+  const service = new LlmProviderModelsService(cardRepo as any, modelCredentialsFixture(config, crypto));
   return { service, cardRepo, crypto, config };
 }
 

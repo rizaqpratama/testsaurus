@@ -4,9 +4,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { IdentityFacade } from '../identity/public/identity.facade';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { ApiKeyAuthorization as ApiKey } from '../identity/public/identity.types';
-import { Scope } from '../common/scopes';
+import { ApiKeyAuthorization as ApiKey, IdentityPrincipal as User } from '../identity/public/identity.types';
+import { Scope } from '../identity/public/scopes';
 import { Dashboard } from './dashboard.entity';
 export interface DashboardRequest {
   user: User;

@@ -1,24 +1,101 @@
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Tag } from '../tags/tag.entity';
-import { ListTagsUseCase } from './features/list-tags/list-tags.use-case';
-import { ListTagsController } from './features/list-tags/list-tags.controller';
-import { CreateTagUseCase } from './features/create-tag/create-tag.use-case';
-import { CreateTagController } from './features/create-tag/create-tag.controller';
-import { UpdateTagUseCase } from './features/update-tag/update-tag.use-case';
-import { UpdateTagController } from './features/update-tag/update-tag.controller';
-import { DeleteTagUseCase } from './features/delete-tag/delete-tag.use-case';
-import { DeleteTagController } from './features/delete-tag/delete-tag.controller';
 import { Module } from '@nestjs/common';
-import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuditLogModule } from '../audit-log/audit-log.module';
+import { Folder } from '../folders/folder.entity';
 import { IdentityModule } from '../identity/identity.module';
+import { PlatformModule } from '../platform/platform.module';
+import { Tag } from '../tags/tag.entity';
+import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
+import { TestCase } from '../test-cases/test-case.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
+import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
+import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
+import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
+import { CreateFolderController } from './features/create-folder/create-folder.controller';
+import { CreateFolderUseCase } from './features/create-folder/create-folder.use-case';
+import { CreateSuiteWorkflowController } from './features/create-suite-workflow/create-suite-workflow.controller';
+import { CreateSuiteWorkflowUseCase } from './features/create-suite-workflow/create-suite-workflow.use-case';
+import { CreateTagController } from './features/create-tag/create-tag.controller';
+import { CreateTagUseCase } from './features/create-tag/create-tag.use-case';
+import { CreateTestSuiteController } from './features/create-test-suite/create-test-suite.controller';
+import { CreateTestSuiteUseCase } from './features/create-test-suite/create-test-suite.use-case';
+import { DeleteFolderController } from './features/delete-folder/delete-folder.controller';
+import { DeleteFolderUseCase } from './features/delete-folder/delete-folder.use-case';
+import { DeleteSuiteWorkflowController } from './features/delete-suite-workflow/delete-suite-workflow.controller';
+import { DeleteSuiteWorkflowUseCase } from './features/delete-suite-workflow/delete-suite-workflow.use-case';
+import { DeleteTagController } from './features/delete-tag/delete-tag.controller';
+import { DeleteTagUseCase } from './features/delete-tag/delete-tag.use-case';
+import { DeleteTestSuiteController } from './features/delete-test-suite/delete-test-suite.controller';
+import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
+import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
+import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
+import { GetFolderController } from './features/get-folder/get-folder.controller';
+import { GetFolderUseCase } from './features/get-folder/get-folder.use-case';
+import { GetProjectDispatchConfigurationUseCase } from './features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
+import { GetSuiteDispatchWorkflowsUseCase } from './features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
+import { GetTestSuiteController } from './features/get-test-suite/get-test-suite.controller';
+import { GetTestSuiteUseCase } from './features/get-test-suite/get-test-suite.use-case';
+import { ListEmbeddedDefinitionsUseCase } from './features/list-embedded-definitions/list-embedded-definitions.use-case';
+import { ListExecutionPlanTagsUseCase } from './features/list-execution-plan-tags/list-execution-plan-tags.use-case';
+import { ListFoldersController } from './features/list-folders/list-folders.controller';
+import { ListFoldersUseCase } from './features/list-folders/list-folders.use-case';
+import { ListSuiteWorkflowsController } from './features/list-suite-workflows/list-suite-workflows.controller';
+import { ListSuiteWorkflowsUseCase } from './features/list-suite-workflows/list-suite-workflows.use-case';
+import { ListTagsController } from './features/list-tags/list-tags.controller';
+import { ListTagsUseCase } from './features/list-tags/list-tags.use-case';
+import { ListTestSuitesController } from './features/list-test-suites/list-test-suites.controller';
+import { ListTestSuitesUseCase } from './features/list-test-suites/list-test-suites.use-case';
+import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.use-case';
+import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
+import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
+import { UpdateFolderController } from './features/update-folder/update-folder.controller';
+import { UpdateFolderUseCase } from './features/update-folder/update-folder.use-case';
+import { UpdateSuiteWorkflowController } from './features/update-suite-workflow/update-suite-workflow.controller';
+import { UpdateSuiteWorkflowUseCase } from './features/update-suite-workflow/update-suite-workflow.use-case';
+import { UpdateTagController } from './features/update-tag/update-tag.controller';
+import { UpdateTagUseCase } from './features/update-tag/update-tag.use-case';
+import { UpdateTestSuiteController } from './features/update-test-suite/update-test-suite.controller';
+import { UpdateTestSuiteUseCase } from './features/update-test-suite/update-test-suite.use-case';
+import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
+import { FolderCatalogFacade } from './public/folder-catalog.facade';
 
-@Module({ imports: [IdentityModule, TypeOrmModule.forFeature([Tag])], providers: [
+@Module({ imports: [AuditLogModule, PlatformModule, IdentityModule, TypeOrmModule.forFeature([Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata])], providers: [
+    FolderCatalogFacade, ListFoldersUseCase, CountFolderTestCasesUseCase, ResolveFolderUseCase, GetFolderUseCase, CreateFolderUseCase, UpdateFolderUseCase, DeleteFolderUseCase,
+    ExecutionCatalogFacade,
+    GetExecutionDefinitionsUseCase,
+    GetExecutionCaseContentsUseCase,
+    ListEmbeddedDefinitionsUseCase,
+    ResolveTestSuiteUseCase,
+    ResolveSuiteWorkflowUseCase,
+    GetSuiteDispatchWorkflowsUseCase,
+    GetProjectDispatchConfigurationUseCase,
+    ListExecutionPlanTagsUseCase,
+    ListTestSuitesUseCase,
+    GetTestSuiteUseCase,
+    CreateTestSuiteUseCase,
+    UpdateTestSuiteUseCase,
+    DeleteTestSuiteUseCase,
+    ListSuiteWorkflowsUseCase,
+    CreateSuiteWorkflowUseCase,
+    UpdateSuiteWorkflowUseCase,
+    DeleteSuiteWorkflowUseCase,
     CatalogProjectOwnershipAdapter,
     ListTagsUseCase,
     CreateTagUseCase,
     UpdateTagUseCase,
     DeleteTagUseCase,
-  ], controllers: [
+  ], exports: [ExecutionCatalogFacade, FolderCatalogFacade], controllers: [
+    ListFoldersController, CountFolderTestCasesController, GetFolderController, CreateFolderController, UpdateFolderController, DeleteFolderController,
+    ListTestSuitesController,
+    GetTestSuiteController,
+    CreateTestSuiteController,
+    UpdateTestSuiteController,
+    DeleteTestSuiteController,
+    ListSuiteWorkflowsController,
+    CreateSuiteWorkflowController,
+    UpdateSuiteWorkflowController,
+    DeleteSuiteWorkflowController,
     ListTagsController,
     CreateTagController,
     UpdateTagController,

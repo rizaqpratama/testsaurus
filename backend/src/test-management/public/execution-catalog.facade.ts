@@ -1,0 +1,33 @@
+import { Injectable } from '@nestjs/common';
+import { DatabaseTransactionScope } from '../../platform/public/database-transaction-scopes';
+import { GetExecutionCaseContentsUseCase } from '../features/get-execution-case-contents/get-execution-case-contents.use-case';
+import { GetExecutionDefinitionsUseCase } from '../features/get-execution-definitions/get-execution-definitions.use-case';
+import { GetProjectDispatchConfigurationUseCase } from '../features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
+import { GetSuiteDispatchWorkflowsUseCase } from '../features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
+import { ListEmbeddedDefinitionsUseCase } from '../features/list-embedded-definitions/list-embedded-definitions.use-case';
+import { ListExecutionPlanTagsUseCase } from '../features/list-execution-plan-tags/list-execution-plan-tags.use-case';
+import { ResolveSuiteWorkflowUseCase } from '../features/resolve-suite-workflow/resolve-suite-workflow.use-case';
+import { ResolveTestSuiteUseCase } from '../features/resolve-test-suite/resolve-test-suite.use-case';
+import { CatalogSuite, CatalogWorkflow, ExecutionTestDefinition, ProjectDispatchConfiguration, SuiteSelection } from './execution-catalog.types';
+
+@Injectable()
+export class ExecutionCatalogFacade {
+  constructor(private readonly definitions: GetExecutionDefinitionsUseCase,
+    private readonly contents: GetExecutionCaseContentsUseCase,
+    private readonly embedded: ListEmbeddedDefinitionsUseCase,
+    private readonly suites: ResolveTestSuiteUseCase,
+    private readonly workflows: ResolveSuiteWorkflowUseCase,
+    private readonly dispatchWorkflows: GetSuiteDispatchWorkflowsUseCase,
+    private readonly projects: GetProjectDispatchConfigurationUseCase,
+    private readonly planTags: ListExecutionPlanTagsUseCase) {}
+
+  snapshots(ids: number[], scope?: DatabaseTransactionScope): Promise<ExecutionTestDefinition[]> { return this.definitions.execute({ ids, snapshot: true, scope }); }
+  runnableDefinitions(ids: number[], scope?: DatabaseTransactionScope): Promise<ExecutionTestDefinition[]> { return this.definitions.execute({ ids, scope }); }
+  caseContents(ids: number[]): Promise<Array<{ id: number; content: string }>> { return this.contents.execute({ ids }); }
+  embeddedDefinitions(projectId: number): Promise<Array<{ title: string; content: string }>> { return this.embedded.execute({ projectId }); }
+  suite(selection: SuiteSelection): Promise<CatalogSuite | null> { return this.suites.execute({ selection }); }
+  workflow(id: number, suiteId?: number, scope?: DatabaseTransactionScope): Promise<CatalogWorkflow | null> { return this.workflows.execute({ id, suiteId, scope }); }
+  suiteWorkflows(suiteId: number): Promise<CatalogWorkflow[]> { return this.dispatchWorkflows.execute({ suiteId }); }
+  projectDispatchConfiguration(projectId: number, scope?: DatabaseTransactionScope): Promise<ProjectDispatchConfiguration | null> { return this.projects.execute({ projectId, scope }); }
+  tagsForExecutionPlan(projectId: number): Promise<Array<{ id: number; name: string }>> { return this.planTags.execute({ projectId }); }
+}

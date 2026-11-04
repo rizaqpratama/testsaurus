@@ -1,14 +1,13 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  ManyToOne,
+  Entity,
   JoinColumn,
-  Index,
+  ManyToOne,
+  PrimaryGeneratedColumn
 } from 'typeorm';
+import { Scope } from '../public/scopes';
 import { User } from './user.entity';
-import { Scope } from '../../common/scopes';
 
 /**
  * simple-array always round-trips through Postgres as strings, so this casts

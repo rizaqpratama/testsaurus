@@ -1,24 +1,23 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
   Body,
-  ParseUUIDPipe,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
+  Param,
   ParseIntPipe,
-  Query,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  UseGuards
 } from '@nestjs/common';
-import { SchedulerService } from './scheduler.service';
-import { CreateScheduleDto } from './dto/create-schedule.dto';
-import { UpdateScheduleDto } from './dto/update-schedule.dto';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { AuthGuard } from '../identity/public/auth.guard';
 import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { CreateScheduleDto } from './dto/create-schedule.dto';
+import { UpdateScheduleDto } from './dto/update-schedule.dto';
+import { SchedulerService } from './scheduler.service';
 
 @Controller()
 export class SchedulerController {

@@ -1,15 +1,15 @@
-import { DataSource } from 'typeorm';
 import type { TestCaseFilter, WidgetData } from '@testsaurus/shared';
-import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';
-import { WidgetRegistry } from '../widget.registry';
+import { DataSource } from 'typeorm';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
+import { WidgetRegistry } from '../widget.registry';
+import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';
 
 /** Dedicated disposable PostgreSQL fixture, shared with the dashboard persistence suite. */
 describe.skipIf(!process.env.FILTER_PIE_TEST_POSTGRES)('Pie Chart PostgreSQL counts', () => {
   let db: DataSource;
   let metric: TestCaseFilterPieMetric;
   beforeAll(async () => {
-    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: 35439,
+    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
       username: 'postgres', password: 'dashboard_test', database: 'dashboard_test' });
     await db.initialize();
     await db.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');

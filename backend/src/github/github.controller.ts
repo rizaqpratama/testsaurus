@@ -7,14 +7,14 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { GithubService } from './github.service';
-import { ListWorkflowsDto } from './dto/list-workflows.dto';
+import { DEFAULT_GITHUB_BRANCH } from '@testsaurus/shared';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
 import { ListBranchesDto } from './dto/list-branches.dto';
 import { ListTestDataProfilesDto } from './dto/list-test-data-profiles.dto';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { DEFAULT_GITHUB_BRANCH } from '@testsaurus/shared';
-import { Scope } from '../common/scopes';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { ListWorkflowsDto } from './dto/list-workflows.dto';
+import { GithubService } from './github.service';
 
 @Controller('projects/:projectId/github')
 export class GithubController {

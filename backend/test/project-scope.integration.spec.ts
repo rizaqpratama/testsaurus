@@ -1,16 +1,16 @@
-import { ProjectOwnershipRegistry } from '../src/identity/public/project-ownership.registry';
-import { CatalogProjectOwnershipAdapter } from '../src/test-management/adapters/project-ownership.adapter';
-import { ExecutionProjectOwnershipAdapter } from '../src/test-execution/adapters/project-ownership.adapter';
-import { IntelligenceProjectOwnershipAdapter } from '../src/intelligence/adapters/project-ownership.adapter';
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
+import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { ProjectScopeGuard } from '../src/identity/public/project-scope.guard';
+import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from '../src/identity/public/api-key.guard';
 import { IdentityFacade } from '../src/identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
-import { Scope } from '../src/common/scopes';
-import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from '../src/identity/public/api-key.guard';
+import { ProjectOwnershipRegistry } from '../src/identity/public/project-ownership.registry';
+import { ProjectScopeGuard } from '../src/identity/public/project-scope.guard';
+import { Scope } from '../src/identity/public/scopes';
+import { IntelligenceProjectOwnershipAdapter } from '../src/intelligence/adapters/project-ownership.adapter';
+import { ExecutionProjectOwnershipAdapter } from '../src/test-execution/adapters/project-ownership.adapter';
+import { CatalogProjectOwnershipAdapter } from '../src/test-management/adapters/project-ownership.adapter';
 
 const mockContext = (reqOverrides: Record<string, any> = {}): ExecutionContext => {
   const req = {

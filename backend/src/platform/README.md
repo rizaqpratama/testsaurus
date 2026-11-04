@@ -1,11 +1,11 @@
 # Platform
 
-Owns generic database, storage, scheduling, cryptography, HTTP, logging, and observability mechanisms.
+PlatformModule currently registers and exports the existing integration-token encryption,
+LLM BYOK encryption, and secret hashing mechanisms once. Their public capabilities return
+primitive values rather than SDK clients or persistence handles. Existing formats, key
+configuration and error behavior are preserved.
 
-Migration workstream: ARCH-07. This module is an empty composition boundary;
-existing modules remain wired as before until their incremental migration.
+Database, storage, HTTP and scheduling relocation remain ARCH-07 work. Business policy
+must not move here; named ownership gates and exact exceptions track the remaining debt.
 
-Follow the [backend architecture conventions](../../../docs/architecture/backend-architecture-conventions.md)
-for slice layout, public contracts, dependency rules, and unresolved ownership gates.
-The `public/`, `domain/`, `features/`, and `adapters/` directories are reserved
-without placeholder interfaces, entities, or business operations.
+See ../../../docs/architecture/backend-architecture-conventions.md.

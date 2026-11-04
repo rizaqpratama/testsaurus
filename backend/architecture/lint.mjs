@@ -1,3 +1,5 @@
+import { legacyHttpOperations, compareLegacyOperations } from './legacy-operations.mjs';
+import { importSpecifiers } from './check-cycles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +16,24 @@ function walk(directory) {
   });
 }
 
+const baseline = JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture/exceptions.json'), 'utf8')).exceptions;
+for (const entry of baseline) {
+  const file = path.join(backendRoot, entry.from);
+  if (!fs.existsSync(file) || !importSpecifiers(fs.readFileSync(file, 'utf8'), file).includes(entry.import)) {
+    throw new Error(`Stale architecture import exception: ${entry.from} -> ${entry.import}`);
+  }
+}
+
 const files = walk(sourceRoot);
+const operations = files.flatMap((file) => legacyHttpOperations(fs.readFileSync(file, 'utf8'), file));
+const operationBaseline = JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture/legacy-operation-exceptions.json'), 'utf8')).exceptions;
+const operationChanges = compareLegacyOperations(operations, operationBaseline);
+if (operationChanges.added.length || operationChanges.stale.length) {
+  for (const entry of operationChanges.added) console.error(`New legacy HTTP operation must be a context slice: ${entry.from} ${entry.controller}.${entry.method}`);
+  for (const entry of operationChanges.stale) console.error(`Remove stale legacy operation exception: ${entry.from} ${entry.controller}.${entry.method}`);
+  process.exit(1);
+}
+
 if (!files.length) {
   console.log('Architecture ESLint passed: no context or shared TypeScript files yet.');
   process.exit(0);

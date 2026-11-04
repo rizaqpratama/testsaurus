@@ -18,7 +18,8 @@
     "lint": "node architecture/lint.mjs",
     "architecture:check": "yarn lint && node architecture/check-cycles.mjs",
     "test:architecture": "node --test architecture/boundaries.test.mjs",
-    "spec:generate": "node scripts/fetch-spec.mjs"
+    "spec:generate": "node scripts/fetch-spec.mjs",
+    "test:migration:persistence": "node scripts/validate-migration-persistence.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1012.0",

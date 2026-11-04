@@ -1,30 +1,31 @@
-import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { z } from 'zod';
+import { tool } from '@langchain/core/tools';
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { DataSource } from 'typeorm';
-import { EmbeddingService } from '../../embedding/embedding.service';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { z } from 'zod';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
-import { FoldersService, FolderNode } from '../../folders/folders.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
 import { JiraService } from '../../jira/jira.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
-import {
-  PendingProposalsPayload,
-  FolderOption,
-  PendingTestRunPayload,
-  PendingTestCaseUpdatePayload,
-  PendingJiraQualityPayload,
-} from '../ai-chat.service';
-import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
 import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { TestCasesService } from '../../test-cases/test-cases.service';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import { FolderNode } from '../../test-management/public/folder-catalog.types';
+import { KnowledgeReference, MessageReference } from '../ai-chat-message.entity';
+import {
+  FolderOption,
+  PendingJiraQualityPayload,
+  PendingProposalsPayload,
+  PendingTestCaseUpdatePayload,
+  PendingTestRunPayload,
+} from '../ai-chat.service';
 
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
   knowledgeService: ProductKnowledgeService;
   aiGenerationService: AiGenerationService;
-  foldersService: FoldersService;
+  foldersService: FolderCatalogFacade;
   profilesService: GenerationProfilesService;
   jiraService: JiraService;
   testCasesService: TestCasesService;

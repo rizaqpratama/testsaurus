@@ -14,7 +14,7 @@ import {
 import { AuthGuard } from '../identity/public/auth.guard';
 import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
 import {
   ReplaceProjectGoogleChatNotificationTestRunsDto,
   UpsertProjectGoogleChatNotificationDto,

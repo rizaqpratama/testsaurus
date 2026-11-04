@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -10,28 +11,25 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { DashboardWidget, ExecutionPeriod, TestCaseHealthState } from '@testsaurus/shared';
 import {
   IsArray,
   IsInt,
   IsOptional,
   IsString,
-  Min,
   MaxLength,
+  Min,
 } from 'class-validator';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { DashboardWidget } from '@testsaurus/shared';
+import { Scope } from '../identity/public/scopes';
 import {
   DashboardAccessPolicy,
   DashboardRequest,
 } from './dashboard-access.policy';
 import { DashboardsService } from './dashboards.service';
-import { WidgetRegistry } from './widget.registry';
-import { TestCaseHealthService, parseHealthConfig } from './metrics/test-case-health.service';
-import { ForbiddenException } from '@nestjs/common';
-import { Scope } from '../common/scopes';
-import type { TestCaseHealthState } from '@testsaurus/shared';
 import { FailureTrendsService } from './metrics/failure-trends.service';
-import type { ExecutionPeriod } from '@testsaurus/shared';
+import { TestCaseHealthService, parseHealthConfig } from './metrics/test-case-health.service';
+import { WidgetRegistry } from './widget.registry';
 class CreateDashboardDto {
   @IsString() @MaxLength(80) name: string;
   @IsOptional() @IsInt() @Min(1) sourceDashboardId?: number;

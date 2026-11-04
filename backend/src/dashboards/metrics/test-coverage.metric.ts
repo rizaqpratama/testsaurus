@@ -5,7 +5,7 @@ import {
   type WidgetData,
 } from '@testsaurus/shared';
 import { CoverageReportingReader } from '../../coverage-reporting/coverage-reporting.reader';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../identity/public/scopes';
 import { WidgetRegistry } from '../widget.registry';
 
 @Injectable()

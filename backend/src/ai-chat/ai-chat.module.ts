@@ -1,30 +1,30 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { AiChatService } from './ai-chat.service';
-import { AppManualService } from './app-manual.service';
-import { PromptComposerService } from './prompt-composer.service';
-import { ChatGraphService } from './graph/chat-graph.service';
-import { AiChatController } from './ai-chat.controller';
-import { AiChatSession } from './ai-chat-session.entity';
-import { AiChatMessage } from './ai-chat-message.entity';
-import { AiChatFeedback } from './ai-chat-feedback.entity';
-import { AiChatContextFile } from './ai-chat-context-file.entity';
-import { EmbeddingModule } from '../embedding/embedding.module';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiGenerationModule } from '../ai-generation/ai-generation.module';
-import { FoldersModule } from '../folders/folders.module';
+import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
-import { JiraModule } from '../jira/jira.module';
 import { IdentityModule } from '../identity/identity.module';
-import { TestCasesModule } from '../test-cases/test-cases.module';
+import { JiraModule } from '../jira/jira.module';
+import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
 import { StorageModule } from '../storage/storage.module';
+import { TestCasesModule } from '../test-cases/test-cases.module';
+import { TestManagementModule } from '../test-management/test-management.module';
+import { AiChatContextFile } from './ai-chat-context-file.entity';
+import { AiChatFeedback } from './ai-chat-feedback.entity';
+import { AiChatMessage } from './ai-chat-message.entity';
+import { AiChatSession } from './ai-chat-session.entity';
+import { AiChatController } from './ai-chat.controller';
+import { AiChatService } from './ai-chat.service';
+import { AppManualService } from './app-manual.service';
+import { ChatGraphService } from './graph/chat-graph.service';
+import { PromptComposerService } from './prompt-composer.service';
 
-import { IntentControllerService } from './intent-controller.service';
 import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
 import { ParentChatGraphService } from './graph/parent-chat-graph.service';
+import { IntentControllerService } from './intent-controller.service';
 
 @Module({
   imports: [
@@ -34,7 +34,7 @@ import { ParentChatGraphService } from './graph/parent-chat-graph.service';
     EmbeddingModule,
     ProductKnowledgeModule,
     AiGenerationModule,
-    FoldersModule,
+    TestManagementModule,
     GenerationProfilesModule,
     JiraModule,
     IdentityModule,

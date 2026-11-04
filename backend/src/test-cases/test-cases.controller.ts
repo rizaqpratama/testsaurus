@@ -1,34 +1,34 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Put,
   Body,
-  Param,
-  Query,
-  ParseIntPipe,
+  Controller,
   DefaultValuePipe,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
-  UseGuards,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
-import { TestCasesService } from './test-cases.service';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
-import { UpdateTestCaseDto } from './dto/update-test-case.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
+import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
+import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
-import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
-import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
-import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
-import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import { UpdateTestCaseDto } from './dto/update-test-case.dto';
+import { TestCasesService } from './test-cases.service';
 
 /**
  * These filters became multi-valued, but `search-semantic` takes a raw body with

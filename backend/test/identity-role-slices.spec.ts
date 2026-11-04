@@ -1,15 +1,15 @@
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Role } from '../src/identity/domain/role.entity';
 import { SeedRolesService } from '../src/identity/domain/seed-roles.service';
-import { ListRolesUseCase } from '../src/identity/features/list-roles/list-roles.use-case';
+import { CreateRoleUseCase } from '../src/identity/features/create-role/create-role.use-case';
+import { DeleteRoleUseCase } from '../src/identity/features/delete-role/delete-role.use-case';
 import { GetRoleUseCase } from '../src/identity/features/get-role/get-role.use-case';
 import { GetRolesByIdsUseCase } from '../src/identity/features/get-roles-by-ids/get-roles-by-ids.use-case';
-import { CreateRoleUseCase } from '../src/identity/features/create-role/create-role.use-case';
+import { ListRolesUseCase } from '../src/identity/features/list-roles/list-roles.use-case';
 import { UpdateRoleUseCase } from '../src/identity/features/update-role/update-role.use-case';
-import { DeleteRoleUseCase } from '../src/identity/features/delete-role/delete-role.use-case';
-import { Role } from '../src/identity/domain/role.entity';
-import { Scope } from '../src/common/scopes';
+import { Scope } from '../src/identity/public/scopes';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 

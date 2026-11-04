@@ -1,13 +1,14 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { Test, TestingModule } from '@nestjs/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
 import { JiraService } from './jira.service';
 
 describe('JiraService', () => {
   const buildService = async (envValues: Record<string, string | undefined>): Promise<JiraService> => {
     const config = { get: vi.fn((key: string) => envValues[key]) };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [JiraService, { provide: ConfigService, useValue: config }],
+      providers: [SystemIntegrationCredentialsFacade, JiraService, { provide: ConfigService, useValue: config }],
     }).compile();
     return module.get<JiraService>(JiraService);
   };

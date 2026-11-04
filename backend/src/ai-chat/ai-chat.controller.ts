@@ -1,30 +1,30 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
   Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
   Req,
   Res,
-  ParseIntPipe,
-  HttpCode,
+  UploadedFile,
   UseGuards,
   UseInterceptors,
-  UploadedFile,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiSecurity, ApiBody, ApiOAuth2 } from '@nestjs/swagger';
-import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiOAuth2, ApiOperation, ApiParam, ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
 import { AiChatService } from './ai-chat.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
 
 @ApiTags('AI Chat')
 @ApiBearerAuth()

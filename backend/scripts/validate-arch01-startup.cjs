@@ -11,6 +11,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { Pool } = require('pg');
+const yaml = require('js-yaml');
 const { S3Client, HeadBucketCommand } = require('@aws-sdk/client-s3');
 
 const repo = path.resolve(__dirname, '../..');
@@ -215,9 +216,11 @@ async function validateRevision(ref, label, directory, configuration, privateKey
     const response = await fetch(`${base}${route}`, { signal: AbortSignal.timeout(10000) });
     const body = await response.text();
     assert.equal(response.status, 200, `${route}: ${body}`);
-    adapterRoutes.push({ route, status: response.status, contentType: response.headers.get('content-type'), sha256: sha(body) });
+    const contentType = response.headers.get('content-type');
+    const yamlResponse = contentType?.includes('yaml');
+    adapterRoutes.push({ route, status: response.status, contentType, comparison: yamlResponse ? 'canonical-yaml' : 'bytes', sha256: yamlResponse ? hashJson(yaml.load(body)) : sha(body) });
   }
-  checks.push('Swagger UI and both raw YAML spec endpoints return 200; response content compared across revisions');
+  checks.push('Swagger UI bytes and canonical documents from both YAML spec endpoints compared across revisions (mapping order is not semantic)');
   const migrationNames = (await pool.query('SELECT name FROM migrations ORDER BY timestamp, name')).rows.map((row) => row.name);
   const tables = (await pool.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")).rows.map((row) => row.tablename);
   assert.ok(tables.includes('checkpoints') && tables.includes('knowledge_chunks') && tables.includes('test_case_embeddings'));

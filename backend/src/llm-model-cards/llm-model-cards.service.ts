@@ -7,16 +7,15 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { LlmModelCard } from './llm-model-card.entity';
-import { LlmPlatformSettings } from './llm-platform-settings.entity';
-import { LlmChatModelFactory } from './llm-chat-model.factory';
-import { CredentialsCryptoService } from '../platform/public/credentials-crypto.service';
-import { LlmProviderModelsService } from './llm-provider-models.service';
-import type { LlmProviderId } from './llm-provider';
+import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
 import { CreateLlmModelCardDto, CreatePersonalLlmModelCardDto } from './dto/create-llm-model-card.dto';
 import { UpdateLlmModelCardDto } from './dto/update-llm-model-card.dto';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
-import { ConfigService } from '@nestjs/config';
+import { LlmChatModelFactory } from './llm-chat-model.factory';
+import { LlmModelCard } from './llm-model-card.entity';
+import { LlmPlatformSettings } from './llm-platform-settings.entity';
+import type { LlmProviderId } from './llm-provider';
+import { LlmProviderModelsService } from './llm-provider-models.service';
 
 export interface LlmCatalogEntry {
   id: number;
@@ -65,8 +64,7 @@ export class LlmModelCardsService {
     @InjectRepository(LlmPlatformSettings)
     private readonly settingsRepo: Repository<LlmPlatformSettings>,
     private readonly factory: LlmChatModelFactory,
-    private readonly crypto: CredentialsCryptoService,
-    private readonly config: ConfigService,
+    private readonly credentials: ModelCredentialsFacade,
     private readonly providerModels: LlmProviderModelsService,
   ) {}
 
@@ -129,7 +127,7 @@ export class LlmModelCardsService {
       await this.resolveSyntheticSessionDefault();
       return true;
     } catch {
-      return !!this.config.get<string>('GOOGLE_API_KEY');
+      return !!this.credentials.hasSystemKey('gemini');
     }
   }
 
@@ -235,7 +233,7 @@ export class LlmModelCardsService {
         },
       };
     }
-    if (this.config.get<string>('GOOGLE_API_KEY')) {
+    if (this.credentials.hasSystemKey('gemini')) {
       return {
         card: null,
         useFallbackGemini: true,
@@ -264,7 +262,7 @@ export class LlmModelCardsService {
         },
       };
     }
-    if (this.config.get<string>('GOOGLE_API_KEY')) {
+    if (this.credentials.hasSystemKey('gemini')) {
       return {
         card: null,
         useFallbackGemini: true,
@@ -297,10 +295,7 @@ export class LlmModelCardsService {
 
     let encryptedSecret: string | null = null;
     if (dto.secret?.apiKey) {
-      this.crypto.assertReady();
-      encryptedSecret = this.crypto.encryptJson({
-        apiKey: dto.secret.apiKey,
-      });
+      encryptedSecret = this.credentials.seal(dto.secret.apiKey);
     }
     const row = this.cardRepo.create({
       kind: 'system',
@@ -334,10 +329,7 @@ export class LlmModelCardsService {
       card.encryptedSecret = null;
     }
     if (secret?.apiKey) {
-      this.crypto.assertReady();
-      card.encryptedSecret = this.crypto.encryptJson({
-        apiKey: secret.apiKey,
-      });
+      card.encryptedSecret = this.credentials.seal(secret.apiKey);
     }
     Object.assign(card, rest);
     const saved = await this.cardRepo.save(card);
@@ -365,11 +357,7 @@ export class LlmModelCardsService {
 
   async createPersonalCard(userId: number, dto: CreatePersonalLlmModelCardDto): Promise<LlmModelCardPublic> {
     await this.assertModelAllowed(dto.provider, dto.model, { apiKey: dto.secret.apiKey, userId });
-
-    this.crypto.assertReady();
-    const encrypted = this.crypto.encryptJson({
-      apiKey: dto.secret.apiKey,
-    });
+    const encrypted = this.credentials.seal(dto.secret.apiKey);
     const row = this.cardRepo.create({
       kind: 'personal',
       ownerUserId: userId,
@@ -391,10 +379,7 @@ export class LlmModelCardsService {
     if (!card) throw new NotFoundException('Personal model card not found');
     await this.assertModelStillAllowed(card, dto, userId);
     if (dto.secret) {
-      this.crypto.assertReady();
-      card.encryptedSecret = this.crypto.encryptJson({
-        apiKey: dto.secret.apiKey,
-      });
+      card.encryptedSecret = this.credentials.seal(dto.secret.apiKey);
     }
     const { secret: _s, clearCredentials: _c, ...rest } = dto;
     Object.assign(card, rest);

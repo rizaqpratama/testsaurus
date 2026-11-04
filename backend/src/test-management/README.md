@@ -1,11 +1,11 @@
 # Test Management
 
-Owns projects, folders, test definitions, suites, tags, reusable scenarios, and catalog configuration.
+TestManagementModule currently registers tag command/query slices and catalog resource ownership
+lookups for Identity authorization. Projects, folders, cases, suites, Cucumber import, coverage,
+health and job-plan configuration remain on their legacy paths until their ARCH-04 migrations.
 
-Migration workstream: ARCH-04. This module is an empty composition boundary;
-existing modules remain wired as before until their incremental migration.
+Use public Identity scope/authorization contracts. New operations belong in named feature slices;
+shared catalog concepts belong in domain/ only when actually reused. Do not add more methods to
+legacy catch-all services.
 
-Follow the [backend architecture conventions](../../../docs/architecture/backend-architecture-conventions.md)
-for slice layout, public contracts, dependency rules, and unresolved ownership gates.
-The `public/`, `domain/`, `features/`, and `adapters/` directories are reserved
-without placeholder interfaces, entities, or business operations.
+See ../../../docs/architecture/arch-02-04-progress.md for current migration status.

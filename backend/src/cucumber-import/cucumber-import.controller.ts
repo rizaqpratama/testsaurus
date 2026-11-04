@@ -3,8 +3,8 @@
 import {
   Body,
   Controller,
-  Delete,
   DefaultValuePipe,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -12,14 +12,14 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { CucumberImportService } from './cucumber-import.service';
+import type { CucumberImportResult } from '@testsaurus/shared';
+import type { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
+import { CucumberImportService } from './cucumber-import.service';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
 import { CucumberSkipDto } from './dto/cucumber-skip.dto';
 import { SyncFolderStructureDto } from './dto/sync-folder-structure.dto';
-import type { CucumberImportResult } from '@testsaurus/shared';
-import type { IdentityPrincipal as User } from '../identity/public/identity.types';
 
 @Controller()
 export class CucumberImportController {

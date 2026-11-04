@@ -2,13 +2,13 @@ import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { IntegrationCredentialsCryptoService } from '../platform/public/integration-credentials-crypto.service';
+import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
 import { Project } from '../projects/project.entity';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
-import { TestRun } from './test-run.entity';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRun } from './test-run.entity';
 
 const VALID_WEBHOOK =
   'https://chat.googleapis.com/v1/spaces/AAAAIGq4m5c/messages?key=abc123&token=xyz789';
@@ -100,7 +100,7 @@ describe('ProjectGoogleChatNotificationService', () => {
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: DataSource, useValue: { transaction } },
-        { provide: IntegrationCredentialsCryptoService, useValue: integrationCrypto },
+        { provide: GoogleChatCredentialsFacade, useValue: new GoogleChatCredentialsFacade(integrationCrypto as any) },
         { provide: GoogleChatNotificationService, useValue: googleChat },
       ],
     }).compile();

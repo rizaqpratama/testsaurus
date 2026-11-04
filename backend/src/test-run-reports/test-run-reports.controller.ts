@@ -7,13 +7,13 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import type { AllureReportOutcome, TestRunReportTreeView } from '@testsaurus/shared';
 import type { Response } from 'express';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
 import { contentDispositionHeader } from '../test-runs/artifact-file-types';
-import type { AllureReportOutcome, TestRunReportTreeView } from '@testsaurus/shared';
-import { TestRunReportsService } from './test-run-reports.service';
 import { ReportTreeQueryDto } from './dto/report-tree-query.dto';
+import { TestRunReportsService } from './test-run-reports.service';
 
 @Controller('projects/:projectId/test-runs/:runId/reports')
 export class TestRunReportsController {

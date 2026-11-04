@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Scope } from '../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
 import { TestCaseHealthMetric } from './test-case-health.metric';
-import { Scope } from '../../common/scopes';
 
 describe('Test Case Health metric access', () => {
   it('requires both case and run read scopes before evaluation', async () => {

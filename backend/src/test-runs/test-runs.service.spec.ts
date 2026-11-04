@@ -1,26 +1,29 @@
-import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import JSZip from 'jszip';
-import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
-import { TestRun } from './test-run.entity';
-import { TestRunItem } from './test-run-item.entity';
-import { TestRunArtifact } from './test-run-artifact.entity';
-import { TestRunSnapshot } from './test-run-snapshot.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
+import { DataSource } from 'typeorm';
+import { executionCatalogFixture } from '../../test/fixtures/execution-catalog.fixture';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { GithubService } from '../github/github.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
+import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { Project } from '../projects/project.entity';
+import { StorageService } from '../storage/storage.service';
 import { TestCase } from '../test-cases/test-case.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestRunExecution } from './test-run-execution.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
-import { DataSource } from 'typeorm';
-import { StorageService } from '../storage/storage.service';
-import { AuditLogService } from '../audit-log/audit-log.service';
-import { IdentityFacade } from '../identity/public/identity.facade';
-import { GithubService } from '../github/github.service';
-import { Project } from '../projects/project.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunItem } from './test-run-item.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { TestRun } from './test-run.entity';
+import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -257,9 +260,14 @@ describe('TestRunsService', () => {
       cancelWorkflowRun: vi.fn().mockResolvedValue('accepted'),
     };
     projectRepo = makeRepo();
+    const { catalog, transactions } = executionCatalogFixture(new Map<any, any>([
+      [TestCase, testCaseRepo], [TestSuite, testSuiteRepo], [TestSuiteWorkflow, workflowRepo], [Project, projectRepo],
+    ]), dataSource, em);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestRunsService,
+        { provide: ExecutionCatalogFacade, useValue: catalog },
+        { provide: DATABASE_TRANSACTION_SCOPES, useValue: transactions },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },

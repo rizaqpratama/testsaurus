@@ -1,3 +1,5 @@
+import { validateExceptionBaseline } from './exception-baseline.mjs';
+import { legacyOwner, isKnownSourcePath } from './legacy-ownership.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
@@ -319,4 +321,81 @@ test('an exact TypeORM metadata exception cannot authorize a repository lookup',
   assert.ok(lint(`import { Project } from '${specifier}'; const repo = dataSource.getRepository(Project);`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
   assert.ok(lint(`const entity = require('${specifier}');`, importer).some(({ message }) => /only to static entity imports/.test(message)));
   assert.ok(lint(`import { Project } from '${specifier}'; class Session { @ManyToOne(() => load(Project)) project: Project; }`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
+});
+
+
+test('new source roots cannot bypass ownership and the execution report owner is explicit', () => {
+  assert.ok(lint('export const operation = 1;', 'unassigned-business/operation.ts').some(({ message }) => /ownership must be assigned/.test(message)));
+  assert.equal(legacyOwner(path.join(sourceRoot, 'test-run-reports/test-run-reports.service.ts')), 'test-execution');
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'review/review.service.ts')), true);
+});
+
+test('exception baseline rejects duplicates, empty rationale and metadata exemptions in business use cases', () => {
+  const valid = { from: 'src/legacy/owner.ts', import: '../identity/domain/user.entity', reason: 'Legacy coupling', ownerIssue: 'ARCH-03', removalCondition: 'Remove on migration' };
+  assert.deepEqual(validateExceptionBaseline([valid]), [valid]);
+  assert.throws(() => validateExceptionBaseline([valid, valid]), /Duplicate/);
+  for (const entry of [{ ...valid, reason: ' ' }, { ...valid, from: 'src/../other.ts' }, { ...valid, kind: 'metadata' }, { ...valid, import: '../identity/*' }]) {
+    assert.throws(() => validateExceptionBaseline([entry]), /require exact/);
+  }
+});
+
+
+test('local aliases cannot hide internal types in public capability signatures', () => {
+  const code = "import { Project } from '../../projects/project.entity'; type Hidden = Promise<Project[]>; export interface Contract { get(): Hidden; }";
+  assert.ok(lint(code, 'test-management/public/catalog.ts').some(({ message }) => /signatures cannot expose/.test(message)));
+  assert.ok(lint('export const lookup = () => 1;', 'identity/public/lookup.ts').some(({ message }) => /explicit return types/.test(message)));
+  assert.deepEqual(lint('export const lookup = (): number => 1;', 'identity/public/lookup.ts'), []);
+});
+
+test('public contracts do not export persistence or SDK implementations', () => {
+  for (const code of [
+    "import { Repository } from 'typeorm'; export interface Contract { get(): Repository<unknown>; }",
+    "export { DataSource } from 'typeorm';",
+    "import { S3Client } from '@aws-sdk/client-s3'; export { S3Client };",
+  ]) assert.ok(lint(code, 'identity/public/lookup.ts').length > 0, code);
+});
+
+
+test('named unresolved ownership gates do not allow arbitrary new coupling', () => {
+  const incoming = lint("import { ReviewService } from '../../../review/review.service';", 'identity/features/create-user/create-user.use-case.ts');
+  assert.ok(incoming.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
+  const outgoing = lint("import { Project } from '../projects/project.entity';", 'review/new-operation.ts');
+  assert.ok(outgoing.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
+  assert.deepEqual(lint("import { IdentityFacade } from '../identity/public/identity.facade';", 'review/new-operation.ts'), []);
+});
+
+test('use-case classes match their slice and request DTOs do not return to context-wide directories', () => {
+  assert.ok(lint('export class AnotherOperationUseCase { execute(input: unknown) { return input; } }', 'identity/features/create-user/create-user.use-case.ts').some(({ message }) => /must match its slice/.test(message)));
+  assert.ok(lint('export class CreateUserDto {}', 'identity/dto/create-user.dto.ts').some(({ message }) => /DTO directories/.test(message)));
+});
+
+test('new HTTP operations cannot be added to a grandfathered legacy controller', async () => {
+  const { legacyHttpOperations, compareLegacyOperations } = await import('./legacy-operations.mjs');
+  const file = path.join(sourceRoot, 'projects/projects.controller.ts');
+  const before = legacyHttpOperations("@Controller('projects') class ProjectsController { @Get() list() {} }", file);
+  assert.deepEqual(compareLegacyOperations(before, before), { added: [], stale: [] });
+  const after = legacyHttpOperations("@Controller('projects') class ProjectsController { @Get() list() {} @Post() create() {} }", file);
+  assert.equal(compareLegacyOperations(after, before).added[0].method, 'create');
+  assert.equal(compareLegacyOperations([], before).stale.length, 1);
+  assert.deepEqual(legacyHttpOperations("@Controller('projects') class ProjectsController { @Post() create() {} }", path.join(sourceRoot, 'test-management/features/create-project/create-project.controller.ts')), []);
+});
+
+
+test('production code cannot use a test fixture as an internal dependency bridge', () => {
+  assert.ok(lint("import { modelCredentialsFixture } from '../../../../test/fixtures/model-credentials.fixture';", 'identity/features/create-user/create-user.use-case.ts').some(({ message }) => /cannot import test fixtures/.test(message)));
+});
+
+
+test('business consumers cannot bypass Identity credential custody through public crypto mechanics', () => {
+  assert.ok(lint("import { CredentialsCryptoService } from '../../../platform/public/credentials-crypto.service';", 'intelligence/features/list-models/list-models.use-case.ts').some(({ message }) => /Credential custody belongs to Identity/.test(message)));
+  assert.deepEqual(lint("import { ModelCredentialsFacade } from '../../../identity/public/model-credentials.facade';", 'intelligence/features/list-models/list-models.use-case.ts'), []);
+});
+
+
+test('business adapters cannot reintroduce direct model or integration credential environment lookups', () => {
+  for (const code of ["config.get<string>('GOOGLE_API_KEY');", 'const key = process.env.OPENAI_API_KEY;', "const key = process.env['CUCUMBER_ACCESS_TOKEN'];"]) {
+    assert.ok(lint(code, 'intelligence/adapters/provider.ts').some(({ message }) => /environment access belongs to Identity/.test(message)));
+  }
+  assert.deepEqual(lint("config.get<string>('GOOGLE_API_KEY');", 'identity/domain/credential-policy.ts'), []);
+  assert.deepEqual(lint("config.get<string>('DATABASE_PASSWORD');", 'platform/database/config.ts'), []);
 });

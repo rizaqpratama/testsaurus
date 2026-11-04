@@ -3,7 +3,7 @@ import type { CreateTestRunArchivalPolicyPayload, UpdateTestRunArchivalPolicyPay
 import { AuthGuard } from '../identity/public/auth.guard';
 import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
 import { CreateTestRunArchivalPolicyDto } from './dto/create-test-run-archival-policy.dto';
 import { UpdateTestRunArchivalPolicyDto } from './dto/update-test-run-archival-policy.dto';
 import { TestRunArchivalService } from './test-run-archival.service';

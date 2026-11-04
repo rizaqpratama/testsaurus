@@ -5,6 +5,16 @@ The [approved backend architecture standard](testsaurus-backend-architecture-sta
 is authoritative, including while its status field says “Proposal”. These conventions
 apply that standard; they do not replace it or incorporate earlier audit roadmaps.
 
+## Current migration checkpoint
+
+ARCH-02 enforcement and the first ARCH-03/04 operations are implemented on the
+migration branch. Identity owns users, membership, roles, API keys and integration
+credentials; generic crypto is registered by Platform; Management currently owns
+tag slices. Other contexts register their own resource authorization resolvers.
+See [migration progress](arch-02-04-progress.md) and
+[startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
+custody and existing-row persistence. D-05 project-wide composition remains open. The foundation description below records ARCH-01's original state.
+
 ## Foundation and target layout
 
 The backend remains one NestJS application and one database. The five context modules
@@ -101,7 +111,7 @@ Platform merely because several contexts use it.
 | D-01 dashboards | ARCH-07 with ARCH-04/05/03 | Assign dashboard layout/personalization and metric orchestration to a business owner. Separate catalog coverage from execution metrics and Identity permission decisions. Draw the actual dependency graph: placing orchestration in Test Management while it imports Execution, which already imports Management, is a prohibited cycle even with public contracts. Choose an acyclic composition/registration design before moving providers. |
 | D-02 project backups | ARCH-07 with ARCH-03/04/05/06 | Assign backup/restore orchestration and persistence to a business owner; each participant owns export/restore of its own data. Agree transaction participation, ID remapping, FK/deletion ordering, storage compensation, and post-commit work. Avoid a new catch-all context or a Platform workflow querying all business repositories. |
 | D-03 audit | ARCH-07 with ARCH-03/04/05/06 | Separate technical log delivery from business audit events, audit persistence/query ownership, actor lookup, and authorization. Agree a sink/query contract and dependency direction without bidirectional context imports. Preserve the existing distinction between best-effort audit and audit written inside business transactions. |
-| D-04 credentials | ARCH-03 with ARCH-06/07 and integration consumers | Identity owns custody and access policy, Intelligence owns model configuration/provider orchestration, Platform owns encryption mechanics. Agree credential-use contracts and storage ownership before splitting the model-card entity's credential fields; do not redesign the schema simply to move files. |
+| D-04 credentials | ARCH-03 with ARCH-06/07 and integration consumers | Selected: Identity owns credential policy/interpretation and sealed payloads; configuration owners retain existing aggregate row persistence, including the opaque model-card payload in the same save. Consumers pass explicit authoritative security projections, not entities. Intelligence owns provider transport; Platform owns unchanged crypto mechanics. See [contract and transaction evidence](credential-custody-contract.md). No schema/row split or independent secret commit is introduced. |
 | D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Agree project listing/membership, project overview statistics, lifecycle cascades, and job-plan contracts. Execution depends on Management for catalog data; a Management aggregate view must not add a reverse Execution dependency. Locate aggregation at an acyclic composition point or register public metric capabilities explicitly. |
 
 ARCH-07 implements the agreed cross-cutting split together with the business owners.

@@ -1,14 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DeepPartial } from 'typeorm';
-import type { TestCase } from '../test-cases/test-case.entity';
 import {
   expandScenarioOutline,
   parseStepsWithTables,
   ScenarioOutlineExpansionError,
 } from '../common/gherkin.utils';
+import type { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
 import type { TestRunItem } from './test-run-item.entity';
-import type { TestRunSnapshot } from './test-run-snapshot.entity';
 import { buildRowTcRefId, normalizeSourceRefId } from './test-run-reference';
+import type { TestRunSnapshot } from './test-run-snapshot.entity';
 
 export interface TestRunItemBlueprint {
   parent: DeepPartial<TestRunItem>;
@@ -18,7 +18,7 @@ export interface TestRunItemBlueprint {
 export function buildTestRunItemBlueprint(
   testRunId: number,
   testRunExecutionId: number,
-  testCase: TestCase,
+  testCase: Pick<ExecutionTestDefinition, 'id' | 'content'>,
   snapshot: TestRunSnapshot,
 ): TestRunItemBlueprint {
   const rawContent = typeof (snapshot.snapshotSteps as any)?.rawContent === 'string'

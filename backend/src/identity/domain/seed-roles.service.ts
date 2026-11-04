@@ -4,8 +4,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ALL_SCOPES, Scope } from '../public/scopes';
 import { Role } from './role.entity';
-import { ALL_SCOPES, Scope } from '../../common/scopes';
 
 @Injectable()
 export class SeedRolesService implements OnModuleInit {

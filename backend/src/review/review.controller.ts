@@ -1,10 +1,10 @@
 import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { ReviewService } from './review.service';
-import { PromoteReviewCasesDto, ReviewQueryDto } from './dto/review-query.dto';
 import type { ReviewQueue } from '@testsaurus/shared';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { PromoteReviewCasesDto, ReviewQueryDto } from './dto/review-query.dto';
+import { ReviewService } from './review.service';
 
 const READ_SCOPES = [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS];
 

@@ -6,21 +6,21 @@ import {
   Param,
   ParseIntPipe,
   Post,
-  Res,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
 import { Response } from 'express';
-import { ProjectBackupsService } from './project-backups.service';
+import { memoryStorage } from 'multer';
 import { AuthGuard } from '../identity/public/auth.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
 import { RequireScope } from '../identity/public/require-scope.decorator';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
-import { Scope } from '../common/scopes';
+import { Scope } from '../identity/public/scopes';
+import { ProjectBackupsService } from './project-backups.service';
 
 @Controller('projects/:projectId')
 @UseGuards(AuthGuard, ProjectScopeGuard)

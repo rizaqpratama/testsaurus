@@ -1,27 +1,27 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
-  Param,
-  ParseIntPipe,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
-  UseInterceptors,
-  UploadedFile,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
   Req,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { ProductKnowledgeService } from './product-knowledge.service';
-import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
-import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../common/scopes';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
+import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
+import { ProductKnowledgeService } from './product-knowledge.service';
 
 @Controller()
 export class ProductKnowledgeController {

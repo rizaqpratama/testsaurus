@@ -1,5 +1,5 @@
-import { IsString, IsNotEmpty, IsOptional, IsArray, IsEnum } from 'class-validator';
-import { Scope } from '../../../common/scopes';
+import { IsArray, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Scope } from '../../public/scopes';
 
 export class CreateRoleDto {
   @IsString()

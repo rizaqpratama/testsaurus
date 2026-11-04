@@ -1,16 +1,16 @@
-import { ErrorRateMetric } from './metrics/error-rate.metric';
-import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { User } from '../identity/domain/user.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CreateDashboards1761400000000 } from '../database/migrations/1761400000000-CreateDashboards';
+import { User } from '../identity/domain/user.entity';
+import { Scope } from '../identity/public/scopes';
+import { Project } from '../projects/project.entity';
+import { DashboardAccessPolicy } from './dashboard-access.policy';
 import { Dashboard, DashboardPreference } from './dashboard.entity';
 import { DashboardsService } from './dashboards.service';
-import { DashboardAccessPolicy } from './dashboard-access.policy';
+import { ErrorRateMetric } from './metrics/error-rate.metric';
+import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { WidgetRegistry } from './widget.registry';
-import { Scope } from '../common/scopes';
 /** Opt-in isolated Postgres only. Never use an application DB.
  * Schemas mirror storage columns because Vitest does not emit tsc decorator metadata.
  * Production entity metadata is checked separately using the compiled backend. */
@@ -31,7 +31,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       db = new DataSource({
         type: 'postgres',
         host: '127.0.0.1',
-        port: 35439,
+        port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
         username: 'postgres',
         password: 'dashboard_test',
         database: 'dashboard_test',

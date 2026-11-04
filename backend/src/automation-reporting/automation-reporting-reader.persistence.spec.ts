@@ -1,11 +1,11 @@
 import { DataSource, EntitySchema } from 'typeorm';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRun } from '../test-runs/test-run.entity';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 /** Isolated fixture DB only, same disposable database as Part 1; run suites sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
   'Saved Error Rate PostgreSQL reads',
@@ -16,7 +16,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       db = new DataSource({
         type: 'postgres',
         host: '127.0.0.1',
-        port: 35439,
+        port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
         username: 'postgres',
         password: 'dashboard_test',
         database: 'dashboard_test',

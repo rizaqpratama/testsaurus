@@ -1,8 +1,8 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { TestCase } from '../../test-cases/test-case.entity';
-import { TestCaseHealthService } from './test-case-health.service';
 import { vi } from 'vitest';
 import { IndexTestCaseHealthEvidence1761600000000 } from '../../database/migrations/1761600000000-IndexTestCaseHealthEvidence';
+import { TestCase } from '../../test-cases/test-case.entity';
+import { TestCaseHealthService } from './test-case-health.service';
 
 /** Dedicated disposable PostgreSQL fixture on 35441; never run against application data. */
 describe.skipIf(!process.env.HEALTH_TEST_POSTGRES)('Test Case Health PostgreSQL reader', () => {
@@ -10,7 +10,7 @@ describe.skipIf(!process.env.HEALTH_TEST_POSTGRES)('Test Case Health PostgreSQL 
   let health: TestCaseHealthService;
   const now = new Date('2026-10-08T06:00:00.000Z');
   beforeAll(async () => {
-    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: 35441,
+    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35441),
       username: 'postgres', password: 'health_test', database: 'health_test',
       entities: [new EntitySchema({ name: 'TestCase', target: TestCase, tableName: 'test_cases', columns: {
         id: { type: Number, primary: true }, refId: { type: String, nullable: true }, title: { type: String },

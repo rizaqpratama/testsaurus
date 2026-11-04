@@ -1,38 +1,36 @@
-import { DashboardsModule } from './dashboards/dashboards.module';
-import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { ConfigModule } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
-import { DatabaseModule } from './database/database.module';
-import { ProjectsModule } from './projects/projects.module';
-import { FoldersModule } from './folders/folders.module';
-import { TestCasesModule } from './test-cases/test-cases.module';
-import { TestRunsModule } from './test-runs/test-runs.module';
-import { EmbeddingModule } from './embedding/embedding.module';
-import { JiraModule } from './jira/jira.module';
-import { AiGenerationModule } from './ai-generation/ai-generation.module';
-import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
-import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AiChatModule } from './ai-chat/ai-chat.module';
-import { AuditLogModule } from './audit-log/audit-log.module';
-import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
-import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
-import { ProjectBackupsModule } from './project-backups/project-backups.module';
-import { SchedulerModule } from './scheduler/scheduler.module';
-import { TestSuitesModule } from './test-suites/test-suites.module';
-import { GithubModule } from './github/github.module';
-import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
-import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { AiGenerationModule } from './ai-generation/ai-generation.module';
+import { AppController } from './app.controller';
 import { ArchivalModule } from './archival/archival.module';
-import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
 import { AutomationHealthCheckModule } from './automation-health-check/automation-health-check.module';
-import { PlatformModule } from './platform/platform.module';
+import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
+import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
+import { DashboardsModule } from './dashboards/dashboards.module';
+import { DatabaseModule } from './database/database.module';
+import { EmbeddingModule } from './embedding/embedding.module';
+import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
+import { GithubModule } from './github/github.module';
 import { IdentityModule } from './identity/identity.module';
-import { TestManagementModule } from './test-management/test-management.module';
-import { TestExecutionModule } from './test-execution/test-execution.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
+import { JiraModule } from './jira/jira.module';
+import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
+import { PlatformModule } from './platform/platform.module';
+import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
+import { ProjectBackupsModule } from './project-backups/project-backups.module';
+import { ProjectsModule } from './projects/projects.module';
+import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 import { ReviewModule } from './review/review.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
+import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { TestCasesModule } from './test-cases/test-cases.module';
+import { TestExecutionModule } from './test-execution/test-execution.module';
+import { TestManagementModule } from './test-management/test-management.module';
 import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
+import { TestRunsModule } from './test-runs/test-runs.module';
 
 @Module({
   controllers: [AppController],
@@ -66,10 +64,8 @@ import { TestRunReportsModule } from './test-run-reports/test-run-reports.module
     LlmModelCardsModule,
     AiChatModule,
     ProjectsModule,
-    FoldersModule,
     TestCasesModule,
     TestRunsModule,
-    TestSuitesModule,
     GithubModule,
   ],
 })

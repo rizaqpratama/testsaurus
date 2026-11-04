@@ -1,6 +1,6 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ModelCredentialsFacade } from '../../identity/public/model-credentials.facade';
 import { EmbeddingProvider } from '../embedding-provider.interface';
 
 @Injectable()
@@ -10,10 +10,10 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider, OnModuleInit 
   private readonly DIMENSIONS = 768;
   private genAI: GoogleGenAI | null = null;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly credentials: ModelCredentialsFacade) {}
 
   onModuleInit(): void {
-    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
+    const apiKey = this.credentials.optionalSystemKey('gemini');
     if (!apiKey) {
       this.logger.warn('GOOGLE_API_KEY not set — Gemini embedding provider inactive');
       return;

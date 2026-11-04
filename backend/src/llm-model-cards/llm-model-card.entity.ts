@@ -1,11 +1,11 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  ManyToOne,
+  Entity,
   JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../identity/domain/user.entity';
 import type { LlmModelCardKind, LlmProviderId } from './llm-provider';
@@ -40,7 +40,7 @@ export class LlmModelCard {
   @Column({ type: 'int', nullable: true })
   maxOutputTokens: number | null;
 
-  /** AES-GCM payload when BYOK is used; null means use server environment credentials. */
+  /** Opaque Identity-managed credential payload, saved atomically with configuration; null selects system credentials. */
   @Column({ type: 'text', nullable: true })
   encryptedSecret: string | null;
 

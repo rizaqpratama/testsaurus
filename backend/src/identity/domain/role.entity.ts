@@ -1,11 +1,11 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../public/scopes';
 
 @Entity('roles')
 export class Role {

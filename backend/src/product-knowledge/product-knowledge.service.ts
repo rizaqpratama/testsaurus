@@ -1,25 +1,26 @@
 import {
+  BadRequestException,
   Injectable,
-  OnModuleInit,
   Logger,
   NotFoundException,
-  BadRequestException,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { extname } from 'path';
+import { DataSource, Repository } from 'typeorm';
+import { v4 as uuidv4 } from 'uuid';
+import { EmbeddingService } from '../embedding/embedding.service';
+import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
+import { StorageService } from '../storage/storage.service';
+import { ConfluenceHtmlParser } from './confluence-html-parser';
+import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
+import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
+import { KnowledgeDocument } from './knowledge-document.entity';
 // pdf-parse v1 exports its function as module.exports directly
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
-import { v4 as uuidv4 } from 'uuid';
-import { extname } from 'path';
-import { KnowledgeDocument } from './knowledge-document.entity';
-import { EmbeddingService } from '../embedding/embedding.service';
-import { StorageService } from '../storage/storage.service';
-import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
-import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
-import { ConfluenceHtmlParser } from './confluence-html-parser';
 
 // ── Chunking constants ────────────────────────────────────────────────────────
 const CHUNK_SIZE = 1500;
@@ -46,13 +47,15 @@ export class ProductKnowledgeService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
     private readonly storage: StorageService,
+    private readonly credentials: SystemIntegrationCredentialsFacade,
   ) {
     const base =
       config.get<string>('CONFLUENCE_BASE_URL') ||
       config.get<string>('JIRA_BASE_URL') ||
       null;
-    const email = config.get<string>('JIRA_USER_EMAIL') || null;
-    const token = config.get<string>('JIRA_API_TOKEN') || null;
+    const bot = this.credentials.atlassianBot();
+    const email = bot.email || null;
+    const token = bot.token || null;
 
     this.confluenceBaseUrl = base ? base.replace(/\/$/, '') : null;
     this.confluenceAuthHeader =
