@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseTransactionScope } from '../../platform/public/database-transaction-scopes';
+import { GetCatalogWorkflowsUseCase } from '../features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from '../features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from '../features/get-execution-definitions/get-execution-definitions.use-case';
+import { GetLiveCatalogCasesUseCase } from '../features/get-live-catalog-cases/get-live-catalog-cases.use-case';
 import { GetProjectDispatchConfigurationUseCase } from '../features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
 import { GetProjectLabelUseCase } from '../features/get-project-label/get-project-label.use-case';
 import { GetSuiteDispatchWorkflowsUseCase } from '../features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
@@ -10,6 +12,7 @@ import { ListExecutionPlanTagsUseCase } from '../features/list-execution-plan-ta
 import { ResolveSuiteWorkflowUseCase } from '../features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from '../features/resolve-test-suite/resolve-test-suite.use-case';
 import { CatalogSuite, CatalogWorkflow, ExecutionTestDefinition, ProjectDispatchConfiguration, SuiteSelection } from './execution-catalog.types';
+import { LiveCatalogCase } from './live-catalog.types';
 
 @Injectable()
 export class ExecutionCatalogFacade {
@@ -21,8 +24,14 @@ export class ExecutionCatalogFacade {
     private readonly dispatchWorkflows: GetSuiteDispatchWorkflowsUseCase,
     private readonly projects: GetProjectDispatchConfigurationUseCase,
     private readonly labels: GetProjectLabelUseCase,
-    private readonly planTags: ListExecutionPlanTagsUseCase) {}
+    private readonly planTags: ListExecutionPlanTagsUseCase, private readonly liveCases: GetLiveCatalogCasesUseCase, private readonly workflowBatch: GetCatalogWorkflowsUseCase) {}
 
+  workflowDefinitions(ids: number[], scope?: DatabaseTransactionScope): Promise<CatalogWorkflow[]> {
+    return this.workflowBatch.execute({ ids, scope });
+  }
+  liveDefinitions(ids: number[], parentDepth: 0 | 2 = 0, scope?: DatabaseTransactionScope): Promise<LiveCatalogCase[]> {
+    return this.liveCases.execute({ ids, parentDepth, scope });
+  }
   snapshots(ids: number[], scope?: DatabaseTransactionScope): Promise<ExecutionTestDefinition[]> { return this.definitions.execute({ ids, snapshot: true, scope }); }
   runnableDefinitions(ids: number[], scope?: DatabaseTransactionScope): Promise<ExecutionTestDefinition[]> { return this.definitions.execute({ ids, scope }); }
   caseContents(ids: number[]): Promise<Array<{ id: number; content: string }>> { return this.contents.execute({ ids }); }

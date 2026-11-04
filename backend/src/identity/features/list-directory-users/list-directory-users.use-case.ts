@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
-import { directoryUser } from '../../domain/directory-user';
 import { User } from '../../domain/user.entity';
 import { IdentityDirectoryUser } from '../../public/identity-directory.types';
 @Injectable()
@@ -11,7 +10,7 @@ export class ListDirectoryUsersUseCase {
     return this.transactions.within(input.scope, async () => {
       const selection = input.selection;
       const where = 'ids' in selection ? { id: In(selection.ids) } : { email: In(selection.emails) };
-      return (await this.source.getRepository(User).find({ where })).map(directoryUser);
+      return (await this.source.getRepository(User).find({ where })).map(({ id, email, name }) => ({ id, email, name }));
     });
   }
 }

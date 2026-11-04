@@ -17,9 +17,9 @@ Use gh CLI for GitHub. Do not close issues, merge, or alter unrelated `.local/`,
   import/operation/cycle inventories, retired-root checks, 30 fixtures and CI wiring.
   Stale/duplicate cycle exceptions fail. Only one legacy cycle remains: Identity /
   Platform through scheduler HTTP authorization. Migrated contexts remain acyclic.
-- #164: 34 Identity slices, entities, API-key/JWT/auth/scopes, owner-side authorization
+- #164: 52 Identity slices, entities, API-key/JWT/auth/scopes, owner-side authorization
   and controlled credentials. Platform supplies crypto; existing-row custody persists.
-- #165: 68 Management slices, catalog entities/rules, Cucumber import, coverage/health
+- #165: 71 Management slices, catalog entities/rules, Cucumber import, coverage/health
   orchestration and schedulers, GitHub catalog discovery and definition formats.
   Execution/Intelligence consume plain public capabilities on migrated paths.
 - Opaque transaction scopes preserve connection/isolation/locks; overview evidence and
@@ -115,3 +115,27 @@ snapshots. E2E needs Chromium/OpenSSL and free loopback ports; memory-constraine
 can use the dedicated serial builder documented in e2e/README.md. Do not run root
 `yarn test` when intending E2E. Root unit failures/heap limits above remain separate.
 Run graphify query for code questions and graphify update . after source changes.
+
+## Active findings follow-up (November 5)
+
+Latest user request: fix the reported findings. Continue implementation, not just
+another audit. db5c75c fixes all nine frontend assertions (190 suites/1,885 pass).
+a4ae203 adds Identity backup/directory participation, consistent audit actor reads,
+scheduler HTTP slices, chat owner lookup and shared GitHub logging. 4ecf212 and
+59f1cbd restore exact scheduler OpenAPI compatibility. Strict 500cc07→59f1cbd startup
+comparison passed; tracked evidence is arch-02-04-findings-identity-evidence.json.
+
+Subsequent refinements narrow contact versus audit actor projections, fix two
+Standards findings (noun slice names and an internal scheduler module re-export),
+and replace Execution live case/folder/workflow hydration with owner capabilities.
+Tests: backend 1,151; frontend 1,885; disposable PostgreSQL 139/18 suites; architecture
+zero cycles. Original #164 runtime access finding is resolved by independent review.
+
+Still implement #165 Intelligence embedding/hybrid-search catalog access, D-01/D-02
+catalog participant access, and joined-health evidence owner integration. Preserve
+SQL/filter/ranking/read consistency and restore atomicity; no foreign SQL wrappers
+or raw handles in public contracts. Metadata relation annotations remain for TypeORM/
+Swagger only. Use the new Identity and Execution contracts as reference. Recheck
+API parity and browser gates after final committed changes, update graphify and push
+checkpoints on the same authorized branch. Leave issues open and unrelated local
+folders untouched. Current user request authorizes these follow-up fixes.

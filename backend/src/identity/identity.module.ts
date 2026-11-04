@@ -27,13 +27,10 @@ import { CreateRoleController } from './features/create-role/create-role.control
 import { CreateRoleUseCase } from './features/create-role/create-role.use-case';
 import { DeleteRoleController } from './features/delete-role/delete-role.controller';
 import { DeleteRoleUseCase } from './features/delete-role/delete-role.use-case';
-import { ExecutionsGlobalSchedulesController } from './features/executions-global-schedules/executions-global-schedules.controller';
-import { ExecutionsGlobalSchedulesUseCase } from './features/executions-global-schedules/executions-global-schedules.use-case';
-import { ExecutionsProjectSchedulesController } from './features/executions-project-schedules/executions-project-schedules.controller';
-import { ExecutionsProjectSchedulesUseCase } from './features/executions-project-schedules/executions-project-schedules.use-case';
 import { ExportProjectMembersUseCase } from './features/export-project-members/export-project-members.use-case';
 import { FindIdentityActorUseCase } from './features/find-identity-actor/find-identity-actor.use-case';
 import { FindUserBySubUseCase } from './features/find-user-by-sub/find-user-by-sub.use-case';
+import { GetAuditActorsUseCase } from './features/get-audit-actors/get-audit-actors.use-case';
 import { GetEffectiveScopesController } from './features/get-effective-scopes/get-effective-scopes.controller';
 import { GetEffectiveScopesUseCase } from './features/get-effective-scopes/get-effective-scopes.use-case';
 import { GetMemberProjectIdsUseCase } from './features/get-member-project-ids/get-member-project-ids.use-case';
@@ -47,11 +44,15 @@ import { GetUserProfileUseCase } from './features/get-user-profile/get-user-prof
 import { ListApiKeysController } from './features/list-api-keys/list-api-keys.controller';
 import { ListApiKeysUseCase } from './features/list-api-keys/list-api-keys.use-case';
 import { ListDirectoryUsersUseCase } from './features/list-directory-users/list-directory-users.use-case';
+import { ListGlobalScheduleExecutionsController } from './features/list-global-schedule-executions/list-global-schedule-executions.controller';
+import { ListGlobalScheduleExecutionsUseCase } from './features/list-global-schedule-executions/list-global-schedule-executions.use-case';
 import { ListGlobalSchedulesController } from './features/list-global-schedules/list-global-schedules.controller';
 import { ListGlobalSchedulesUseCase } from './features/list-global-schedules/list-global-schedules.use-case';
 import { ListIdentityRoleNamesUseCase } from './features/list-identity-role-names/list-identity-role-names.use-case';
 import { ListProjectMembersController } from './features/list-project-members/list-project-members.controller';
 import { ListProjectMembersUseCase } from './features/list-project-members/list-project-members.use-case';
+import { ListProjectScheduleExecutionsController } from './features/list-project-schedule-executions/list-project-schedule-executions.controller';
+import { ListProjectScheduleExecutionsUseCase } from './features/list-project-schedule-executions/list-project-schedule-executions.use-case';
 import { ListProjectSchedulesController } from './features/list-project-schedules/list-project-schedules.controller';
 import { ListProjectSchedulesUseCase } from './features/list-project-schedules/list-project-schedules.use-case';
 import { ListRolesController } from './features/list-roles/list-roles.controller';
@@ -102,6 +103,7 @@ import { ValidateApiKeyUseCase } from './features/validate-api-key/validate-api-
 import { ApiKeyGuard } from './public/api-key.guard';
 import { AuthGuard } from './public/auth.guard';
 import { GoogleChatCredentialsFacade } from './public/google-chat-credentials.facade';
+import { IdentityAuditActorsFacade } from './public/identity-audit-actors.facade';
 import { IdentityDirectoryFacade } from './public/identity-directory.facade';
 import { IdentityFacade } from './public/identity.facade';
 import { ModelCredentialsFacade } from './public/model-credentials.facade';
@@ -114,7 +116,7 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
 @Module({
   imports: [ ConfigModule, PassportModule.register({ defaultStrategy: 'jwt' }), PlatformModule, TypeOrmModule.forFeature([Role, User, ProjectMember, ApiKey])],
   controllers: [
-    ListGlobalSchedulesController, CreateGlobalSchedulesController, UpdateGlobalSchedulesController, RemoveGlobalSchedulesController, TriggerGlobalSchedulesController, ExecutionsGlobalSchedulesController, ListProjectSchedulesController, CreateProjectSchedulesController, UpdateProjectSchedulesController, RemoveProjectSchedulesController, TriggerProjectSchedulesController, ExecutionsProjectSchedulesController,
+    ListGlobalSchedulesController, CreateGlobalSchedulesController, UpdateGlobalSchedulesController, RemoveGlobalSchedulesController, TriggerGlobalSchedulesController, ListGlobalScheduleExecutionsController, ListProjectSchedulesController, CreateProjectSchedulesController, UpdateProjectSchedulesController, RemoveProjectSchedulesController, TriggerProjectSchedulesController, ListProjectScheduleExecutionsController,
     CreateApiKeyController, ListApiKeysController, RevokeApiKeyController,
     SyncUserController,
     ListUsersController,
@@ -137,7 +139,8 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     DeleteRoleController,
   ],
   providers: [
-    ListGlobalSchedulesUseCase, CreateGlobalSchedulesUseCase, UpdateGlobalSchedulesUseCase, RemoveGlobalSchedulesUseCase, TriggerGlobalSchedulesUseCase, ExecutionsGlobalSchedulesUseCase, ListProjectSchedulesUseCase, CreateProjectSchedulesUseCase, UpdateProjectSchedulesUseCase, RemoveProjectSchedulesUseCase, TriggerProjectSchedulesUseCase, ExecutionsProjectSchedulesUseCase,
+    IdentityAuditActorsFacade, GetAuditActorsUseCase,
+    ListGlobalSchedulesUseCase, CreateGlobalSchedulesUseCase, UpdateGlobalSchedulesUseCase, RemoveGlobalSchedulesUseCase, TriggerGlobalSchedulesUseCase, ListGlobalScheduleExecutionsUseCase, ListProjectSchedulesUseCase, CreateProjectSchedulesUseCase, UpdateProjectSchedulesUseCase, RemoveProjectSchedulesUseCase, TriggerProjectSchedulesUseCase, ListProjectScheduleExecutionsUseCase,
     IdentityDirectoryFacade, ListDirectoryUsersUseCase, ListIdentityRoleNamesUseCase, ExportProjectMembersUseCase, ClearProjectMembersUseCase, RestoreProjectMembersUseCase,
     SystemIntegrationCredentialsFacade,
     GoogleChatCredentialsFacade,
@@ -181,6 +184,7 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     DeleteRoleUseCase,
   ],
   exports: [
+    IdentityAuditActorsFacade,
     IdentityDirectoryFacade,
     SystemIntegrationCredentialsFacade,
     GoogleChatCredentialsFacade,

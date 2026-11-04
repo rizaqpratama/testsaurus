@@ -6,7 +6,36 @@ architecture standard, and the release base
 through `a00a285`; the subsequent docs-build repair is validated separately below.
 All three issues remain open. No issue closure or merge is implied by this record.
 
-## Standards
+## Follow-up implementation (November 5)
+
+The user authorized fixing these findings. The Identity access gap is repaired:
+backup membership/contact operations and audit actor projections now use owner
+public capabilities, preserving the restore transaction and non-secret actor API.
+An independent Spec recheck found no remaining runtime foreign Identity repository
+or SQL access. The scheduler HTTP policy is extracted into Identity slices, leaving
+zero context cycles. Two new Standards findings (noun slice naming and re-exporting
+an internal scheduler module) were also corrected. See the
+[Identity consumer contract](identity-directory-consumer-contract.md).
+
+The optional logging duplication is removed. Chat tools use a project-scoped owner
+lookup instead of catalog SQL. Execution live case/folder/workflow hydration now
+uses plain owner projections and scoped consistent reads; see the
+[Execution contract](execution-live-catalog-contract.md).
+
+The previously failing frontend suites are repaired: all 190 files / 1,885 tests
+pass (seven existing skips). The strict committed 500cc07→59f1cbd startup comparison
+passes with identical routes, OpenAPI, auth/storage, schema/migrations and schedules.
+Later consumer refinements are checked separately before their final evidence.
+Backend unit tests pass (1,151); disposable PostgreSQL tests pass (139 across 18
+suites). Architecture checks pass with zero context cycles.
+
+#163 meets its enforcement scope; #164's reported public-contract criterion is
+resolved. #165 remains in progress: Intelligence hybrid/embedding SQL, D-01/D-02
+catalog participants and joined health evidence still need owner capabilities.
+The sections below preserve the initial audit and its completion sequence; they
+are not a claim that repaired paths remain outstanding. No issue has been closed.
+
+## Standards (initial audit)
 
 No substantive new standards violation remains after comparing findings with the
 release baseline. Four erased request types in migrated controllers were already

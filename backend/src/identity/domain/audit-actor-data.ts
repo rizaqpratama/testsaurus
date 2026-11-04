@@ -1,7 +1,7 @@
-import { IdentityDirectoryUser } from '../public/identity-directory.types';
+import { IdentityAuditActorRecord } from '../public/identity-directory.types';
 import { User } from './user.entity';
 
-export function directoryUser(row: User): IdentityDirectoryUser {
+export function auditActorData(row: User): IdentityAuditActorRecord {
   return {
     id: row.id, auth0Sub: row.auth0Sub, email: row.email, name: row.name, picture: row.picture,
     isSuperAdmin: row.isSuperAdmin, confluenceBaseUrl: row.confluenceBaseUrl,

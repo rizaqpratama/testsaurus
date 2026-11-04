@@ -1,10 +1,10 @@
 # ARCH-02–04 compatibility findings and retained work
 
-The [completion audit](arch-02-04-completion-audit.md) checks the live issue criteria.
-#163 meets its stated enforcement scope; #164 and #165 remain partial. In particular,
-backup/restore's Identity repositories and audit's runtime actor hydration still
-violate #164's final public-contract criterion. Exact legacy exceptions permit the
-incremental migration; they do not count as completed acceptance.
+The [completion audit](arch-02-04-completion-audit.md) records the initial findings
+and the November 5 repairs. #163 meets its enforcement scope. #164's backup/audit
+runtime Identity access is replaced by owner contracts; #165 remains in progress.
+Execution live projections and chat lookup are repaired; Intelligence search SQL,
+D-01/D-02 catalog participants and health evidence still need owner integration.
 
 ## Cucumber schema repair implemented
 
@@ -87,3 +87,12 @@ does pass with `NODE_OPTIONS=--max-old-space-size=4096` (five workspaces, four c
 from the immediately preceding successful builds); the default-heap MCP limit
 remains for local commands. CI's build step explicitly uses the verified 4 GiB
 heap after reproducing the same failure on GitHub. No compiler-check bypass was added.
+
+## November 5 validation update
+
+The nine frontend failures described above are historical: corrected pagination,
+Results-link and Coverage-menu assertions now pass the complete frontend suite
+(190 files / 1,885 tests, seven skips). The scheduler authorization cycle is also
+removed; the current graph has zero context cycles. Backend units and 139 disposable
+PostgreSQL tests pass. See progress for per-checkpoint startup evidence and the
+remaining #165 consumers rather than treating older limits as still unresolved.

@@ -12,8 +12,10 @@ import type { TestSuiteWorkflow } from '../src/test-management/domain/test-suite
 import type { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import type { CreateSuiteWorkflowUseCase } from '../src/test-management/features/create-suite-workflow/create-suite-workflow.use-case';
 import type { DeleteTestSuiteUseCase } from '../src/test-management/features/delete-test-suite/delete-test-suite.use-case';
+import type { GetCatalogWorkflowsUseCase } from '../src/test-management/features/get-catalog-workflows/get-catalog-workflows.use-case';
 import type { GetExecutionCaseContentsUseCase } from '../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
 import type { GetExecutionDefinitionsUseCase } from '../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
+import type { GetLiveCatalogCasesUseCase } from '../src/test-management/features/get-live-catalog-cases/get-live-catalog-cases.use-case';
 import type { GetProjectDispatchConfigurationUseCase } from '../src/test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
 import type { GetProjectLabelUseCase } from '../src/test-management/features/get-project-label/get-project-label.use-case';
 import type { GetSuiteDispatchWorkflowsUseCase } from '../src/test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
@@ -29,6 +31,8 @@ const url = process.env.MIGRATION_CATALOG_DATABASE_URL;
 describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   const load = (module: string) => createRequire(path.resolve('package.json'))(path.resolve('dist/src', module));
   let production: {
+    GetCatalogWorkflowsUseCase: typeof GetCatalogWorkflowsUseCase;
+    GetLiveCatalogCasesUseCase: typeof GetLiveCatalogCasesUseCase;
     TestCaseMetadata: typeof TestCaseMetadata;
     GetProjectLabelUseCase: typeof GetProjectLabelUseCase;
     GetExecutionDefinitionsUseCase: typeof GetExecutionDefinitionsUseCase;
@@ -63,6 +67,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
 
   beforeAll(async () => {
     production = {
+      GetCatalogWorkflowsUseCase: load('test-management/features/get-catalog-workflows/get-catalog-workflows.use-case').GetCatalogWorkflowsUseCase,
+      GetLiveCatalogCasesUseCase: load('test-management/features/get-live-catalog-cases/get-live-catalog-cases.use-case').GetLiveCatalogCasesUseCase,
       TestCaseMetadata: load('test-management/domain/test-case-metadata.entity').TestCaseMetadata,
       GetProjectLabelUseCase: load('test-management/features/get-project-label/get-project-label.use-case').GetProjectLabelUseCase,
       GetExecutionDefinitionsUseCase: load('test-management/features/get-execution-definitions/get-execution-definitions.use-case').GetExecutionDefinitionsUseCase,
@@ -101,7 +107,9 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       new production.GetSuiteDispatchWorkflowsUseCase(source, scopes),
       new production.GetProjectDispatchConfigurationUseCase(source, scopes),
       new production.GetProjectLabelUseCase(source, scopes),
-      new production.ListExecutionPlanTagsUseCase(source, scopes)
+      new production.ListExecutionPlanTagsUseCase(source, scopes),
+      new production.GetLiveCatalogCasesUseCase(source, scopes),
+      new production.GetCatalogWorkflowsUseCase(source, scopes)
     );
     project = await source.getRepository(production.Project).save({ name: 'Catalog contract', slug: 'catalog-contract', githubRepoOwner: 'catalog-owner' });
     suite = await source.getRepository(production.TestSuite).save({ name: 'Suite', projectId: project.id, isDefault: true });
@@ -116,6 +124,53 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     workflow = await source.getRepository(production.TestSuiteWorkflow).save({ suiteId: suite.id, name: 'Pipeline', workflowFile: '.github/workflows/test.yml', githubRepoName: 'automation', defaultBranch: 'main' });
   });
   afterAll(async () => { scopes?.onModuleDestroy(); if (source?.isInitialized) await source.destroy(); });
+
+  it('preserves live relation JSON exactly while returning plain case/folder projections', async () => {
+    for (const depth of [0, 2] as const) {
+      const original = await source.getRepository(production.TestCase).findOne({ where: { id: testCase.id },
+        relations: depth === 2 ? ['folder', 'folder.parent', 'folder.parent.parent'] : ['folder'] });
+      const [plain] = await catalog.liveDefinitions([testCase.id], depth);
+      expect(JSON.parse(JSON.stringify(plain))).toEqual(JSON.parse(JSON.stringify(original)));
+      expect(Object.getPrototypeOf(plain)).toBe(Object.prototype);
+      expect(Object.getPrototypeOf(plain.folder!)).toBe(Object.prototype);
+    }
+    expect(await catalog.liveDefinitions([-1])).toEqual([]);
+    expect(await catalog.workflowDefinitions([workflow.id])).toEqual([await catalog.workflow(workflow.id)]);
+  });
+
+  it('resolves executable items and live catalog data in one snapshot without changing frozen content', async () => {
+    const Run = load('test-runs/test-run.entity').TestRun;
+    const Execution = load('test-runs/test-run-execution.entity').TestRunExecution;
+    const Item = load('test-runs/test-run-item.entity').TestRunItem;
+    const Service = load('test-runs/test-runs.service').TestRunsService;
+    const run = await source.getRepository(Run).save({ name: 'Live projection run', projectId: project.id, executionMode: 'manual' });
+    const execution = await source.getRepository(Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'manual', status: 'not_started' });
+    const item = await source.getRepository(Item).save({ testRunId: run.id, testRunExecutionId: execution.id,
+      testCaseId: testCase.id, tcRefId: 'CAT-1', snapshotTitle: 'Frozen title' });
+    const service = Object.assign(Object.create(Service.prototype), {
+      itemRepo: source.getRepository(Item), catalog, transactions: scopes, dataSource: source,
+    });
+    const other = source.createQueryRunner();
+    await other.connect();
+    const original = catalog.liveDefinitions.bind(catalog);
+    const query = vi.spyOn(catalog, 'liveDefinitions').mockImplementationOnce(async (...args) => {
+      await other.query('UPDATE test_cases SET title=$1 WHERE id=$2', ['Concurrent title', testCase.id]);
+      return original(...args);
+    });
+    try {
+      const resolved = await service.resolveExecutableItemByTcRefId(run.id, execution.id, 'CAT-1');
+      expect(resolved.id).toBe(item.id);
+      expect(resolved.testCase.title).toBe('Case');
+      expect(resolved.snapshotTitle).toBe('Frozen title');
+      expect(Object.getPrototypeOf(resolved.testCase)).toBe(Object.prototype);
+      await expect(service.resolveExecutableItemByTcRefId(run.id, execution.id, 'CAT-999')).rejects.toThrow('was not selected');
+    } finally {
+      query.mockRestore();
+      await other.query('UPDATE test_cases SET title=$1 WHERE id=$2', ['Case', testCase.id]);
+      await other.release();
+      await source.getRepository(Run).delete(run.id);
+    }
+  });
 
   it('copies execution definitions with exactly the existing ancestor depth and no entity objects', async () => {
     const [definition] = await catalog.snapshots([testCase.id]);

@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseTransactionScope } from '../../src/platform/public/database-transaction-scopes';
+import { GetCatalogWorkflowsUseCase } from '../../src/test-management/features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from '../../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from '../../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
+import { GetLiveCatalogCasesUseCase } from '../../src/test-management/features/get-live-catalog-cases/get-live-catalog-cases.use-case';
 import { GetProjectDispatchConfigurationUseCase } from '../../src/test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
 import { GetProjectLabelUseCase } from '../../src/test-management/features/get-project-label/get-project-label.use-case';
 import { GetSuiteDispatchWorkflowsUseCase } from '../../src/test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
@@ -36,7 +38,9 @@ export function executionCatalogFixture(repositories: Map<any, any>, dataSource:
     new GetSuiteDispatchWorkflowsUseCase(source as any, transactions),
     new GetProjectDispatchConfigurationUseCase(source as any, transactions),
     new GetProjectLabelUseCase(source as any, transactions),
-    new ListExecutionPlanTagsUseCase(source as any, transactions)
+    new ListExecutionPlanTagsUseCase(source as any, transactions),
+    new GetLiveCatalogCasesUseCase(source as any, transactions),
+    new GetCatalogWorkflowsUseCase(source as any, transactions)
   );
   return { catalog, transactions };
 }

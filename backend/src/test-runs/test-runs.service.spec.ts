@@ -386,7 +386,7 @@ describe('TestRunsService', () => {
 
       const result = await service.findOne(1);
 
-      expect(result.items).toEqual([mockItem()]);
+      expect(result.items).toEqual([expect.objectContaining(mockItem())]);
       expect(result.currentExecution?.id).toBe(100);
       expect(itemRepo.find).toHaveBeenCalledWith(expect.objectContaining({
         where: { testRunExecutionId: 100 },
@@ -403,7 +403,7 @@ describe('TestRunsService', () => {
       expect(executionRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({
         where: { id: 90, testRunId: 1 },
       }));
-      expect(result.items).toEqual([mockItem({ id: 7, testRunExecutionId: 90 })]);
+      expect(result.items).toEqual([expect.objectContaining(mockItem({ id: 7, testRunExecutionId: 90 }))]);
       expect(result.currentExecution?.id).toBe(90);
     });
 

@@ -11,6 +11,7 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
   let scopes: any;
   let directory: any;
   let audit: any;
+  let actors: any;
   let cache: Map<string, any>;
   let projectId: number;
   let userId: number;
@@ -34,11 +35,14 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
       operation('clear-project-members', 'ClearProjectMembersUseCase'),
       operation('restore-project-members', 'RestoreProjectMembersUseCase'),
     );
+    actors = new (load('identity/public/identity-audit-actors.facade').IdentityAuditActorsFacade)(
+      operation('get-audit-actors', 'GetAuditActorsUseCase'),
+    );
     cache = new Map();
     audit = new (load('audit-log/audit-log.service').AuditLogService)(
       source.getRepository(load('audit-log/audit-log.entity').AuditLog),
       { get: async (key: string) => cache.get(key), set: async (key: string, value: any) => { cache.set(key, value); }, del: async (key: string) => { cache.delete(key); } },
-      directory, source, scopes,
+      actors, source, scopes,
     );
   });
   afterAll(async () => {
@@ -102,12 +106,15 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
 
   it('reads audit rows and actor projections from one snapshot during a concurrent actor edit', async () => {
     await audit.log('TestCase', 123, projectId, 'created', { id: userId, sub: 'fallback' }, {});
-    const original = directory.usersByIds.bind(directory);
-    const lookup = vi.spyOn(directory, 'usersByIds').mockImplementationOnce(async (ids: number[], scope: any) => {
+    const User = load('identity/domain/user.entity').User;
+    const expectedActor = await source.getRepository(User).findOne({ where: { id: userId } });
+    const original = actors.actorsByIds.bind(actors);
+    const lookup = vi.spyOn(actors, 'actorsByIds').mockImplementationOnce(async (ids: number[], scope: any) => {
       await observer.query('UPDATE users SET name=$2 WHERE id=$1', [userId, 'Concurrent actor']);
       return original(ids, scope);
     });
     const page = await audit.findByProject(projectId);
+    expect(JSON.parse(JSON.stringify(page.data[0].actor))).toEqual(JSON.parse(JSON.stringify(expectedActor)));
     expect(page.data[0].actor.name).toBe('Original actor');
     expect(page.meta).toEqual({ page: 1, limit: 50, total: 1, pages: 1 });
     expect(JSON.stringify(page)).not.toContain('must-not-leak');

@@ -12,8 +12,8 @@ consolidated; issue closure still depends on the acceptance limits below.
 | Issue | Implemented scope | Remaining acceptance limits |
 | --- | --- | --- |
 | #163 / ARCH-02 | Executable resolved boundary/layer/slice/public-contract/ownership checks, exact legacy inventories, cycle ratchet, retired-root guard, 30 fixtures and CI wiring | Meets its stated enforcement scope. Static checks cannot prove raw SQL ownership or transactional meaning; review obligations remain explicit. |
-| #164 / ARCH-03 | Identity entities and 34 operation slices, JWT/API keys/scopes, owner-side authorization, membership and controlled credential capabilities; unchanged crypto in Platform | Partial: backup/restore queries Identity repositories and audit hydrates Identity actors. D-02/D-03 contracts must replace runtime access; metadata exceptions do not complete this criterion. |
-| #165 / ARCH-04 | Catalog entities/rules and 68 slices, public execution/Intelligence contracts, import, coverage/health orchestration, GitHub discovery and definition formats | D-01–03, joined health evidence and legacy Execution/Intelligence consumers await ARCH-05/06/07 contracts; do not close the full issue yet. |
+| #164 / ARCH-03 | Identity entities and 52 operation slices, JWT/API keys/scopes, owner-side authorization, membership and controlled credential capabilities; unchanged crypto in Platform | Reported backup/audit runtime access is repaired and independently rechecked; metadata-only registration remains explicit. Final validation/issue closure is separate. |
+| #165 / ARCH-04 | Catalog entities/rules and 71 slices, public execution/Intelligence contracts, import, coverage/health orchestration, GitHub discovery and definition formats | D-01–03, joined health evidence and legacy Execution/Intelligence consumers await ARCH-05/06/07 contracts; do not close the full issue yet. |
 
 See the [completion audit](arch-02-04-completion-audit.md) for literal acceptance
 verdicts and the remaining implementation sequence, and [known gaps](arch-02-04-known-gaps.md)
@@ -529,3 +529,30 @@ four workspaces then exhausted MCP's heap; the complete five-workspace productio
 build passes with a 4 GiB Node heap, reusing those four successful build caches.
 Existing frontend unit failures still prevent claiming full-root checks are green.
 Graphify AST update completed after the build configuration change.
+
+## Findings follow-up, November 5
+
+The user authorized fixing the final audit findings. Frontend stale request/link/
+menu assertions were corrected; all 190 suites / 1,885 tests pass. Identity now owns
+backup contact/member queries, deletion and restore through scoped public contracts.
+Audit actor projections have a separate public capability preserving the old
+non-secret response fields. PostgreSQL tests cover transaction rollback, concurrent
+actor edits, deleted users, caches and credential exclusion. The original #164
+public-contract finding is resolved according to an independent Spec recheck.
+
+Scheduler HTTP operations now live in twelve Identity slices using a generic
+Platform public administration capability. Platform exports only that facade,
+rather than its internal scheduler module. Noun operation names were corrected.
+All legacy cycle exceptions were removed; architecture validation passes with zero
+cycles. Plain scheduler response DTOs retain exact Swagger schema names, fields,
+required-field order, tags and operation IDs. Strict 500cc07→59f1cbd startup/restart,
+237-route/OpenAPI/auth/storage/schema/migration/schedule comparison passes; evidence
+is retained in arch-02-04-findings-identity-evidence.json.
+
+The four GitHub discovery controllers share their existing logging behavior. Chat
+uses an owner-scoped runnable case lookup. Execution's live case/folder/workflow
+responses use owner projections with the original ancestor depth and a consistent
+read scope; PostgreSQL compares the actual old relation JSON and verifies a
+concurrent edit does not alter a frozen execution snapshot. Backend units: 1,151
+passed. PostgreSQL: 18 suites / 139 passed. #165's remaining Intelligence and
+cross-cutting consumers are still being implemented; no issue closure is claimed.

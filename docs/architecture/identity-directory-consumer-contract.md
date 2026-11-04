@@ -6,13 +6,13 @@ D-03; it does not assign the remaining backup or business audit workflow to Plat
 
 ## Ownership and dependency direction
 
-Backup and audit consume `IdentityDirectoryFacade` and plain directory/member
-projections. Identity owns user lookup, role lookup, membership export, deletion and
+Backup consumes `IdentityDirectoryFacade` and plain contact/member projections.
+Audit consumes the separate `IdentityAuditActorsFacade` actor projection. Identity owns user lookup, role lookup, membership export, deletion and
 restore. Neither consumer imports Identity entities, repositories or SQL tables.
 TypeORM relation callbacks and central registration retain their exact metadata
 exceptions. They do not authorize queries.
 
-The audit actor projection explicitly preserves the non-secret user fields already
+Backup contacts expose only ID, email and name. The audit actor projection explicitly preserves the non-secret user fields already
 returned by the old relation hydration, including timestamps and integration setup
 metadata. It never copies token columns. Backup resolves user emails/IDs through
 the same owner and preserves its existing serialized member section.

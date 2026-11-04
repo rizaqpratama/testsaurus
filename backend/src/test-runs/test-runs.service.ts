@@ -352,6 +352,29 @@ export class TestRunsService {
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 
+  /** Owner projections share the original row read's MVCC snapshot. */
+  private async readCatalogSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const scope = this.transactions.current();
+    if (scope) return this.transactions.within(scope, read);
+    return this.dataSource.transaction('REPEATABLE READ', () => {
+      const scope = this.transactions.current();
+      if (!scope) throw new Error('Catalog projection read requires an active transaction scope');
+      return this.transactions.within(scope, read);
+    });
+  }
+
+  private async withLiveCatalogItems<T extends TestRunItem | TestRunItem[] | null>(load: () => Promise<T>, parentDepth: 0 | 2): Promise<T> {
+    return this.readCatalogSnapshot(async () => {
+      const result = await load();
+      const items = Array.isArray(result) ? result : result ? [result] : [];
+      if (!items.length) return result;
+      const rows = await this.catalog.liveDefinitions([...new Set(items.map(item => item.testCaseId))], parentDepth, this.transactions.current());
+      const byId = new Map(rows.map(row => [row.id, row]));
+      for (const item of items) Object.assign(item, { testCase: byId.get(item.testCaseId) ?? null });
+      return result;
+    });
+  }
+
   /**
    * Resolves the execution a call targets: the given one (validated to belong
    * to the run) or the run's current execution.
@@ -578,17 +601,11 @@ export class TestRunsService {
   }
 
   private async loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
-    const items = await this.itemRepo.find({
+    const items = await this.withLiveCatalogItems(() => this.itemRepo.find({
       where: { testRunExecutionId: executionId },
-      relations: [
-        'testCase',
-        'testCase.folder',
-        'testCase.folder.parent',
-        'testCase.folder.parent.parent',
-        'artifacts',
-      ],
+      relations: ['artifacts'],
       order: { id: 'ASC' },
-    });
+    }), 2);
     const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
     const acceptedIngestId = execution?.acceptedIngestId ?? null;
     for (const item of items) {
@@ -1948,6 +1965,10 @@ export class TestRunsService {
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    return this.readCatalogSnapshot(() => this.findByProjectFromSnapshot(projectId, query));
+  }
+
+  private async findByProjectFromSnapshot(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
     const measuredOnly = query?.membership === 'measured';
     const page = measuredOnly ? 1 : (query?.page ?? 1);
     const limit = measuredOnly ? 50 : (query?.limit ?? 20);
@@ -1955,7 +1976,6 @@ export class TestRunsService {
 
     const qb = this.runRepo
       .createQueryBuilder('run')
-      .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
       .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
@@ -1997,7 +2017,10 @@ export class TestRunsService {
 
     qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
+    const workflows = await this.catalog.workflowDefinitions([...new Set(data.map(run => run.testSuiteWorkflowId).filter((id): id is number => id != null))], this.transactions.current());
+    const workflowsById = new Map(workflows.map(workflow => [workflow.id, workflow]));
     for (const run of data) {
+      Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null : workflowsById.get(run.testSuiteWorkflowId) ?? null });
       const current = run.executions?.[0] ?? null;
       run.currentExecution = current;
     }
@@ -2047,12 +2070,17 @@ export class TestRunsService {
   }
 
   async findOne(id: number, executionId?: number): Promise<TestRun> {
+    return this.readCatalogSnapshot(() => this.findOneFromSnapshot(id, executionId));
+  }
+
+  private async findOneFromSnapshot(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
-      relations: ['testSuiteWorkflow'],
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
 
+    Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null
+      : await this.catalog.workflow(run.testSuiteWorkflowId, undefined, this.transactions.current()) });
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
@@ -2061,17 +2089,11 @@ export class TestRunsService {
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = await this.itemRepo.find({
+      run.items = await this.withLiveCatalogItems(() => this.itemRepo.find({
         where: { testRunId: id },
-        relations: [
-          'testCase',
-          'testCase.folder',
-          'testCase.folder.parent',
-          'testCase.folder.parent.parent',
-          'artifacts',
-        ],
+        relations: ['artifacts'],
         order: { id: 'ASC' },
-      });
+      }), 2);
       run.currentExecution = null;
     }
     return run;
@@ -2263,6 +2285,10 @@ export class TestRunsService {
   }
 
   async getAutomationConfiguration(id: number): Promise<TestRunAutomationConfiguration> {
+    return this.readCatalogSnapshot(() => this.getAutomationConfigurationFromSnapshot(id));
+  }
+
+  private async getAutomationConfigurationFromSnapshot(id: number): Promise<TestRunAutomationConfiguration> {
     const run = await this.runRepo.findOne({ where: { id } });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
     if (run.executionMode !== 'automated') {
@@ -2273,7 +2299,7 @@ export class TestRunsService {
     }
 
     const [config, suite, workflows, configuredCases] = await Promise.all([
-      this.automationConfigRepo.findOne({ where: { testRunId: id }, relations: ['workflow'] }),
+      this.automationConfigRepo.findOne({ where: { testRunId: id } }),
       this.catalog.suite({ id: run.testSuiteId, projectId: run.projectId }),
       this.catalog.suiteWorkflows(run.testSuiteId),
       this.configuredTestCaseRepo.find({ where: { testRunId: id }, order: { testCaseId: 'ASC' } }),
@@ -2292,7 +2318,8 @@ export class TestRunsService {
       testSuiteId: suite.id,
       testSuiteName: suite.name,
       testSuiteWorkflowId: config.testSuiteWorkflowId,
-      workflow: config.workflow ?? null,
+      workflow: config.testSuiteWorkflowId == null ? null
+        : await this.catalog.workflow(config.testSuiteWorkflowId, undefined, this.transactions.current()),
       availableWorkflows: workflows,
       executionLayout: config.executionLayout ?? null,
       branch: config.branch,
@@ -2855,7 +2882,7 @@ export class TestRunsService {
 
     const config = execution
       ? null
-      : await this.automationConfigRepo.findOne({ where: { testRunId: run.id }, relations: ['workflow'] });
+      : await this.automationConfigRepo.findOne({ where: { testRunId: run.id } });
     const automationConfig = config ?? await this.automationConfigRepo.findOne({
       where: { testRunId: run.id },
     });
@@ -4017,10 +4044,10 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItem> {
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
 
     const result = await this.applyItemUpdate(item, dto, actor, auth);
@@ -4041,14 +4068,14 @@ export class TestRunsService {
       }
       throw error;
     }
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: {
         testRunId,
         testRunExecutionId: executionId,
         tcRefId,
       },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) {
       throw new NotFoundException(
         `Executable item ${tcRefId} was not selected for test run #${testRunId}, execution #${executionId}`,
@@ -4064,10 +4091,10 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItemUpdateResult> {
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId, testRunId },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) {
       throw new NotFoundException(`Test run item #${itemId} not found for run #${testRunId}`);
     }
@@ -4500,10 +4527,10 @@ export class TestRunsService {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId },
-      relations: ['testRun', 'testCase', 'testCase.folder', 'artifacts'],
-    });
+      relations: ['testRun', 'artifacts'],
+    }), 0);
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
     const creds = { token: jiraCreds.token, userEmail: jiraCreds.userEmail };
@@ -4637,10 +4664,10 @@ export class TestRunsService {
     });
 
     const refreshedItemIds = savedItems.map((i) => i.id);
-    const refreshedItems = await this.itemRepo.find({
+    const refreshedItems = await this.withLiveCatalogItems(() => this.itemRepo.find({
       where: { id: In(refreshedItemIds) },
-      relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
-    });
+      relations: ['artifacts'],
+    }), 2);
 
     return refreshedItems;
   }

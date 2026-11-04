@@ -2,7 +2,7 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
+import { IdentityAuditActorsFacade } from '../identity/public/identity-audit-actors.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { AuditAction, AuditEntityType, AuditLog } from './audit-log.entity';
 
@@ -32,7 +32,7 @@ export class AuditLogService {
     @InjectRepository(AuditLog)
     private readonly repo: Repository<AuditLog>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    private readonly identity: IdentityDirectoryFacade,
+    private readonly identity: IdentityAuditActorsFacade,
     private readonly source: DataSource,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
   ) {}
@@ -84,7 +84,7 @@ export class AuditLogService {
         }),
       ]);
 
-      const users = await this.identity.usersByIds(
+      const users = await this.identity.actorsByIds(
         [created?.actorId, updated?.actorId].filter((id): id is number => id != null),
         this.transactions.current(),
       );
@@ -130,7 +130,7 @@ export class AuditLogService {
       if (entityId) qb.andWhere('al.entityId = :entityId', { entityId });
 
       const [data, total] = await qb.getManyAndCount();
-      const users = await this.identity.usersByIds(
+      const users = await this.identity.actorsByIds(
         [...new Set(data.map(log => log.actorId).filter((id): id is number => id != null))],
         this.transactions.current(),
       );
@@ -145,8 +145,11 @@ export class AuditLogService {
   private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
     const current = this.transactions.current();
     if (current) return this.transactions.within(current, read);
-    return this.source.transaction('REPEATABLE READ', () =>
-      this.transactions.within(this.transactions.current(), read));
+    return this.source.transaction('REPEATABLE READ', () => {
+      const scope = this.transactions.current();
+      if (!scope) throw new Error('Catalog projection read requires an active transaction scope');
+      return this.transactions.within(scope, read);
+    });
   }
 
 }

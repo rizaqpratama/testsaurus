@@ -72,10 +72,12 @@ import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplica
 import { FindRunnableCatalogCaseUseCase } from './features/find-runnable-catalog-case/find-runnable-catalog-case.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
+import { GetCatalogWorkflowsUseCase } from './features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
 import { GetFolderController } from './features/get-folder/get-folder.controller';
 import { GetFolderUseCase } from './features/get-folder/get-folder.use-case';
+import { GetLiveCatalogCasesUseCase } from './features/get-live-catalog-cases/get-live-catalog-cases.use-case';
 import { GetProjectCoverageHistoryUseCase } from './features/get-project-coverage-history/get-project-coverage-history.use-case';
 import { GetProjectDispatchConfigurationUseCase } from './features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
 import { GetProjectLabelUseCase } from './features/get-project-label/get-project-label.use-case';
@@ -167,6 +169,8 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
   providers: [
+    GetCatalogWorkflowsUseCase,
+    GetLiveCatalogCasesUseCase,
     FindRunnableCatalogCaseUseCase,
     CatalogDiscoveryFacade,
     GithubDiscoveryAccessResolver,
