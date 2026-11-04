@@ -196,13 +196,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
     },
     {
-      "from": "src/cucumber-import/cucumber-import.module.ts",
-      "import": "../identity/identity.module",
-      "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this legacy composition module migrates to its owning context."
-    },
-    {
       "from": "src/cucumber-import/cucumber-migration-skip.entity.ts",
       "import": "../identity/domain/user.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
@@ -1749,13 +1742,6 @@
     },
     {
       "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../test-management/test-management.module",
-      "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when the legacy consumer module migrates to its owning context root module."
-    },
-    {
-      "from": "src/cucumber-import/cucumber-import.module.ts",
       "import": "../test-management/test-management.module",
       "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
       "ownerIssue": "ARCH-04",

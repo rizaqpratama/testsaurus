@@ -8,7 +8,7 @@ import { ArchivalModule } from './archival/archival.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AutomationHealthCheckModule } from './automation-health-check/automation-health-check.module';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
-import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
+import { CoverageReportingModule } from './coverage-reporting/coverage-reporting.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './database/database.module';
 import { EmbeddingModule } from './embedding/embedding.module';
@@ -47,11 +47,11 @@ import { TestRunsModule } from './test-runs/test-runs.module';
     AuditLogModule,
     EmbeddingModule,
     JiraModule,
-    CucumberImportModule,
     SchedulerModule,
     ArchivalModule,
     AutomationReportingModule,
     AutomationHealthCheckModule,
+    CoverageReportingModule,
     ReviewModule,
     TestRunReportsModule,
     ProjectBackupsModule,

@@ -1,8 +1,8 @@
 // TEMPORARY — remove when Cucumber Studio migration is complete.
 
-import { IsString, IsNotEmpty, IsArray, IsInt, IsOptional, IsIn, IsObject } from 'class-validator';
+import type { CucumberImportMode, CucumberScenario } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
-import type { CucumberScenario, CucumberImportMode } from '@testsaurus/shared';
+import { IsArray, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
 
 export class CucumberImportBodyDto {
   @IsString()

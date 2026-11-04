@@ -441,36 +441,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
     },
     {
-      "from": "src/cucumber-import/cucumber-import.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/cucumber-import/cucumber-import.module.ts",
-      "import": "../identity/identity.module",
-      "target": "src/identity/identity.module.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/cucumber-import/cucumber-import.service.ts",
-      "import": "../identity/public/identity.facade",
-      "target": "src/identity/public/identity.facade.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
       "from": "src/identity/domain/migrate-integration-tokens.service.ts",
       "import": "../../platform/public/integration-credentials-crypto.service",
       "target": "src/platform/public/integration-credentials-crypto.service.ts",
@@ -781,16 +751,6 @@
       "removalCondition": "Remove when ARCH-07 removes legacy infrastructure dependencies closing this cycle."
     },
     {
-      "from": "src/cucumber-import/cucumber-import.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
       "from": "src/identity/features/create-api-key/api-key-issuer.ts",
       "import": "../../../platform/public/secret-hashing.service",
       "target": "src/platform/public/secret-hashing.service.ts",
@@ -901,16 +861,6 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/cucumber-import/cucumber-import.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
       "from": "src/scheduler/scheduler.controller.ts",
       "import": "../identity/public/scopes",
       "target": "src/identity/public/scopes.ts",
@@ -939,16 +889,6 @@
       "ownerIssue": "ARCH-05",
       "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/cucumber-import/cucumber-import.service.ts",
-      "import": "../identity/public/system-integration-credentials.facade",
-      "target": "src/identity/public/system-integration-credentials.facade.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-04 credential policy/cipher ownership now follows Intelligence/Management/Execution -> Identity -> Platform. This exact edge is cyclic only through still-legacy infrastructure dependencies, not the migrated context graph.",
-      "removalCondition": "Remove when ARCH-07 eliminates legacy infrastructure dependencies that close this cycle."
     },
     {
       "from": "src/identity/features/resolve-chat-credentials/resolve-chat-credentials.use-case.ts",
@@ -2148,6 +2088,196 @@
       "targetContext": "identity",
       "ownerIssue": "ARCH-04",
       "reason": "Transfer the existing catalog case authorization, actor and membership-filter dependency to its slice/shared query owner.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/adapters/cucumber-studio.client.ts",
+      "import": "../../identity/public/identity.facade",
+      "target": "src/identity/public/identity.facade.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing controlled Identity credential lookup into the fixed-origin Cucumber source adapter; retain fallback and snapshot behavior.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/adapters/cucumber-studio.client.ts",
+      "import": "../../identity/public/system-integration-credentials.facade",
+      "target": "src/identity/public/system-integration-credentials.facade.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer the existing controlled Identity credential lookup into the fixed-origin Cucumber source adapter; retain fallback and snapshot behavior.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-cucumber-migration-skip/create-cucumber-migration-skip.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-cucumber-migration-skip/create-cucumber-migration-skip.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-cucumber-migration-skip/create-cucumber-migration-skip.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/import-cucumber-scenarios/import-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/import-cucumber-scenarios/import-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/import-cucumber-scenarios/import-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-folders/list-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-folders/list-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-folders/list-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-scenarios/list-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-scenarios/list-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-cucumber-scenarios/list-cucumber-scenarios.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-cucumber-folders/sync-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-cucumber-folders/sync-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/sync-cucumber-folders/sync-cucumber-folders.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
       "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]

@@ -4,16 +4,28 @@ import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { vi } from 'vitest';
-import { Folder } from '../folders/folder.entity';
-import { IdentityFacade } from '../identity/public/identity.facade';
-import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
-import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
-import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { CucumberImportService } from './cucumber-import.service';
-import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
+import { CucumberMigrationSkip } from '../src/cucumber-import/cucumber-migration-skip.entity';
+import { Folder } from '../src/folders/folder.entity';
+import { IdentityFacade } from '../src/identity/public/identity.facade';
+import { SystemIntegrationCredentialsFacade } from '../src/identity/public/system-integration-credentials.facade';
+import { TestCaseMetadata } from '../src/test-cases/test-case-metadata.entity';
+import { TestCase } from '../src/test-cases/test-case.entity';
+import { CucumberStudioClient } from '../src/test-management/adapters/cucumber-studio.client';
+import { CucumberDestination } from '../src/test-management/domain/cucumber-destination';
+import { CucumberMigrationState } from '../src/test-management/domain/cucumber-migration-state';
+import { CucumberScenarioText } from '../src/test-management/domain/cucumber-scenario-text';
+import { CucumberScenariosQuery } from '../src/test-management/domain/cucumber-scenarios-query';
+import { CUCUMBER_SOURCE } from '../src/test-management/domain/cucumber-source';
+import { CucumberSourceCatalog } from '../src/test-management/domain/cucumber-source-catalog';
+import { CreateCucumberMigrationSkipUseCase } from '../src/test-management/features/create-cucumber-migration-skip/create-cucumber-migration-skip.use-case';
+import { ImportCucumberScenariosUseCase } from '../src/test-management/features/import-cucumber-scenarios/import-cucumber-scenarios.use-case';
+import { ListCucumberFoldersUseCase } from '../src/test-management/features/list-cucumber-folders/list-cucumber-folders.use-case';
+import { ListCucumberScenariosUseCase } from '../src/test-management/features/list-cucumber-scenarios/list-cucumber-scenarios.use-case';
+import { RemoveCucumberMigrationSkipUseCase } from '../src/test-management/features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.use-case';
+import { SyncCucumberFoldersUseCase } from '../src/test-management/features/sync-cucumber-folders/sync-cucumber-folders.use-case';
+import { CatalogCasesFacade } from '../src/test-management/public/catalog-cases.facade';
+import { FolderCatalogFacade } from '../src/test-management/public/folder-catalog.facade';
+import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 const actor = { id: 1, sub: 'auth0|123' };
 
@@ -93,7 +105,9 @@ const mockConfigService = () => ({
 });
 
 describe('CucumberImportService', () => {
-  let service: CucumberImportService;
+  let service: any;
+  let sourceCatalog: CucumberSourceCatalog;
+  let scenariosQuery: CucumberScenariosQuery;
   let folderRepo: ReturnType<typeof mockFolderRepo>;
   let testSuiteRepo: ReturnType<typeof mockTestSuiteRepo>;
   let testCasesService: ReturnType<typeof mockTestCasesService>;
@@ -112,7 +126,7 @@ describe('CucumberImportService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [SystemIntegrationCredentialsFacade,
-        CucumberImportService,
+        { provide: CUCUMBER_SOURCE, useClass: CucumberStudioClient }, CucumberSourceCatalog, CucumberScenarioText, CucumberMigrationState, CucumberDestination, CucumberScenariosQuery, ListCucumberFoldersUseCase, ListCucumberScenariosUseCase, ImportCucumberScenariosUseCase, SyncCucumberFoldersUseCase, CreateCucumberMigrationSkipUseCase, RemoveCucumberMigrationSkipUseCase,
         { provide: getRepositoryToken(Folder), useValue: folderRepo },
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
@@ -126,7 +140,20 @@ describe('CucumberImportService', () => {
       ],
     }).compile();
 
-    service = module.get<CucumberImportService>(CucumberImportService);
+    sourceCatalog = module.get(CucumberSourceCatalog);
+    scenariosQuery = module.get(CucumberScenariosQuery);
+    service = { metaRepo };
+    for (const instance of [sourceCatalog, scenariosQuery, module.get(CucumberScenarioText), module.get(CucumberMigrationState), module.get(CucumberDestination)]) {
+      for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(instance)).filter((name) => name !== 'constructor')) service[name] = instance[name].bind(instance);
+    }
+    service.isEnabled = (userId?: number) => module.get(CUCUMBER_SOURCE).isEnabled(userId);
+    service.listFolders = (cucumberProjectId: any, parentFolderId: any, testsaurusProjectId: any, userId: any) => module.get(ListCucumberFoldersUseCase).execute({ cucumberProjectId, parentFolderId, testsaurusProjectId, userId });
+    service.listScenarios = (cucumberProjectId: any, options: any) => module.get(ListCucumberScenariosUseCase).execute({ cucumberProjectId, options });
+    service.importScenarios = (testsaurusProjectId: any, body: any, actor: any) => module.get(ImportCucumberScenariosUseCase).execute({ testsaurusProjectId, body, actor });
+    service.syncFolderStructure = (testsaurusProjectId: any, body: any, userId: any) => module.get(SyncCucumberFoldersUseCase).execute({ testsaurusProjectId, body, userId });
+    service.createSkip = (testsaurusProjectId: any, body: any, actor: any) => module.get(CreateCucumberMigrationSkipUseCase).execute({ testsaurusProjectId, body, actor });
+    service.removeSkip = (testsaurusProjectId: any, body: any) => module.get(RemoveCucumberMigrationSkipUseCase).execute({ testsaurusProjectId, body });
+
   });
 
   it('creates the destination base folder before mirroring cucumber folders', async () => {
@@ -225,12 +252,12 @@ describe('CucumberImportService', () => {
     let nextFolderId = 100;
     folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? nextFolderId++ }));
 
-    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(sourceCatalog, 'getAllFolders').mockResolvedValue([
       { id: 'root', type: 'folders', attributes: { name: 'Root' }, relationships: { parent: { data: null } } },
       { id: 'child', type: 'folders', attributes: { name: 'Child' }, relationships: { parent: { data: { id: 'root', type: 'folders' } } } },
     ]);
 
-    vi.spyOn(service, 'listScenarios').mockImplementation(async (_projectId: string, options: any) => {
+    vi.spyOn(scenariosQuery, 'listScenarios').mockImplementation(async (_projectId: string, options: any) => {
       const folderId = options?.folderId;
       if (folderId === 'root') {
         return {
@@ -304,7 +331,7 @@ describe('CucumberImportService', () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
     folderRepo.find.mockResolvedValue([]);
 
-    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(sourceCatalog, 'getAllFolders').mockResolvedValue([
       { id: 'root', type: 'folders', attributes: { name: 'Root', parent_id: null } },
       { id: 'child', type: 'folders', attributes: { name: 'Child', parent_id: 'root' } },
       { id: 'leaf', type: 'folders', attributes: { name: 'Leaf', parent_id: 'child' } },
@@ -344,7 +371,7 @@ describe('CucumberImportService', () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
     folderRepo.find.mockResolvedValue([]);
 
-    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(sourceCatalog, 'getAllFolders').mockResolvedValue([
       { id: '1', type: 'folders', attributes: { name: 'Root', 'parent-id': null } },
       { id: '2', type: 'folders', attributes: { name: 'Child', 'parent-id': 1 } },
       { id: '3', type: 'folders', attributes: { name: 'Leaf', 'parent-id': 2 } },
@@ -384,7 +411,7 @@ describe('CucumberImportService', () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
     folderRepo.find.mockResolvedValue([]);
 
-    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(sourceCatalog, 'getAllFolders').mockResolvedValue([
       { id: 'root', type: 'folders', attributes: { name: 'Root', parent_id: null } },
       { id: 'child', type: 'folders', attributes: { name: 'Child', parent_id: 'root' } },
       { id: 'leaf', type: 'folders', attributes: { name: 'Leaf', parent_id: 'child' } },
@@ -424,7 +451,7 @@ describe('CucumberImportService', () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
     folderRepo.find.mockResolvedValue([]);
 
-    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(sourceCatalog, 'getAllFolders').mockResolvedValue([
       { id: '1', type: 'folders', attributes: { name: 'Root', 'parent-id': null } },
       { id: '2', type: 'folders', attributes: { name: 'Child', 'parent-id': 1 } },
       { id: '3', type: 'folders', attributes: { name: 'Leaf', 'parent-id': 2 } },

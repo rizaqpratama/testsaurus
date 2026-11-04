@@ -302,3 +302,29 @@ low-priority eligibility, excluded populations and subsequent catalog updates.
 Backend typecheck and architecture lint pass (675 source files; seven legacy cycles).
 The full configured case checkpoint 45cc74b passed the release comparison; a fresh
 comparison will verify this new coverage/health composition after commit.
+
+## Cucumber import checkpoint
+
+Six Cucumber browse/import/folder-sync/skip operations now have catalog slices.
+Shared source traversal, scenario reconstruction, provenance/skip state and local
+folder destination rules remain owner-local. The fixed-origin HTTP adapter retains
+Identity credential custody, complete-user-or-complete-server fallback, constructor
+snapshot of server settings, enabled-before-cache ordering, cache keys/TTL and
+error translation. Removed the legacy import service/controller/module and DTOs.
+Existing operation IDs, validation, actors and per-item partial failures are retained.
+
+All 18 Cucumber adapter/slice tests pass; the full backend suite passes 99 files /
+1,146 tests. All 15 PostgreSQL suites pass 117 tests, including actual import writes,
+provenance deduplication, skip removal and local/remote project isolation. Typecheck
+and architecture validation pass (691 source files; seven documented legacy cycles).
+
+The PostgreSQL test exposed a pre-existing release defect: InitialSchema creates
+`cucumber_migration_skip`, but the entity targets `cucumber_migration_skips`.
+The test explicitly renames only the disposable fixture table before exercising
+behavior. Production migrations/schema are unchanged. This is not evidence that
+Cucumber works on a freshly migrated release database without that separate repair.
+
+The configured startup comparison for 22c2033 found the coverage scheduler module
+had become unreachable when dashboards switched to the public facade. AppModule
+now registers CoverageReportingModule explicitly. A new committed comparison must
+verify that all seven task types and bootstrap schedules are restored.

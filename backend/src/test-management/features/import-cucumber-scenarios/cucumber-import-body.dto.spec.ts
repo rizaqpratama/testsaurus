@@ -1,7 +1,7 @@
-import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
+import 'reflect-metadata';
+import { CucumberImportBodyDto } from './cucumber-import-body.dto';
 
 describe('CucumberImportBodyDto', () => {
   it('accepts hierarchy import payload fields', async () => {
