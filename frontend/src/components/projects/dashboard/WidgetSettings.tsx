@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import type {
   DashboardBreakpoint,
   DashboardWidget,
@@ -18,14 +19,15 @@ import {
 } from '@/components/ui/Select';
 import { metricConfigEditors } from './view-registry';
 import { changeLayout, columns } from './layout';
+import { FILTER_PIE_METRIC, pieConfigError } from './metrics/filter-pie';
 export default function WidgetSettings({
-  widget,
-  widgets,
+  widget: savedWidget,
+  widgets: savedWidgets,
   definition,
   projectId,
   breakpoint,
   lockedIds,
-  onChange,
+  onChange: onDashboardChange,
   onClose,
 }: {
   widget: DashboardWidget;
@@ -37,6 +39,12 @@ export default function WidgetSettings({
   onChange: (widgets: DashboardWidget[]) => void;
   onClose: () => void;
 }) {
+  const staged = savedWidget.metricKey === FILTER_PIE_METRIC;
+  const [localWidgets, setLocalWidgets] = useState(savedWidgets);
+  const widgets = staged ? localWidgets : savedWidgets;
+  const widget = widgets.find(w => w.id === savedWidget.id) ?? savedWidget;
+  const onChange = staged ? setLocalWidgets : onDashboardChange;
+  const configError = staged ? pieConfigError(widget.metricConfig, widget.title) : '';
   const ConfigEditor = metricConfigEditors[widget.metricKey];
   const layout = widget.layouts[breakpoint];
   const update = (patch: Partial<DashboardWidget>) =>
@@ -44,7 +52,7 @@ export default function WidgetSettings({
   const geometry = (patch: Partial<typeof layout>) =>
     onChange(changeLayout(widgets, widget.id, breakpoint, patch, lockedIds));
   return (
-    <Modal open title="Widget settings" onClose={onClose}>
+    <Modal open title="Widget settings" onClose={onClose} size={staged ? 'lg' : 'md'}>
       {definition ? (
         <FieldGroup>
           <Field>
@@ -183,16 +191,22 @@ export default function WidgetSettings({
         <Button
           variant="destructive"
           onClick={() => {
-            onChange(widgets.filter((w) => w.id !== widget.id));
+            onDashboardChange(savedWidgets.filter((w) => w.id !== widget.id));
             onClose();
           }}
         >
           Remove widget
         </Button>
-        <Button variant="outline" onClick={onClose}>
-          Done
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onClose}>{staged ? 'Cancel' : 'Done'}</Button>
+          {staged && definition && <Button variant="cta" disabled={!!configError} onClick={() => {
+            if (pieConfigError(widget.metricConfig, widget.title)) return;
+            onDashboardChange(localWidgets);
+            onClose();
+          }}>Apply changes</Button>}
+        </div>
       </div>
+      {staged && configError && <p role="alert" className="rounded-md bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">{configError}</p>}
     </Modal>
   );
 }

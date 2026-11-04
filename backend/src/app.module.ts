@@ -35,6 +35,8 @@ import { IdentityModule } from './identity/identity.module';
 import { TestManagementModule } from './test-management/test-management.module';
 import { TestExecutionModule } from './test-execution/test-execution.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
+import { ReviewModule } from './review/review.module';
+import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
 
 @Module({
   controllers: [AppController],
@@ -60,6 +62,8 @@ import { IntelligenceModule } from './intelligence/intelligence.module';
     ArchivalModule,
     AutomationReportingModule,
     AutomationHealthCheckModule,
+    ReviewModule,
+    TestRunReportsModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,

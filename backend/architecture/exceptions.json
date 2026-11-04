@@ -401,6 +401,13 @@
     },
     {
       "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "import": "../common/guards/super-admin.guard",
+      "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
       "import": "../common/scopes",
       "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-05",
@@ -417,6 +424,48 @@
       "from": "src/automation-reporting/automation-reporting.module.ts",
       "import": "../scheduler/scheduler.module",
       "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.service.ts",
+      "import": "../projects/project.entity",
+      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/measurement.persistence.spec.ts",
+      "import": "../projects/project.entity",
+      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/decorators/require-scope.decorator",
+      "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/guards/project-scope.guard",
+      "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/guards/super-admin.guard",
+      "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/automation-reporting/measurement.spec.ts",
+      "import": "../common/scopes",
+      "reason": "Pre-existing test-execution legacy code imports identity implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
@@ -487,6 +536,13 @@
       "from": "src/common/guards/project-scope.guard.ts",
       "import": "../../test-cases/test-case.entity",
       "reason": "Pre-existing identity legacy code imports test-management implementation before the contexts expose their public contracts.",
+      "ownerIssue": "ARCH-03",
+      "removalCondition": "Remove when this importer migrates under ARCH-03 and consumes the owning context public contract."
+    },
+    {
+      "from": "src/common/guards/project-scope.guard.ts",
+      "import": "../../test-runs/artifact-storage-key",
+      "reason": "Pre-existing identity legacy code imports test-execution implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-03",
       "removalCondition": "Remove when this importer migrates under ARCH-03 and consumes the owning context public contract."
     },

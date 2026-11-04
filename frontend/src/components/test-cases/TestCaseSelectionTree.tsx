@@ -14,6 +14,7 @@ import {
   flattenTestCaseTreeRows,
 } from '@/lib/test-case-tree-rows';
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
+import TestCaseRefTitle from '@/components/test-cases/TestCaseRefTitle';
 
 interface Props {
   projectId: number;
@@ -23,13 +24,24 @@ interface Props {
   filteredTestCases: TestCase[] | null;
   selected: number[];
   /** Case membership for selection indicators; does not imply complete folder contents. */
-  knownTestCases?: Array<Pick<TestCase, 'id' | 'folderId'>>;
+  knownTestCases?: Array<Pick<TestCase, 'id' | 'folderId'> & Partial<Pick<TestCase, 'content'>>>;
+  disabled?: boolean;
+  caseAnnotations?: Record<number, string>;
+  rowAnnotations?: Record<string, string>;
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
   outlineSelections?: Record<number, number[]>;
   onOutlineSelectionsChange?: (selections: Record<number, number[]>) => void;
   showOutlineRows?: boolean;
   onLoadedCasesChange?: (cases: TestCase[]) => void;
+}
+
+function AssignmentAnnotation({ text }: { text?: string }) {
+  if (!text) return null;
+  return <span title={text} className="max-w-[5rem] shrink-0 truncate text-xs text-[var(--muted-foreground)] sm:max-w-[9rem]">
+    <span className="sm:hidden">{text.replace(/^Assigned to /, '→ ')}</span>
+    <span className="hidden sm:inline">{text}</span>
+  </span>;
 }
 
 export default function TestCaseSelectionTree({
@@ -40,6 +52,9 @@ export default function TestCaseSelectionTree({
   filteredTestCases,
   selected,
   knownTestCases,
+  disabled = false,
+  caseAnnotations,
+  rowAnnotations,
   excludedIds,
   onChange,
   outlineSelections,
@@ -100,6 +115,17 @@ export default function TestCaseSelectionTree({
     });
     return rollUpFolderCounts(tree, direct);
   }, [excludedIds, filteredMode, filteredTestCases, folderIds, knownTestCases, loadedCases, selectedSet, tree]);
+  const partialCaseIds = useMemo(() => {
+    const byId = new Map((filteredTestCases ?? knownTestCases ?? []).map((testCase) => [testCase.id, testCase]));
+    availableCases.forEach((testCase) => byId.set(testCase.id, testCase));
+    const partial = new Set<number>();
+    for (const [id, rows] of Object.entries(outlineSelections ?? {})) {
+      const testCase = byId.get(Number(id));
+      const total = compileScenarioOutline(testCase?.content ?? '')?.length ?? 0;
+      if ((!filteredMode || filteredTestCases?.some((entry) => entry.id === Number(id))) && selectedSet.has(Number(id)) && rows.length > 0 && rows.length < total) partial.add(Number(id));
+    }
+    return [...partial].map((id) => byId.get(id)!).filter(Boolean);
+  }, [knownTestCases, availableCases, outlineSelections, selectedSet, filteredMode, filteredTestCases]);
   const outlineRowsById = useMemo(() => {
     if (!showOutlineRows && !onOutlineSelectionsChange) {
       return new Map<number, CompiledScenario[]>();
@@ -118,6 +144,12 @@ export default function TestCaseSelectionTree({
     return ids;
   }, [totalVisibleCounts]);
   const rowSelectionEnabled = Boolean(onOutlineSelectionsChange);
+
+  const isFullySelected = (testCase: Pick<TestCase, 'id'> & Partial<Pick<TestCase, 'content'>>) => {
+    if (!selectedSet.has(testCase.id)) return false;
+    const total = rowSelectionEnabled ? compileScenarioOutline(testCase.content ?? '')?.length ?? 0 : 0;
+    return !total || !outlineSelections?.[testCase.id] || outlineSelections[testCase.id].length === total;
+  };
 
   const [expandedFolders, setExpandedFolders] = useState<Set<number>>(new Set());
   const [expandedOutlineCases, setExpandedOutlineCases] = useState<Set<number>>(new Set());
@@ -203,6 +235,7 @@ export default function TestCaseSelectionTree({
 
   const handleToggleFolder = async (folderId: number) => {
     setSelectionError('');
+    let selectableCases = visibleTestCases;
     let selectableIds = filteredMode
       ? visibleTestCases
           .filter((testCase) => testCase.folderId != null && (descendantFolderIds.get(folderId)?.has(testCase.folderId) ?? false))
@@ -222,16 +255,20 @@ export default function TestCaseSelectionTree({
         setSelectionError('The folder did not return all of its cases. Retry before selecting it.');
         return;
       }
+      selectableCases = allCases;
       selectableIds = allCases.map((testCase) => testCase.id).filter((id) => !excludedIds?.includes(id));
     }
 
-    const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedSet.has(id));
+    const allSelected = selectableIds.length > 0 && selectableIds.every((id) => {
+      const testCase = selectableCases.find((entry) => entry.id === id);
+      return testCase ? isFullySelected(testCase) : selectedSet.has(id);
+    });
     const next = new Set(selectedSet);
     selectableIds.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
     if (onOutlineSelectionsChange) {
       const nextOutlines = { ...(outlineSelections ?? {}) };
       selectableIds.forEach((id) => {
-        const outlineRows = outlineRowsById.get(id);
+        const outlineRows = compileScenarioOutline(selectableCases.find((entry) => entry.id === id)?.content ?? '');
         if (!outlineRows?.length) return;
         if (allSelected) delete nextOutlines[id];
         else nextOutlines[id] = outlineRows.map((row) => row.outlineIdx);
@@ -243,7 +280,7 @@ export default function TestCaseSelectionTree({
 
   const handleSelectAll = () => {
     const visibleIds = visibleTestCases.map((testCase) => testCase.id);
-    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id));
+    const allVisibleSelected = visibleTestCases.length > 0 && visibleTestCases.every(isFullySelected);
     const next = new Set(selectedSet);
 
     if (allVisibleSelected) {
@@ -294,7 +331,8 @@ export default function TestCaseSelectionTree({
     if (row.type === 'folder') {
       const expectedCount = totalVisibleCounts[row.folderId] ?? 0;
       const selectedCount = selectedFolderCounts[row.folderId] ?? 0;
-      const allChecked = expectedCount > 0 && selectedCount === expectedCount;
+      const hasPartialOutline = partialCaseIds.some((testCase) => testCase.folderId != null && descendantFolderIds.get(row.folderId)?.has(testCase.folderId));
+      const allChecked = expectedCount > 0 && selectedCount === expectedCount && !hasPartialOutline;
       const someChecked = selectedCount > 0 && !allChecked;
       const expanded = expandedFolders.has(row.folderId);
       const loading = loadingFolderIds.has(row.folderId);
@@ -334,7 +372,7 @@ export default function TestCaseSelectionTree({
               checked={allChecked}
               ref={(element) => { if (element) element.indeterminate = someChecked; }}
               onChange={() => void handleToggleFolder(row.folderId)}
-              disabled={loading}
+              disabled={disabled || loading}
               data-testid={`testcase-selector-folder-${row.folderId}-checkbox`}
               aria-label={`Select all in folder ${row.folderName}`}
             />
@@ -390,6 +428,7 @@ export default function TestCaseSelectionTree({
             <input
               type="checkbox"
               className="rounded border-[var(--hairline)]"
+              disabled={disabled}
               checked={outlineRows.length && rowSelectionEnabled ? allRowsSelected : selectedSet.has(row.testCase.id)}
               ref={(element) => { if (element) element.indeterminate = rowSelectionEnabled && someRowsSelected; }}
               onChange={() => (
@@ -399,8 +438,13 @@ export default function TestCaseSelectionTree({
               )}
               data-testid={`testcase-selector-tc-${row.testCase.id}`}
             />
-            <span className="font-mono text-xs text-[var(--muted-foreground)]">{row.testCase.refId}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{row.testCase.title}</span>
+            <TestCaseRefTitle
+              reference={row.testCase.refId ?? `#${row.testCase.id}`}
+              title={row.testCase.title}
+              titleClassName="text-sm text-[var(--ink)]"
+              className="min-w-0 flex-1"
+            />
+            <AssignmentAnnotation text={caseAnnotations?.[row.testCase.id]} />
             {outlineRows.length > 0 && (
               <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
                 {selectedRows.length}/{outlineRows.length} rows
@@ -425,13 +469,16 @@ export default function TestCaseSelectionTree({
               : []
           )).includes(row.outlineRow.outlineIdx)}
           onChange={() => handleToggleOutlineRow(row.testCase, row.outlineRow.outlineIdx)}
-          disabled={!rowSelectionEnabled}
+          disabled={disabled || !rowSelectionEnabled}
           data-testid={`testcase-selector-row-${row.testCase.id}-${row.outlineRow.outlineIdx}`}
         />
-        <span className="font-mono text-xs text-[var(--muted-foreground)]">
-          {row.testCase.refId}#{row.outlineRow.outlineIdx}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{row.outlineRow.title}</span>
+        <TestCaseRefTitle
+          reference={`${row.testCase.refId}#${row.outlineRow.outlineIdx}`}
+          title={row.outlineRow.title}
+          titleClassName="text-sm text-[var(--ink)]"
+          className="min-w-0 flex-1"
+        />
+        <AssignmentAnnotation text={rowAnnotations?.[`${row.testCase.id}:${row.outlineRow.outlineIdx}`]} />
         <span className="hidden max-w-52 truncate text-xs text-[var(--muted-foreground)] sm:inline">
           {Object.entries(row.outlineRow.rowData).slice(0, 3).map(([key, value]) => `${key}=${value}`).join(', ')}
         </span>
@@ -445,11 +492,12 @@ export default function TestCaseSelectionTree({
         <span className="text-sm font-medium text-[var(--ink)]">Test Cases</span>
         <button
           type="button"
+          disabled={disabled}
           onClick={handleSelectAll}
           className="text-xs text-[var(--primary)] hover:underline"
           data-testid="testcase-selector-toggle-visible"
         >
-          {selectedVisibleCount === visibleTestCases.length && visibleTestCases.length > 0
+          {visibleTestCases.length > 0 && visibleTestCases.every(isFullySelected)
             ? 'Deselect visible'
             : 'Select visible'}
         </button>

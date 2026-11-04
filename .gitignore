@@ -13,7 +13,8 @@ docs-site/build/
 .playwright-cli/
 .playwright/
 .DS_Store
-reports/
+# Generated report output at the repo root. App routes named reports/ stay tracked.
+/reports/
 db-backups/
 
 # Local git worktrees (agent-managed, not part of repo)

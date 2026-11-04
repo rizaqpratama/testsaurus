@@ -52,6 +52,15 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Link' }).getAttribute('data-variant')).toBe('link');
   });
 
+  it('offers theme-aware neutral links without changing accent links', () => {
+    render(<NamedButton variant="link-neutral">Neutral link</NamedButton>);
+    const button = screen.getByRole('button', { name: 'Neutral link' });
+    expect(button.className).toContain('text-[var(--foreground)]');
+    expect(button.className).toContain('hover:underline');
+    expect(button.className).not.toContain('text-[var(--accent)]');
+    expect(buttonVariants({ variant: 'link' })).toContain('text-[var(--accent)]');
+  });
+
   it('renders with xs size', () => {
     render(<NamedButton size="xs">XS</NamedButton>);
     expect(screen.getByRole('button', { name: 'XS' }).getAttribute('data-size')).toBe('xs');

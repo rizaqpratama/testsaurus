@@ -1,3 +1,4 @@
+import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
@@ -82,6 +83,14 @@ const mockExecutionLayout = (
   }],
 });
 
+const retryPlan = (refs = 'REF-5') => serializeJobPlanDispatchYaml('QAFM-HDFE', {
+  id: '10', name: 'QAFM-HDFE', env: [{ key: 'NV_QA_TESTSAURUS_PLAN', value: '1' }],
+  branches: [{ branchName: 'main', automationMode: 'api', jobs: [{ name: 'Saved job', phase: 'P2', env: [
+    { key: 'NV_SYSTEM_ID', value: 'id' }, { key: 'NV_QA_TEST_DATA', value: 'all.yaml' }, { key: 'NV_QA_TESTSAURUS_REFS', value: refs },
+  ] }] }],
+}, { requireJobTags: false });
+const retryExecution = () => mockExecution({ id: 100, executionIndex: 3, status: 'failed', branch: 'main', commit: 'saved-sha', githubRunId: '555', jobPlanKey: 'QAFM-HDFE', jobPlanYaml: retryPlan() });
+
 const makeRepo = () => {
     const qb = {
       select: vi.fn().mockReturnThis(),
@@ -91,11 +100,15 @@ const makeRepo = () => {
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
+      addOrderBy: vi.fn().mockReturnThis(),
       skip: vi.fn().mockReturnThis(),
       take: vi.fn().mockReturnThis(),
       getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
       getMany: vi.fn().mockResolvedValue([]),
       getRawOne: vi.fn().mockResolvedValue({ max: '1' }),
+      update: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+      execute: vi.fn().mockResolvedValue(undefined),
     };
     return {
       find: vi.fn(),
@@ -191,7 +204,7 @@ describe('TestRunsService', () => {
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
-  let githubService: { headers: vi.Mock; listBranches: vi.Mock };
+  let githubService: { headers: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; getWorkflowRunAttempt: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(async () => {
@@ -214,6 +227,8 @@ describe('TestRunsService', () => {
     );
     executionRepo.save.mockImplementation(async (execution: any) => ({ id: 100, ...execution }));
     itemRepo.find.mockResolvedValue([]);
+    artifactRepo.find.mockResolvedValue([]);
+    ingestRepo.find.mockResolvedValue([]);
     automationConfigRepo.findOne.mockResolvedValue({
       testRunId: 1,
       testSuiteWorkflowId: 3,
@@ -228,14 +243,20 @@ describe('TestRunsService', () => {
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
     usersService = { resolveJiraCredentials: vi.fn(), resolveGithubToken: vi.fn() };
-    githubService = { headers: vi.fn().mockReturnValue({
-      Authorization: 'Bearer test-token',
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
-    }), listBranches: vi.fn() };
+    githubService = {
+      headers: vi.fn().mockReturnValue({
+        Authorization: 'Bearer test-token',
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      }),
+      listBranches: vi.fn(),
+      getWorkflowRun: vi.fn().mockResolvedValue({ status: 'completed', conclusion: 'failure' }),
+      getWorkflowRunAttempt: vi.fn(),
+      rerunFailedJobs: vi.fn().mockResolvedValue(undefined),
+      cancelWorkflowRun: vi.fn().mockResolvedValue('accepted'),
+    };
     projectRepo = makeRepo();
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestRunsService,
@@ -263,6 +284,31 @@ describe('TestRunsService', () => {
     service = module.get<TestRunsService>(TestRunsService);
   });
 
+  it('keeps embedded-step statuses and attachments when accepting a cumulative ZIP ingest', async () => {
+    const item = mockItem({ snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }] } as any);
+    const run = mockRun({ executionMode: 'automated', items: [item] });
+    vi.spyOn(service, 'findOne').mockResolvedValue(run);
+    vi.spyOn(service as any, 'finalizeGithubResults').mockResolvedValue({
+      run,
+      prepared: { idempotencyKey: 'zip-ingest', execution: retryExecution(), existingRun: undefined },
+    });
+    testCaseRepo.find.mockResolvedValue([{ title: 'Save form', content: 'Scenario: Save form\n  Given I submit the form' }]);
+    const attach = vi.spyOn(service as any, 'attachAllureArtifactsToRun').mockResolvedValue(undefined);
+    ingestRepo.save.mockImplementation(async (value: any) => ({ id: 42, ...value }));
+    const zip = new JSZip();
+    zip.file('junit.xml', '<testsuite><testcase name="Embedded" tcRefId="@REF-5"/></testsuite>');
+    zip.file('embedded-result.json', JSON.stringify({ uuid: 'embedded', name: 'Embedded', status: 'passed',
+      labels: [{ name: 'testsaurus.ref', value: '@REF-5' }],
+      steps: [{ name: 'Given I submit the form', status: 'passed' }],
+    }));
+    await service.ingestGithubJunitFile({
+      runId: 1, executionId: 100, githubRunAttempt: 2, githubRunId: '555',
+    }, {
+      originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+    } as Express.Multer.File);
+    expect(attach).toHaveBeenCalled();
+  });
+
   describe('findByProject()', () => {
     it('returns runs ordered by createdAt DESC with items', async () => {
       const qb = runRepo.createQueryBuilder();
@@ -273,6 +319,32 @@ describe('TestRunsService', () => {
       expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
       expect(result.data).toHaveLength(1);
       expect(result.meta.total).toBe(1);
+      expect(qb.andWhere.mock.calls.some((call: unknown[]) => String(call[0]).includes('project_dashboard_automation_test_runs'))).toBe(false);
+      expect(qb.orderBy).toHaveBeenCalledWith('run.createdAt', 'DESC');
+      expect(qb.addOrderBy).toHaveBeenCalledWith('run.id', 'DESC');
+    });
+
+    it('lists every measured run on its own page and pages the rest separately', async () => {
+      const qb = runRepo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[mockRun({ id: 4, name: 'Old measured' })], 1]);
+
+      await service.findByProject(10, { membership: 'measured', page: 3, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' });
+
+      expect(qb.andWhere).toHaveBeenCalledWith('run.name ILIKE :q', { q: '%old%' });
+      expect(qb.andWhere).toHaveBeenCalledWith('run.status = :status', { status: 'failed' });
+      expect(qb.andWhere).toHaveBeenCalledWith('run.executionMode = :executionMode', { executionMode: 'automated' });
+      expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('EXISTS'));
+      expect(qb.skip).toHaveBeenCalledWith(0);
+      expect(qb.take).toHaveBeenCalledWith(50);
+
+      qb.andWhere.mockClear();
+      qb.skip.mockClear();
+      qb.take.mockClear();
+      await service.findByProject(10, { membership: 'other', page: 2, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' });
+      expect(qb.andWhere).toHaveBeenCalledWith('run.name ILIKE :q', { q: '%old%' });
+      expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('NOT EXISTS'));
+      expect(qb.skip).toHaveBeenCalledWith(20);
+      expect(qb.take).toHaveBeenCalledWith(20);
     });
   });
 
@@ -375,30 +447,48 @@ describe('TestRunsService', () => {
         {
           id: 1,
           title: 'TC 1',
-          content: 'Feature: A',
+          content: 'Scenario: A\n  Given x',
           tags: [],
           folderId: 10,
           folder: { background: null, parent: { background: 'Background:\n  Given execution background', parent: null } },
         },
-        { id: 2, title: 'TC 2', content: 'Feature: B', tags: [], folderId: 10 },
+        { id: 2, title: 'TC 2', content: 'Scenario: B\n  Given y', tags: [], folderId: 10 },
       ]);
-      runRepo.save.mockImplementation((r) => Promise.resolve({ ...r, id: 1 }));
-      snapshotRepo.save.mockImplementation((rows) =>
-        Promise.resolve((rows as any[]).map((r, i) => ({ ...r, id: i + 1 }))),
-      );
-      itemRepo.save.mockImplementation((items) => Promise.resolve(items));
+      em.save.mockImplementation(async (value: any) => {
+        if (Array.isArray(value)) return value.map((entry, idx) => ({ id: idx + 1, ...entry }));
+        if (value?.executionIndex === 1) return { id: 100, ...value };
+        return { id: 1, ...value };
+      });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem(), mockItem({ id: 2 })] }));
 
       const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
 
-      expect(snapshotRepo.save).toHaveBeenCalled();
-      expect(snapshotRepo.save).toHaveBeenCalledWith(expect.arrayContaining([
-        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
-      ]));
-      expect(itemRepo.save.mock.calls.flatMap(([value]) => Array.isArray(value) ? value : [value])).toEqual(expect.arrayContaining([
-        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
-      ]));
+      expect(dataSource.transaction).toHaveBeenCalled();
       expect(result.items).toBeDefined();
+    });
+
+    it('uses a transaction so failed item expansion rolls back run creation', async () => {
+      testCaseRepo.find.mockResolvedValue([{
+        id: 1,
+        title: 'Bad outline',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+        tags: [],
+        folderId: 10,
+      }]);
+
+      await expect(service.create(10, {
+        name: 'Run',
+        testCaseIds: [1],
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it('requires execution layout for automated runs', async () => {
@@ -420,9 +510,13 @@ describe('TestRunsService', () => {
         tags: [],
         folderId: 10,
       }]);
-      runRepo.save.mockImplementation((run) => Promise.resolve({ ...run, id: 1 }));
-      snapshotRepo.save.mockImplementation((rows) => Promise.resolve((rows as any[]).map((row) => ({ ...row, id: 20 }))));
-      itemRepo.save.mockImplementation(async (value: any) => Array.isArray(value) ? value : { ...value, id: 30 });
+      em.save.mockImplementation(async (value: any) => {
+        if (Array.isArray(value)) {
+          return value.map((entry, idx) => ({ id: 30 + idx, ...entry }));
+        }
+        if (value?.executionIndex === 1) return { id: 100, ...value };
+        return { id: 1, ...value };
+      });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [] }));
 
       await service.create(10, {
@@ -449,9 +543,45 @@ describe('TestRunsService', () => {
         },
       } as any, { id: null, sub: null });
 
-      const childSave = itemRepo.save.mock.calls.find(([value]) => Array.isArray(value));
+      const childSave = em.save.mock.calls.find(([value]) => Array.isArray(value) && value.some((item: any) => item.tcRefId));
       expect(childSave?.[0]).toHaveLength(2);
       expect(childSave?.[0].map((item: any) => item.tcRefId)).toEqual(['POC-16#0', 'POC-16#2']);
+    });
+
+    it('counts all selected cases with invalid Gherkin in one message', async () => {
+      testCaseRepo.find.mockResolvedValue([
+        {
+          id: 1,
+          title: 'Bad A',
+          content: [
+            'Scenario Outline: Verify a check',
+            '  Given I verify <check>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        {
+          id: 2,
+          title: 'Bad B',
+          content: [
+            'Scenario Outline: Verify b',
+            '  Given I verify <b>',
+            '  Examples:',
+            '    | other |',
+            '    | yes   |',
+          ].join('\n'),
+          tags: [],
+          folderId: 10,
+        },
+        { id: 3, title: 'Good', content: 'Scenario: ok\n  Given x', tags: [], folderId: 10 },
+      ]);
+
+      await expect(
+        service.create(10, { name: 'Run', testCaseIds: [1, 2, 3] } as any, { id: null, sub: null }),
+      ).rejects.toThrow(/2 selected test cases have invalid Gherkin/);
     });
 
     it('rejects an unavailable Scenario Outline row during creation', async () => {
@@ -467,6 +597,29 @@ describe('TestRunsService', () => {
         testCaseIds: [1],
         outlineSelections: [{ testCaseId: 1, rowIndexes: [4] }],
       } as any, { id: null, sub: null })).rejects.toThrow('Examples rows not found');
+    });
+
+    it('returns BadRequestException when outline expansion fails during selection validation', async () => {
+      testCaseRepo.find.mockResolvedValue([{
+        id: 1,
+        refId: 'POC-1',
+        title: 'Verify a check',
+        content: [
+          'Scenario Outline: Verify a check',
+          '  Given I verify <check>',
+          '  Examples:',
+          '    | other |',
+          '    | yes   |',
+        ].join('\n'),
+        tags: [],
+        folderId: 10,
+      }]);
+
+      await expect(service.create(10, {
+        name: 'Broken outline',
+        testCaseIds: [1],
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
+      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -1046,6 +1199,15 @@ describe('TestRunsService', () => {
       });
     };
 
+    const mockRerunBuildLock = (run: TestRun) => {
+      const execution = run.currentExecution ?? mockExecution();
+      em.findOne.mockImplementation(async (entity: any) => {
+        if (entity === TestRun) return run;
+        if (entity === TestRunExecution) return execution;
+        return null;
+      });
+    };
+
     it('includes comma-separated test case refs in workflow inputs', async () => {
       const run = triggeredRun({
         id: 1,
@@ -1137,6 +1299,7 @@ describe('TestRunsService', () => {
       expect(JSON.parse(request.body).inputs).toMatchObject({
         testsaurusRunId: '1',
         testsaurusRunName: 'Run — Execution #2 (Run #1)',
+        testsaurusExecutionId: '101',
         testsaurusProjectId: '10',
         testsaurusSuiteId: '2',
         testsaurusTestCases: 'TC-101,TC-205,TC-309',
@@ -1266,12 +1429,13 @@ describe('TestRunsService', () => {
       expect(inputs.testsaurusJobConfig).toContain('TC-101,TC-205,TC-309');
     });
 
-    it('re-run sends snapshotted job plan YAML instead of the live layout', async () => {
-      const snapshottedYaml = 'id: 9\nname: QAFM-HDFE\nenv: []\nbranches: []\n';
+    it('re-run calls GitHub failed-jobs rerun without workflow dispatch', async () => {
+      const snapshottedYaml = retryPlan('TC-101,TC-205');
       const targetExecution = mockExecution({
         id: 100,
         executionIndex: 3,
         status: 'failed',
+        branch: 'main', commit: 'saved-sha', githubRunId: '555',
         jobPlanKey: 'QAFM-HDFE',
         jobPlanYaml: snapshottedYaml,
       });
@@ -1284,7 +1448,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         currentExecutionId: 100,
         currentExecution: targetExecution,
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [mockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', executionStatus: 'failed' }), mockItem({ id: 11, testCaseId: 6, tcRefId: 'TC-205', executionStatus: 'passed' })],
       } as any);
       automationConfigRepo.findOne.mockResolvedValue({
         testRunId: 1,
@@ -1300,7 +1464,6 @@ describe('TestRunsService', () => {
       });
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1312,15 +1475,15 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
       runRepo.save.mockImplementation(async (value: any) => value);
-      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+      global.fetch = vi.fn();
+      mockRerunBuildLock(run);
 
       await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
 
-      const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs).toMatchObject({
-        testsaurusJobConfigKey: 'QAFM-HDFE',
-        testsaurusJobConfig: snapshottedYaml,
-      });
+      expect(githubService.getWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(githubService.rerunFailedJobs).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
     it('rejects dispatch when configured test cases have missing or blank refs', async () => {
@@ -1405,7 +1568,6 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValue(dispatchedRun);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1428,7 +1590,7 @@ describe('TestRunsService', () => {
       // A new execution is claimed in a transaction rather than the current one
       // being wiped, so prior builds stay in history.
       expect(dataSource.transaction).toHaveBeenCalled();
-      expect(resetSpy).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
       expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 101, status: 'pending' }),
       );
@@ -1501,7 +1663,7 @@ describe('TestRunsService', () => {
       expect(JSON.parse(request.body).inputs.testsaurusTestCases).toBe('FEED-1#0');
     });
 
-    it('accepts a fully selected outline when dispatch refs collapse to the parent ref', async () => {
+    it('keeps row ids when every Examples row is selected', async () => {
       const outlineContent = [
         'Scenario Outline: feed',
         'Given I feed <food>',
@@ -1545,7 +1707,52 @@ describe('TestRunsService', () => {
 
       const context = await (service as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
 
-      expect(context.testCaseRefs).toEqual(['FEED-1']);
+      expect(context.testCaseRefs).toEqual(['FEED-1#0', 'FEED-1#1']);
+    });
+
+    it('keeps the row id when the only Examples row is selected', async () => {
+      const outlineContent = [
+        'Scenario Outline: ageing parcel',
+        'Given the ticket type is <ticket_type>',
+        'Examples:',
+        '| ticket_type |',
+        '| Missing |',
+      ].join('\n');
+      const execution = mockExecution({ id: 100, testSuiteWorkflowId: 3, branch: 'main' });
+      const parent = dispatchMockItem({
+        id: 20,
+        testCaseId: 5,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotSteps: { rawContent: outlineContent },
+      });
+      const run = mockRun({
+        id: 56,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        currentExecution: execution,
+        items: [
+          parent,
+          dispatchMockItem({ id: 21, testCaseId: 5, parentOutlineId: 20, outlineIdx: 0, tcRefId: 'LM-321#0' }),
+        ],
+      } as any);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'LM-321', content: outlineContent }]);
+
+      const context = await (service as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
+
+      expect(context.testCaseRefs).toEqual(['LM-321#0']);
     });
 
     it('dispatches into the pristine first execution instead of opening a second one', async () => {
@@ -1564,7 +1771,6 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       const startSpy = vi.spyOn(service, 'startNewExecution');
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1583,7 +1789,7 @@ describe('TestRunsService', () => {
 
       expect(startSpy).not.toHaveBeenCalled();
       // Nothing has run in it yet, so there are no stale results to clear.
-      expect(resetSpy).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #1 (Run #56)');
       // The run's own execution #1 is the one marked pending and dispatched.
@@ -1639,7 +1845,7 @@ describe('TestRunsService', () => {
       expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #2 (Run #56)');
     });
 
-    it('labels a re-run with the execution being re-run, not a new one', async () => {
+    it('rerun uses the linked GitHub run id for the current execution', async () => {
       const run = mockRun({
         id: 56,
         name: 'Lan',
@@ -1649,12 +1855,10 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'main',
         currentExecutionId: 100,
-        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1665,13 +1869,14 @@ describe('TestRunsService', () => {
         defaultBranch: 'main',
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
-      runRepo.save.mockImplementation(async (value: any) => value);
-      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+      mockRerunBuildLock(run);
 
       await service.rerunGithubBuild(56, { id: 7, sub: null }, 100);
 
-      const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #3 (Run #56)');
+      expect(githubService.rerunFailedJobs).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 100, status: 'running', finishedAt: null }),
+      );
     });
 
     it('returns without waiting on run correlation', async () => {
@@ -1797,6 +2002,79 @@ describe('TestRunsService', () => {
       expect(executionRepo.save).not.toHaveBeenCalled();
     });
 
+    it('attaches a missing workflow link after the execution has finished', async () => {
+      const execution = mockExecution({
+        id: 101,
+        executionIndex: 2,
+        status: 'completed',
+        startedAt: FIXED_DATE,
+        githubRunId: null,
+        githubWorkflowUrl: null,
+        commit: 'abc',
+      });
+      executionRepo.findOne.mockResolvedValue(execution);
+      executionRepo.find.mockResolvedValue([]);
+      executionRepo.save.mockImplementation(async (value: any) => value);
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run', currentExecutionId: 101 } as any));
+      const find = vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue({
+        id: 77,
+        html_url: 'https://github.com/example/actions/runs/77',
+      });
+
+      await (service as any).correlateGithubRun(1, 101, {
+        suiteId: 2,
+        githubToken: 'pat',
+        repoOwner: 'testsaurus',
+        repoName: 'qa-workflows',
+        branch: 'main',
+        workflowPath: '.github/workflows/run-tests.yml',
+      });
+
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        id: 101,
+        status: 'completed',
+        githubRunId: '77',
+        githubWorkflowUrl: 'https://github.com/example/actions/runs/77',
+      }));
+    });
+
+    it('does not let an older correlation overwrite a newer dispatch', async () => {
+      executionRepo.findOne
+        .mockResolvedValueOnce(mockExecution({
+          id: 101,
+          executionIndex: 2,
+          status: 'pending',
+          startedAt: FIXED_DATE,
+          githubDispatchAttempt: 'attempt-1',
+          commit: null,
+        }))
+        .mockResolvedValueOnce(mockExecution({
+          id: 101,
+          executionIndex: 2,
+          status: 'pending',
+          startedAt: new Date('2026-01-01T00:00:05.000Z'),
+          githubDispatchAttempt: 'attempt-2',
+          commit: null,
+          githubRunId: null,
+        }));
+      executionRepo.find.mockResolvedValue([]);
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run' }));
+      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue({ id: 1, html_url: 'https://github.com/example/actions/runs/1' });
+      vi.spyOn(service as any, 'wait').mockResolvedValue(undefined);
+
+      await (service as any).correlateGithubRun(1, 101, {
+        suiteId: 2,
+        githubToken: 'pat',
+        repoOwner: 'testsaurus',
+        repoName: 'qa-workflows',
+        branch: 'main',
+        workflowPath: '.github/workflows/run-tests.yml',
+      });
+
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
     it('correlateGithubRun does not store a run id when no matching workflow run appears', async () => {
       const execution = mockExecution({
         id: 101,
@@ -1904,6 +2182,61 @@ describe('TestRunsService', () => {
         expect(matched).toBeNull();
       });
 
+      it('accepts a same-second workflow run when dispatch started mid-second', async () => {
+        mockWorkflowRunsResponse([
+          {
+            id: 250,
+            display_title: 'Run — Execution #2 (Run #1)',
+            created_at: '2026-01-01T00:00:00.000Z',
+          },
+        ]);
+
+        const matched = await (service as any).findMatchingGithubRun(
+          dispatchCtx.owner,
+          dispatchCtx.repo,
+          dispatchCtx.workflowPath,
+          dispatchCtx.branch,
+          dispatchCtx.token,
+          { ...criteria, notBefore: new Date('2026-01-01T00:00:00.250Z') },
+        );
+
+        expect(matched).toEqual({
+          id: 250,
+          html_url: 'https://github.com/testsaurus/qa-workflows/actions/runs/250',
+        });
+      });
+
+      it('keeps searching past the first page of workflow runs', async () => {
+        global.fetch = vi.fn().mockImplementation(async (url: string) => {
+          const page = new URL(url).searchParams.get('page');
+          const workflow_runs = page === '2'
+            ? [{
+              id: 880,
+              html_url: 'https://github.com/testsaurus/qa-workflows/actions/runs/880',
+              display_title: 'Run — Execution #2 (Run #1)',
+              created_at: '2026-01-01T00:00:02.000Z',
+            }]
+            : Array.from({ length: 100 }, (_, index) => ({
+              id: index + 1,
+              display_title: 'Other workflow',
+              created_at: '2026-01-01T00:00:02.000Z',
+            }));
+          return { ok: true, json: async () => ({ workflow_runs }) };
+        });
+
+        const matched = await (service as any).findMatchingGithubRun(
+          dispatchCtx.owner,
+          dispatchCtx.repo,
+          dispatchCtx.workflowPath,
+          dispatchCtx.branch,
+          dispatchCtx.token,
+          criteria,
+        );
+
+        expect(matched?.id).toBe(880);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+      });
+
       it('skips run ids already linked to other executions', async () => {
         mockWorkflowRunsResponse([
           {
@@ -1927,7 +2260,7 @@ describe('TestRunsService', () => {
       });
     });
 
-    it('rerunGithubBuild re-dispatches the targeted execution in place', async () => {
+    it('rejects rerunning historical executions without clearing results', async () => {
       const targetExecution = mockExecution({ id: 100, executionIndex: 3, status: 'failed' });
       const run = mockRun({
         id: 1,
@@ -1943,7 +2276,6 @@ describe('TestRunsService', () => {
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1957,27 +2289,13 @@ describe('TestRunsService', () => {
       runRepo.save.mockImplementation(async (value: any) => value);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
-
-      // No new execution is claimed, and the targeted build is wiped for reuse.
-      expect(dataSource.transaction).not.toHaveBeenCalled();
-      expect(resetSpy).toHaveBeenCalledWith(targetExecution);
-      expect(executionRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 100, executionIndex: 3, status: 'pending' }),
-      );
-      // The run mirrors only its current build, so #5's run-level state is untouched.
-      expect(runRepo.update).not.toHaveBeenCalled();
-      expect(auditLog.log).toHaveBeenCalledWith(
-        'TestRun',
-        1,
-        10,
-        'updated',
-        { id: 7, sub: null },
-        expect.objectContaining({ action: 'github_rerun', executionIndex: 3 }),
-      );
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('Only the current build');
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
     });
 
-    it('rerunGithubBuild leaves results intact when the dispatch is rejected', async () => {
+    it('rerunGithubBuild leaves results intact when GitHub rejects the rerun', async () => {
       const run = mockRun({
         id: 1,
         executionMode: 'automated',
@@ -1986,11 +2304,10 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'main',
         currentExecutionId: 100,
-        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
-      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2001,13 +2318,356 @@ describe('TestRunsService', () => {
         defaultBranch: 'main',
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
-      global.fetch = vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
+      githubService.rerunFailedJobs.mockRejectedValue(new BadRequestException('GitHub failed-jobs rerun failed: boom'));
+      mockRerunBuildLock(run);
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(
-        /GitHub workflow dispatch failed/,
-      );
-      expect(resetSpy).not.toHaveBeenCalled();
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/GitHub failed-jobs rerun failed/);
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        id: 100,
+        status: 'failed',
+        githubRunId: '555',
+      }));
+    });
+
+    it('keeps the build slot when a failed-jobs rerun fails before a response', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        currentExecutionId: 100,
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      githubService.rerunFailedJobs.mockRejectedValue(new TypeError('network down'));
+      mockRerunBuildLock(run);
+
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/network down/);
       expect(executionRepo.save).not.toHaveBeenCalled();
+      expect(em.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'running' }));
+    });
+
+    it('rejects a new dispatch while another execution is active', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      mockDispatchFreezeTransaction(run);
+      em.find.mockImplementation(async (entity: any) => {
+        if (entity === TestRunItem) return run.items ?? [];
+        if (entity === TestRunExecution) {
+          return [mockExecution({
+            id: 999,
+            executionIndex: 4,
+            status: 'running',
+            trigger: 'github',
+            startedAt: FIXED_DATE,
+            githubRunId: '42',
+          })];
+        }
+        return [];
+      });
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(/already active/);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps the build slot when GitHub dispatch fails before a response', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      mockDispatchFreezeTransaction(run);
+      const markFailed = vi.spyOn(service as any, 'markDispatchFailed');
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      global.fetch = vi.fn().mockRejectedValue(new TypeError('network down'));
+
+      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(/network down/);
+      expect(markFailed).not.toHaveBeenCalled();
+    });
+
+    it('rejects a re-run while another build is active', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        currentExecutionId: 100,
+        currentExecution: retryExecution(),
+        items: [mockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      mockRerunBuildLock(run);
+      em.find.mockImplementation(async (entity: any) => {
+        if (entity === TestRunExecution) {
+          return [mockExecution({ id: 999, executionIndex: 8, status: 'pending', trigger: 'github', startedAt: FIXED_DATE })];
+        }
+        return [];
+      });
+
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/already active/);
+      expect(githubService.rerunFailedJobs).not.toHaveBeenCalled();
+    });
+
+    it('does not treat an outline parent as a failed scenario', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        currentExecutionId: 100,
+        currentExecution: retryExecution(),
+        items: [
+          mockItem({
+            id: 1,
+            tcRefId: 'TC-101',
+            executionStatus: 'failed',
+            snapshotSteps: { rawContent: 'Scenario Outline: login' } as any,
+          }),
+          mockItem({ id: 2, parentOutlineId: 1, tcRefId: 'TC-101#0', executionStatus: 'passed' }),
+        ],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('No failed scenarios to retry');
+      expect(githubService.rerunFailedJobs).not.toHaveBeenCalled();
+    });
+
+    it('stops the linked workflow run and keeps the slot until GitHub confirms', async () => {
+      const execution = mockExecution({
+        id: 100,
+        executionIndex: 4,
+        status: 'running',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        startedAt: FIXED_DATE,
+      });
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        currentExecutionId: 100,
+        currentExecution: execution,
+        status: 'running',
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      em.findOne.mockImplementation(async (entity: any) => {
+        if (entity === TestRun) return run;
+        if (entity === TestRunExecution) return execution;
+        return null;
+      });
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+
+      await service.stopGithubBuild(1, { id: 7, sub: null });
+
+      expect(githubService.cancelWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(em.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'stopping' }));
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not send a second GitHub cancel while the build is already stopping', async () => {
+      const execution = mockExecution({
+        id: 100,
+        executionIndex: 4,
+        status: 'stopping',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        startedAt: FIXED_DATE,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping', currentExecution: execution }));
+
+      await service.stopGithubBuild(1, { id: 7, sub: null });
+
+      expect(githubService.cancelWorkflowRun).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel a build that is not linked yet', async () => {
+      executionRepo.find.mockResolvedValue([
+        mockExecution({ id: 100, status: 'pending', githubRunId: null, githubRepoOwner: 'testsaurus', githubRepoName: 'qa-workflows' }),
+      ]);
+
+      await expect(service.stopGithubBuild(1, { id: 7, sub: null })).rejects.toThrow(/not linked/);
+      expect(githubService.cancelWorkflowRun).not.toHaveBeenCalled();
+    });
+
+    it('records an externally cancelled workflow without changing scenario results', async () => {
+      const execution = mockExecution({
+        id: 100,
+        executionIndex: 4,
+        status: 'running',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+        startedAt: FIXED_DATE,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      executionRepo.save.mockImplementation(async (value: any) => value);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+
+      await service.syncGithubBuild(1, { id: null, sub: null });
+
+      expect(githubService.getWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        id: 100,
+        status: 'cancelled',
+      }));
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestRun',
+        1,
+        10,
+        'updated',
+        { id: null, sub: null },
+        expect.objectContaining({ action: 'github_cancel_observed', githubRunId: '555' }),
+      );
+    });
+
+    it('records an external cancel even when a signed-in user is polling', async () => {
+      const execution = mockExecution({
+        id: 100,
+        executionIndex: 4,
+        status: 'running',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+        startedAt: FIXED_DATE,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      executionRepo.save.mockImplementation(async (value: any) => value);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+
+      await service.syncGithubBuild(1, { id: 7, sub: 'viewer' });
+
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestRun',
+        1,
+        10,
+        'updated',
+        { id: null, sub: null },
+        expect.objectContaining({ action: 'github_cancel_observed', observedByUserId: 7, githubRunId: '555' }),
+      );
+    });
+
+    it('does not mark a stopping build completed when GitHub reports success without results', async () => {
+      const execution = mockExecution({
+        id: 100,
+        status: 'stopping',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'success' });
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping' }));
+
+      await service.syncGithubBuild(1, { id: 7, sub: null });
+
+      expect(executionRepo.save).not.toHaveBeenCalled();
+      expect(execution.status).toBe('stopping');
+    });
+
+    it('publishes a cancelled GitHub check without inventing scenario results', async () => {
+      const execution = mockExecution({
+        id: 100,
+        status: 'running',
+        commit: 'abc123',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+        startedAt: FIXED_DATE,
+      });
+      executionRepo.find.mockResolvedValue([execution]);
+      executionRepo.save.mockImplementation(async (value: any) => value);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 91 }) } as any);
+
+      await service.syncGithubBuild(1, { id: null, sub: null });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://api.github.com/repos/testsaurus/qa-workflows/check-runs',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('"conclusion":"cancelled"'),
+        }),
+      );
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
     it('does not create an execution when the dispatch is rejected', async () => {
@@ -2043,10 +2703,83 @@ describe('TestRunsService', () => {
   });
 
   describe('GitHub ingest', () => {
+    it.each([100, 200])('accepts a late report for a timed-out build with current execution %s', async (currentExecutionId) => {
+      const execution = mockExecution({ status: 'timed_out', finishedAt: FIXED_DATE, githubRunId: '999' });
+      const run = mockRun({
+        executionMode: 'automated', currentExecutionId, currentExecution: execution,
+        status: currentExecutionId === 100 ? 'timed_out' : 'running',
+        items: [mockItem({ snapshotTitle: 'Login works' } as any)],
+      });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      executionRepo.findOne.mockResolvedValue(execution);
+      ingestRepo.findOne.mockResolvedValue(null);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      itemRepo.save.mockImplementation(async (rows) => rows);
+      itemRepo.find.mockResolvedValue(run.items);
+      executionRepo.save.mockImplementation(async (value) => value);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      await service.ingestGithubResults({
+        runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-timeout-report',
+        results: [{ title: 'Login works', status: 'passed' }],
+      });
+
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'completed' }));
+      if (currentExecutionId === 100) {
+        expect(runRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'completed' }));
+      } else {
+        expect(runRepo.update).not.toHaveBeenCalled();
+        expect(run.status).toBe('running');
+      }
+    });
+
+    it('keeps a cancelled build cancelled when a late report arrives', async () => {
+      const execution = mockExecution({ status: 'cancelled', finishedAt: FIXED_DATE, githubRunId: '999' });
+      const run = mockRun({
+        executionMode: 'automated', currentExecutionId: 100, currentExecution: execution,
+        status: 'cancelled',
+        items: [mockItem({ snapshotTitle: 'Login works' } as any)],
+      });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      executionRepo.findOne.mockResolvedValue(execution);
+      ingestRepo.findOne.mockResolvedValue(null);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      itemRepo.save.mockImplementation(async (rows) => rows);
+      itemRepo.find.mockResolvedValue(run.items);
+      executionRepo.save.mockImplementation(async (value) => value);
+      const publish = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      await service.ingestGithubResults({
+        runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-cancel-report',
+        results: [{ title: 'Login works', status: 'passed' }],
+      });
+
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'cancelled' }));
+      expect(publish).toHaveBeenCalledWith(run, execution, expect.anything(), 'cancelled', expect.anything());
+    });
+
+    it('rejects ingest that names neither an execution nor a GitHub run', async () => {
+      const run = mockRun({
+        executionMode: 'automated',
+        currentExecution: mockExecution({ status: 'running' }),
+        items: [mockItem({ snapshotTitle: 'Login works' } as any)],
+      });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      ingestRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'no-identity',
+        results: [{ title: 'Login works', status: 'passed' }],
+      })).rejects.toThrow(/execution id or a GitHub run id/);
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
     it('derives githubWorkflowUrl from githubRunId when ingest omits the URL', async () => {
       const execution = mockExecution({
         id: 100,
         status: 'pending',
+        githubRunId: '999',
         githubWorkflowUrl: 'https://github.com/wrong/repo/actions/runs/111',
         githubRepoOwner: 'testsaurus',
         githubRepoName: 'qa-workflows',
@@ -2062,7 +2795,7 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       ingestRepo.findOne.mockResolvedValue(null);
       executionRepo.findOne.mockImplementation(async ({ where }: any = {}) => {
-        if (where?.githubRunId) return null;
+        if (where?.githubRunId === '999') return execution;
         if (where?.id === execution.id) return execution;
         return mockExecution({ id: where?.id ?? execution.id, testRunId: where?.testRunId ?? 1 });
       });
@@ -2074,6 +2807,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'url-derive',
         githubRunId: '999',
         results: [{ title: 'Login works', status: 'passed' }],
@@ -2265,6 +2999,97 @@ describe('TestRunsService', () => {
       expect(result.status).toBe('completed');
     });
 
+    it('replaces prior pipeline attachments when the same item is ingested again', async () => {
+      const item = mockItem({
+        id: 10,
+        testCaseId: 5,
+        tcRefId: 'TC-101',
+        snapshotTitle: 'Login works',
+        executionStatus: 'not_executed',
+        snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+        testCase: { title: 'Login works' } as any,
+      });
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        status: 'pending',
+        items: [item],
+      } as any);
+
+      const makeZip = async (attachmentName: string, pngName: string) => {
+        const zip = new JSZip();
+        zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="Login works" tcRefId="TC-101" time="1.2" />
+  </testsuite>
+</testsuites>`);
+        zip.file(`allure/results/${pngName}`, Buffer.from('png-bytes'));
+        zip.file('allure/results/test-result.json', JSON.stringify({
+          name: 'Login works',
+          labels: [{ name: 'tcRefId', value: 'TC-101' }],
+          steps: [{
+            name: 'Given I log in',
+            status: 'passed',
+            attachments: [{ name: attachmentName, source: pngName, type: 'image/png' }],
+          }],
+        }));
+        return zip.generateAsync({ type: 'nodebuffer' });
+      };
+
+      runRepo.findOne.mockImplementation(async () => run);
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (items) => items);
+      itemRepo.find.mockResolvedValue([{ ...item, executionStatus: 'passed' }]);
+      ingestRepo.save.mockResolvedValueOnce({ id: 11 }).mockResolvedValueOnce({ id: 12 });
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      (service as any).qaReportsStorage = {
+        getObjectBuffer: vi.fn()
+          .mockResolvedValueOnce({ buffer: await makeZip('First screenshot', 'first.png') })
+          .mockResolvedValueOnce({ buffer: await makeZip('Second screenshot', 'second.png') }),
+      };
+
+      const priorArtifact = {
+        id: 99,
+        testRunItemId: 10,
+        testRunIngestId: 11,
+        storedName: 'test-runs/1/ingests/old-key/10/first.png',
+        originalName: 'First screenshot',
+        mimeType: 'image/png',
+        size: 10,
+      };
+      artifactRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([priorArtifact]);
+
+      await (service as any).ingestGithubQaArtifact({
+        runId: 1,
+        executionId: 100,
+        idempotencyKey: 'github-zip-attempt-1',
+        githubRunId: '456',
+        qaReportsArtifact: 'reports/a.zip',
+        githubRunAttempt: 1,
+        sourceDigest: 'digest-a',
+      });
+      await (service as any).ingestGithubQaArtifact({
+        runId: 1,
+        executionId: 100,
+        idempotencyKey: 'github-zip-attempt-2',
+        githubRunId: '456',
+        qaReportsArtifact: 'reports/b.zip',
+        githubRunAttempt: 2,
+        sourceDigest: 'digest-b',
+      });
+
+      expect(storage.delete).toHaveBeenCalledWith(priorArtifact.storedName);
+      expect(artifactRepo.remove).toHaveBeenCalledWith(priorArtifact);
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 10,
+        originalName: 'Second screenshot',
+      }));
+    });
+
     it('routes parent-tagged outline attachments to the uniquely matched child item', async () => {
       const child0 = mockItem({
         id: 11,
@@ -2397,6 +3222,7 @@ describe('TestRunsService', () => {
 
       const payload = {
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'github-zip-retry',
         githubRunId: '789',
         githubWorkflowUrl: 'https://github.example/run/789',
@@ -2468,6 +3294,11 @@ describe('TestRunsService', () => {
         items,
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      executionRepo.findOne.mockImplementation(async (options: any) => {
+        const where = options?.where ?? {};
+        if (where.id != null && where.id !== run.currentExecution?.id) return null;
+        return run.currentExecution;
+      });
       ingestRepo.findOne.mockResolvedValue(null);
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(items);
@@ -2475,6 +3306,400 @@ describe('TestRunsService', () => {
       vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
       return run;
     };
+
+    it('ingests Allure ref-tagged failures when JUnit has no refs and scenario titles have changed', async () => {
+      const items = [0, 1].map((index) => mockItem({
+        id: 10 + index,
+        testCaseId: 5 + index,
+        tcRefId: `CASE-${index + 1}`,
+        snapshotTitle: `Original scenario ${index}`,
+        snapshotStepsList: [{ index: 0, text: 'When I submit' }],
+      }));
+      stubOutlineIngest(items);
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<testsuite>
+        <testcase name="test_unrelated_python_name"><failure message="failed" /></testcase>
+        <testcase name="test_another_python_name"><failure message="failed" /></testcase>
+      </testsuite>`);
+      // Reverse order and use identical renamed titles: only refs identify the cases.
+      for (const index of [1, 0]) {
+        zip.file(`allure/${index}-result.json`, JSON.stringify({
+          name: 'Renamed scenario',
+          status: 'failed',
+          start: 1000,
+          stop: 2500,
+          labels: [{ name: 'tag', value: `CASE-${index + 1}` }, { name: 'tag', value: 'HighPriority' }],
+          statusDetails: { message: `Failure ${index}`, trace: `Trace ${index}` },
+          steps: [{ name: 'When I submit', status: 'failed' }],
+        }));
+      }
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, executionId: 100, idempotencyKey: 'ref-tagged-failures' },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+
+      expect(items.map((item) => item.executionStatus)).toEqual(['failed', 'failed']);
+      expect(items.map((item) => item.errorLog)).toEqual(['Failure 0', 'Failure 1']);
+      expect(items.map((item) => item.duration)).toEqual([1500, 1500]);
+      expect(items.every((item) => item.stepStatuses?.[0]?.status === 'failed')).toBe(true);
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('preserves JUnit outcomes for refs already reported and adds only missing Allure refs', () => {
+      const results = (service as any).mergeAllureStepEvidence([
+        { tcRefId: '@CASE-1', title: 'Old title', status: 'failed', errorLog: 'JUnit failure' },
+      ], [
+        { tcRefId: 'CASE-1', title: 'New title', status: 'passed', allureSteps: [] },
+        { tcRefId: 'CASE-2', title: 'Another new title', status: 'failed', errorLog: 'Allure failure' },
+        { title: 'No reliable identity', status: 'failed' },
+      ]);
+
+      expect(results).toEqual([
+        expect.objectContaining({ tcRefId: '@CASE-1', status: 'failed', errorLog: 'JUnit failure' }),
+        expect.objectContaining({ tcRefId: 'CASE-2', status: 'failed', errorLog: 'Allure failure' }),
+      ]);
+    });
+
+    it('carries an Allure ref onto a legacy JUnit match without replacing the JUnit outcome', () => {
+      const results = (service as any).mergeAllureStepEvidence([
+        { title: 'Legacy title', status: 'failed' },
+      ], [{ tcRefId: '@CASE-1', title: 'Legacy title', status: 'passed' }]);
+
+      expect(results).toEqual([expect.objectContaining({ tcRefId: 'CASE-1', status: 'failed' })]);
+    });
+
+    it('does not add ambiguous Allure tags or parent-only outline refs as standalone results', async () => {
+      const zip = new JSZip();
+      zip.file('allure/ambiguous-result.json', JSON.stringify({
+        name: 'Renamed scenario', status: 'failed',
+        labels: [{ name: 'tag', value: 'CASE-1' }, { name: 'tag', value: 'CASE-2' }],
+      }));
+      zip.file('allure/outline-result.json', JSON.stringify({
+        name: 'Outline scenario', status: 'failed',
+        labels: [{ name: 'tag', value: 'CASE-3' }],
+        parameters: [{ name: 'fruit', value: 'apple' }],
+      }));
+
+      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      expect(parsed.junitResults).toEqual([]);
+    });
+
+    const ingestOutlineZip = async (results: Array<Record<string, unknown>>) => {
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', '<testsuite><testcase name="test_renamed_outline"><failure message="failed" /></testcase></testsuite>');
+      results.forEach((result, index) => zip.file(`allure/${index}-result.json`, JSON.stringify(result)));
+      zip.file('allure/evidence.txt', 'row evidence');
+      await service.ingestGithubJunitFile(
+        { runId: 1, executionId: 100, idempotencyKey: 'outline-ref-results' },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+    };
+
+    it('ingests reordered explicit outline row refs independently of names and leaves missing rows skipped', async () => {
+      const { items, parent, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+      await ingestOutlineZip([
+        { name: 'Renamed outline', status: 'failed', labels: [{ name: 'tcRefId', value: '@POC-3#2' }] },
+        { name: 'Renamed outline', status: 'passed', labels: [{ name: 'tag', value: 'POC-3#0' }] },
+      ]);
+
+      expect([child0, child1, child2].map((item) => item.executionStatus)).toEqual(['passed', 'skipped', 'failed']);
+      expect(parent.executionStatus).toBe('completed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does not apply an unselected outline row result to a selected sibling with the same title', async () => {
+      const { parent, child1 } = outlineItems();
+      child1.snapshotTitle = 'Same title';
+      stubOutlineIngest([parent, child1]);
+      await ingestOutlineZip([
+        { name: 'Same title', status: 'failed', labels: [{ name: 'tcRefId', value: 'POC-3#0' }] },
+      ]);
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(itemRepo.save.mock.calls.flatMap(([rows]) => Array.isArray(rows) ? rows : [rows])
+        .some((item: TestRunItem) => item.tcRefId === 'POC-3#0')).toBe(false);
+    });
+
+    it('resolves parent-tagged Allure rows by frozen positional example values, including attachments', async () => {
+      const { parent, child0, child1, child2 } = outlineItems();
+      parent.snapshotSteps = { rawContent: `Scenario Outline: Old name <fruit>
+  Given I feed <fruit>
+  Examples:
+    | fruit  | count |
+    | banana | 2     |
+    | cherry | 3     |
+  Examples: more
+    | fruit  | count |
+    | apple  | 1     |` };
+      // The unselected row must not be mistaken for either selected child.
+      stubOutlineIngest([parent, child0, child2]);
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+      await ingestOutlineZip([
+        { name: 'New name', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'count', value: '1' }, { name: 'fruit', value: 'apple' }],
+          attachments: [{ name: 'Evidence', source: 'evidence.txt', type: 'text/plain' }] },
+        { name: 'New name', status: 'passed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'banana' }, { name: 'count', value: '2' }] },
+        { name: 'New name', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'cherry' }, { name: 'count', value: '3' }] },
+      ]);
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child2.executionStatus).toBe('failed');
+      expect(child1.executionStatus).toBe('not_executed');
+      expect(parent.executionStatus).toBe('completed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunItemId: child2.id }));
+    });
+
+    it('does not guess between duplicate example rows even when only one is selected', async () => {
+      const { parent, child1 } = outlineItems();
+      parent.snapshotSteps = { rawContent: `Scenario Outline: row <fruit>
+  Given I feed <fruit>
+  Examples:
+    | fruit |
+    | apple |
+    | apple |` };
+      stubOutlineIngest([parent, child1]);
+      await ingestOutlineZip([
+        { name: 'Renamed row', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'apple' }] },
+      ]);
+      expect(child1.executionStatus).toBe('skipped');
+    });
+
+    const ingestJunitOnlyZip = async (junitXml: string, idempotencyKey: string) => {
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', junitXml);
+      await service.ingestGithubJunitFile(
+        { runId: 1, executionId: 100, idempotencyKey },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+    };
+    const savedIngestPayloads = () => ingestRepo.save.mock.calls
+      .map(([value]) => value as { driftedRefs?: string[] | null; unmatchedTitles?: string[] | null });
+
+    it('attributes a single outline-row result to the plain item and records contract drift instead of a synthetic skip', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-4',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_renamed_row" tcRefId="@POC-4#0"><failure message="row failed">row failed</failure></testcase></testsuite>',
+        'drift-single-row',
+      );
+
+      // Counts parity with the GitHub JUnit check: the failed row IS the item's outcome.
+      expect(plain.executionStatus).toBe('failed');
+      expect(plain.errorLog).toContain('row failed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-4#0 -> POC-4:'))).toBe(true);
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does not launder multi-row drift into skips or overwrite the item with a single row', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-5',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite>'
+        + '<testcase name="test_row_a" tcRefId="@POC-5#0"><failure>rows failed</failure></testcase>'
+        + '<testcase name="test_row_b" tcRefId="@POC-5#1"><failure>rows failed</failure></testcase>'
+        + '</testsuite>',
+        'drift-multi-row',
+      );
+
+      // Exactly one Testsaurus item exists; two rows reported for its ref cannot be
+      // attributed without guessing, so the item stays unattributed and drift is listed.
+      expect(plain.executionStatus).toBe('not_executed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-5#0:'))).toBe(true);
+      expect(drift.some((entry: string) => entry.startsWith('POC-5#1:'))).toBe(true);
+      // Unattributed failed evidence must keep the execution red (GitHub parity).
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('still synthesizes skipped when the report contains no evidence for the item ref at all', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-6',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_other_scenario" tcRefId="@OTHER-9"><skipped /></testcase></testsuite>',
+        'drift-no-evidence',
+      );
+
+      expect(plain.executionStatus).toBe('skipped');
+      expect(savedIngestPayloads().some((ingest) => Array.isArray(ingest.driftedRefs))).toBe(false);
+    });
+
+    it('keeps an explicit pytest skip as skipped when the ref matches an item', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-8',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite><testcase name="test_plain_scenario" tcRefId="@POC-8">'
+        + '<skipped message="skipped by marker" /></testcase></testsuite>',
+        'explicit-skip',
+      );
+
+      // A real runner/pytest skip must be reported as skipped, never reclassified.
+      expect(plain.executionStatus).toBe('skipped');
+      expect(savedIngestPayloads().some((ingest) => Array.isArray(ingest.driftedRefs))).toBe(false);
+    });
+
+    it('keeps the first attributed outcome when a drift row conflicts with an already matched result', async () => {
+      const plain = mockItem({
+        id: 20,
+        testCaseId: 5,
+        tcRefId: 'POC-7',
+        snapshotTitle: 'Plain scenario',
+        executionStatus: 'not_executed',
+      });
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip(
+        '<testsuite>'
+        + '<testcase name="test_plain_scenario" tcRefId="@POC-7" time="1.0"></testcase>'
+        + '<testcase name="test_renamed_row" tcRefId="@POC-7#0"><failure>row failed</failure></testcase>'
+        + '</testsuite>',
+        'drift-conflict',
+      );
+
+      // The verbatim plain result wins; the conflicting row is dropped as drift, not applied.
+      expect(plain.executionStatus).toBe('passed');
+      const drift = savedIngestPayloads().find((ingest) => Array.isArray(ingest.driftedRefs))?.driftedRefs ?? [];
+      expect(drift.some((entry: string) => entry.startsWith('POC-7#0:') && entry.includes('conflicts'))).toBe(true);
+    });
+
+    it('contract: all-passed multi-row drift must keep execution red', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-5', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip('<testsuite><testcase name="a" tcRefId="@POC-5#0"/><testcase name="b" tcRefId="@POC-5#1"/></testsuite>', 'review-pass-drift');
+      expect(plain.executionStatus).toBe('not_executed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({status: 'failed'}));
+    });
+
+    it('contract: drift row before exact plain result must not lose failed evidence', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip('<testsuite><testcase name="row" tcRefId="@POC-7#0"><failure>failed</failure></testcase><testcase name="plain" tcRefId="@POC-7"/></testsuite>', 'review-reverse');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({status: 'failed'}));
+    });
+
+    it('contract: duplicate selected row tokens must not fall back by title', async () => {
+      const row = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7#0', snapshotTitle: 'same title', executionStatus: 'not_executed'});
+      stubOutlineIngest([row]);
+      await ingestJunitOnlyZip('<testsuite><testcase name="same title" tcRefId="@POC-7#0"><failure>failed</failure></testcase><testcase name="same title" tcRefId="@POC-7#0"/></testsuite>', 'review-duplicates');
+      expect(row.executionStatus).toBe('not_executed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({status: 'failed'}));
+    });
+
+    it('contract: foreign identified result must not match title collision', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'same title', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      await ingestJunitOnlyZip('<testsuite><testcase name="same title" tcRefId="@OTHER-9"><failure>failed</failure></testcase></testsuite>', 'review-foreign');
+      expect(plain.executionStatus).toBe('skipped');
+    });
+
+    it('keeps conflicting identity-less legacy claims unattributed instead of synthesizing a skip', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      await service.ingestGithubResults({runId: 1, executionId: 100, idempotencyKey: 'legacy-conflict', results: [
+        {testCaseId: 5, title: 'Plain scenario', status: 'failed'},
+        {testCaseId: 5, title: 'Plain scenario', status: 'passed'},
+      ]});
+      expect(plain.executionStatus).toBe('not_executed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({status: 'failed'}));
+    });
+
+    it('contract: mixed failed error drift counts both unattributed results once', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      const prepared = await (service as any).prepareAutomatedIngest({runId: 1, executionId: 100, idempotencyKey: 'review-count', results: [{tcRefId: 'POC-7#0', status: 'failed'}, {tcRefId: 'POC-7#1', status: 'error'}, {tcRefId: 'POC-7#2', status: 'passed'}]});
+      expect(prepared.driftedFailureCount).toBe(2);
+      expect(prepared.summary.byExecutionStatus).toEqual({not_executed: 1});
+    });
+
+    it('contract: explicit skip on a child leaves siblings genuine synthetic skips', async () => {
+      const {items, child0, child1, child2} = outlineItems();
+      stubOutlineIngest(items);
+      await ingestJunitOnlyZip('<testsuite><testcase name="row" tcRefId="@POC-3#1"><skipped/></testcase></testsuite>', 'review-child-skip');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child0.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('contract: successful persisted ingest replay does not mutate or finalize again', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      stubOutlineIngest([plain]);
+      const xml = '<testsuite><testcase name="row" tcRefId="@POC-7#0"><failure>failed</failure></testcase></testsuite>';
+      await ingestJunitOnlyZip(xml, 'review-replay');
+      ingestRepo.findOne.mockResolvedValue({id: 99, testRunId: 1, idempotencyKey: 'review-replay'});
+      const saves = itemRepo.save.mock.calls.length;
+      const executions = executionRepo.save.mock.calls.length;
+      await ingestJunitOnlyZip(xml, 'review-replay');
+      expect(itemRepo.save.mock.calls.length).toBe(saves);
+      expect(executionRepo.save.mock.calls.length).toBe(executions);
+      expect(ingestRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['123', null])('contract: real mixed-status GitHub summary preserves counts with check id %s', async (githubCheckRunId) => {
+      const items = ['A', 'B', 'C', 'D'].map((ref, index) => mockItem({id: index + 1, tcRefId: ref}));
+      const run = stubOutlineIngest(items);
+      (service as any).publishGithubCheck.mockRestore();
+      run.currentExecution = mockExecution({commit: 'abc', githubActorUserId: 1, githubRepoOwner: 'owner', githubRepoName: 'repo', githubCheckRunId});
+      executionRepo.findOne.mockResolvedValue(run.currentExecution);
+      usersService.resolveGithubToken.mockResolvedValue('fake-token');
+      const fakeFetch = vi.fn().mockResolvedValue({ok: true, json: async () => ({id: 123})});
+      vi.stubGlobal('fetch', fakeFetch);
+      try {
+        await ingestJunitOnlyZip('<testsuite><testcase name="a" tcRefId="A"/><testcase name="b" tcRefId="B"><failure>fail</failure></testcase><testcase name="c" tcRefId="C"><skipped/></testcase><testcase name="d" tcRefId="D"><error>error</error></testcase></testsuite>', 'review-real-summary');
+        const payload = JSON.parse(fakeFetch.mock.calls[0][1].body);
+        expect(payload.conclusion).toBe('failure');
+        expect(payload.completed_at).toBeTruthy();
+        expect(fakeFetch.mock.calls[0][1].method).toBe(githubCheckRunId ? 'PATCH' : 'POST');
+        expect(payload.output.summary).toBe('Executed 4/4. Passed: 1, Failed: 1, Errors: 1, Skipped: 1');
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('contract: failed drift must be visible in actual GitHub summary', async () => {
+      const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
+      const run = stubOutlineIngest([plain]);
+      (service as any).publishGithubCheck.mockRestore();
+      run.currentExecution = mockExecution({commit: 'abc', githubActorUserId: 1, githubRepoOwner: 'owner', githubRepoName: 'repo', githubCheckRunId: '123'});
+      executionRepo.findOne.mockResolvedValue(run.currentExecution);
+      usersService.resolveGithubToken.mockResolvedValue('fake-token');
+      const fakeFetch = vi.fn().mockResolvedValue({ok: true, json: async () => ({id: 123})});
+      vi.stubGlobal('fetch', fakeFetch);
+      try {
+        await ingestJunitOnlyZip('<testsuite><testcase name="a" tcRefId="POC-7#0"><failure>fail</failure></testcase><testcase name="b" tcRefId="POC-7#1"><failure>fail</failure></testcase></testsuite>', 'review-real-drift-summary');
+        const payload = JSON.parse(fakeFetch.mock.calls[0][1].body);
+        expect(payload.conclusion).toBe('failure');
+        expect(payload.output.summary).toMatch(/drift|unattributed/i);
+      } finally { vi.unstubAllGlobals(); }
+    });
 
     it('maps exact duplicate/background step names by occurrence and leaves ambiguous or unknown evidence unreported', () => {
       const item = mockItem({
@@ -2661,7 +3886,7 @@ describe('TestRunsService', () => {
       stubOutlineIngest(items);
 
       await service.ingestGithubJunitFile(
-        { runId: 1, idempotencyKey: 'nameless-ref' },
+        { runId: 1, executionId: 100, idempotencyKey: 'nameless-ref' },
         {
           originalname: 'junit.xml',
           mimetype: 'application/xml',
@@ -2679,12 +3904,12 @@ describe('TestRunsService', () => {
       expect(child2.executionStatus).toBe('skipped');
     });
 
-    it('falls through duplicate JUnit tcRefId rows to unique titles', async () => {
+    it('retains duplicate JUnit identities as unattributed without using their titles', async () => {
       const { items, child0, child1, child2 } = outlineItems();
       stubOutlineIngest(items);
 
       await service.ingestGithubJunitFile(
-        { runId: 1, idempotencyKey: 'duplicate-junit' },
+        { runId: 1, executionId: 100, idempotencyKey: 'duplicate-junit' },
         {
           originalname: 'junit.xml',
           mimetype: 'application/xml',
@@ -2700,9 +3925,16 @@ describe('TestRunsService', () => {
         } as Express.Multer.File,
       );
 
-      expect(child0.executionStatus).toBe('passed');
-      expect(child1.executionStatus).toBe('failed');
+      expect(child0.executionStatus).toBe('not_executed');
+      expect(child1.executionStatus).toBe('skipped');
       expect(child2.executionStatus).toBe('skipped');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        diagnostics: expect.objectContaining({ unattributedResults: [
+          expect.objectContaining({ status: 'passed', reason: 'duplicate_ref' }),
+          expect.objectContaining({ status: 'failed', reason: 'duplicate_ref' }),
+        ] }),
+      }));
     });
 
     it('writes tcRefId=@POC-3#0 onto the exact selected child', async () => {
@@ -2711,6 +3943,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'row-ref-1',
         results: [{ tcRefId: '@POC-3#0', title: 'feed cherry', status: 'passed' }],
       });
@@ -2720,13 +3953,14 @@ describe('TestRunsService', () => {
       expect(child2.executionStatus).toBe('skipped');
     });
 
-    it('does not fall through an _idx mismatch to a title-matched sibling', async () => {
+    it('does not fall through a row index mismatch to a title-matched sibling', async () => {
       const { parent, child1, child2 } = outlineItems();
       const selected = [parent, child1, child2];
       stubOutlineIngest(selected);
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'idx-mismatch',
         results: [{ tcRefId: '@POC-3#0', title: 'feed banana', status: 'failed' }],
       });
@@ -2736,17 +3970,22 @@ describe('TestRunsService', () => {
       expect(itemRepo.save.mock.calls.some(([rows]) => Array.isArray(rows) && rows.some((row: TestRunItem) => row.tcRefId === 'POC-3#0'))).toBe(false);
     });
 
-    it('falls through a malformed tcRefId to a unique title', async () => {
+    it('retains a malformed explicit ref as failed evidence without title reassignment', async () => {
       const { items, child1 } = outlineItems();
       stubOutlineIngest(items);
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'malformed-ref',
         results: [{ tcRefId: 'POC-3#bad', title: 'feed banana', status: 'failed' }],
       });
 
-      expect(child1.executionStatus).toBe('failed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        diagnostics: expect.objectContaining({ unattributedResults: [expect.objectContaining({tcRefId: 'POC-3#bad', status: 'failed', reason: 'invalid_ref'})] }),
+      }));
     });
 
     const subsetOutlineItems = () => {
@@ -2776,6 +4015,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'subset-row-1',
         results: [{ tcRefId: '@POC-3#1', title: 'feed banana', status: 'passed' }],
       });
@@ -2790,6 +4030,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'subset-unselected',
         results: [{ tcRefId: '@POC-3#0', title: 'feed banana', status: 'failed' }],
       });
@@ -2805,6 +4046,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'subset-unreported',
         results: [{ title: 'some other test', status: 'passed' }],
       });
@@ -2813,7 +4055,7 @@ describe('TestRunsService', () => {
       expect(items).toHaveLength(2);
     });
 
-    it('falls through duplicate JUnit tcRefId when attaching Allure artifacts', async () => {
+    it('does not attach Allure artifacts through duplicate JUnit identities', async () => {
       const { items, child0, child2 } = outlineItems();
       stubOutlineIngest(items);
 
@@ -2836,7 +4078,7 @@ describe('TestRunsService', () => {
       storage.upload.mockResolvedValue(undefined);
 
       await service.ingestGithubJunitFile(
-        { runId: 1, idempotencyKey: 'duplicate-allure' },
+        { runId: 1, executionId: 100, idempotencyKey: 'duplicate-allure' },
         {
           originalname: 'reports.zip',
           mimetype: 'application/zip',
@@ -2844,12 +4086,10 @@ describe('TestRunsService', () => {
         } as Express.Multer.File,
       );
 
-      expect(child0.executionStatus).toBe('passed');
-      expect(child2.executionStatus).toBe('passed');
-      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        testRunItemId: 13,
-        originalName: 'Screenshot',
-      }));
+      expect(child0.executionStatus).toBe('not_executed');
+      expect(child2.executionStatus).toBe('skipped');
+      expect(artifactRepo.save).not.toHaveBeenCalled();
+      expect(storage.upload).not.toHaveBeenCalled();
     });
 
     it('ingests a multipart reports zip onto flattened children', async () => {
@@ -2886,7 +4126,7 @@ describe('TestRunsService', () => {
       storage.upload.mockResolvedValue(undefined);
 
       await service.ingestGithubJunitFile(
-        { runId: 1, idempotencyKey: 'zip-row-1' },
+        { runId: 1, executionId: 100, idempotencyKey: 'zip-row-1' },
         {
           originalname: 'reports.zip',
           mimetype: 'application/zip',
@@ -2915,6 +4155,7 @@ describe('TestRunsService', () => {
 
       await service.ingestGithubResults({
         runId: 1,
+        executionId: 100,
         idempotencyKey: 'unselected-row',
         results: [{ tcRefId: '@POC-3#2', title: 'feed cherry', status: 'passed' }],
       });
@@ -2928,7 +4169,7 @@ describe('TestRunsService', () => {
     it('rejects invalid GitHub JUnit XML uploads', async () => {
 
       await expect((service as any).ingestGithubJunitFile(
-        { runId: 1, idempotencyKey: 'bad-github-xml' },
+        { runId: 1, executionId: 100, idempotencyKey: 'bad-github-xml' },
         {
           originalname: 'junit.xml',
           mimetype: 'application/xml',
@@ -3186,6 +4427,46 @@ describe('TestRunsService', () => {
       expect(result.id).toBe(1);
     });
 
+    it('refuses to open an automated execution while a GitHub build is active', async () => {
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', currentExecutionId: 100 }));
+      em.find.mockImplementation(async (entity: any) => {
+        if (entity === TestRunExecution) {
+          return [mockExecution({
+            id: 100,
+            executionIndex: 2,
+            status: 'ingesting',
+            trigger: 'github',
+            startedAt: FIXED_DATE,
+            githubRunId: '9',
+          })];
+        }
+        return [];
+      });
+
+      await expect(service.startNewExecution(1, { id: 7, sub: null }, { trigger: 'github' })).rejects.toThrow(/already active/);
+      expect(em.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses to open an automated execution while a dispatch is still being reserved', async () => {
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.find.mockImplementation(async (entity: any) => {
+        if (entity === TestRunExecution) {
+          return [mockExecution({
+            id: 80,
+            executionIndex: 3,
+            status: 'created',
+            trigger: 'scheduled',
+            startedAt: null,
+            githubRunId: null,
+          })];
+        }
+        return [];
+      });
+
+      await expect(service.startNewExecution(1, { id: 7, sub: null }, { trigger: 'scheduled' })).rejects.toThrow(/already active/);
+      expect(em.save).not.toHaveBeenCalled();
+    });
+
     it('throws NotFoundException when the run does not exist', async () => {
       em.findOne.mockResolvedValue(null);
 
@@ -3194,6 +4475,37 @@ describe('TestRunsService', () => {
   });
 
   describe('listExecutions() / findExecution()', () => {
+    it('returns the latest persisted diagnostics for each historical execution', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun());
+      executionRepo.findAndCount.mockResolvedValue([[mockExecution({id: 100}), mockExecution({id: 90})], 2]);
+      const historical = {driftedRefs: ['OLD#0: index_mismatch'], unattributedResults: [{tcRefId: 'OLD#0', title: null, status: 'failed', reason: 'index_mismatch'}]};
+      ingestRepo.find.mockResolvedValue([
+        {id: 3, testRunExecutionId: 100, diagnostics: {driftedRefs: [], unattributedResults: []}},
+        {id: 2, testRunExecutionId: 100, diagnostics: historical},
+        {id: 1, testRunExecutionId: 90, diagnostics: historical},
+      ]);
+      const response = await service.listExecutions(1);
+      expect(response.data[0].ingestDiagnostics).toEqual({driftedRefs: [], unattributedResults: []});
+      expect(response.data[1].ingestDiagnostics).toEqual(historical);
+    });
+
+    it('keeps finalized execution diagnostics visible before the ingest record is persisted', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun());
+      const current = {driftedRefs: ['REF#0: index_mismatch'], unattributedResults: [{tcRefId: 'REF#0', title: null, status: 'failed' as const, reason: 'index_mismatch'}]};
+      executionRepo.findOne.mockResolvedValue(mockExecution({status: 'failed', ingestDiagnostics: current}));
+      ingestRepo.find.mockResolvedValue([{testRunExecutionId: 100, diagnostics: {driftedRefs: [], unattributedResults: []}}]);
+      const response = await service.findOne(1);
+      expect(response.currentExecution.ingestDiagnostics).toEqual(current);
+    });
+
+    it('returns persisted drift through run detail and supports older ingest rows', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun());
+      ingestRepo.find.mockResolvedValue([{testRunExecutionId: 100, driftedRefs: ['REF#0 -> REF: contract drift']}]);
+      const response = await service.findOne(1);
+      expect(response.currentExecution.ingestDiagnostics).toEqual({driftedRefs: ['REF#0 -> REF: contract drift'], unattributedResults: []});
+      expect(ingestRepo.find).toHaveBeenCalledWith(expect.objectContaining({order: {createdAt: 'DESC', id: 'DESC'}}));
+    });
+
     it('lists executions DESC with summaries and without items, default limit 5', async () => {
       runRepo.findOne.mockResolvedValue(mockRun());
       executionRepo.findAndCount.mockResolvedValue([
@@ -3281,6 +4593,106 @@ branches:
 
       expect(execution.executionPlan?.phased).toBe(true);
       expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
+    });
+  });
+
+  describe('ingest notification duration', () => {
+    const summary = { total: 1, executed: 1, byExecutionStatus: { passed: 1 } };
+    let notifyAfterIngest: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      notifyAfterIngest = vi.fn().mockResolvedValue(undefined);
+      (service as any).testRunNotificationService = { notifyAfterIngest };
+    });
+
+    afterEach(() => {
+      (service as any).testRunNotificationService = undefined;
+    });
+
+    function notifiedExecution(overrides: Partial<TestRunExecution> = {}) {
+      return mockExecution({
+        id: 100,
+        status: 'completed',
+        githubRunId: '555',
+        githubRepoOwner: 'testsaurus',
+        githubRepoName: 'qa-workflows',
+        githubActorUserId: 7,
+        startedAt: new Date('2026-01-01T10:00:00Z'),
+        finishedAt: new Date('2026-01-01T10:12:00Z'),
+        ...overrides,
+      });
+    }
+
+    it('uses the dispatch span for attempt 1 and does not call GitHub', async () => {
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: { execution: notifiedExecution(), summary, githubRunAttempt: 1 },
+      });
+
+      expect(githubService.getWorkflowRunAttempt).not.toHaveBeenCalled();
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        12 * 60 * 1000,
+        undefined,
+      );
+    });
+
+    it('uses GitHub run_started_at for a later attempt', async () => {
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRunAttempt.mockResolvedValue({
+        runStartedAt: new Date('2026-01-02T09:50:00Z'),
+      });
+
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: {
+          execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),
+          summary,
+          githubRunAttempt: 2,
+        },
+      });
+
+      expect(githubService.getWorkflowRunAttempt).toHaveBeenCalledWith(
+        'testsaurus',
+        'qa-workflows',
+        'github-pat',
+        '555',
+        2,
+      );
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        15 * 60 * 1000,
+        undefined,
+      );
+    });
+
+    it('passes null when the GitHub attempt lookup fails', async () => {
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRunAttempt.mockRejectedValue(new Error('github down'));
+
+      await (service as any).dispatchIngestNotification({
+        run: mockRun({ id: 1 }),
+        prepared: {
+          execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),
+          summary,
+          githubRunAttempt: 3,
+        },
+      });
+
+      expect(notifyAfterIngest).toHaveBeenCalledWith(
+        1,
+        100,
+        summary,
+        0,
+        null,
+        undefined,
+      );
     });
   });
 

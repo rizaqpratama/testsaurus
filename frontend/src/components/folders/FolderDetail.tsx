@@ -5,12 +5,15 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
-import type { Folder, TestCase } from '@/types';
+import type { Folder, Tag, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { tagsApi } from '@/lib/api/tags';
+import { ApiError } from '@/lib/api/client';
 import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { EntityActors } from '@/lib/api/audit-logs';
 import { parseFeatureFile } from '@/lib/gherkin';
+import { resolveImportTag } from '@/lib/import-tags';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -355,14 +358,32 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
         backgroundUpdated = true;
       }
 
+      const tagCache: Tag[] = (await tagsApi.listByProject(projectId)).data;
+      const featureTags = await Promise.all(
+        parsed.featureTags.map((name) => resolveImportTag(name, projectId, tagCache)),
+      );
+      const featureTagIds = featureTags.map((tag) => tag.id);
+
       for (const s of parsed.scenarios) {
-        await testCasesApi.create(folder.id, { title: s.title, content: s.content, status: 'active' });
+        const scenarioTags = await Promise.all(
+          s.tags.map((name) => resolveImportTag(name, projectId, tagCache)),
+        );
+        const tagIds = [...new Set([...featureTagIds, ...scenarioTags.map((tag) => tag.id)])];
+        await testCasesApi.create(folder.id, {
+          title: s.title,
+          content: s.content,
+          status: 'active',
+          tagIds,
+        });
       }
 
       setImportResult({ created: parsed.scenarios.length, backgroundUpdated });
       setImportDialogOpen(true);
-    } catch {
-      setImportError('Import failed. Make sure the file is a valid .feature file.');
+    } catch (error) {
+      const message = error instanceof ApiError
+        ? error.message
+        : 'Import failed. Make sure the file is a valid .feature file.';
+      setImportError(message);
     } finally {
       setImporting(false);
     }

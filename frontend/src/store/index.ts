@@ -27,6 +27,8 @@ interface SplitViewState {
   open: boolean;
   testCaseId: number | null;
   width: number;
+  projectId: number | null;
+  refreshVersion: number;
 }
 
 interface AppState {
@@ -89,7 +91,8 @@ interface AppState {
   closeTabsByType: (type: AppTab['type']) => void;
   closeAllTestCaseTabs: () => void;
   setActiveTab: (id: string) => void;
-  openSplitView: (testCaseId: number) => void;
+  openSplitView: (testCaseId: number, projectId?: number) => void;
+  refreshSplitView: (testCaseIds: number[]) => void;
   closeSplitView: () => void;
   setSplitViewWidth: (width: number) => void;
 }
@@ -120,7 +123,7 @@ export const useAppStore = create<AppState>()(
       expandedFolderIds: {},
       tabs: [],
       activeTabId: null,
-      splitView: { open: false, testCaseId: null, width: 480 },
+      splitView: { open: false, testCaseId: null, width: 480, projectId: null, refreshVersion: 0 },
 
       setActiveProject: (id) => set({ activeProjectId: id, activeFolderId: null, currentProjectScopes: [] }),
       setActiveFolder: (id) => set({ activeFolderId: id }),
@@ -207,10 +210,14 @@ export const useAppStore = create<AppState>()(
         }),
       setActiveTab: (id) => set({ activeTabId: id }),
 
-      openSplitView: (testCaseId) =>
-        set((s) => ({ splitView: { ...s.splitView, open: true, testCaseId } })),
+      openSplitView: (testCaseId, projectId) =>
+        set((s) => ({ splitView: { ...s.splitView, open: true, testCaseId, projectId: projectId ?? null } })),
+      refreshSplitView: (testCaseIds) =>
+        set((s) => s.splitView.open && s.splitView.testCaseId !== null && testCaseIds.includes(s.splitView.testCaseId)
+          ? { splitView: { ...s.splitView, refreshVersion: s.splitView.refreshVersion + 1 } }
+          : s),
       closeSplitView: () =>
-        set((s) => ({ splitView: { ...s.splitView, open: false, testCaseId: null } })),
+        set((s) => ({ splitView: { ...s.splitView, open: false, testCaseId: null, projectId: null } })),
       setSplitViewWidth: (width) =>
         set((s) => ({ splitView: { ...s.splitView, width } })),
     }),

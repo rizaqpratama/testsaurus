@@ -410,4 +410,33 @@ describe('GithubService', () => {
       expect(result.map((profile) => profile.name)).toEqual(['default', 'alpha', 'zebra']);
     });
   });
+
+  describe('getWorkflowRunAttempt()', () => {
+    it('reads run_started_at for the requested attempt', async () => {
+      const fetchMock = mockFetchSequence({
+        ok: true,
+        json: async () => ({ run_started_at: '2026-01-02T09:50:00Z', run_attempt: 2 }),
+      });
+
+      const result = await service.getWorkflowRunAttempt('testsaurus', 'qa-workflows', 'ghp_test', '555', 2);
+
+      expect(result.runStartedAt?.toISOString()).toBe('2026-01-02T09:50:00.000Z');
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.github.com/repos/testsaurus/qa-workflows/actions/runs/555/attempts/2',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }),
+        }),
+      );
+    });
+
+    it('returns null when the attempt has no start time', async () => {
+      mockFetchSequence({
+        ok: true,
+        json: async () => ({ run_attempt: 2 }),
+      });
+
+      await expect(service.getWorkflowRunAttempt('testsaurus', 'qa-workflows', 'ghp_test', '555', 2))
+        .resolves.toEqual({ runStartedAt: null });
+    });
+  });
 });

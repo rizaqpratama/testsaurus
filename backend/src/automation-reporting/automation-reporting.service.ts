@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import type { AutomationFailureRate } from '@testsaurus/shared';
 import { AuditLogService, type AuditActor } from '../audit-log/audit-log.service';
+import { Project } from '../projects/project.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
@@ -41,34 +42,61 @@ export class AutomationReportingService {
     if (new Set(testRunIds).size !== testRunIds.length) {
       throw new BadRequestException('testRunIds must not contain duplicates');
     }
-    if (testRunIds.length > 50) throw new BadRequestException('At most 50 test runs can be selected');
+    if (testRunIds.length > 50) throw new BadRequestException('At most 50 test runs can be measured');
 
+    return this.mutateSelections(projectId, () => testRunIds, actor);
+  }
+
+  async updateSelections(projectId: number, addTestRunIds: number[], removeTestRunIds: number[], actor: AuditActor) {
+    if (addTestRunIds.some((id) => removeTestRunIds.includes(id))) {
+      throw new BadRequestException('A test run cannot be both added and removed');
+    }
+    return this.mutateSelections(projectId, (before) => [
+      ...before.filter((id) => !removeTestRunIds.includes(id)),
+      ...addTestRunIds.filter((id) => !before.includes(id)),
+    ], actor, [...addTestRunIds, ...removeTestRunIds]);
+  }
+
+  private async mutateSelections(
+    projectId: number,
+    select: (before: number[]) => number[],
+    actor: AuditActor,
+    touchedIds: number[] = [],
+  ) {
     const selected = await this.dataSource.transaction(async (manager) => {
-      const runs = testRunIds.length ? await manager.getRepository(TestRun).find({ where: { id: In(testRunIds) } }) : [];
-      if (runs.length !== testRunIds.length || runs.some((run) => run.projectId !== projectId || run.executionMode !== 'automated')) {
-        throw new BadRequestException('Every selected test run must be an automated test run in this project');
-      }
+      // Serialize every selection write for a project, including the first write
+      // (when there is no settings row yet), and the legacy replacement API.
+      const project = await manager.getRepository(Project).findOne({
+        select: { id: true }, where: { id: projectId }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!project) throw new NotFoundException('Project not found');
       const repo = manager.getRepository(ProjectDashboardAutomationTestRun);
-      const before = await repo.find({ where: { projectId } });
-      await repo.delete({ projectId });
-      if (testRunIds.length) await repo.save(testRunIds.map((testRunId) => repo.create({ projectId, testRunId })));
-      // Selection rows are a separate table, so saving only { projectId } here
-      // can be a TypeORM no-op for an existing settings row. Explicitly writing
-      // the timestamp makes the previous snapshot stale until the daily job
-      // has calculated against this replacement selection.
+      const before = (await repo.find({ where: { projectId } })).map((row) => row.testRunId).sort((a, b) => a - b);
+      const after = select(before).sort((a, b) => a - b);
+      if (after.length > 50) throw new BadRequestException('At most 50 test runs can be measured');
+      const validateIds = [...new Set([...after, ...touchedIds])];
+      const runs = validateIds.length ? await manager.getRepository(TestRun).find({ where: { id: In(validateIds) } }) : [];
+      if (runs.length !== validateIds.length || runs.some((run) => run.projectId !== projectId || run.executionMode !== 'automated')) {
+        throw new BadRequestException('Every measured test run must be an automated test run in this project');
+      }
+      if (before.length === after.length && before.every((id, index) => id === after[index])) return null;
+      const removed = before.filter((id) => !after.includes(id));
+      const added = after.filter((id) => !before.includes(id));
+      if (removed.length) await repo.delete({ projectId, testRunId: In(removed) });
+      if (added.length) await repo.save(added.map((testRunId) => repo.create({ projectId, testRunId })));
       await manager.getRepository(ProjectAutomationReportingSettings).upsert(
         { projectId, updatedAt: new Date() },
         ['projectId'],
       );
-      return { before: before.map((row) => row.testRunId).sort((a, b) => a - b), after: [...testRunIds].sort((a, b) => a - b) };
+      return { before, after };
     });
-    await this.auditLog.log('ProjectAutomationReporting' as any, projectId, projectId, 'updated', actor, { selectedTestRunIds: { old: selected.before, new: selected.after } });
+    if (selected) await this.auditLog.log('ProjectAutomationReporting' as any, projectId, projectId, 'updated', actor, { selectedTestRunIds: { old: selected.before, new: selected.after } });
     return this.selections(projectId);
   }
 
   async quality(projectId: number): Promise<AutomationFailureRate> {
     const selections = await this.selectionRepo.find({ where: { projectId }, order: { createdAt: 'DESC' } });
-    if (!selections.length) return this.empty('not_configured', 0, 'Select automated test runs in Automation Reporting settings.');
+    if (!selections.length) return this.empty('not_configured', 0, 'Select automated test runs in Test Runs Measurement settings.');
     const latest = await this.snapshotRepo.findOne({ where: { projectId }, order: { calculatedAt: 'DESC', id: 'DESC' } });
     if (!latest) return this.empty('awaiting_refresh', selections.length, 'The first report will be calculated during the next daily refresh.');
     const settings = await this.settingsRepo.findOne({ where: { projectId } });
@@ -101,10 +129,14 @@ export class AutomationReportingService {
     const runs = await this.runRepo.createQueryBuilder('run')
       .innerJoin(ProjectDashboardAutomationTestRun, 'selection', 'selection.testRunId = run.id AND selection.projectId = :projectId', { projectId })
       .where('run.executionMode = :mode', { mode: 'automated' }).getMany();
+    const excluded = new Set<number>((await this.dataSource.query(
+      `SELECT "executionId" FROM (SELECT DISTINCT ON ("executionId") "executionId", excluded
+       FROM automation_build_exclusions WHERE "projectId" = $1 ORDER BY "executionId", id DESC) latest WHERE excluded`, [projectId],
+    )).map((row: { executionId: number }) => row.executionId));
     const sources: Array<{ run: TestRun; candidate: Candidate }> = [];
     for (const run of runs) {
       const candidates = await this.candidatesForRun(run.id);
-      for (const candidate of this.removeOutliers(candidates).slice(0, MAX_CLEAN_RESULTS_PER_RUN)) sources.push({ run, candidate });
+      for (const candidate of this.removeOutliers(candidates.filter((candidate) => !excluded.has(candidate.execution.id))).slice(0, MAX_CLEAN_RESULTS_PER_RUN)) sources.push({ run, candidate });
     }
     const executedCount = sources.reduce((sum, source) => sum + source.candidate.executedCount, 0);
     const failedCount = sources.reduce((sum, source) => sum + source.candidate.failedCount, 0);
@@ -123,7 +155,8 @@ export class AutomationReportingService {
   }
 
   private async candidatesForRun(testRunId: number): Promise<Candidate[]> {
-    const executions = await this.executionRepo.find({ where: { testRunId, status: 'completed' }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
+    // Overall outcome does not determine whether recorded item results qualify.
+    const executions = await this.executionRepo.find({ where: { testRunId }, order: { finishedAt: 'DESC', executionIndex: 'DESC' } });
     const cutoff = Date.now() - LOOKBACK_MS;
     const candidates: Candidate[] = [];
     for (const execution of executions) {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Circle, CheckCircle2, XCircle, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ACTIVE_GITHUB_BUILD_STATUSES } from '@testsaurus/shared';
 import type { TestRunExecution, TestRunExecutionSummary } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 
@@ -13,15 +14,16 @@ const TRIGGER_LABELS: Record<string, string> = {
 };
 
 // Statuses where the build itself is still moving, regardless of item counts.
-const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'in_progress']);
+const IN_FLIGHT_STATUSES = new Set<string>(['in_progress', ...ACTIVE_GITHUB_BUILD_STATUSES]);
 
-type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run';
+type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run' | 'drift';
 
 const OUTCOME_CONFIG: Record<Outcome, {
   Icon: React.ComponentType<{ className?: string }>;
   className: string;
   label: string;
 }> = {
+  drift:        { Icon: AlertTriangle, className: 'text-[var(--destructive)]', label: 'Report results need reconciliation' },
   passed:        { Icon: CheckCircle2,   className: 'text-[#1f8a65]',                  label: 'All scenarios passed' },
   partial_failed:{ Icon: AlertTriangle,  className: 'text-[#c08532]',                  label: 'Some scenarios failed' },
   failed:        { Icon: XCircle,        className: 'text-[#cf2d56]',                  label: 'All scenarios failed' },
@@ -41,6 +43,7 @@ function tally(summary?: TestRunExecutionSummary) {
 }
 
 function outcomeOf(execution: TestRunExecution): Outcome {
+  if (execution.status === 'failed' && execution.ingestDiagnostics?.unattributedResults.length) return 'drift';
   const { failed, executed, total } = tally(execution.summary);
   if (total === 0 || executed === 0) {
     return IN_FLIGHT_STATUSES.has(execution.status) ? 'in_progress' : 'not_run';
@@ -154,7 +157,7 @@ export default function ExecutionHistoryPanel({
                   <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />
                   <span>#{execution.executionIndex}</span>
                   {isCurrent && (
-                    <span className="text-[10px] font-medium uppercase tracking-wide rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)]">
+                    <span className="text-[10px] font-medium uppercase tracking-wide rounded-full border border-[var(--border-medium)] bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)]">
                       current
                     </span>
                   )}

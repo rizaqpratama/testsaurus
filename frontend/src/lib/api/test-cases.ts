@@ -12,9 +12,25 @@ export interface SimilarTestCase {
   similarity: number;
 }
 
+export interface RefIdSyncResult {
+  projectId: number;
+  refIdPrefix: string;
+  total: number;
+  updated: number;
+  alreadySynced: number;
+  conflicts: { id: number; refId: string | null; target: string; reason: string }[];
+}
+
 export interface MetadataKeySuggestion {
   key: string;
   values: string[];
+}
+
+export interface TestCaseGherkinIssue {
+  testCaseId: number;
+  refId: string | null;
+  title: string;
+  reason: string;
 }
 
 export interface TestCaseQuery {
@@ -77,12 +93,24 @@ export async function listAllByProject(
 }
 
 export const testCasesApi = {
+  syncRefIds: (projectId: number) =>
+    api.post<ApiResponse<RefIdSyncResult>>(`/projects/${projectId}/test-cases/sync-ref-ids`, {}),
   search: (query: TestCaseQuery) =>
     api.get<PaginatedResponse<TestCase>>(`/test-cases${buildQueryString(query as Record<string, unknown>)}`),
 
   listByProject: (projectId: number, query?: TestCaseQuery) =>
     api.get<PaginatedResponse<TestCase>>(
       `/projects/${projectId}/test-cases${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+    ),
+
+  listGherkinIssues: (
+    projectId: number,
+    query?: TestCaseQuery & { page?: number; limit?: number; testCaseId?: number },
+    signal?: AbortSignal,
+  ) =>
+    api.get<PaginatedResponse<TestCaseGherkinIssue>>(
+      `/projects/${projectId}/test-cases/gherkin-issues${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+      { signal },
     ),
 
   listByFolder: (folderId: number, query?: TestCaseQuery) => {

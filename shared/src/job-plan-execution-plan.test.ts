@@ -68,7 +68,7 @@ describe('caseMatchesRoutingGroups', () => {
 });
 
 describe('buildExecutionPlanSummary', () => {
-  it('orders phases P0 before P2 regardless of branch job list order', () => {
+  it('preserves saved phase order for managed plans', () => {
     const summary = buildExecutionPlanSummary({
       document: baseDocument(),
       planKey: 'TESTSAURUS-PLAN-POC',
@@ -78,9 +78,9 @@ describe('buildExecutionPlanSummary', () => {
 
     expect(summary).not.toBeNull();
     expect(summary!.phased).toBe(true);
-    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
-    expect(summary!.phases[0].jobs[0].routingGroupLabels).toEqual(['smoke']);
-    expect(summary!.phases[1].jobs[0].routingGroupLabels).toEqual(['follow-up']);
+    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P2', 'P0']);
+    expect(summary!.phases[0].jobs[0].routingGroupLabels).toEqual(['follow-up']);
+    expect(summary!.phases[1].jobs[0].routingGroupLabels).toEqual(['smoke']);
   });
 
   it('falls back to master branch jobs for an unknown ref', () => {
@@ -105,6 +105,7 @@ describe('buildExecutionPlanSummary', () => {
     });
 
     expect(summary!.phased).toBe(false);
+    expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
   });
 
   it('returns null when branch cannot be resolved', () => {
@@ -139,8 +140,8 @@ describe('buildExecutionPlanSummary', () => {
       },
     });
 
-    expect(summary!.phases[0].jobs[0].compiledCaseCount).toBe(1);
-    expect(summary!.phases[1].jobs[0].compiledCaseCount).toBe(2);
+    expect(summary!.phases[0].jobs[0].compiledCaseCount).toBe(2);
+    expect(summary!.phases[1].jobs[0].compiledCaseCount).toBe(1);
   });
 });
 
@@ -247,7 +248,7 @@ describe('planRoutesForCase', () => {
 });
 
 describe('compileJobPlanRefsForJob', () => {
-  it('keeps partial outline refs and collapses a full outline', () => {
+  it('keeps outline row ids when every row is selected', () => {
     const executables = [
       { testCaseId: 10, tcRefId: 'POC-1', tagIds: [1] },
       { testCaseId: 20, tcRefId: 'POC-3#0', tagIds: [2] },
@@ -260,7 +261,10 @@ describe('compileJobPlanRefsForJob', () => {
     expect(compileJobPlanRefsForJob([[2]], [
       { testCaseId: 20, tcRefId: 'POC-3#0', tagIds: [2] },
       { testCaseId: 20, tcRefId: 'POC-3#1', tagIds: [2] },
-    ], outlineSources)).toBe('POC-3');
+    ], outlineSources)).toBe('POC-3#0,POC-3#1');
+    expect(compileJobPlanRefsForJob([[2]], [
+      { testCaseId: 21, tcRefId: 'LM-321#0', tagIds: [2] },
+    ], [{ testCaseId: 21, rowCount: 1 }])).toBe('LM-321#0');
   });
 
   it('requires all tags in an AND group before compiling refs', () => {

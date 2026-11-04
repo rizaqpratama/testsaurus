@@ -13,6 +13,9 @@ export class TestRunArtifact {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ type: 'int', nullable: true })
+  testRunIngestId: number | null;
+
   @Column()
   testRunItemId: number;
 

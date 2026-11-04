@@ -25,6 +25,7 @@ import {
 import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 import ExecutionPlanPanel from '@/components/test-runs/ExecutionPlanPanel';
 import ExecutionLayoutEditor from '@/components/test-runs/ExecutionLayoutEditor';
+import TestRunGherkinErrorMessage from '@/components/test-runs/TestRunGherkinErrorMessage';
 import { compileScenarioOutline } from '@/lib/gherkin';
 
 interface Props {
@@ -767,9 +768,7 @@ export default function TestRunForm({
         </div>
       )}
 
-      {error && (
-        <p className="text-sm text-[var(--destructive)]">{error}</p>
-      )}
+      {error && <TestRunGherkinErrorMessage projectId={projectId} message={error} />}
 
       {currentBlockedReason && (
         <p

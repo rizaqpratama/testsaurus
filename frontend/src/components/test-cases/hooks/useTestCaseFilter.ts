@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { TestCaseSort } from '@/lib/api/test-cases';
 import type { TestCase } from '@/types';
+import type { TestCaseFilterValue } from '@testsaurus/shared';
+export type { TestCaseFilterValue } from '@testsaurus/shared';
 
 /** Round-trips vs response size. 200 keeps a 1,000-case project to five requests. */
 export const FILTER_PAGE_SIZE = 200;
@@ -12,15 +14,6 @@ export const FILTER_PAGE_SIZE = 200;
  * reported rather than swallowed.
  */
 export const FILTER_MAX_PAGES = 20;
-
-export interface TestCaseFilterValue {
-  q: string;
-  status: string[];
-  priority: string[];
-  coverage: string[];
-  tags: string[];
-  metadata: { key: string; value: string }[];
-}
 
 export const EMPTY_FILTER: TestCaseFilterValue = {
   q: '',

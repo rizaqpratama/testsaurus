@@ -214,6 +214,45 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       await expect(reader.contributors(2, first.id)).rejects.toThrow(
         'unavailable',
       );
+      await expect(reader.runSummaries(2, first.id)).rejects.toThrow('unavailable');
+    });
+    it('aggregates complete run totals beyond the build page and filters pagination within the saved snapshot', async () => {
+      const snapshot = await db.getRepository(Snapshot).save({
+        projectId: 1, selectedRunCount: 3, contributingRunCount: 2,
+        executedCount: 101, failedCount: 2, errorCount: 0,
+        failureRate: '1.9802', calculatedAt: new Date('2026-10-05T00:10:00Z'),
+      });
+      await db.getRepository(Source).save([
+        ...Array.from({ length: 25 }, (_, i) => ({
+          snapshotId: snapshot.id, testRunId: 11, testRunName: 'Daily',
+          executionId: 1000 + i, executionIndex: i + 1,
+          finishedAt: new Date(Date.UTC(2026, 8, i + 1)),
+          executedCount: 4, failedCount: i === 0 ? 1 : 0, errorCount: 0,
+          failureRate: i === 0 ? '25.0000' : '0.0000',
+        })),
+        {
+          snapshotId: snapshot.id, testRunId: 22, testRunName: 'Weekly saved name',
+          executionId: 2000, executionIndex: 1, finishedAt: new Date('2026-10-01T00:00:00Z'),
+          executedCount: 1, failedCount: 1, errorCount: 0, failureRate: '100.0000',
+        },
+      ]);
+      const summary = await reader.runSummaries(1, snapshot.id);
+      expect(summary).toMatchObject({
+        buildCount: 26, snapshot: { failureRate: 1.9802 }, evidence: { complete: true },
+        runs: [
+          { testRunId: 11, buildCount: 25, failureRate: 1 },
+          { testRunId: 22, buildCount: 1, failureRate: 100 },
+        ],
+      });
+      const page = await reader.contributors(1, snapshot.id, 2, 20, 11);
+      expect(page.pagination).toEqual({ page: 2, limit: 20, total: 25, pages: 2 });
+      expect(page.rows.map((build) => build.executionIndex)).toEqual([5, 4, 3, 2, 1]);
+      expect(page.rows.every((build) => build.testRunId === 11)).toBe(true);
+      expect(page.evidence.complete).toBe(true);
+      expect(page.evidence.executedCount).toBe(101);
+      await expect(reader.contributors(1, snapshot.id, 1, 20, 99)).rejects.toThrow('no saved contributors');
+      await db.getRepository(Source).delete({ snapshotId: snapshot.id, executionId: 2000 });
+      expect((await reader.runSummaries(1, snapshot.id)).evidence.complete).toBe(false);
     });
   },
 );

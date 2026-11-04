@@ -1,3 +1,4 @@
+import type { TestRunMembership } from '@testsaurus/shared';
 import { api, buildQueryString } from './client';
 import type {
   TestRun,
@@ -30,6 +31,7 @@ export interface TestRunFilters {
   branch?: string;
   from?: string;
   to?: string;
+  membership?: TestRunMembership;
 }
 
 export const testRunsApi = {
@@ -87,9 +89,13 @@ export const testRunsApi = {
   // Always dispatches as a new execution of the run — no execution to target.
   dispatchGithub: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
-  // Re-dispatches the targeted execution in place (default: current).
+  // Retries only failures in the current execution via GitHub failed-jobs rerun.
   rerunGithub: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
+  stopGithub: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/stop`, {}),
+  syncGithub: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/sync`, {}),
 
   getGithubDispatchSchedule: (id: number) =>
     api.get<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`),

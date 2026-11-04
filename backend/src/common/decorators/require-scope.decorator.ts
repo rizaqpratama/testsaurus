@@ -6,6 +6,8 @@ export type EntityType = 'TestCase' | 'TestRun' | 'TestRunItem' | 'TestRunArtifa
 
 export interface ScopeMeta {
   scopes: Scope[];
+  /** Require every listed scope rather than the default any-of behavior. */
+  all?: boolean;
   entityType: EntityType | null;
   /**
    * When true, a route whose projectId cannot be resolved (e.g. an optional
@@ -19,6 +21,7 @@ export interface ScopeMeta {
 }
 
 export interface RequireScopeOptions {
+  all?: boolean;
   optional?: boolean;
   projectIdQueryParam?: string;
 }
@@ -34,6 +37,7 @@ export const RequireScope = (
     SetMetadata(REQUIRED_SCOPE_KEY, {
       scopes: Array.isArray(scopes) ? scopes : [scopes],
       entityType,
+      all: options.all ?? false,
       optional: options.optional ?? false,
       projectIdQueryParam: options.projectIdQueryParam,
     } satisfies ScopeMeta),

@@ -1,5 +1,7 @@
 'use client';
 
+import { Badge } from '@/components/ui/Badge';
+
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
   Circle,
@@ -10,7 +12,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -29,15 +31,17 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import IngestDiagnostics from './IngestDiagnostics';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
-import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
+import TestRunMeasurement from './TestRunMeasurement';
 import TestRunPageTabs from './TestRunPageTabs';
+import TestCaseRefTitle, { formatTestCaseRefTitle } from '@/components/test-cases/TestCaseRefTitle';
 import {
   AutomatedBuildStatus,
-  AutomatedResultsNotice,
   AutomatedRunActions,
+  executionHasAllureSource,
   ManualRunActions,
 } from './TestRunModeSections';
 import { getTestRunCapabilities, getTestRunIntegrationProvider } from './test-run-mode';
@@ -86,18 +90,9 @@ const SUB_SCENARIO_EXEC_OPTIONS: { value: ExecutionStatus; label: string; color:
   (o) => !AGGREGATE_STATUSES.has(o.value),
 );
 
-const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
-  { value: 'created', label: 'Created' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'running', label: 'Running' },
-  { value: 'ingesting', label: 'Ingesting' },
-  { value: 'partial', label: 'Partial' },
-  { value: 'timed_out', label: 'Timed Out' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'not_started', label: 'Not Started' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'completed', label: 'Completed' },
-];
+const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = (
+  ['created', 'pending', 'running', 'ingesting', 'partial', 'timed_out', 'failed', 'stopping', 'cancelled', 'not_started', 'in_progress', 'completed'] as const
+).map((value) => ({ value, label: TEST_RUN_STATUS_LABELS[value] }));
 
 function runStatusLabel(status: TestRunStatus): string {
   return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
@@ -845,7 +840,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   return (
     <div className={`border border-[var(--border)] rounded-lg overflow-visible ${nested ? 'ml-4' : ''}`}>
       {/* Collapsed row */}
-      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
+      <div className="flex items-start gap-3 px-3 py-2 bg-[var(--card)]">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -859,23 +854,28 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           </svg>
         </button>
         {tc ? (
-          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            {isOutlineChild && rowRefId ? (
-              <>
-                <span className="text-xs font-mono text-[var(--foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
-                <span className="text-sm text-[var(--muted-foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
-                <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
-              </>
-            )}
+          <Link
+            href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
+            className="flex flex-1 min-w-0 group"
+            title={formatTestCaseRefTitle(rowRefId ?? `#${tc.id}`, displayTitle)}
+          >
+            <TestCaseRefTitle
+              reference={rowRefId ?? `#${tc.id}`}
+              title={displayTitle}
+              titleLines="full"
+              showTooltip={false}
+              referenceClassName={`transition-colors group-hover:text-[var(--accent)] ${isOutlineChild ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`}
+              titleClassName={`text-sm transition-colors group-hover:text-[var(--accent)] ${isOutlineChild ? 'text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}`}
+            />
           </Link>
         ) : (
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">{rowRefId ?? 'Unknown'}</span>
-            <span className={`text-sm truncate ${isOutlineChild ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)]'}`}>{displayTitle}</span>
+          <div className="flex flex-1 min-w-0">
+            <TestCaseRefTitle
+              reference={rowRefId ?? 'Unknown'}
+              title={displayTitle}
+              titleLines="full"
+              titleClassName="text-sm text-[var(--muted-foreground)]"
+            />
           </div>
         )}
         {totalSteps > 0 && (
@@ -891,6 +891,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           className="hidden sm:block w-28"
         />
 
+        {item.executionStatus === 'passed' && (item.retryCount ?? 0) > 0 && <Badge title="Earlier failure evidence is available in attempt history">Passed after rerun</Badge>}
         <StatusDropdown
           value={item.executionStatus}
           options={SUB_SCENARIO_EXEC_OPTIONS.map((opt) => ({
@@ -905,7 +906,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           testId={`item-status-${item.id}`}
           disabled={resultsLocked}
           disabledTitle={LOCKED_RESULT_HINT}
-          triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
+          triggerClassName={`rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
           optionClassName={(opt) =>
             `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
           }
@@ -1130,7 +1131,7 @@ function OutlineGroupRow({
 
   return (
     <div className="space-y-1.5" data-testid={`outline-group-${parent.id}`}>
-      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg">
+      <div className="flex items-start gap-3 px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg">
         <button
           type="button"
           onClick={() => setExpanded((value) => !value)}
@@ -1144,14 +1145,23 @@ function OutlineGroupRow({
           </svg>
         </button>
         {tc ? (
-          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
-            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+          <Link
+            href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
+            className="flex flex-1 min-w-0 group"
+            title={formatTestCaseRefTitle(tc.refId ?? `#${tc.id}`, displayTitle)}
+          >
+            <TestCaseRefTitle
+              reference={tc.refId ?? `#${tc.id}`}
+              title={displayTitle}
+              titleLines="full"
+              showTooltip={false}
+              referenceClassName="transition-colors group-hover:text-[var(--accent)]"
+              titleClassName="text-sm transition-colors group-hover:text-[var(--accent)]"
+            />
           </Link>
         ) : (
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
-            <span className="text-sm text-[var(--muted-foreground)] truncate">{displayTitle}</span>
+          <div className="flex flex-1 min-w-0">
+            <TestCaseRefTitle reference="Unknown" title={displayTitle} titleLines="full" titleClassName="text-sm text-[var(--muted-foreground)]" />
           </div>
         )}
         <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
@@ -1159,7 +1169,7 @@ function OutlineGroupRow({
         </span>
         <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">Aggregated</span>
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium shrink-0 ${statusOpt.color}`}
+          className={`rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium shrink-0 ${statusOpt.color}`}
           data-testid={`outline-status-${parent.id}`}
           title="Derived from example rows"
         >
@@ -1212,6 +1222,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
+  const [stoppingGithub, setStoppingGithub] = useState(false);
+  const dispatchLock = useRef(false);
+  const rerunLock = useRef(false);
+  const stopLock = useRef(false);
+  const [watchingGithubRerun, setWatchingGithubRerun] = useState(false);
+  const [githubRerunWatchBaseline, setGithubRerunWatchBaseline] = useState<number | null>(null);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
@@ -1302,14 +1318,44 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const pollAutomatedRun = useCallback(async () => {
     try {
-      const res = await testRunsApi.get(run.id);
-      setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
+      const statuses = [selectedExec?.status, run.status];
+      const inFlight = statuses.some((status) => status != null && isActiveGithubBuildStatus(status));
+      const res = inFlight ? await testRunsApi.syncGithub(run.id) : await testRunsApi.get(run.id);
+      const viewingHistorical = selectedExec != null && selectedExec.id !== res.data.currentExecutionId;
+      if (!viewingHistorical) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else {
+        const executionResponse = await testRunsApi.getExecution(run.id, selectedExec.id);
+        setRun((current) => ({
+          ...current,
+          status: res.data.status,
+          currentExecutionId: res.data.currentExecutionId,
+          currentExecution: res.data.currentExecution,
+        }));
+        setSelectedExec(executionResponse.data);
+      }
       setHistoryRefresh((n) => n + 1);
     } catch {
       // Transient failures are retried on the next polling interval.
     }
-  }, [run.id]);
+  }, [run.id, run.status, selectedExec]);
+
+  const recoverWorkflowLink = useCallback(async () => {
+    try {
+      const res = await testRunsApi.syncGithub(run.id);
+      const viewingHistorical = selectedExec != null && selectedExec.id !== res.data.currentExecutionId;
+      if (!viewingHistorical) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else if (selectedExec) {
+        const executionResponse = await testRunsApi.getExecution(run.id, selectedExec.id);
+        setSelectedExec(executionResponse.data);
+      }
+    } catch (error: any) {
+      showErrorToast(error?.message || 'Could not refresh the workflow link. The GitHub run name must match this build.');
+    }
+  }, [run.id, selectedExec]);
 
   const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
     const message = formatGithubDispatchScheduleLastFire(execution);
@@ -1327,11 +1373,21 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTimeout(() => setToastMessage(null), 4000);
   }, [pollAutomatedRun]);
 
+  useEffect(() => {
+    if (!watchingGithubRerun || githubRerunWatchBaseline == null) return;
+    const accepted = selectedExec?.lastAcceptedGithubRunAttempt;
+    if (typeof accepted === 'number' && accepted > githubRerunWatchBaseline) {
+      setWatchingGithubRerun(false);
+      setGithubRerunWatchBaseline(null);
+    }
+  }, [githubRerunWatchBaseline, selectedExec?.lastAcceptedGithubRunAttempt, watchingGithubRerun]);
+
+  const runBuildInFlight = isActiveGithubBuildStatus(run.status);
   useAutomatedRunPolling({
-    enabled: capabilities.canTriggerBuild,
-    status: selectedExec?.status ?? run.status,
-    isCurrentSelected,
+    enabled: run.executionMode === 'automated',
+    status: runBuildInFlight ? run.status : (selectedExec?.status ?? run.status),
     onPoll: pollAutomatedRun,
+    watchGithubRerun: watchingGithubRerun && isCurrentSelected,
   });
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
@@ -1449,6 +1505,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleDispatchGithub = async () => {
+    if (dispatchLock.current) return;
+    dispatchLock.current = true;
     setDispatchingGithub(true);
     try {
       // The dispatch opens a new execution — previous builds stay in history.
@@ -1458,26 +1516,62 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+      await pollAutomatedRun();
     } finally {
+      dispatchLock.current = false;
       setDispatchingGithub(false);
     }
   };
 
+  const handleStopGithub = async () => {
+    if (stopLock.current) return;
+    stopLock.current = true;
+    setStoppingGithub(true);
+    try {
+      const res = await testRunsApi.stopGithub(run.id);
+      if (isCurrentSelected) {
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+      } else {
+        setRun(res.data);
+      }
+      setToastMessage('Stop requested. This build stays reserved until GitHub confirms it has stopped.');
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e: any) {
+      stopLock.current = false;
+      setStoppingGithub(false);
+      showErrorToast(e.message || 'Failed to stop the GitHub build');
+    }
+  };
+
   const handleRerunGithubConfirm = async () => {
+    if (rerunLock.current) return;
+    rerunLock.current = true;
     setRerunningGithub(true);
+    const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
       // Re-dispatches the selected build in place — no new execution.
       const res = await testRunsApi.rerunGithub(run.id, selectedExec?.id);
       setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
+      const exec = res.data.currentExecution ?? null;
+      if (exec && !['pending', 'running', 'ingesting'].includes(exec.status)) {
+        setSelectedExec({ ...exec, status: 'running', finishedAt: null });
+      } else {
+        setSelectedExec(exec);
+      }
+      setGithubRerunWatchBaseline(ingestBaseline);
+      setWatchingGithubRerun(true);
       setHistoryRefresh((n) => n + 1);
-      setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — its results will be overwritten.`);
+      void pollAutomatedRun();
+      setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — only failed scenarios will be updated.`);
       setTimeout(() => setToastMessage(null), 3000);
+      setGithubRerunConfirmOpen(false);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+      await pollAutomatedRun();
     } finally {
+      rerunLock.current = false;
       setRerunningGithub(false);
-      setGithubRerunConfirmOpen(false);
     }
   };
 
@@ -1570,6 +1664,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
   const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
+  const anotherBuildActive = !isCurrentSelected && isActiveGithubBuildStatus(run.status);
+  const activeBuild = isCurrentSelected ? selectedExec : run.currentExecution;
+  const canStopBuild = !!activeBuild?.githubRunId && isActiveGithubBuildStatus(activeBuild.status);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   // Assignees actually present on this run — filtering by a project member who
@@ -1628,14 +1725,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     {} as Record<string, { name: string; entries: DisplayEntry[] }>,
   );
 
-  // Count each Examples row of a Scenario Outline as its own scenario, so a
-  // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
-  // and `executed` as 3, not 2.
-  const { total, executed, counts } = summarizeItemsExpanded(runExecutableItems);
+  // Count each outline row as its own scenario for the result filters.
+  const { counts } = summarizeItemsExpanded(runExecutableItems);
   const integrationProvider = getTestRunIntegrationProvider(run);
   const showSettingsTab = run.executionMode === 'automated';
-  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
+  const isSettingsRoute = pathname === `${resultsBasePath}/settings` || pathname.startsWith(`${resultsBasePath}/settings/`) || pathname === `${resultsBasePath}/schedule`;
+  const isResultsRoute = pathname === resultsBasePath;
 
   useEffect(() => {
     if (isSettingsRoute && !showSettingsTab) {
@@ -1651,107 +1747,118 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     <div className="space-y-6">
       {/* Header */}
       <div className="space-y-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          {editingName && run.executionMode === 'manual' ? (
-            <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
-              onBlur={handleNameBlur}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
-              className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
-          ) : (
-            <h1
-              className={`text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
-              onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
-              title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
-            >
-              {run.name}
-            </h1>
-          )}
-          {selectedExec && (
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                isCurrentSelected ? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' : 'bg-[var(--accent)]/10 text-[var(--accent)]'
-              }`}
-              data-testid="execution-badge"
-            >
-              Execution #{selectedExec.executionIndex}
-              {!isCurrentSelected && ' (history)'}
-            </span>
-          )}
-          {isCurrentSelected ? (
-            <StatusDropdown
-              value={run.status}
-              options={statusOptions}
-              onChange={handleStatusChange}
-              disabled={!capabilities.canUpdateRunStatus}
-              disabledTitle={LOCKED_RESULT_HINT}
-              testId="run-status"
-              triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
-              menuClassName="left-0"
-              optionClassName={(opt) =>
-                `w-full rounded px-2 py-1 text-left text-xs ${opt.value === run.status ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
-              }
-            />
-          ) : (
-            <span className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
-              {effectiveStatusOption?.label ?? effectiveStatus}
-            </span>
-          )}
-          {capabilities.canTriggerBuild && integrationProvider && (
-            <AutomatedRunActions
-              effectiveStatus={effectiveStatus}
-              selectedExecution={selectedExec}
-              selectedNeverTriggered={selectedNeverTriggered}
-              dispatchingGithub={dispatchingGithub}
-              rerunningGithub={rerunningGithub}
-              onDispatchGithub={handleDispatchGithub}
-              onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
-            />
-          )}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
+              {isResultsRoute && run.executionMode === 'automated' && (
+                <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
+              )}
+              {editingName && run.executionMode === 'manual' ? (
+                <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
+                  onBlur={handleNameBlur}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
+                  className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
+              ) : (
+                <h1
+                  className={`min-w-0 break-words text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
+                  onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
+                  title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
+                >
+                  {run.name}
+                </h1>
+              )}
+            </div>
+            {run.executionMode === 'manual' && selectedExec && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-medium)] px-2.5 py-0.5 text-xs font-medium ${
+                  isCurrentSelected ? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' : 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                }`}
+                data-testid="execution-badge"
+              >
+                Execution #{selectedExec.executionIndex}
+                {!isCurrentSelected && ' (history)'}
+              </span>
+            )}
+            {run.executionMode === 'manual' && (isCurrentSelected ? (
+              <StatusDropdown
+                value={run.status}
+                options={statusOptions}
+                onChange={handleStatusChange}
+                disabled={!capabilities.canUpdateRunStatus}
+                disabledTitle={LOCKED_RESULT_HINT}
+                testId="run-status"
+                triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
+                menuClassName="left-0"
+                optionClassName={(opt) =>
+                  `w-full rounded px-2 py-1 text-left text-xs ${opt.value === run.status ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+                }
+              />
+            ) : (
+              <span className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+                {effectiveStatusOption?.label ?? effectiveStatus}
+              </span>
+            ))}
+          </div>
+
         </div>
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {showSettingsTab && (
-          <TestRunPageTabs projectId={run.projectId} runId={run.id} />
-        )}
+        <TestRunPageTabs projectId={run.projectId} runId={run.id} showSettings={showSettingsTab} />
 
-        {!isSettingsRoute && (
-          <>
-            {/* An in-flight build has nothing to show yet — say what is happening so
-                an empty result table does not read as a failure. The slot keeps its
-                height whether or not the banner is showing, so switching between an
-                in-flight build and a finished one does not shift the page. */}
-            {capabilities.canTriggerBuild && integrationProvider && (
+        {(isResultsRoute || isSettingsRoute) && run.executionMode === 'automated' && (
+          <section aria-label="Build controls" className={`flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--border-medium)] bg-[var(--canvas-soft)] p-4 lg:flex-row lg:items-center ${isSettingsRoute ? 'lg:justify-end' : 'lg:justify-between'}`}>
+            {isSettingsRoute && (
+              <Link
+                href={resultsBasePath}
+                data-testid="settings-results-link"
+                className="text-xs text-[var(--primary)] underline-offset-4 hover:underline"
+              >
+                {selectedExec?.githubWorkflowUrl ? 'Open the workflow link on results' : 'Workflow link appears on the results view'}
+              </Link>
+            )}
+            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto">
+              <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
+                {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
+              </span>
               <AutomatedBuildStatus
                 execution={selectedExec}
                 effectiveStatus={effectiveStatus}
                 inFlight={isBuildInFlight}
+                fallbackLabel={effectiveStatusOption?.label ?? effectiveStatus}
+                reportHref={executionHasAllureSource(selectedExec) ? `/projects/${run.projectId}/test-runs/${run.id}/reports?build=${selectedExec!.executionIndex}` : null}
+                onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
+              />
+            </div>}
+            {capabilities.canTriggerBuild && integrationProvider && (
+              <AutomatedRunActions
+                effectiveStatus={effectiveStatus}
+                selectedExecution={selectedExec}
+                selectedNeverTriggered={selectedNeverTriggered}
+                dispatchingGithub={dispatchingGithub}
+                rerunningGithub={rerunningGithub}
+                onDispatchGithub={handleDispatchGithub}
+                onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
+                onStopGithub={handleStopGithub}
+                stoppingGithub={stoppingGithub}
+                canStopBuild={canStopBuild}
+                showRerun={!isSettingsRoute}
+                isCurrentSelected={isCurrentSelected}
+                buildSlotBusy={anotherBuildActive}
+                failedCount={selectExecutableItems(run.items).filter((item) => ['failed', 'error'].includes(item.executionStatus)).length}
               />
             )}
+          </section>
+        )}
 
-            {capabilities.canTriggerBuild && (
-              <ExecutionPlanPanel
-                variant="snapshot"
-                summary={selectedExec?.executionPlan ?? null}
-                planKey={selectedExec?.jobPlanKey}
-                executionIndex={selectedExec?.executionIndex}
-              />
-            )}
-
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
-              {integrationProvider && (
-                <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-                  Integration: GitHub
-                </span>
-              )}
-            </div>
-
+        {isResultsRoute && (
+          <>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="xs"
                 variant="secondary"
+                className="border-[var(--border-medium)]"
                 disabled={syncingSnapshots}
                 onClick={() => handleSyncSnapshots('all')}
               >
@@ -1761,6 +1868,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 type="button"
                 size="xs"
                 variant="secondary"
+                className="border-[var(--border-medium)]"
                 disabled={syncingSnapshots}
                 onClick={() => handleSyncSnapshots('not_executed_only')}
               >
@@ -1809,7 +1917,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </>
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
         <ExecutionHistoryPanel
           runId={run.id}
           currentExecutionId={run.currentExecutionId ?? null}
@@ -1819,8 +1927,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         />
       )}
 
-      {!isSettingsRoute && (
+      {isResultsRoute && (
       <>
+      <IngestDiagnostics key={selectedExec?.id ?? 'current'} diagnostics={selectedExec?.ingestDiagnostics} projectId={run.projectId} testRunId={run.id} items={run.items} />
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">
@@ -1886,7 +1995,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               aria-pressed={statusFilter.has(opt.value)}
               title={statusFilter.has(opt.value) ? `Stop filtering by ${opt.label}` : `Show only ${opt.label}`}
               data-testid={`status-filter-${opt.value}`}
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium transition-shadow ${opt.color} ${
+              className={`inline-flex items-center rounded-full border border-[var(--border-medium)] px-2 py-0.5 text-xs font-medium transition-shadow ${opt.color} ${
                 statusFilter.has(opt.value)
                   ? 'ring-2 ring-[var(--ring)] ring-offset-1 ring-offset-[var(--background)]'
                   : 'opacity-80 hover:opacity-100'
@@ -1897,8 +2006,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           ))}
         </div>
       </div>
-
-      {resultsLocked && <AutomatedResultsNotice />}
 
       {filtersActive && filteredExecutableCount === 0 && (
         <p className="text-sm text-[var(--muted-foreground)]" data-testid="no-filter-matches">
@@ -1966,11 +2073,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       <ConfirmDialog
         open={githubRerunConfirmOpen}
-        title="Re Run GitHub Build"
-        description={`This will dispatch Execution #${selectedExec?.executionIndex ?? ''} again using its original workflow, branch, commit, and test-case snapshot. It does not use the next-execution settings. Its current results will be reset and overwritten.`}
-        confirmLabel="Re Run Build"
+        title={`Re-run Build #${selectedExec?.executionIndex ?? ''}`}
+        description={`This asks GitHub to re-run failed jobs for the linked workflow run of Build #${selectedExec?.executionIndex ?? ''}. Only failed/error scenarios should execute again. Existing passing results and earlier ingest history are preserved.`}
+        confirmLabel="Re-run failed tests"
+        loading={rerunningGithub}
+        loadingLabel="Re-running..."
         onConfirm={handleRerunGithubConfirm}
-        onCancel={() => setGithubRerunConfirmOpen(false)}
+        onCancel={() => { if (!rerunningGithub) setGithubRerunConfirmOpen(false); }}
       />
 
       <ConfirmDialog

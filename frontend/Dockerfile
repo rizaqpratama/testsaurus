@@ -24,6 +24,7 @@ COPY shared/ ./shared/
 RUN yarn workspace @testsaurus/shared build
 
 COPY frontend/ ./frontend/
+COPY backend/openapi.yaml ./backend/openapi.yaml
 RUN yarn workspace testsaurus-frontend build
 
 # ---- Production stage ----

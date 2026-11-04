@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
@@ -24,6 +24,8 @@ import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
+import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
+import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { TestRunNotificationService } from './test-run-notification.service';
@@ -31,6 +33,7 @@ import { ProjectGoogleChatNotificationService } from './project-google-chat-noti
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 
 @Module({
   imports: [
@@ -58,12 +61,15 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
     UsersModule,
     GithubModule,
     SchedulerModule,
+    forwardRef(() => TestRunReportsModule),
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
+    HungBuildCleanupExecutor,
+    HungBuildCleanupScheduleBootstrapService,
     ProjectGoogleChatNotificationService,
     TestRunNotificationService,
     GoogleChatNotificationService,

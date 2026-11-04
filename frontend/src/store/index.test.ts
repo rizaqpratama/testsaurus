@@ -36,7 +36,7 @@ describe('initial state', () => {
     expect(state.selectedTestSuiteIds).toEqual({});
     expect(state.tabs).toEqual([]);
     expect(state.activeTabId).toBeNull();
-    expect(state.splitView).toEqual({ open: false, testCaseId: null, width: 480 });
+    expect(state.splitView).toEqual({ open: false, testCaseId: null, width: 480, projectId: null, refreshVersion: 0 });
   });
 });
 
@@ -282,13 +282,13 @@ describe('setActiveTab', () => {
 describe('split view', () => {
   it('openSplitView sets open and testCaseId', () => {
     useAppStore.getState().openSplitView(42);
-    expect(useAppStore.getState().splitView).toEqual({ open: true, testCaseId: 42, width: 480 });
+    expect(useAppStore.getState().splitView).toEqual({ open: true, testCaseId: 42, width: 480, projectId: null, refreshVersion: 0 });
   });
 
   it('closeSplitView clears state', () => {
     useAppStore.getState().openSplitView(42);
     useAppStore.getState().closeSplitView();
-    expect(useAppStore.getState().splitView).toEqual({ open: false, testCaseId: null, width: 480 });
+    expect(useAppStore.getState().splitView).toEqual({ open: false, testCaseId: null, width: 480, projectId: null, refreshVersion: 0 });
   });
 
   it('setSplitViewWidth updates width', () => {
@@ -296,5 +296,33 @@ describe('split view', () => {
     useAppStore.getState().setSplitViewWidth(600);
     expect(useAppStore.getState().splitView.width).toBe(600);
     expect(useAppStore.getState().splitView.open).toBe(true);
+  });
+
+  it('opens a project-scoped review case and clears old scope for legacy tree callers', () => {
+    useAppStore.getState().openSplitView(42, 7);
+    expect(useAppStore.getState().splitView.projectId).toBe(7);
+    useAppStore.getState().openSplitView(43);
+    expect(useAppStore.getState().splitView.projectId).toBeNull();
+    expect(useAppStore.getState().splitView.testCaseId).toBe(43);
+  });
+
+  it('refreshes only an open case included in the changed IDs', () => {
+    useAppStore.getState().openSplitView(42, 7);
+    useAppStore.getState().refreshSplitView([1, 2]);
+    expect(useAppStore.getState().splitView.refreshVersion).toBe(0);
+    useAppStore.getState().refreshSplitView([41, 42]);
+    expect(useAppStore.getState().splitView.refreshVersion).toBe(1);
+    expect(useAppStore.getState().splitView).toMatchObject({ open: true, testCaseId: 42, projectId: 7 });
+    useAppStore.getState().closeSplitView();
+    useAppStore.getState().refreshSplitView([42]);
+    expect(useAppStore.getState().splitView.refreshVersion).toBe(1);
+    expect(useAppStore.getState().splitView.projectId).toBeNull();
+  });
+
+  it('does not persist the split panel or its refresh state across sessions', () => {
+    useAppStore.getState().openSplitView(42, 7);
+    useAppStore.getState().refreshSplitView([42]);
+    const persisted = useAppStore.persist.getOptions().partialize?.(useAppStore.getState());
+    expect(persisted).not.toHaveProperty('splitView');
   });
 });

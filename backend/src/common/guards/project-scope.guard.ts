@@ -22,6 +22,8 @@ import { AiChatMessage } from '../../ai-chat/ai-chat-message.entity';
 import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decorator';
 import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.guard';
 import { ApiKey } from '../../users/api-key.entity';
+import { Scope } from '../scopes';
+import { canonicalArtifactStorageKey } from '../../test-runs/artifact-storage-key';
 
 @Injectable()
 export class ProjectScopeGuard implements CanActivate {
@@ -56,9 +58,9 @@ export class ProjectScopeGuard implements CanActivate {
       if (apiKey.projectIds !== null && !apiKey.projectIds.includes(projectId)) {
         throw new ForbiddenException('API key does not have access to this project');
       }
-      const hasAnyScope = meta.scopes.some((scope) => apiKey.scopes.includes(scope));
+      const hasAnyScope = this.hasScopes(meta, (scope) => apiKey.scopes.includes(scope));
       if (!hasAnyScope) {
-        throw new ForbiddenException(`API key requires any of scopes: ${meta.scopes.join(', ')}`);
+        throw new ForbiddenException(`API key requires ${meta.all ? 'all' : 'any'} of scopes: ${meta.scopes.join(', ')}`);
       }
 
       // apiKey.projectIds/scopes are a static snapshot from key-creation time.
@@ -82,9 +84,9 @@ export class ProjectScopeGuard implements CanActivate {
     if (!roles.length) throw new ForbiddenException('Not a member of this project');
 
     const scopes = new Set(roles.flatMap((r) => r.scopes ?? []));
-    const hasAnyScope = meta.scopes.some((scope) => scopes.has(scope));
+    const hasAnyScope = this.hasScopes(meta, (scope) => scopes.has(scope));
     if (!hasAnyScope) {
-      throw new ForbiddenException(`Requires any of scopes: ${meta.scopes.join(', ')}`);
+      throw new ForbiddenException(`Requires ${meta.all ? 'all' : 'any'} of scopes: ${meta.scopes.join(', ')}`);
     }
     return true;
   }
@@ -104,9 +106,9 @@ export class ProjectScopeGuard implements CanActivate {
       if (apiKey.projectIds !== null) {
         throw new ForbiddenException('API key is restricted to specific projects; a projectId is required');
       }
-      const hasAnyScope = meta.scopes.some((scope) => apiKey.scopes.includes(scope));
+      const hasAnyScope = this.hasScopes(meta, (scope) => apiKey.scopes.includes(scope));
       if (!hasAnyScope) {
-        throw new ForbiddenException(`API key requires any of scopes: ${meta.scopes.join(', ')}`);
+        throw new ForbiddenException(`API key requires ${meta.all ? 'all' : 'any'} of scopes: ${meta.scopes.join(', ')}`);
       }
       return true;
     }
@@ -114,11 +116,15 @@ export class ProjectScopeGuard implements CanActivate {
     if (user.isSuperAdmin) return true;
 
     const effectiveScopes = await this.usersService.getUserEffectiveScopes(user.id);
-    const hasAnyScope = meta.scopes.some((scope) => effectiveScopes.has(scope));
+    const hasAnyScope = this.hasScopes(meta, (scope) => effectiveScopes.has(scope));
     if (!hasAnyScope) {
-      throw new ForbiddenException(`Requires any of scopes: ${meta.scopes.join(', ')}`);
+      throw new ForbiddenException(`Requires ${meta.all ? 'all' : 'any'} of scopes: ${meta.scopes.join(', ')}`);
     }
     return true;
+  }
+
+  private hasScopes(meta: ScopeMeta, has: (scope: Scope) => boolean): boolean {
+    return meta.all ? meta.scopes.every(has) : meta.scopes.some(has);
   }
 
   private async resolveProjectId(req: any, meta: ScopeMeta): Promise<number | null> {
@@ -182,9 +188,10 @@ export class ProjectScopeGuard implements CanActivate {
    * shared bucket.
    */
   private async resolveByStoredName(storedName: string): Promise<number | null> {
+    const canonical = canonicalArtifactStorageKey(storedName);
     const artifact = await this.dataSource
       .getRepository(TestRunArtifact)
-      .findOne({ where: { storedName }, relations: ['testRunItem', 'testRunItem.testRun'] });
+      .findOne({ where: { storedName: canonical }, relations: ['testRunItem', 'testRunItem.testRun'] });
     return artifact?.testRunItem?.testRun?.projectId ?? null;
   }
 

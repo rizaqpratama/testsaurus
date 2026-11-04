@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   HttpStatus,
@@ -53,6 +54,7 @@ import {
   MAX_ARTIFACT_UPLOAD_BYTES,
   MAX_INGEST_UPLOAD_BYTES,
 } from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 import {
@@ -281,6 +283,24 @@ export class TestRunsController {
     });
   }
 
+  @Post('test-runs/:id/github/stop')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  stopGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.stopGithubBuild(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Post('test-runs/:id/github/sync')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  syncGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.syncGithubBuild(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
   @Post('test-runs/:id/github/rerun')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   rerunGithubBuild(
@@ -463,7 +483,7 @@ export class TestRunsController {
   @Get('uploads/*key')
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRunArtifact')
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
-    const objectKey = Array.isArray(key) ? key.join('/') : key;
+    const objectKey = canonicalArtifactStorageKey(Array.isArray(key) ? key.join('/') : key);
     const { body, contentLength } = await this.storage.getObjectStream(objectKey);
 
     // Content-Type comes from the stored key's extension, never from the

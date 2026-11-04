@@ -13,17 +13,24 @@ import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { BulkTagMode, BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { GherkinIssuesQueryDto } from './dto/gherkin-issues-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
 import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { normalizeName } from '../common/normalize-name';
+import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
 import { TestCaseTitleConflict } from '@testsaurus/shared';
 
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
+
+type TestCaseSearchResult = {
+  data: TestCaseSearchHit[];
+  meta: { page: number; limit: number; total: number; pages: number };
+};
 
 /** Metadata key and the values recorded against it, for filter autocomplete. */
 export interface MetadataKeySuggestion {
@@ -84,6 +91,13 @@ function snapshotTestCase(tc: TestCase): Record<string, any> {
   };
 }
 
+export interface TestCaseGherkinIssue {
+  testCaseId: number;
+  refId: string | null;
+  title: string;
+  reason: string;
+}
+
 @Injectable()
 export class TestCasesService {
   constructor(
@@ -136,6 +150,13 @@ export class TestCasesService {
     return Number(rows[0]?.max ?? 0) + 1;
   }
 
+  private assertValidGherkinContent(content: string): void {
+    const message = getTestCaseGherkinValidationMessage(content);
+    if (message) {
+      throw new BadRequestException(message);
+    }
+  }
+
   private async bumpTcGeneration(projectId: number): Promise<void> {
     await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
   }
@@ -146,7 +167,7 @@ export class TestCasesService {
    * update and remove but not by the two metadata-only paths, which meant
    * metadata edits left derived caches stale.
    */
-  private async invalidateProjectCaches(projectId: number): Promise<void> {
+  async invalidateProjectCaches(projectId: number): Promise<void> {
     await Promise.all([
       this.cache.del(`steps:${projectId}`),
       this.cache.del(`metadata-keys:${projectId}`),
@@ -165,7 +186,7 @@ export class TestCasesService {
    * ordering away from TypeORM's skip/take two-query strategy, which cannot
    * order by a computed expression.
    */
-  async search(query: TestCaseQueryDto, currentUser: User | null) {
+  async search(query: TestCaseQueryDto, currentUser: User | null): Promise<TestCaseSearchResult> {
     const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, sortBy, sortDir, page = 1, limit = 20 } = query;
     const offset = (page - 1) * limit;
 
@@ -197,7 +218,7 @@ export class TestCasesService {
         `:sb${sortBy ?? ''}:sd${sortDir ?? ''}`
       : null;
     if (cacheKey) {
-      const hit = await this.cache.get(cacheKey);
+      const hit = await this.cache.get<TestCaseSearchResult>(cacheKey);
       if (hit) return hit;
     }
 
@@ -313,6 +334,8 @@ export class TestCasesService {
     // before the transaction opens so a blank title costs no DB work.
     const title = normalizeName(dto.title, 'Title');
 
+    this.assertValidGherkinContent(dto.content || '');
+
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
@@ -415,6 +438,10 @@ export class TestCasesService {
       d.title = normalizeName(d.title, 'Title');
     }
 
+    if (d.content !== undefined) {
+      this.assertValidGherkinContent(d.content);
+    }
+
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
       if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
@@ -513,6 +540,111 @@ export class TestCasesService {
     if (Object.keys(changes).length > 0) {
       this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
     }
+  }
+
+  private gherkinIssueMatchesQuery(issue: TestCaseGherkinIssue, q: string): boolean {
+    const haystack = [issue.refId, issue.title, issue.reason, String(issue.testCaseId)]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  }
+
+  private async collectGherkinIssueForCase(projectId: number, testCaseId: number): Promise<TestCaseGherkinIssue[]> {
+    try {
+      const testCase = await this.findOne(testCaseId);
+      if (testCase.projectId !== projectId || testCase.isEmbedded) return [];
+      const reason = getTestCaseGherkinValidationMessage(testCase.content ?? '');
+      if (!reason) return [];
+      return [{
+        testCaseId: testCase.id,
+        refId: testCase.refId ?? null,
+        title: testCase.title,
+        reason,
+      }];
+    } catch {
+      return [];
+    }
+  }
+
+  private inferGherkinFocusCaseId(query: GherkinIssuesQueryDto): number | undefined {
+    if (query.testCaseId) return query.testCaseId;
+    const hasStructuralFilters =
+      (query.status?.length ?? 0) > 0
+      || (query.priority?.length ?? 0) > 0
+      || (query.automationTestCoverage?.length ?? 0) > 0
+      || (query.tags?.length ?? 0) > 0
+      || (query.metadata?.length ?? 0) > 0;
+    if (hasStructuralFilters) return undefined;
+    const trimmed = (query.q ?? '').trim();
+    if (/^\d+$/.test(trimmed)) return Number(trimmed);
+    return undefined;
+  }
+
+  async scanGherkinIssues(
+    projectId: number,
+    query: GherkinIssuesQueryDto = new GherkinIssuesQueryDto(),
+  ): Promise<{ data: TestCaseGherkinIssue[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    const page = query.page && query.page >= 1 ? query.page : 1;
+    const limit = query.limit && query.limit >= 1 && query.limit <= 200 ? query.limit : 100;
+    const q = (query.q ?? '').trim().toLowerCase();
+    const focusCaseId = this.inferGherkinFocusCaseId(query);
+
+    if (focusCaseId) {
+      let issues = await this.collectGherkinIssueForCase(projectId, focusCaseId);
+      if (q && String(focusCaseId) !== (query.q ?? '').trim()) {
+        issues = issues.filter((issue) => this.gherkinIssueMatchesQuery(issue, q));
+      }
+      const total = issues.length;
+      const pages = total === 0 ? 0 : Math.ceil(total / limit);
+      const safePage = pages === 0 ? 1 : Math.min(page, pages);
+      const start = (safePage - 1) * limit;
+      return {
+        data: issues.slice(start, start + limit),
+        meta: { page: safePage, limit, total, pages },
+      };
+    }
+
+    const { data: cases } = await this.search(
+      {
+        projectId,
+        q: query.q,
+        status: query.status,
+        priority: query.priority,
+        automationTestCoverage: query.automationTestCoverage,
+        tags: query.tags,
+        metadata: query.metadata,
+        isEmbedded: false,
+        page: 1,
+        limit: 100_000,
+      },
+      null,
+    );
+
+    let issues: TestCaseGherkinIssue[] = [];
+    for (const testCase of cases) {
+      const reason = getTestCaseGherkinValidationMessage(testCase.content ?? '');
+      if (reason) {
+        issues.push({
+          testCaseId: testCase.id,
+          refId: testCase.refId ?? null,
+          title: testCase.title,
+          reason,
+        });
+      }
+    }
+
+    if (q) {
+      issues = issues.filter((issue) => this.gherkinIssueMatchesQuery(issue, q));
+    }
+
+    const total = issues.length;
+    const pages = total === 0 ? 0 : Math.ceil(total / limit);
+    const safePage = pages === 0 ? 1 : Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const data = issues.slice(start, start + limit);
+
+    return { data, meta: { page: safePage, limit, total, pages } };
   }
 
   async addTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
@@ -768,9 +900,20 @@ export class TestCasesService {
       const testCases = await em.find(TestCase, {
         where: { projectId },
         select: ['id', 'refId'],
+        order: { id: 'ASC' },
       });
 
-      const targetRefIds = new Set<string>();
+      // Reserve existing owners before planning any rewrites. Otherwise an
+      // old-prefix claimant encountered first can steal an already-synced ref.
+      // Sort locally too so duplicate claimants have a stable winner.
+      testCases.sort((a, b) => a.id - b.id);
+      const targetFor = (tc: { id: number; refId: string | null }) => {
+        const suffix = tc.refId?.match(/-(\d+)$/);
+        return `${prefix}-${suffix ? Number(suffix[1]) : tc.id}`;
+      };
+      const targetRefIds = new Set(testCases
+        .filter((tc) => tc.refId === targetFor(tc))
+        .map((tc) => tc.refId!));
       const planned: { id: number; from: string | null; to: string; num: number }[] = [];
       const conflicts: { id: number; refId: string | null; target: string; reason: string }[] = [];
       let alreadySynced = 0;

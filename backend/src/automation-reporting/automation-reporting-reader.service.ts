@@ -11,6 +11,7 @@ import {
   type ErrorRateSnapshot,
   type ErrorRateHistory,
   type ErrorRateContributors,
+  type ErrorRateRuns,
 } from '@testsaurus/shared';
 import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
@@ -117,12 +118,76 @@ export class AutomationReportingReader {
   async latestInPeriod(projectId: number, period: CalculationBounds) {
     return (await this.history(projectId, period)).latest;
   }
+  private async requireSnapshot(projectId: number, snapshotId: number) {
+    const snapshot = await this.snapshots.findOne({
+      where: { id: snapshotId, projectId },
+    });
+    if (!snapshot)
+      throw new NotFoundException('Calculation snapshot is unavailable or expired');
+    return snapshot;
+  }
+  private reconcile(
+    snapshot: Snapshot,
+    counts: Omit<ErrorRateContributors['evidence'], 'complete'>,
+  ): ErrorRateContributors['evidence'] {
+    return {
+      ...counts,
+      complete:
+        counts.executedCount === snapshot.executedCount &&
+        counts.failedCount === snapshot.failedCount &&
+        counts.errorCount === snapshot.errorCount &&
+        counts.contributingRunCount === snapshot.contributingRunCount,
+    };
+  }
+  async runSummaries(projectId: number, snapshotId: number): Promise<ErrorRateRuns> {
+    const snapshot = await this.requireSnapshot(projectId, snapshotId);
+    const groups = await this.sources
+      .createQueryBuilder('source')
+      .select('source.testRunId', 'testRunId')
+      .addSelect('MIN(source.testRunName)', 'testRunName')
+      .addSelect('COUNT(*)', 'buildCount')
+      .addSelect('SUM(source.executedCount)', 'executedCount')
+      .addSelect('SUM(source.failedCount)', 'failedCount')
+      .addSelect('SUM(source.errorCount)', 'errorCount')
+      .where('source.snapshotId = :snapshotId', { snapshotId })
+      .groupBy('source.testRunId')
+      .orderBy('source.testRunId', 'ASC')
+      .getRawMany();
+    const runs = groups.map((group) => {
+      const executedCount = Number(group.executedCount);
+      const failedCount = Number(group.failedCount);
+      const errorCount = Number(group.errorCount);
+      return {
+        testRunId: Number(group.testRunId),
+        testRunName: group.testRunName,
+        buildCount: Number(group.buildCount),
+        executedCount,
+        failedCount,
+        errorCount,
+        failureRate: executedCount ? (failedCount + errorCount) / executedCount * 100 : null,
+      };
+    });
+    return {
+      snapshot: savedSnapshot(snapshot),
+      runs,
+      buildCount: runs.reduce((sum, run) => sum + run.buildCount, 0),
+      evidence: this.reconcile(snapshot, {
+        executedCount: runs.reduce((sum, run) => sum + run.executedCount, 0),
+        failedCount: runs.reduce((sum, run) => sum + run.failedCount, 0),
+        errorCount: runs.reduce((sum, run) => sum + run.errorCount, 0),
+        contributingRunCount: runs.length,
+      }),
+    };
+  }
   async contributors(
     projectId: number,
     snapshotId: number,
     page = 1,
     limit = 20,
+    testRunId?: number,
   ): Promise<ErrorRateContributors> {
+    if (testRunId !== undefined && (!Number.isSafeInteger(testRunId) || testRunId < 1))
+      throw new BadRequestException('Invalid contributor test run');
     if (
       !Number.isInteger(page) ||
       page < 1 ||
@@ -132,16 +197,14 @@ export class AutomationReportingReader {
       limit > 100
     )
       throw new BadRequestException('Invalid contributor pagination');
-    const snapshot = await this.snapshots.findOne({
-      where: { id: snapshotId, projectId },
-    });
-    if (!snapshot)
-      throw new NotFoundException(
-        'Calculation snapshot is unavailable or expired',
-      );
+    const snapshot = await this.requireSnapshot(projectId, snapshotId);
+    if (testRunId !== undefined && !await this.sources.existsBy({ snapshotId, testRunId }))
+      throw new NotFoundException('Test run has no saved contributors in this calculation');
     const [rows, total] = await this.sources.findAndCount({
-      where: { snapshotId },
-      order: { testRunId: 'ASC', executionIndex: 'DESC', id: 'ASC' },
+      where: { snapshotId, ...(testRunId === undefined ? {} : { testRunId }) },
+      order: testRunId === undefined
+        ? { testRunId: 'ASC', executionIndex: 'DESC', id: 'ASC' }
+        : { finishedAt: 'DESC', executionIndex: 'DESC', id: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
     });
@@ -180,14 +243,7 @@ export class AutomationReportingReader {
     return {
       snapshot: savedSnapshot(snapshot),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
-      evidence: {
-        ...evidence,
-        complete:
-          evidence.executedCount === snapshot.executedCount &&
-          evidence.failedCount === snapshot.failedCount &&
-          evidence.errorCount === snapshot.errorCount &&
-          evidence.contributingRunCount === snapshot.contributingRunCount,
-      },
+      evidence: this.reconcile(snapshot, evidence),
       rows: rows.map((r) => {
         const live = liveExecutions.find(
           (e) =>

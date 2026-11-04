@@ -35,7 +35,7 @@ describe('Existing Error Rate calculation regression', () => {
     selections = { find: vi.fn() };
     settings = { findOne: vi.fn() };
     service = new AutomationReportingService(
-      {} as any,
+      { query: vi.fn().mockResolvedValue([]) } as any,
       selections,
       snapshots,
       sources,
@@ -112,34 +112,37 @@ describe('Existing Error Rate calculation regression', () => {
     ];
     expect((service as any).removeOutliers(short)).toBe(short);
   });
-  it('keeps completed eligibility, 90-day boundary, zero-denominator exclusion and status SQL', async () => {
+  it('keeps finished eligibility regardless of outcome, 90-day boundary, and item status SQL', async () => {
     const now = Date.now();
     executions.find.mockResolvedValue([
-      { id: 1, finishedAt: new Date(now - 90 * 86400000), executionIndex: 1 },
+      { id: 1, status: 'failed', finishedAt: new Date(now - 90 * 86400000), executionIndex: 1 },
       {
         id: 2,
         finishedAt: new Date(now - 90 * 86400000 - 1),
         executionIndex: 2,
       },
-      { id: 3, finishedAt: null, executionIndex: 3 },
-      { id: 4, finishedAt: new Date(), executionIndex: 4 },
+      { id: 3, status: 'partial', finishedAt: null, executionIndex: 3 },
+      { id: 4, status: 'failed', finishedAt: new Date(), executionIndex: 4 },
+      { id: 5, status: 'partial', finishedAt: new Date(), executionIndex: 5 },
     ]);
     const valid = chain({ executed: '10', failed: '2', error: '1' }),
       zero = chain({ executed: '0', failed: '0', error: '0' });
     items.createQueryBuilder
       .mockReturnValueOnce(valid)
-      .mockReturnValueOnce(zero);
+      .mockReturnValueOnce(zero)
+      .mockReturnValueOnce(chain({ executed: '5', failed: '1', error: '0' }));
     const result = await (service as any).candidatesForRun(5);
     expect(executions.find).toHaveBeenCalledWith({
-      where: { testRunId: 5, status: 'completed' },
+      where: { testRunId: 5 },
       order: { finishedAt: 'DESC', executionIndex: 'DESC' },
     });
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(2);
     expect(result[0].failureRate).toBe(30);
     expect(valid.select.mock.calls[0][0]).toContain(
       "IN ('passed', 'failed', 'error')",
     );
-    expect(items.createQueryBuilder).toHaveBeenCalledTimes(2);
+    expect(result[1]).toMatchObject({ executedCount: 5, failedCount: 1, failureRate: 20 });
+    expect(items.createQueryBuilder).toHaveBeenCalledTimes(3);
   });
   it('saves null when no eligible results exist', async () => {
     await service.calculateProject(7);

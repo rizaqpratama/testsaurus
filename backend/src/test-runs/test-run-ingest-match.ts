@@ -14,11 +14,11 @@ export type IngestCandidate = {
   title?: string;
 };
 
-export type IngestMatchReason = 'matched' | 'index_mismatch' | 'ambiguous' | 'unmatched';
+export type IngestMatchReason = 'matched' | 'drift_index_fallback' | 'index_mismatch' | 'ambiguous' | 'duplicate_ref' | 'invalid_ref' | 'unmatched';
 
 export type IngestMatch =
-  | { item: IngestMatchableItem; reason: 'matched' }
-  | { item: null; reason: Exclude<IngestMatchReason, 'matched'> };
+  | { item: IngestMatchableItem; reason: 'matched' | 'drift_index_fallback' }
+  | { item: null; reason: 'index_mismatch' | 'ambiguous' | 'duplicate_ref' | 'invalid_ref' | 'unmatched' };
 
 export function tryNormalizeTcRefId(value: string | undefined | null): string | null {
   if (value == null || value.trim() === '') return null;
@@ -42,6 +42,28 @@ export function collectDuplicateTcRefIds(results: IngestCandidate[]): Set<string
   );
 }
 
+/**
+ * Counts the reported result refs that carry an explicit outline row index,
+ * grouped by their base ref. Used to decide whether a REF#IDX result whose row
+ * is not selected can be attributed to the plain (unexpanded) scenario item —
+ * only unambiguous drift (a single reported row) may fall through.
+ */
+export function collectRowTcRefIdCounts(results: IngestCandidate[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const result of results) {
+    const normalized = tryNormalizeTcRefId(result.tcRefId);
+    if (!normalized) continue;
+    try {
+      const parsed = parseTcRefId(normalized);
+      if (parsed.outlineIdx == null) continue;
+      counts.set(parsed.refId, (counts.get(parsed.refId) ?? 0) + 1);
+    } catch {
+      continue;
+    }
+  }
+  return counts;
+}
+
 function resolvedTitle(item: IngestMatchableItem): string {
   return (item.snapshotTitle ?? item.testCase?.title ?? '').trim().toLowerCase();
 }
@@ -60,19 +82,41 @@ export function matchIngestResult(
   result: IngestCandidate,
   executableItems: IngestMatchableItem[],
   duplicateTcRefIds: Set<string>,
+  rowTcRefIdCounts?: Map<string, number>,
 ): IngestMatch {
   const normalized = tryNormalizeTcRefId(result.tcRefId);
   const duplicate = normalized != null && duplicateTcRefIds.has(normalized);
 
+  if (result.tcRefId?.trim() && !normalized) return { item: null, reason: 'invalid_ref' };
   if (normalized) {
+    if (duplicate) return { item: null, reason: 'duplicate_ref' };
     const exact = executableItems.filter((item) => item.tcRefId === normalized);
-    if (!duplicate && exact.length === 1) return { item: exact[0], reason: 'matched' };
+    if (exact.length === 1) return { item: exact[0], reason: 'matched' };
+    if (exact.length > 1) return { item: null, reason: 'ambiguous' };
 
     const parsed = parseTcRefId(normalized);
     if (parsed.outlineIdx != null) {
-      const refPresent = executableItems.some((item) => sourceRefId(item) === parsed.refId);
-      if (refPresent && exact.length === 0) return { item: null, reason: 'index_mismatch' };
+      const family = executableItems.filter((item) => sourceRefId(item) === parsed.refId);
+      if (family.length > 0 && exact.length === 0) {
+        // Contract drift: the automation reported an outline row (REF#IDX) while Testsaurus
+        // only holds the plain (unexpanded) scenario REF under the same tag. Attribute the
+        // row's outcome to the plain item — but only when attribution is unambiguous:
+        // exactly one item carries the ref, it is the plain one, and the report contains
+        // exactly one row-indexed result for that ref. Anything else stays index_mismatch
+        // so drift is surfaced instead of being silently folded into sibling items.
+        const plainItems = family.filter((item) => parseTcRefId(item.tcRefId).outlineIdx == null);
+        if (
+          family.length === 1 &&
+          plainItems.length === 1 &&
+          (rowTcRefIdCounts?.get(parsed.refId) ?? 0) === 1
+        ) {
+          return { item: plainItems[0], reason: 'drift_index_fallback' };
+        }
+        return { item: null, reason: 'index_mismatch' };
+      }
     }
+    // An explicit identity must never be reassigned by case id or title.
+    return { item: null, reason: executableItems.some((item) => sourceRefId(item) === parsed.refId) ? 'index_mismatch' : 'unmatched' };
   }
 
   let titleCandidates = executableItems;

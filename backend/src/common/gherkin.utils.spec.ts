@@ -5,6 +5,8 @@ import {
   extractRawContent,
   expandScenarioOutline,
   ScenarioOutlineExpansionError,
+  validateTestCaseGherkinContent,
+  findUnclosedDocString,
 } from './gherkin.utils';
 
 describe('expandScenarioOutline', () => {
@@ -42,44 +44,37 @@ describe('expandScenarioOutline', () => {
     expect(expanded?.rows[0].steps[1].docString?.content).toContain('{"name":"Ada"}');
   });
 
-  it('uses valid explicit _idx values', () => {
+  it.each(['0', '2', '-1', 'bad'])('rejects the retired _idx column with value %s', (value) => {
+    expect(() => expandScenarioOutline([
+      'Scenario Outline: row <field>',
+      '  Given <field>',
+      '  Examples:',
+      '    | _idx | field |',
+      '    | 0 | Case Number |',
+      `    | ${value} | Tracking ID |`,
+    ].join('\n'))).toThrow('_idx overrides are no longer supported');
+  });
+
+  it('rejects the retired _idx header even without data rows', () => {
+    expect(() => expandScenarioOutline('Scenario Outline: row\n Given noop\n Examples:\n | _idx | field |'))
+      .toThrow('Remove _idx and use positional rows');
+  });
+
+  it('keeps the full outline positional so rows 0 and 2 retain their identities', () => {
     const expanded = expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
+      'Scenario Outline: Verify field types have correct operators',
+      '  Given <field> is <type> with <operator_count> operators',
       '  Examples:',
-      '    | value | _idx |',
-      '    | one   | 1    |',
-      '    | two   | 0    |',
+      '    | field | type | operator_count |',
+      '    | Case Number | numeric | 2 |',
+      '    | Subject | text | 4 |',
+      '    | Tracking ID | text | 4 |',
+      '    | Status | select | 2 |',
+      '    | Queue | select | 2 |',
     ].join('\n'));
-
-    expect(expanded?.rows.map((row) => row.outlineIdx)).toEqual([1, 0]);
-    expect(expanded?.rows.map((row) => row.sourcePosition)).toEqual([0, 1]);
-  });
-
-  it.each([
-    ['negative', '-1', 'non-negative integer'],
-    ['decimal', '1.5', 'non-negative integer'],
-    ['outside range', '2', 'outside the snapshot range'],
-  ])('rejects %s explicit indices', (_label, value, message) => {
-    expect(() => expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
-      '  Examples:',
-      '    | value | _idx |',
-      `    | one   | ${value} |`,
-      '    | two   | 0 |',
-    ].join('\n'))).toThrow(message);
-  });
-
-  it('rejects duplicate effective indices', () => {
-    expect(() => expandScenarioOutline([
-      'Scenario Outline: row <value>',
-      '  Given <value>',
-      '  Examples:',
-      '    | value | _idx |',
-      '    | one   | 0 |',
-      '    | two   | 0 |',
-    ].join('\n'))).toThrow('Duplicate effective Examples index 0');
+    expect(expanded.rows.map((row) => row.outlineIdx)).toEqual([0, 1, 2, 3, 4]);
+    expect(expanded.rows.filter((row) => [0, 2].includes(row.outlineIdx)).map((row) => row.exampleValues.field))
+      .toEqual(['Case Number', 'Tracking ID']);
   });
 
   it('rejects placeholders missing from an Examples block', () => {
@@ -106,6 +101,127 @@ describe('expandScenarioOutline', () => {
       '  @tag-for-next-scenario',
     ].join('\n'));
     expect(legacy?.rows).toHaveLength(1);
+  });
+});
+
+describe('validateTestCaseGherkinContent', () => {
+  const issue194 = [
+    'Scenario Outline: Verify a check',
+    '  Given I verify <check>',
+    '  Examples:',
+    '    | other |',
+    '    | yes   |',
+  ].join('\n');
+
+  const issue195 = [
+    'Scenario Outline: Check <check>',
+    '  Given a payload',
+    '    """',
+    '    payload <check>',
+    '  Examples:',
+    '    | check |',
+    '    | yes   |',
+  ].join('\n');
+
+    it('rejects mismatched outline placeholders (issue #194)', () => {
+      expect(() => validateTestCaseGherkinContent(issue194)).toThrow(
+        /No Examples value was supplied for placeholder <check>/,
+      );
+    });
+
+    it('humanizes parser errors for incomplete scenarios', () => {
+      const truncated = ['Scenario: Webhook', '  Given a request', '  When I post', '    """', '  payload'].join('\n');
+      expect(() => validateTestCaseGherkinContent(truncated)).toThrow(/Unclosed Doc String|looks unfinished/);
+    });
+
+    it('accepts a legacy tag suffix after the Examples table', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '@HighPriority',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('accepts a plain scenario that ends with the next scenario tag lines', () => {
+      const content = [
+        'Scenario: View case',
+        '  Given a step',
+        '',
+        '  @ArchiveRouteCommonV2',
+        '  @P0 @TC-1578',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+    });
+
+    it('rejects a tag after Examples when more Gherkin follows it', () => {
+      const content = [
+        'Scenario Outline: Webhook',
+        '  Given x',
+        '  Examples:',
+        '    | event |',
+        '    | ok |',
+        '  @HighPriority',
+        '  And another step',
+      ].join('\n');
+      expect(() => validateTestCaseGherkinContent(content)).toThrow(/@HighPriority is placed after the Examples table/);
+    });
+
+  it('rejects unclosed Doc Strings before Examples (issue #195)', () => {
+    expect(() => validateTestCaseGherkinContent(issue195)).toThrow(/Unclosed Doc String/);
+  });
+
+  it('accepts a closed Doc String outline', () => {
+    const content = [
+      'Scenario Outline: Check <check>',
+      '  Given a payload',
+      '    """',
+      '    payload <check>',
+      '    """',
+      '  Examples:',
+      '    | check |',
+      '    | yes   |',
+    ].join('\n');
+    expect(() => validateTestCaseGherkinContent(content)).not.toThrow();
+  });
+
+  it('rejects outline placeholders without Examples data rows', () => {
+    expect(() => validateTestCaseGherkinContent(
+      'Scenario Outline: future <row>\n  Given a pending step',
+    )).toThrow(/requires a matching Examples column/);
+  });
+});
+
+describe('findUnclosedDocString', () => {
+  it('returns null for closed triple-quote Doc Strings', () => {
+    const content = 'Given x\n  """\n  body\n  """';
+    expect(findUnclosedDocString(content)).toBeNull();
+  });
+
+  it('detects unclosed Doc Strings', () => {
+    const content = 'Given x\n  """\n  body without close';
+    expect(findUnclosedDocString(content)?.delimiter).toBe('"""');
+  });
+});
+
+describe('parseExamplesTable doc string boundaries', () => {
+  it('ignores Examples-like lines inside a Doc String', () => {
+    const content = [
+      'Scenario Outline: Check <check>',
+      '  Given a payload',
+      '    """',
+      '    Examples:',
+      '    | check |',
+      '    | yes   |',
+      '    """',
+      '  Examples:',
+      '    | check |',
+      '    | no    |',
+    ].join('\n');
+    expect(parseExamplesTable(content)?.rows).toEqual([['no']]);
   });
 });
 

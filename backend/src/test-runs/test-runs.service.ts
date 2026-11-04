@@ -1,16 +1,19 @@
+import { createHash } from 'crypto';
 import {
   Injectable,
   NotFoundException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Optional,
   Inject,
   Logger,
+  forwardRef,
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -26,6 +29,7 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
+import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
@@ -38,10 +42,11 @@ import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
-import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
+import { expandScenarioOutline, parseStepsWithTables, extractRawContent, validateTestCaseGherkinContent, ScenarioOutlineExpansionError } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
   InvalidTestCaseReferenceError,
@@ -51,10 +56,12 @@ import {
   parseOutlineRowRef,
   buildRowTcRefId,
 } from './test-run-reference';
+import { notificationDurationMs } from './notification-duration';
 import { TestRunNotificationService } from './test-run-notification.service';
-import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
+  collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
 } from './test-run-ingest-match';
@@ -69,6 +76,7 @@ type NormalizedIngestResult = {
   errorStack?: string;
   allureSteps?: AllureStepEvidence[];
   outlineParameters?: string[];
+  outlineParameterValues?: Record<string, string>;
 };
 
 type AllureStepEvidence = {
@@ -138,7 +146,9 @@ export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'conten
 
 // A workflow run is rarely listed the instant the dispatch returns, so the
 // correlation retries instead of giving up after one look.
-const GITHUB_CORRELATION_ATTEMPTS = 4;
+const GITHUB_CORRELATION_ATTEMPTS = 8;
+const GITHUB_RUN_LIST_PAGE_SIZE = 100;
+const GITHUB_RUN_LIST_MAX_PAGES = 3;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
 const TEST_CASE_SNAPSHOT_RELATIONS = [
   'tags',
@@ -164,6 +174,7 @@ type GithubDispatchContext = {
   outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
   jobPlanKey: string | null;
   jobPlanYaml: string | null;
+  executionId?: number;
 };
 
 type PreparedAutomatedIngest = {
@@ -173,7 +184,19 @@ type PreparedAutomatedIngest = {
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
+  driftedRefs?: string[];
+  /** Failed/error results that clearly occurred but could not be attributed to an item (drift); keeps execution/check outcomes red without fabricating item statuses. */
+  driftedFailureCount?: number;
+  unresolvedDrift?: boolean;
+  diagnostics?: TestRunIngestDiagnostics;
   allureEmbeddedMap?: Map<string, string[]>;
+  ingestId?: number;
+  githubRunAttempt?: number;
+  sourceDigest?: string | null;
+  githubRunId?: string | null;
+  rawArtifactKey?: string | null;
+  /** Items that received a matched automated result in this ingest (CI attachments are replaced for these). */
+  matchedItemIds?: number[];
 };
 
 type FinalizedAutomatedIngest = {
@@ -187,6 +210,7 @@ type AllureAttachmentTask = {
   testCaseId?: number;
   itemTitle: string;
   outlineParameters?: string[];
+  outlineParameterValues?: Record<string, string>;
   stepPath?: string[];
   stepOccurrence?: number;
   stepOccurrenceCount?: number;
@@ -337,6 +361,7 @@ export class TestRunsService {
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
+    @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 
@@ -359,6 +384,7 @@ export class TestRunsService {
     return execution;
   }
 
+
   private isDispatchJobPlanYaml(yaml: string): boolean {
     return /NV_QA_TESTSAURUS_PLAN:\s*["']?1["']?/.test(yaml);
   }
@@ -372,7 +398,7 @@ export class TestRunsService {
   ): ExecutionPlanSummary | null {
     if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
     try {
-      const parsedYaml = parseJobPlanYaml(yaml, key);
+      const parsedYaml = this.isDispatchJobPlanYaml(yaml) ? parseJobPlanDispatchYaml(yaml, key) : parseJobPlanYaml(yaml, key);
       const document = storedDocument ?? parsedYaml;
       const compiledRefsByJobName: Record<string, string> = {};
       const branchEntry = resolveJobPlanBranch(parsedYaml, branch);
@@ -471,6 +497,7 @@ export class TestRunsService {
       readPlanAutomationMode(layout.planEnv),
     );
     const document = executionLayoutToJobPlanDocument(finalized, String(projectId), branch);
+    document.env.push({ key: 'NV_QA_TESTSAURUS_PHASE_ORDER', value: JSON.stringify([...new Set(document.branches[0].jobs.map((job) => job.phase))]) });
     const branchEntry = resolveJobPlanBranch(document, branch);
     if (!branchEntry) return serializeJobPlanDispatchYaml(finalized.planKey, document);
 
@@ -566,8 +593,8 @@ export class TestRunsService {
     return true;
   }
 
-  private loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
-    return this.itemRepo.find({
+  private async loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
+    const items = await this.itemRepo.find({
       where: { testRunExecutionId: executionId },
       relations: [
         'testCase',
@@ -578,6 +605,16 @@ export class TestRunsService {
       ],
       order: { id: 'ASC' },
     });
+    const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
+    const acceptedIngestId = execution?.acceptedIngestId ?? null;
+    for (const item of items) {
+      item.artifacts = (item.artifacts ?? []).filter((artifact) =>
+        acceptedIngestId == null
+          ? artifact.testRunIngestId == null
+          : artifact.testRunIngestId === acceptedIngestId || artifact.testRunIngestId == null,
+      );
+    }
+    return items;
   }
 
   private assertDraftExecution(execution: TestRunExecution): void {
@@ -770,6 +807,28 @@ export class TestRunsService {
     return saved;
   }
 
+  private assertTestCasesRunnable(testCases: TestCase[]): void {
+    let invalidCount = 0;
+    for (const testCase of testCases) {
+      try {
+        validateTestCaseGherkinContent(testCase.content ?? '');
+      } catch (error) {
+        if (error instanceof ScenarioOutlineExpansionError) {
+          invalidCount += 1;
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (invalidCount === 0) return;
+
+    const caseLabel = invalidCount === 1 ? 'test case' : 'test cases';
+    const verb = invalidCount === 1 ? 'has' : 'have';
+    throw new BadRequestException(
+      `Cannot create test run: ${invalidCount} selected ${caseLabel} ${verb} invalid Gherkin. Fix them in Review Anomaly → Invalid Gherkin, then try again.`,
+    );
+  }
+
   private validateOutlineSelections(
     testCases: TestCase[],
     selections?: Array<{ testCaseId: number; rowIndexes: number[] }>,
@@ -785,7 +844,17 @@ export class TestRunsService {
       if (!testCase) {
         throw new BadRequestException(`Outline selection test case #${selection.testCaseId} is not selected`);
       }
-      const expanded = expandScenarioOutline(testCase.content ?? '');
+      let expanded;
+      try {
+        expanded = expandScenarioOutline(testCase.content ?? '');
+      } catch (error) {
+        if (error instanceof ScenarioOutlineExpansionError) {
+          throw new BadRequestException(
+            `Invalid Scenario Outline for test case #${selection.testCaseId}: ${error.message}`,
+          );
+        }
+        throw error;
+      }
       if (!expanded) {
         throw new BadRequestException(`Test case #${selection.testCaseId} is not a Scenario Outline`);
       }
@@ -801,42 +870,6 @@ export class TestRunsService {
       result.set(selection.testCaseId, indexes);
     }
     return result;
-  }
-
-  /**
-   * Wipes an execution's results (statuses, notes, errors, jira refs) and its
-   * artifact files/rows, keeping the snapshot content untouched. Used before a
-   * build is re-run against the execution.
-   */
-  private async resetExecutionItems(execution: TestRunExecution): Promise<TestRunItem[]> {
-    const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
-    const itemIds = items.map((item) => item.id);
-    if (itemIds.length) {
-      const artifacts = await this.artifactRepo.find({ where: { testRunItemId: In(itemIds) } });
-      for (const artifact of artifacts) {
-        await this.storage.delete(artifact.storedName);
-      }
-      if (artifacts.length) {
-        await this.artifactRepo.remove(artifacts);
-      }
-    }
-    for (const item of items) {
-      item.executionStatus = 'not_executed';
-      item.stepStatuses = null;
-      item.notes = null;
-      item.duration = null;
-      item.errorLog = null;
-      item.errorStack = null;
-      item.retryCount = 0;
-      item.attachments = null;
-      item.jiraTicketId = null;
-      item.jiraCommentId = null;
-      item.jiraPostedAt = null;
-    }
-    if (items.length) {
-      await this.itemRepo.save(items);
-    }
-    return items;
   }
 
   private pickWorseStatus(
@@ -1011,7 +1044,7 @@ export class TestRunsService {
       ...this.asArray(data.parameters as unknown),
     ]) {
       const item = entry as Record<string, unknown>;
-      if (item?.name === 'tcRefId' && typeof item.value === 'string' && item.value.trim()) {
+      if (['tcRefId', 'testsaurus.ref'].includes(String(item?.name)) && typeof item.value === 'string' && item.value.trim()) {
         tcRefId = item.value.trim();
       }
       if (
@@ -1046,15 +1079,24 @@ export class TestRunsService {
       const identity = this.extractAllureIdentity(data);
       const outlineParameters = this.asArray(data.parameters as unknown)
         .map((value) => value as Record<string, unknown>)
-        .filter((value) => !['nv_context', 'tcRefId', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
+        .filter((value) => !['nv_context', 'tcRefId', 'testsaurus.ref', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
         .map((value) => (value.value as string).trim())
         .filter((value) => value.length > 0 && value.length <= 200);
+      const outlineParameterValues = Object.fromEntries(this.asArray(data.parameters as unknown)
+        .map((value) => value as Record<string, unknown>)
+        .filter((value) => typeof value?.name === 'string' && typeof value.value === 'string'
+          && !['nv_context', 'tcRefId', 'testsaurus.ref', 'testCaseId'].includes(value.name))
+        .map((value) => [value.name as string, value.value as string]));
       const outcome = typeof data.status === 'string' ? data.status : 'unknown';
       const result: NormalizedIngestResult = {
         ...identity,
         title: itemTitle,
         outlineParameters,
+        outlineParameterValues,
         status: allureStepStatus(outcome) ?? 'other',
+        durationMs: typeof data.start === 'number' && typeof data.stop === 'number' &&
+          Number.isFinite(data.start) && Number.isFinite(data.stop) && data.stop >= data.start
+          ? Math.round(data.stop - data.start) : undefined,
         errorLog: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).message === 'string'
           ? (data.statusDetails as any).message : undefined,
         errorStack: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).trace === 'string'
@@ -1085,7 +1127,7 @@ export class TestRunsService {
           for (const att of this.asArray(step.attachments as unknown)) {
             const a = att as Record<string, unknown>;
             if (typeof a.source === 'string' && typeof a.type === 'string') {
-              tasks.push({ ...identity, itemTitle, outlineParameters, stepPath: path, stepOccurrence, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+              tasks.push({ ...identity, itemTitle, outlineParameters, outlineParameterValues, stepPath: path, stepOccurrence, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
             }
           }
           visit(step.steps, path);
@@ -1106,7 +1148,7 @@ export class TestRunsService {
       for (const att of this.asArray(data.attachments as unknown)) {
         const a = att as Record<string, unknown>;
         if (typeof a.source === 'string' && typeof a.type === 'string')
-          tasks.push({ ...identity, itemTitle, outlineParameters, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+          tasks.push({ ...identity, itemTitle, outlineParameters, outlineParameterValues, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
       }
 
     }
@@ -1131,6 +1173,34 @@ export class TestRunsService {
     return matches.length === 1 ? matches[0] : null;
   }
 
+  private resolveOutlineChildFromSnapshot(
+    parentRefId: string | undefined,
+    values: Record<string, string> | undefined,
+    items: TestRunItem[],
+  ): TestRunItem | null {
+    const ref = tryNormalizeTcRefId(parentRefId);
+    if (!ref || parseTcRefId(ref).outlineIdx != null || !values || !Object.keys(values).length) return null;
+    const children = items.filter((item) => item.parentOutlineId != null && item.tcRefId &&
+      parseTcRefId(item.tcRefId).refId === ref);
+    const parentIds = new Set(children.map((item) => item.parentOutlineId));
+    const matches: Array<{ parentId: number; outlineIdx: number }> = [];
+    for (const parent of items.filter((item) => parentIds.has(item.id))) {
+      const expanded = expandScenarioOutline(extractRawContent(parent.snapshotSteps));
+      for (const row of expanded?.rows ?? []) {
+        const expected = Object.entries(row.exampleValues);
+        if (expected.length && expected.every(([key, value]) => values[key] === value)) {
+          matches.push({ parentId: parent.id, outlineIdx: row.outlineIdx });
+        }
+      }
+    }
+    // Check the entire frozen table before filtering to selected rows: duplicate
+    // values must not redirect an unselected row's result to its selected sibling.
+    if (matches.length !== 1) return null;
+    const selected = children.filter((item) => item.parentOutlineId === matches[0].parentId &&
+      item.outlineIdx === matches[0].outlineIdx);
+    return selected.length === 1 ? selected[0] : null;
+  }
+
   private mergeAllureStepEvidence(
     junitResults: NormalizedIngestResult[],
     allureResults: NormalizedIngestResult[],
@@ -1147,16 +1217,53 @@ export class TestRunsService {
       if (left.testCaseId && right.testCaseId) return left.testCaseId === right.testCaseId;
       return !!left.title && !!right.title && normalizeStepEvidenceName(left.title) === normalizeStepEvidenceName(right.title);
     };
-    return junitResults.map((result) => {
+    const standaloneRef = (result: NormalizedIngestResult): string | null => {
+      const ref = tryNormalizeTcRefId(result.tcRefId);
+      // A parent tag plus parameters cannot identify an outline row on its own.
+      if (ref && (result.outlineParameters?.length || Object.keys(result.outlineParameterValues ?? {}).length) &&
+        parseTcRefId(ref).outlineIdx == null) return null;
+      return ref;
+    };
+    const merged = junitResults.map((result) => {
       const matches = allureResults.filter((allure) => identityMatches(result, allure));
       if (matches.length !== 1) return result;
+      const ref = tryNormalizeTcRefId(result.tcRefId) ?? standaloneRef(matches[0]);
       return {
         ...result,
+        ...(ref && !tryNormalizeTcRefId(result.tcRefId) ? { tcRefId: ref } : {}),
         errorLog: result.errorLog ?? matches[0].errorLog,
         errorStack: result.errorStack ?? matches[0].errorStack,
         allureSteps: matches[0].allureSteps ?? [],
       };
     });
+    const reportedRefs = new Set(merged.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
+    // Pytest JUnit may omit refs and use function names unrelated to saved titles.
+    // Allure's explicit refs/reference tags can report these outcomes directly.
+    const missingRefResults = allureResults.filter((result) => {
+      const ref = standaloneRef(result);
+      return ref != null && !reportedRefs.has(ref) && !outlineTargets.has(result);
+    });
+    return [...merged, ...missingRefResults];
+  }
+
+  private async loadAllureEmbeddedMap(projectId: number): Promise<Map<string, string[]>> {
+    const embeddedCases = await this.testCaseRepo.find({
+      where: { projectId, isEmbedded: true },
+      select: ['title', 'content'],
+    });
+    const allureEmbeddedMap = new Map<string, string[]>();
+    const embeddedByTitle = new Map<string, TestCase[]>();
+    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
+      if (!testCase || typeof testCase.title !== 'string') continue;
+      const key = testCase.title.toLocaleLowerCase();
+      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
+    }
+    for (const [title, matches] of embeddedByTitle) {
+      if (matches.length !== 1) continue;
+      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
+    }
+
+    return allureEmbeddedMap;
   }
 
   private getSnapshotStepCandidates(
@@ -1282,16 +1389,86 @@ export class TestRunsService {
     return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/${itemId}/${encodeURIComponent(source)}`;
   }
 
-  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<void> {
-    if (!prepared.idempotencyKey || prepared.existingRun) {
-      return;
+  private buildIngestArtifactStoredNamePrefix(testRunId: number, idempotencyKey: string): string {
+    return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/`;
+  }
+
+  /** Drop prior pipeline-uploaded artifacts for items being re-ingested; manual uploads stay. */
+  private async replaceIngestArtifactsForItems(itemIds: number[]): Promise<void> {
+    if (!itemIds.length) return;
+    const artifacts = await this.artifactRepo.find({
+      where: {
+        testRunItemId: In(itemIds),
+        testRunIngestId: Not(IsNull()),
+      },
+    });
+    for (const artifact of artifacts) {
+      await this.storage.delete(artifact.storedName);
+      await this.artifactRepo.remove(artifact);
     }
-    await this.ingestRepo.save(this.ingestRepo.create({
+  }
+
+  private async tagIngestArtifactsForKey(
+    testRunId: number,
+    idempotencyKey: string,
+    ingestId: number,
+  ): Promise<void> {
+    const prefix = this.buildIngestArtifactStoredNamePrefix(testRunId, idempotencyKey);
+    await this.artifactRepo
+      .createQueryBuilder()
+      .update(TestRunArtifact)
+      .set({ testRunIngestId: ingestId })
+      .where('storedName LIKE :prefix', { prefix: `${prefix}%` })
+      .andWhere('testRunIngestId IS NULL')
+      .execute();
+  }
+
+  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<number | null> {
+    if (!prepared.idempotencyKey || prepared.existingRun || !prepared.execution) {
+      return prepared.ingestId ?? null;
+    }
+    const saved = await this.ingestRepo.save(this.ingestRepo.create({
       idempotencyKey: prepared.idempotencyKey,
       testRunId,
-      testRunExecutionId: prepared.execution?.id ?? null,
+      testRunExecutionId: prepared.execution.id,
+      githubRunAttempt: prepared.githubRunAttempt ?? null,
+      sourceDigest: prepared.sourceDigest ?? null,
+      githubRunId: prepared.githubRunId ?? null,
+      rawArtifactKey: prepared.rawArtifactKey ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
+      driftedRefs: prepared.driftedRefs?.length ? prepared.driftedRefs : null,
+      diagnostics: prepared.diagnostics ?? null,
     }));
+    if (prepared.githubRunAttempt != null) {
+      prepared.execution.lastAcceptedGithubRunAttempt = prepared.githubRunAttempt;
+      prepared.execution.acceptedIngestId = saved.id;
+      await this.executionRepo.save(prepared.execution);
+    }
+    prepared.ingestId = saved.id;
+    return saved.id;
+  }
+
+  private async attachIngestHistory(executions: TestRunExecution[]): Promise<void> {
+    const ids = executions.map((execution) => execution.id);
+    if (!ids.length) return;
+    const ingests = (await this.ingestRepo.find({
+      where: { testRunExecutionId: In(ids) },
+      order: { githubRunAttempt: 'ASC', createdAt: 'ASC', id: 'ASC' },
+    })) ?? [];
+    for (const execution of executions) {
+      execution.ingestHistory = ingests
+        .filter((ingest) => ingest.testRunExecutionId === execution.id)
+        .map((ingest) => ({
+          id: ingest.id,
+          githubRunAttempt: ingest.githubRunAttempt,
+          sourceDigest: ingest.sourceDigest,
+          githubRunId: ingest.githubRunId,
+          createdAt: ingest.createdAt,
+        }));
+      execution.hasAllureSource = ingests.some(
+        (ingest) => ingest.testRunExecutionId === execution.id && !!ingest.rawArtifactKey,
+      );
+    }
   }
 
   private async attachAllureArtifactsToRun(
@@ -1300,7 +1477,10 @@ export class TestRunsService {
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
     duplicateTcRefIds: Set<string> = new Set(),
+    rowTcRefIdCounts: Map<string, number> = new Map(),
     embeddedMap: Map<string, string[]> = new Map(),
+    diagnostics?: TestRunIngestDiagnostics,
+    testRunIngestId?: number | null,
   ): Promise<void> {
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     this.logger.log(
@@ -1309,12 +1489,20 @@ export class TestRunsService {
 
     for (const [taskIdx, task] of tasks.entries()) {
       const normalizedTaskRef = tryNormalizeTcRefId(task.resolvedTcRefId ?? task.tcRefId);
+      if (normalizedTaskRef && diagnostics?.unattributedResults.some((result) =>
+        tryNormalizeTcRefId(result.tcRefId) === normalizedTaskRef)) continue;
       const hasOutlineChildren = !!normalizedTaskRef && !/#\d+$/.test(normalizedTaskRef) && executableItems.some((candidate) => {
         const childRef = tryNormalizeTcRefId(candidate.tcRefId);
         return !!childRef && childRef.replace(/#\d+$/, '') === normalizedTaskRef && /#\d+$/.test(childRef);
       });
+      const hasFrozenOutline = hasOutlineChildren && run.items.some((parent) => parent.tcRefId == null &&
+        /^\s*Scenario Outline\s*:/im.test(extractRawContent(parent.snapshotSteps)) &&
+        executableItems.some((child) => child.parentOutlineId === parent.id &&
+          child.tcRefId && parseTcRefId(child.tcRefId).refId === normalizedTaskRef));
       const outlineItem = hasOutlineChildren
-        ? this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, executableItems)
+        ? (hasFrozenOutline
+            ? this.resolveOutlineChildFromSnapshot(task.tcRefId, task.outlineParameterValues, run.items)
+            : this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, executableItems))
         : null;
       const match = hasOutlineChildren
         ? { item: outlineItem, reason: outlineItem ? 'outline parameters' : 'outline parameters did not uniquely identify a child' }
@@ -1322,6 +1510,7 @@ export class TestRunsService {
           { tcRefId: task.resolvedTcRefId ?? task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
           executableItems,
           duplicateTcRefIds,
+          rowTcRefIdCounts,
         );
       const item = match.item as TestRunItem | null;
       if (!item) {
@@ -1364,18 +1553,12 @@ export class TestRunsService {
       });
       if (existingArtifact) continue;
       await this.storage.upload(fileBuffer, key, task.mimeType);
-      await this.artifactRepo.save(
-        this.artifactRepo.create({
-          testRunItemId: item.id,
-          originalName: task.displayName,
-          storedName: key,
-          mimeType: task.mimeType,
-          size: fileBuffer.length,
-          stepIndex,
-          stepKey,
-          stepIdentityCount,
-        }),
-      );
+      const record = this.artifactRepo.create({
+        testRunItemId: item.id, originalName: task.displayName, storedName: key,
+        mimeType: task.mimeType, size: fileBuffer.length, stepIndex, stepKey, stepIdentityCount,
+        testRunIngestId: testRunIngestId ?? null,
+      });
+      await this.artifactRepo.save(record);
     }
   }
 
@@ -1416,17 +1599,32 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     parsed: ParsedReportsZip,
     idempotencyKeyHeader?: string,
+    zipBuffer?: Buffer,
   ): Promise<TestRun> {
-    if (!parsed.junitResults.length) {
+    const allureOutlineResults = parsed.allureResults.filter((result) => {
+      const ref = tryNormalizeTcRefId(result.tcRefId);
+      return ref != null && parseTcRefId(ref).outlineIdx == null &&
+        Object.keys(result.outlineParameterValues ?? {}).length > 0;
+    });
+    if (!parsed.junitResults.length && !allureOutlineResults.length) {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
+    const rawArtifactKey = dto.qaReportsArtifact ?? (dto.executionId && dto.githubRunAttempt && dto.sourceDigest
+      ? this.buildRawIngestArtifactKey(dto.runId, dto.executionId, dto.githubRunAttempt, dto.sourceDigest)
+      : undefined);
     const finalized = await this.finalizeGithubResults({
       ...dto,
       results: parsed.junitResults,
+      allureOutlineResults,
+      rawArtifactKey,
     }, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
+    }
+    const matchedItemIds = finalized.prepared.matchedItemIds ?? [];
+    if (matchedItemIds.length) {
+      await this.replaceIngestArtifactsForItems(matchedItemIds);
     }
     await this.attachAllureArtifactsToRun(
       finalized.run,
@@ -1434,9 +1632,28 @@ export class TestRunsService {
       parsed.zipByBasename,
       finalized.prepared.idempotencyKey!,
       collectDuplicateTcRefIds(parsed.junitResults),
+      collectRowTcRefIdCounts(parsed.junitResults),
       finalized.prepared.allureEmbeddedMap,
+      finalized.prepared.diagnostics,
     );
-    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    const ingestId = await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (ingestId && finalized.prepared.idempotencyKey) {
+      await this.tagIngestArtifactsForKey(finalized.run.id, finalized.prepared.idempotencyKey, ingestId);
+    }
+    if (finalized.prepared.execution && dto.sourceDigest) {
+      const storageKey =
+        finalized.prepared.rawArtifactKey ??
+        dto.qaReportsArtifact ??
+        '';
+      void this.testRunReports?.scheduleFromIngest({
+        testRunExecutionId: finalized.prepared.execution.id,
+        testRunIngestId: ingestId,
+        sourceDigest: dto.sourceDigest,
+        githubRunAttempt: finalized.prepared.githubRunAttempt ?? null,
+        storageKey,
+        zipBuffer: storageKey ? undefined : zipBuffer,
+      });
+    }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
@@ -1453,30 +1670,94 @@ export class TestRunsService {
     }
 
     const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
-    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader);
+    const digest = dto.sourceDigest ?? createHash('sha256').update(buffer).digest('hex');
+    if (dto.sourceDigest && dto.sourceDigest !== digest) throw new BadRequestException('Report digest mismatch');
+    dto = { ...dto, sourceDigest: digest };
+    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader, buffer);
   }
 
-  /** Routes GitHub ingest to its matching execution, falling back to current. */
+  /** Routes GitHub ingest to an explicit execution; never maps unknown runs onto the current build. */
   private async resolveIngestExecution(
     run: TestRun,
-    hints: { githubRunId?: string },
+    hints: { githubRunId?: string; executionId?: number },
   ): Promise<TestRunExecution> {
+    if (hints.executionId != null) {
+      const execution = await this.executionRepo.findOne({
+        where: { id: hints.executionId, testRunId: run.id },
+      });
+      if (!execution) {
+        throw new BadRequestException(`Execution #${hints.executionId} not found for test run #${run.id}`);
+      }
+      if (hints.githubRunId && execution.githubRunId && execution.githubRunId !== hints.githubRunId) {
+        throw new BadRequestException('GitHub run id does not match the routed execution');
+      }
+      return execution;
+    }
     if (hints.githubRunId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
       });
-      if (execution) return execution;
+      if (!execution) {
+        throw new BadRequestException(`No execution is linked to GitHub run ${hints.githubRunId} for test run #${run.id}`);
+      }
+      return execution;
     }
-    return this.getExecutionOrCurrent(run);
+    throw new BadRequestException('GitHub ingest requires an execution id or a GitHub run id');
+  }
+
+  private async assertGithubIngestProvenance(
+    execution: TestRunExecution,
+    provenance: { githubRunAttempt?: number; sourceDigest?: string; githubRunId?: string },
+  ): Promise<'apply' | 'replay'> {
+    const attempt = provenance.githubRunAttempt ?? 1;
+    const requiresDigest = provenance.githubRunAttempt != null || execution.lastAcceptedGithubRunAttempt != null;
+    if (requiresDigest && !provenance.sourceDigest) {
+      throw new BadRequestException('sourceDigest is required for cumulative GitHub ingest');
+    }
+    if (provenance.githubRunId && execution.githubRunId && execution.githubRunId !== provenance.githubRunId) {
+      throw new ConflictException('GitHub run does not own this execution');
+    }
+
+    const existing = await this.ingestRepo.findOne({
+      where: { testRunExecutionId: execution.id, githubRunAttempt: attempt },
+    });
+    if (existing) {
+      if (provenance.sourceDigest && existing.sourceDigest === provenance.sourceDigest) {
+        return 'replay';
+      }
+      if (existing.sourceDigest) {
+        throw new ConflictException('GitHub run attempt already accepted with a different report digest');
+      }
+    }
+
+    const lastAccepted = execution.lastAcceptedGithubRunAttempt;
+    if (lastAccepted != null && attempt < lastAccepted) {
+      throw new ConflictException('Stale GitHub run attempt callback');
+    }
+    return 'apply';
+  }
+
+  private buildRawIngestArtifactKey(
+    runId: number,
+    executionId: number,
+    githubRunAttempt: number,
+    digest: string,
+  ): string {
+    return `test-runs/${runId}/executions/${executionId}/github-attempts/${githubRunAttempt}/${digest}/raw.zip`;
   }
 
   private async prepareAutomatedIngest(
     params: {
       runId: number;
       results: NormalizedIngestResult[];
+      allureOutlineResults?: NormalizedIngestResult[];
       unmatchedTitles?: string[];
       idempotencyKey?: string;
       githubRunId?: string;
+      executionId?: number;
+      githubRunAttempt?: number;
+      sourceDigest?: string;
+      rawArtifactKey?: string;
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -1496,44 +1777,97 @@ export class TestRunsService {
     }
 
     const execution = await this.resolveIngestExecution(run, params);
+    const provenanceMode = await this.assertGithubIngestProvenance(execution, {
+      githubRunAttempt: params.githubRunAttempt,
+      sourceDigest: params.sourceDigest,
+      githubRunId: params.githubRunId,
+    });
+    if (provenanceMode === 'replay') {
+      return { existingRun: await this.findOne(run.id, execution.id), idempotencyKey };
+    }
     if (execution.id !== run.currentExecutionId) {
       run.items = await this.loadExecutionItems(execution.id);
       run.currentExecution = execution;
     }
 
-    const embeddedCases = params.results.some((result) => result.allureSteps?.length)
-      ? await this.testCaseRepo.find({
-        where: { projectId: run.projectId, isEmbedded: true },
-        select: ['title', 'content'],
-      })
-      : [];
-    const allureEmbeddedMap = new Map<string, string[]>();
-    const embeddedByTitle = new Map<string, TestCase[]>();
-    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
-      if (!testCase || typeof testCase.title !== 'string') continue;
-      const key = testCase.title.toLocaleLowerCase();
-      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
-    }
-    for (const [title, matches] of embeddedByTitle) {
-      if (matches.length !== 1) continue;
-      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
-    }
+    const allureEmbeddedMap = params.results.some((result) => result.allureSteps?.length)
+      ? await this.loadAllureEmbeddedMap(run.projectId)
+      : new Map<string, string[]>();
 
     const executableItems = run.items.filter((item) => item.tcRefId != null);
-    const duplicateTcRefIds = collectDuplicateTcRefIds(params.results);
+    const reportedRefs = new Set(params.results.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
+    const resolvedOutlines = (params.allureOutlineResults ?? []).flatMap((result) => {
+      const child = this.resolveOutlineChildFromSnapshot(result.tcRefId, result.outlineParameterValues, run.items);
+      return child?.tcRefId && !reportedRefs.has(child.tcRefId)
+        ? [{ ...result, tcRefId: child.tcRefId }] : [];
+    });
+    const results = [...params.results, ...resolvedOutlines];
+    const duplicateTcRefIds = collectDuplicateTcRefIds(results);
+    const rowTcRefIdCounts = collectRowTcRefIdCounts(results);
+    const reportedResultTokens = new Set<string>();
+    const reportedResultBaseRefs = new Set<string>();
+    for (const result of results) {
+      const normalized = tryNormalizeTcRefId(result.tcRefId);
+      if (!normalized) continue;
+      reportedResultTokens.add(normalized);
+      try {
+        reportedResultBaseRefs.add(parseTcRefId(normalized).refId);
+      } catch {
+        continue;
+      }
+    }
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
-    for (const result of params.results) {
-      const match = matchIngestResult(result, executableItems, duplicateTcRefIds);
-      const item = match.item as TestRunItem | null;
+    const driftedRefs: string[] = [];
+    const unattributedResults: TestRunIngestDiagnostics['unattributedResults'] = [];
+    const matches = results.map((result) => ({
+      result,
+      match: matchIngestResult(result, executableItems, duplicateTcRefIds, rowTcRefIdCounts),
+    }));
+    const claims = new Map<number, typeof matches>();
+    for (const entry of matches) {
+      if (entry.match.item) {
+        const id = entry.match.item.id;
+        claims.set(id, [...(claims.get(id) ?? []), entry]);
+      }
+    }
+    for (const { result, match } of matches) {
+      const normalizedRef = tryNormalizeTcRefId(result.tcRefId);
+      let item = match.item as TestRunItem | null;
+      let reason: string = match.reason;
+      if (item) {
+        const competing = claims.get(item.id)!;
+        // A verbatim plain result takes precedence over a drift row, regardless of
+        // report order. Multiple equally strong claims remain unattributed.
+        const exact = competing.filter((entry) =>
+          tryNormalizeTcRefId(entry.result.tcRefId) === item.tcRefId);
+        if (competing.length > 1 && !(exact.length === 1 && exact[0].result === result)) {
+          reason = 'conflicting_results';
+          item = null;
+        }
+      }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        unattributedResults.push({
+          tcRefId: normalizedRef ?? result.tcRefId?.trim() ?? null,
+          title: result.title?.trim() || null,
+          status: result.status,
+          reason,
+        });
+        if (reason !== 'unmatched') {
+          driftedRefs.push(`${normalizedRef ?? result.tcRefId ?? result.title ?? 'Unknown result'}: ${reason}${reason === 'conflicting_results' ? ' (conflicts with another reported result)' : ''}; result could not be attributed to a selected Testsaurus item`);
+        }
         this.logger.warn(
-          `prepareAutomatedIngest run#${run.id} ${match.reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+          `prepareAutomatedIngest run#${run.id} ${reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
         );
         continue;
       }
 
+      if (match.reason === 'drift_index_fallback') {
+        driftedRefs.push(
+          `${normalizedRef} -> ${item.tcRefId}: outline-row result attributed to the plain scenario item (contract drift between Testsaurus and automation gherkin)`,
+        );
+      }
       this.logger.log(
         `prepareAutomatedIngest run#${run.id} MATCHED result tcRefId=${result.tcRefId ?? item.tcRefId} "${(result.title ?? '').trim()}" -> item#${item.id} (${item.tcRefId})`,
       );
@@ -1560,9 +1894,32 @@ export class TestRunsService {
 
     const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
-      if (item.executionStatus === 'not_executed') {
-        item.executionStatus = 'skipped';
+      if (item.executionStatus !== 'not_executed') continue;
+      // A selected item only becomes a synthetic skip when the report contains no evidence
+      // at all for its identity. When the report carries row-indexed results under the same
+      // ref but none could be attributed (contract drift), the evidence clearly exists —
+      // leave the status untouched and record the drift instead of laundering the row into
+      // a skipped outcome.
+      const itemRef = tryNormalizeTcRefId(item.tcRefId);
+      let hasReportedEvidence = claims.has(item.id) || (itemRef != null && reportedResultTokens.has(itemRef));
+      if (itemRef && !hasReportedEvidence) {
+        try {
+          const parsedItemRef = parseTcRefId(itemRef);
+          if (parsedItemRef.outlineIdx == null) {
+            // Plain scenario: any row-indexed result under the same ref is evidence of an
+            // execution that could only have been the unexpanded item itself.
+            hasReportedEvidence = reportedResultBaseRefs.has(parsedItemRef.refId);
+          } else {
+            // A plain result cannot identify which expanded row ran. Sibling row
+            // evidence alone still leaves an unreported child as a genuine skip.
+            hasReportedEvidence = reportedResultTokens.has(parsedItemRef.refId);
+          }
+        } catch {
+          // Unparseable item refs keep the verbatim-token check only.
+        }
       }
+      if (hasReportedEvidence) continue;
+      item.executionStatus = 'skipped';
     }
     await this.itemRepo.save(executableItems);
 
@@ -1583,13 +1940,36 @@ export class TestRunsService {
         ...unmatchedFromResults,
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
+    const driftedRefsSummary = Array.from(
+      new Set(driftedRefs.map((ref) => ref.trim()).filter((ref) => ref.length > 0)),
+    );
 
-    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap };
+    const diagnostics = { driftedRefs: driftedRefsSummary, unattributedResults };
+    execution.ingestDiagnostics = diagnostics;
+    const githubRunAttempt = params.githubRunAttempt ?? (execution.lastAcceptedGithubRunAttempt == null ? 1 : undefined);
+    return {
+      run,
+      execution,
+      idempotencyKey,
+      summary,
+      unmatchedTitles,
+      diagnostics,
+      unresolvedDrift: unattributedResults.some((result) => result.reason !== 'unmatched'),
+      driftedRefs: driftedRefsSummary.length ? driftedRefsSummary : undefined,
+      driftedFailureCount: unattributedResults.filter((result) => result.status === 'failed' || result.status === 'error').length,
+      allureEmbeddedMap,
+      githubRunAttempt,
+      sourceDigest: params.sourceDigest ?? null,
+      githubRunId: params.githubRunId ?? execution.githubRunId,
+      rawArtifactKey: params.rawArtifactKey ?? null,
+      matchedItemIds: Array.from(matched),
+    };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
-    const page = query?.page ?? 1;
-    const limit = query?.limit ?? 20;
+    const measuredOnly = query?.membership === 'measured';
+    const page = measuredOnly ? 1 : (query?.page ?? 1);
+    const limit = measuredOnly ? 50 : (query?.limit ?? 20);
     const skip = (page - 1) * limit;
 
     const qb = this.runRepo
@@ -1626,8 +2006,15 @@ export class TestRunsService {
         qb.andWhere('run.createdAt <= :toDate', { toDate });
       }
     }
+    if (query?.membership === 'measured' || query?.membership === 'other') {
+      const membership = query.membership === 'measured' ? 'EXISTS' : 'NOT EXISTS';
+      qb.andWhere(`${membership} (
+        SELECT 1 FROM project_dashboard_automation_test_runs measured
+        WHERE measured."testRunId" = run.id AND measured."projectId" = run."projectId"
+      )`);
+    }
 
-    qb.orderBy('run.createdAt', 'DESC').skip(skip).take(limit);
+    qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
     for (const run of data) {
       const current = run.executions?.[0] ?? null;
@@ -1661,6 +2048,23 @@ export class TestRunsService {
     }));
   }
 
+  private async attachIngestDiagnostics(executions: TestRunExecution[]): Promise<void> {
+    const legacyExecutions = executions.filter((execution) => execution.ingestDiagnostics == null);
+    if (!legacyExecutions.length) return;
+    const ingests = await this.ingestRepo.find({
+      where: { testRunExecutionId: In(legacyExecutions.map((execution) => execution.id)) },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    for (const execution of executions) {
+      // Modern outcomes persist their diagnostics with execution.status. Do not
+      // replace them with an older ingest while attachment persistence is pending.
+      if (execution.ingestDiagnostics != null) continue;
+      const latest = (ingests ?? []).find((ingest) => ingest.testRunExecutionId === execution.id);
+      execution.ingestDiagnostics = latest?.diagnostics ?? (latest?.driftedRefs?.length
+        ? { driftedRefs: latest.driftedRefs, unattributedResults: [] } : null);
+    }
+  }
+
   async findOne(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
@@ -1671,6 +2075,8 @@ export class TestRunsService {
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
+      await this.attachIngestDiagnostics([execution]);
+      await this.attachIngestHistory([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
@@ -1715,6 +2121,7 @@ export class TestRunsService {
     if (invalid.length) {
       throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
     }
+    this.assertTestCasesRunnable(testCases);
     const outlineSelections = this.validateOutlineSelections(testCases, dto.outlineSelections);
 
     let testSuiteId = dto.testSuiteId ?? null;
@@ -1746,21 +2153,6 @@ export class TestRunsService {
         dto.outlineSelections ?? [],
       );
     }
-    const run = this.runRepo.create({
-      name: dto.name,
-      description: dto.description ?? null,
-      status: dto.executionMode === 'automated' ? 'created' : 'not_started',
-      projectId,
-      testSuiteId,
-      testSuiteWorkflowId,
-      executionMode: dto.executionMode ?? 'manual',
-      scope: dto.scope ?? 'subset',
-      scopeFilter: dto.scopeFilter ?? null,
-      branch: dto.branch ?? null,
-      commit: dto.commit ?? null,
-    });
-    const savedRun = await this.runRepo.save(run);
-
     const selectedWorkflow = testSuiteWorkflowId
       ? await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId } })
       : null;
@@ -1768,24 +2160,38 @@ export class TestRunsService {
       ? await this.projectRepo.findOne({ where: { id: projectId } })
       : null;
 
-    if (dto.executionMode === 'automated') {
-      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH;
-      await this.automationConfigRepo.save(this.automationConfigRepo.create({
-        testRunId: savedRun.id,
+    const savedRunId = await this.dataSource.transaction(async (em) => {
+      const savedRun = await em.save(em.create(TestRun, {
+        name: dto.name,
+        description: dto.description ?? null,
+        status: dto.executionMode === 'automated' ? 'created' : 'not_started',
+        projectId,
+        testSuiteId,
         testSuiteWorkflowId,
-        branch: automationBranch,
-        commit: dto.commit?.trim() || null,
-        version: 1,
-        outlineSelections: dto.outlineSelections ?? [],
-        executionLayout,
+        executionMode: dto.executionMode ?? 'manual',
+        scope: dto.scope ?? 'subset',
+        scopeFilter: dto.scopeFilter ?? null,
+        branch: dto.branch ?? null,
+        commit: dto.commit ?? null,
       }));
-      await this.configuredTestCaseRepo.save(selectedTestCaseIds.map((testCaseId) =>
-        this.configuredTestCaseRepo.create({ testRunId: savedRun.id, testCaseId }),
-      ));
-    }
 
-    const execution = await this.executionRepo.save(
-      this.executionRepo.create({
+      if (dto.executionMode === 'automated') {
+        const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH;
+        await em.save(em.create(TestRunAutomationConfig, {
+          testRunId: savedRun.id,
+          testSuiteWorkflowId,
+          branch: automationBranch,
+          commit: dto.commit?.trim() || null,
+          version: 1,
+          outlineSelections: dto.outlineSelections ?? [],
+          executionLayout,
+        }));
+        await em.save(selectedTestCaseIds.map((testCaseId) =>
+          em.create(TestRunConfiguredTestCase, { testRunId: savedRun.id, testCaseId }),
+        ));
+      }
+
+      const execution = await em.save(em.create(TestRunExecution, {
         testRunId: savedRun.id,
         executionIndex: 1,
         status: savedRun.status,
@@ -1799,43 +2205,45 @@ export class TestRunsService {
         githubRepoName: dto.executionMode === 'automated' ? selectedWorkflow?.githubRepoName?.trim() || null : null,
         githubWorkflowFile: dto.executionMode === 'automated' ? selectedWorkflow?.workflowFile ?? null : null,
         createdByUserId: actor.id ?? null,
-      }),
-    );
-    savedRun.currentExecutionId = execution.id;
-    await this.runRepo.save(savedRun);
+      }));
+      savedRun.currentExecutionId = execution.id;
+      await em.save(savedRun);
 
-    const snapshots = testCases.map((tc) =>
-      this.snapshotRepo.create({
-        testRunId: savedRun.id,
-        testRunExecutionId: execution.id,
-        testCaseId: tc.id,
-        snapshotRefId: normalizeSourceRefId(tc.refId),
-        snapshotTitle: tc.title,
-        snapshotSteps: { rawContent: tc.content ?? '' },
-        snapshotBackground: getSnapshotBackground(tc),
-        snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-        snapshotFolderId: tc.folderId ?? null,
-      }),
-    );
-    const savedSnapshots = await this.snapshotRepo.save(snapshots);
-    const snapshotByTestCaseId = new Map<number, TestRunSnapshot>(
-      savedSnapshots
-        .filter((snapshot) => snapshot.testCaseId != null)
-        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
-    );
+      const snapshots = testCases.map((tc) =>
+        em.create(TestRunSnapshot, {
+          testRunId: savedRun.id,
+          testRunExecutionId: execution.id,
+          testCaseId: tc.id,
+          snapshotRefId: normalizeSourceRefId(tc.refId),
+          snapshotTitle: tc.title,
+          snapshotSteps: { rawContent: tc.content ?? '' },
+          snapshotBackground: getSnapshotBackground(tc),
+          snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+          snapshotFolderId: tc.folderId ?? null,
+        }),
+      );
+      const savedSnapshots = await em.save(snapshots);
+      const snapshotByTestCaseId = new Map<number, TestRunSnapshot>(
+        savedSnapshots
+          .filter((snapshot) => snapshot.testCaseId != null)
+          .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+      );
 
-    await this.saveExpandedItems(
-      testCases,
-      snapshotByTestCaseId,
-      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
-      (data) => this.itemRepo.save(data),
-      (data) => this.itemRepo.save(data),
-      savedRun.id,
-      execution.id,
-      outlineSelections,
-    );
+      await this.saveExpandedItems(
+        testCases,
+        snapshotByTestCaseId,
+        (data) => em.create(TestRunItem, data as Partial<TestRunItem>),
+        (data) => em.save(data),
+        (data) => em.save(data),
+        savedRun.id,
+        execution.id,
+        outlineSelections,
+      );
 
-    const result = await this.findOne(savedRun.id);
+      return savedRun.id;
+    });
+
+    const result = await this.findOne(savedRunId);
     this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
       after: snapshotTestRun(result),
       testCaseIds: selectedTestCaseIds,
@@ -1996,6 +2404,7 @@ export class TestRunsService {
       if (invalidCases.length) {
         throw new BadRequestException('All configured test cases must be non-embedded cases from the test run suite');
       }
+      this.assertTestCasesRunnable(testCases);
       this.validateOutlineSelections(testCases, dto.outlineSelections);
 
       const nextOutlineSelections = dto.outlineSelections ?? config.outlineSelections ?? [];
@@ -2068,6 +2477,7 @@ export class TestRunsService {
     for (const artifact of artifacts) {
       await this.storage.delete(artifact.storedName);
     }
+    await this.testRunReports?.deleteForTestRun(id);
     await this.runRepo.remove(run);
     this.auditLog?.log('TestRun', runId, projectId, 'deleted', actor, { before });
   }
@@ -2240,6 +2650,9 @@ export class TestRunsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+      if (run.executionMode === 'automated') {
+        await this.assertGithubBuildSlotAvailable(em, runId);
+      }
 
       const raw = await em
         .createQueryBuilder(TestRunExecution, 'execution')
@@ -2309,6 +2722,11 @@ export class TestRunsService {
       }
 
       if (!caseIds.length) throw new BadRequestException('At least one test case must be configured');
+
+      const testCasesToValidate = caseIds.length
+        ? await em.find(TestCase, { where: { id: In(caseIds) } })
+        : [];
+      this.assertTestCasesRunnable(testCasesToValidate);
 
       const execution = await em.save(
         em.create(TestRunExecution, {
@@ -2409,6 +2827,7 @@ export class TestRunsService {
       const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
       execution.summary = this.computeExecutionSummary(items);
     }
+    await this.attachIngestDiagnostics(data);
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -2423,6 +2842,8 @@ export class TestRunsService {
     }
     execution.items = await this.loadExecutionItems(execution.id);
     execution.summary = this.computeExecutionSummary(execution.items);
+    await this.attachIngestDiagnostics([execution]);
+    await this.attachIngestHistory([execution]);
     await this.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
@@ -2578,19 +2999,7 @@ export class TestRunsService {
         continue;
       }
 
-      const parent = items.find((item) => item.testCaseId === group[0].testCaseId && item.parentOutlineId == null && item.tcRefId == null);
-      const sourceRows = parent ? this.sourceOutlineRows(parent).rows : [];
-      const selectedIndexes = new Set(children.map((item) => item.outlineIdx as number));
-      const allRowsSelected = sourceRows.length > 0 &&
-        sourceRows.length === selectedIndexes.size &&
-        sourceRows.every((row) => selectedIndexes.has(row.outlineIdx));
-      if (allRowsSelected) {
-        const firstChild = children.find((item) => item.tcRefId);
-        const ref = firstChild ? parseTcRefId(firstChild.tcRefId!).refId : null;
-        if (ref) refs.push(ref);
-      } else {
-        refs.push(...children.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref)));
-      }
+      refs.push(...children.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref)));
     }
     return [...new Set(refs)];
   }
@@ -2788,6 +3197,7 @@ export class TestRunsService {
       testsaurusProjectId: String(run.projectId),
       testsaurusSuiteId: String(ctx.suiteId),
       testsaurusTestCases,
+      testsaurusExecutionId: String(ctx.executionId ?? run.currentExecutionId ?? ''),
     };
     if (ctx.jobPlanYaml && ctx.jobPlanKey) {
       inputs.testsaurusJobConfig = ctx.jobPlanYaml;
@@ -2810,6 +3220,27 @@ export class TestRunsService {
     }
   }
 
+  private activeGithubBuildMessage(execution: Pick<TestRunExecution, 'executionIndex' | 'status'>): string {
+    return `A GitHub build is already active for this test run (Build #${execution.executionIndex}, ${execution.status}). Wait for it to finish before starting another.`;
+  }
+
+  private async assertGithubBuildSlotAvailable(
+    em: EntityManager,
+    runId: number,
+    ignoreExecutionId?: number,
+  ): Promise<void> {
+    const executions = await em.find(TestRunExecution, { where: { testRunId: runId } });
+    const blocking = executions.find((execution) => executionOccupiesGithubBuildSlot(execution, ignoreExecutionId));
+    if (blocking) throw new ConflictException(this.activeGithubBuildMessage(blocking));
+  }
+
+  private isExecutableFailure(item: TestRunItem): boolean {
+    if (!item.tcRefId) return false;
+    if (item.executionStatus !== 'failed' && item.executionStatus !== 'error') return false;
+    if (item.parentOutlineId != null) return true;
+    return !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
+  }
+
   private async freezeExecutionForDispatch(
     runId: number,
     executionId: number,
@@ -2825,6 +3256,10 @@ export class TestRunsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+      await this.assertGithubBuildSlotAvailable(em, runId, execution.id);
+      if (isActiveGithubBuildStatus(execution.status)) {
+        throw new ConflictException(this.activeGithubBuildMessage(execution));
+      }
       this.assertDraftExecution(execution);
       const items = await em.find(TestRunItem, { where: { testRunExecutionId: executionId, testRunId: runId } });
       const executableCount = items.filter((item) =>
@@ -2850,6 +3285,7 @@ export class TestRunsService {
         finishedAt: null,
         callbackReceivedAt: null,
         githubActorUserId: actor.id,
+        githubDispatchAttempt: uuidv4(),
         githubRunId: null,
         githubWorkflowUrl: null,
       });
@@ -2931,18 +3367,60 @@ export class TestRunsService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  private correlationStillOwnsExecution(
+    execution: TestRunExecution,
+    captured: { startedAtMs: number; dispatchAttempt: string | null },
+  ): boolean {
+    if (execution.githubRunId) return false;
+    if (!execution.startedAt || execution.startedAt.getTime() !== captured.startedAtMs) return false;
+    if (captured.dispatchAttempt && execution.githubDispatchAttempt !== captured.dispatchAttempt) return false;
+    return execution.status !== 'created' && execution.status !== 'not_started';
+  }
+
+  private async recoverMissingGithubWorkflowLink(
+    runId: number,
+    execution: TestRunExecution,
+    actor: AuditActor,
+  ): Promise<void> {
+    if (execution.githubRunId || !execution.startedAt) return;
+    const repoOwner = execution.githubRepoOwner?.trim();
+    const repoName = execution.githubRepoName?.trim();
+    const workflowPath = execution.githubWorkflowFile?.trim();
+    const branch = execution.branch?.trim();
+    if (!repoOwner || !repoName || !workflowPath || !branch) return;
+    const tokenOwnerId = actor.id ?? execution.githubActorUserId;
+    if (!tokenOwnerId) return;
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(tokenOwnerId);
+    } catch {
+      return;
+    }
+    if (!githubToken) return;
+    await this.correlateGithubRun(runId, execution.id, {
+      repoOwner,
+      repoName,
+      workflowPath,
+      branch,
+      githubToken,
+    }, 1);
+  }
+
   private async correlateGithubRun(
     runId: number,
     executionId: number,
-    ctx: GithubDispatchContext,
+    ctx: Pick<GithubDispatchContext, 'repoOwner' | 'repoName' | 'workflowPath' | 'branch' | 'githubToken'>,
+    attemptsOverride?: number,
   ): Promise<void> {
     try {
       const run = await this.runRepo.findOne({ where: { id: runId } });
       const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!run || !execution) return;
-      // A newer dispatch may already own this execution's slot, or the ingest may
-      // have landed and finished it — either way, do not overwrite.
-      if (execution.githubRunId || execution.status !== 'pending') return;
+      if (!run || !execution?.startedAt) return;
+      const captured = {
+        startedAtMs: execution.startedAt.getTime(),
+        dispatchAttempt: execution.githubDispatchAttempt,
+      };
+      if (!this.correlationStillOwnsExecution(execution, captured)) return;
 
       const linkedExecutions = await this.executionRepo.find({
         where: { testRunId: runId, githubRunId: Not(IsNull()) },
@@ -2955,12 +3433,13 @@ export class TestRunsService {
       );
       const matchCriteria = {
         expectedDisplayTitle: this.buildGithubRunName(run, execution.executionIndex),
-        notBefore: execution.startedAt ?? new Date(0),
+        notBefore: execution.startedAt,
         excludeRunIds,
       };
+      const attempts = attemptsOverride ?? (execution.status === 'pending' ? GITHUB_CORRELATION_ATTEMPTS : 1);
 
       let correlated: { id: number; html_url?: string } | null = null;
-      for (let attempt = 0; attempt < GITHUB_CORRELATION_ATTEMPTS; attempt++) {
+      for (let attempt = 0; attempt < attempts; attempt++) {
         if (attempt > 0) await this.wait(GITHUB_CORRELATION_DELAY_MS);
         correlated = await this.findMatchingGithubRun(
           ctx.repoOwner,
@@ -2974,15 +3453,15 @@ export class TestRunsService {
       }
 
       const freshExecution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!freshExecution) return;
-      if (freshExecution.githubRunId || freshExecution.status !== 'pending') return;
+      if (!freshExecution || !this.correlationStillOwnsExecution(freshExecution, captured)) return;
 
       if (correlated) {
         freshExecution.githubRunId = String(correlated.id);
-        freshExecution.githubWorkflowUrl = correlated.html_url ?? null;
+        freshExecution.githubWorkflowUrl = correlated.html_url
+          ?? this.buildGithubWorkflowUrl(ctx.repoOwner, ctx.repoName, String(correlated.id));
       }
 
-      if (freshExecution.commit) {
+      if (freshExecution.status === 'pending' && freshExecution.commit) {
         const check = await this.createOrUpdateGithubCheck(
           {
             owner: ctx.repoOwner,
@@ -3003,12 +3482,13 @@ export class TestRunsService {
         }
       }
 
+      if (!correlated && freshExecution.status !== 'pending') return;
+
       await this.executionRepo.save(freshExecution);
       const freshRun = await this.runRepo.findOne({ where: { id: runId } });
       if (freshRun) await this.persistCurrentExecutionMirror(freshRun, freshExecution);
     } catch (err) {
-      // Best-effort: ingest still resolves the execution by githubRunId sent from
-      // the workflow, or falls back to the current build.
+      // Best-effort: a later sync can look again. Ingest still requires a GitHub run id or execution id.
       this.logger.warn(
         `correlateGithubRun run#${runId} execution#${executionId} failed — ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -3045,10 +3525,16 @@ export class TestRunsService {
     const execution = run.currentExecution!;
     if (reuseExisting) execution.trigger = trigger;
     await this.freezeExecutionForDispatch(id, execution.id, ctx, actor, trigger);
+    ctx.executionId = execution.id;
     try {
       await this.sendGithubDispatch(run, ctx, execution.executionIndex);
     } catch (error) {
-      await this.markDispatchFailed(id, execution.id);
+      // A GitHub HTTP rejection did not start a workflow, so the slot can be
+      // released. A network error may have been accepted upstream; keep the
+      // reservation so a retry cannot dispatch a second build.
+      if (error instanceof BadRequestException) {
+        await this.markDispatchFailed(id, execution.id);
+      }
       throw error;
     }
     void this.correlateGithubRun(id, execution.id, ctx);
@@ -3076,11 +3562,7 @@ export class TestRunsService {
     return updated;
   }
 
-  /**
-   * Re-dispatches the workflow for the targeted execution (default: current) IN
-   * PLACE — its previous results are wiped and the incoming ingest overwrites
-   * them. No new execution is created and other executions are untouched.
-   */
+  /** Retry only current failures via GitHub's native failed-jobs rerun API. */
   async rerunGithubBuild(
     id: number,
     actor: AuditActor = { id: null, sub: null },
@@ -3091,15 +3573,66 @@ export class TestRunsService {
     if (!execution) {
       throw new BadRequestException('Test run has no execution to re-run');
     }
+    if (execution.id !== run.currentExecutionId) throw new BadRequestException('Only the current build can retry failures');
+    if (!execution.commit || !execution.jobPlanYaml) {
+      throw new BadRequestException('This build has no saved plan or source revision. Start a new build before retrying failures.');
+    }
+    if (!execution.githubRunId) {
+      throw new BadRequestException('This build is not linked to a GitHub workflow run yet. Trigger a build or wait for correlation.');
+    }
+    const failedCount = run.items.filter((item) => this.isExecutableFailure(item)).length;
+    if (!failedCount) throw new BadRequestException('No failed scenarios to retry');
     const ctx = await this.resolveGithubDispatchContext(run, actor, execution);
-
+    const githubRun = await this.githubService.getWorkflowRun(
+      ctx.repoOwner,
+      ctx.repoName,
+      ctx.githubToken,
+      execution.githubRunId,
+    );
+    if (['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(githubRun.status)) {
+      throw new BadRequestException('GitHub workflow run is still in progress');
+    }
     const before = snapshotTestRun(run);
-    await this.sendGithubDispatch(run, ctx, execution.executionIndex);
+    const previousStatus = execution.status;
+    const previousFinishedAt = execution.finishedAt;
+    await this.dataSource.transaction(async (em) => {
+      const lockedRun = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!lockedRun) throw new NotFoundException(`Test run #${id} not found`);
+      await this.assertGithubBuildSlotAvailable(em, id);
+      const lockedExecution = await em.findOne(TestRunExecution, {
+        where: { id: execution.id, testRunId: id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedExecution) throw new NotFoundException(`Execution #${execution.id} not found for test run #${id}`);
+      if (isActiveGithubBuildStatus(lockedExecution.status)) {
+        throw new ConflictException(this.activeGithubBuildMessage(lockedExecution));
+      }
+      lockedExecution.status = 'running';
+      lockedExecution.finishedAt = null;
+      await em.save(lockedExecution);
+      execution.status = 'running';
+      execution.finishedAt = null;
+      await em.update(TestRun, id, { status: 'running', finishedAt: null });
+    });
+    try {
+      await this.githubService.rerunFailedJobs(
+        ctx.repoOwner,
+        ctx.repoName,
+        ctx.githubToken,
+        execution.githubRunId,
+      );
+    } catch (error) {
+      // A GitHub HTTP rejection did not start the rerun, so the previous
+      // terminal status can come back. A network error may have been accepted;
+      // keep the running reservation so a retry cannot start a second one.
+      if (error instanceof HttpException) {
+        await this.restoreExecutionAfterGithubRejection(run, execution, previousStatus, previousFinishedAt);
+      }
+      throw error;
+    }
 
-    // The dispatch went out — clear this execution's previous results so the
-    // incoming ingest lands on a clean slate (closes the stale-results window).
-    await this.resetExecutionItems(execution);
-    await this.markExecutionDispatched(run, execution, ctx, actor);
+    await this.executionRepo.save(execution);
+    await this.persistCurrentExecutionMirror(run, execution);
 
     const updated = await this.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
@@ -3120,13 +3653,197 @@ export class TestRunsService {
     return updated;
   }
 
+  private async findActiveGithubExecution(runId: number): Promise<TestRunExecution | null> {
+    const executions = await this.executionRepo.find({ where: { testRunId: runId } });
+    return executions.find((execution) => isActiveGithubBuildStatus(execution.status)) ?? null;
+  }
+
+  /** Asks GitHub to cancel the active linked workflow run and holds the build slot until it confirms. */
+  async stopGithubBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestRun> {
+    const active = await this.findActiveGithubExecution(id);
+    if (!active) throw new BadRequestException('No GitHub build is active for this test run');
+    if (!active.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+      throw new BadRequestException('This build is not linked to a GitHub workflow run yet. Wait for the workflow link before stopping.');
+    }
+    if (!actor.id) throw new BadRequestException('Authenticated user is required to stop a GitHub build');
+    const githubToken = await this.usersService.resolveGithubToken(actor.id);
+    if (!githubToken) {
+      throw new BadRequestException('GitHub Personal Access Token is not configured. Set it in Settings → Integrations.');
+    }
+
+    const previousStatus = active.status;
+    const previousFinishedAt = active.finishedAt;
+    let sendCancel = false;
+    if (previousStatus !== 'stopping') {
+      await this.dataSource.transaction(async (em) => {
+        const lockedRun = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!lockedRun) throw new NotFoundException(`Test run #${id} not found`);
+        const locked = await em.findOne(TestRunExecution, {
+          where: { id: active.id, testRunId: id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!locked || !isActiveGithubBuildStatus(locked.status)) {
+          throw new ConflictException('No GitHub build is active for this test run');
+        }
+        if (locked.status === 'stopping') return;
+        locked.status = 'stopping';
+        await em.save(locked);
+        sendCancel = true;
+        if (lockedRun.currentExecutionId === locked.id) {
+          await em.update(TestRun, id, { status: 'stopping' });
+        }
+      });
+    }
+
+    if (!sendCancel) {
+      return this.syncGithubBuild(id, actor);
+    }
+
+    try {
+      await this.githubService.cancelWorkflowRun(
+        active.githubRepoOwner,
+        active.githubRepoName,
+        githubToken,
+        active.githubRunId,
+      );
+    } catch (error) {
+      if (previousStatus !== 'stopping') {
+        const run = await this.runRepo.findOne({ where: { id } });
+        if (run) {
+          await this.restoreExecutionAfterGithubRejection(run, active, previousStatus, previousFinishedAt);
+        } else {
+          active.status = previousStatus;
+          active.finishedAt = previousFinishedAt;
+          await this.executionRepo.save(active);
+        }
+      }
+      throw error;
+    }
+
+    const before = await this.findOne(id);
+    const updated = await this.syncGithubBuild(id, actor);
+    this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
+      action: 'github_stop',
+      before: snapshotTestRun(before),
+      after: snapshotTestRun(updated),
+      changes: computeDiff(snapshotTestRun(before), snapshotTestRun(updated)),
+      executionIndex: active.executionIndex,
+      githubRunId: active.githubRunId,
+    });
+    return updated;
+  }
+
+  private async restoreExecutionAfterGithubRejection(
+    run: TestRun,
+    execution: TestRunExecution,
+    previousStatus: TestRunExecution['status'],
+    previousFinishedAt: Date | null,
+  ): Promise<void> {
+    execution.status = previousStatus;
+    execution.finishedAt = previousFinishedAt;
+    await this.executionRepo.save(execution);
+    await this.persistCurrentExecutionMirror(run, execution);
+  }
+
+  /**
+   * Reads the linked workflow run and records a terminal cancellation without inventing case results.
+   * A stop that loses the race to a finished workflow keeps that finished status instead.
+   */
+  async syncGithubBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestRun> {
+    const active = await this.findActiveGithubExecution(id);
+    if (active && !active.githubRunId) {
+      await this.recoverMissingGithubWorkflowLink(id, active, actor);
+      return this.findOne(id);
+    }
+    if (!active?.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
+      const run = await this.findOne(id);
+      const current = run.currentExecution;
+      if (current && !current.githubRunId && current.startedAt) {
+        await this.recoverMissingGithubWorkflowLink(id, current, actor);
+        return this.findOne(id);
+      }
+      return run;
+    }
+    const tokenOwnerId = actor.id ?? active.githubActorUserId;
+    if (!tokenOwnerId) return this.findOne(id);
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(tokenOwnerId);
+    } catch {
+      return this.findOne(id);
+    }
+    if (!githubToken) return this.findOne(id);
+
+    let workflow: { status: string; conclusion: string | null };
+    try {
+      workflow = await this.githubService.getWorkflowRun(
+        active.githubRepoOwner,
+        active.githubRepoName,
+        githubToken,
+        active.githubRunId,
+      );
+    } catch {
+      return this.findOne(id);
+    }
+
+    const previousStatus = active.status;
+    const nextStatus = this.githubWorkflowTerminalStatus(previousStatus, workflow.status, workflow.conclusion);
+    if (!nextStatus) return this.findOne(id);
+
+    active.status = nextStatus;
+    active.finishedAt = new Date();
+    await this.executionRepo.save(active);
+    const run = await this.runRepo.findOne({ where: { id } });
+    if (run) await this.persistCurrentExecutionMirror(run, active);
+    if (nextStatus === 'cancelled' && previousStatus !== 'stopping' && run) {
+      this.auditLog?.log('TestRun', id, run.projectId, 'updated', { id: null, sub: null }, {
+        action: 'github_cancel_observed',
+        observedByUserId: actor.id,
+        executionIndex: active.executionIndex,
+        githubRunId: active.githubRunId,
+      });
+    }
+    if (nextStatus === 'cancelled' && run) {
+      await this.publishCancellationCheck(run, active, githubToken);
+    }
+    return this.findOne(id);
+  }
+
+  private githubWorkflowTerminalStatus(
+    current: string,
+    githubStatus: string,
+    conclusion: string | null,
+  ): 'cancelled' | 'failed' | 'timed_out' | null {
+    if (conclusion === 'cancelled') return 'cancelled';
+    if (current !== 'stopping') return null;
+    if (githubStatus !== 'completed') return null;
+    // Success is not a result set. Ingest is what may mark the build completed.
+    if (conclusion === 'timed_out') return 'timed_out';
+    if (conclusion === 'failure') return 'failed';
+    return null;
+  }
+
   async ingestGithubJunitFile(
     dto: IngestTestRunResultsDto,
     file: Express.Multer.File,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
     if (this.isZipIngestFile(file)) {
-      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader);
+      const digest = dto.sourceDigest ?? createHash('sha256').update(file.buffer).digest('hex');
+      if (dto.sourceDigest && dto.sourceDigest !== digest) throw new BadRequestException('Report digest mismatch');
+      dto = { ...dto, sourceDigest: digest };
+      if (dto.executionId && dto.githubRunAttempt) {
+        const rawKey = this.buildRawIngestArtifactKey(dto.runId, dto.executionId, dto.githubRunAttempt, digest);
+        await this.storage.upload(file.buffer, rawKey, 'application/zip');
+        dto = { ...dto, qaReportsArtifact: rawKey };
+      }
+      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader, file.buffer);
     }
     return this.ingestJunitXmlFile(
       dto,
@@ -3144,6 +3861,7 @@ export class TestRunsService {
     return this.ingestQaArtifact(dto, idempotencyKeyHeader);
   }
 
+
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
@@ -3153,26 +3871,113 @@ export class TestRunsService {
       return finalized.run;
     }
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    if (finalized.prepared.execution) {
+      void this.testRunReports?.markUnavailable(
+        finalized.prepared.execution.id,
+        'This build has no Allure results.',
+      );
+    }
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
 
   private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
     const { run, prepared } = finalized;
+    if (!this.testRunNotificationService) return;
     if (prepared.existingRun || !prepared.execution || !prepared.summary) {
       return;
     }
 
-    await this.testRunNotificationService?.notifyAfterIngest(
+    const durationMs = await this.resolveIngestNotificationDuration(
+      run,
+      prepared.execution,
+      prepared.githubRunAttempt,
+    );
+    await this.testRunNotificationService.notifyAfterIngest(
       run.id,
       prepared.execution.id,
       prepared.summary,
       prepared.unmatchedTitles?.length ?? 0,
+      durationMs,
+      prepared.diagnostics,
     );
   }
 
+  private async resolveIngestNotificationDuration(
+    run: TestRun,
+    execution: TestRunExecution,
+    githubRunAttempt?: number | null,
+  ): Promise<number | null> {
+    const attempt = githubRunAttempt ?? 1;
+    const attemptStartedAt = attempt > 1
+      ? await this.lookupAttemptStartedAt(run, execution, attempt)
+      : null;
+    return notificationDurationMs({
+      startedAt: execution.startedAt,
+      finishedAt: execution.finishedAt,
+      githubRunAttempt: attempt,
+      attemptStartedAt,
+    });
+  }
+
+  private async lookupAttemptStartedAt(
+    run: TestRun,
+    execution: TestRunExecution,
+    attempt: number,
+  ): Promise<Date | null> {
+    if (!this.usersService || !execution.githubActorUserId || !execution.githubRunId) return null;
+    const repo = await this.resolveAttemptRepo(run, execution);
+    if (!repo) return null;
+
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(execution.githubActorUserId);
+    } catch {
+      return null;
+    }
+    if (!githubToken) return null;
+
+    try {
+      const workflowAttempt = await this.githubService.getWorkflowRunAttempt(
+        repo.owner,
+        repo.name,
+        githubToken,
+        execution.githubRunId,
+        attempt,
+      );
+      return workflowAttempt.runStartedAt;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'GitHub attempt lookup failed';
+      this.logger.warn(
+        `GitHub attempt start lookup failed for execution #${execution.id} attempt ${attempt}: ${message}`,
+      );
+      return null;
+    }
+  }
+
+  private async resolveAttemptRepo(
+    run: TestRun,
+    execution: TestRunExecution,
+  ): Promise<{ owner: string; name: string } | null> {
+    let repoOwner = execution.githubRepoOwner?.trim() || '';
+    let repoName = execution.githubRepoName?.trim() || '';
+    if (!repoOwner) {
+      const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+      repoOwner = project?.githubRepoOwner?.trim() || '';
+    }
+    if (!repoName) {
+      const fallbackWorkflowId = execution.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
+      const workflow = fallbackWorkflowId
+        ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId } })
+        : null;
+      repoName = workflow?.githubRepoName?.trim() || '';
+    }
+    if (!repoOwner || !repoName) return null;
+    return { owner: repoOwner, name: repoName };
+  }
+
   private async finalizeGithubResults(
-    dto: IngestTestRunResultsDto,
+    dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[] },
     idempotencyKeyHeader?: string,
   ): Promise<FinalizedAutomatedIngest> {
     if (!dto.results?.length) {
@@ -3182,8 +3987,13 @@ export class TestRunsService {
       runId: dto.runId,
       idempotencyKey: dto.idempotencyKey,
       results: dto.results,
+      allureOutlineResults: dto.allureOutlineResults,
       unmatchedTitles: dto.unmatchedTitles,
       githubRunId: dto.githubRunId,
+      executionId: dto.executionId,
+      githubRunAttempt: dto.githubRunAttempt,
+      sourceDigest: dto.sourceDigest,
+      rawArtifactKey: (dto as { rawArtifactKey?: string }).rawArtifactKey ?? dto.qaReportsArtifact,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
@@ -3192,9 +4002,18 @@ export class TestRunsService {
     const run = prepared.run!;
     const execution = prepared.execution!;
     const summary = prepared.summary!;
-    const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
+    const failCount = (summary.byExecutionStatus.failed ?? 0)
+      + (summary.byExecutionStatus.error ?? 0)
+      // Drifted evidence (an execution clearly happened but no selected item could carry it)
+      // must keep the execution and its GitHub check red while the summary stays honest.
+      + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
-    execution.status = failCount > 0 ? 'failed' : 'completed';
+    const failed = failCount > 0 || prepared.unresolvedDrift;
+    const keepCancelled = execution.status === 'cancelled';
+    if (!keepCancelled) {
+      execution.status = failed ? 'failed' : 'completed';
+      execution.finishedAt = now;
+    }
     if (dto.githubRunId) {
       execution.githubRunId = dto.githubRunId;
       execution.githubWorkflowUrl = dto.githubWorkflowUrl
@@ -3207,8 +4026,13 @@ export class TestRunsService {
     execution.commit = dto.commitSha ?? execution.commit;
     execution.startedAt = execution.startedAt ?? now;
     execution.callbackReceivedAt = now;
-    execution.finishedAt = now;
-    await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
+    await this.publishGithubCheck(
+      run,
+      execution,
+      summary,
+      keepCancelled ? 'cancelled' : (failed ? 'failure' : 'success'),
+      prepared.githubRunAttempt,
+    );
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };
@@ -3472,7 +4296,8 @@ export class TestRunsService {
     run: TestRun,
     execution: TestRunExecution,
     summary: TestRunExecutionSummary,
-    conclusion: 'success' | 'failure',
+    conclusion: 'success' | 'failure' | 'cancelled',
+    githubRunAttempt?: number | null,
   ): Promise<void> {
     if (!execution?.commit) {
       return;
@@ -3504,6 +4329,16 @@ export class TestRunsService {
       return;
     }
 
+    const diagnostics = execution.ingestDiagnostics;
+    const unattributed = diagnostics?.unattributedResults ?? [];
+    const driftLines = diagnostics?.driftedRefs ?? [];
+    const byStatus = (status: string) => unattributed.filter((result) => result.status === status).length;
+    const diagnosticSummary = [
+      ...(unattributed.length ? [`Unattributed report outcomes: ${unattributed.length}. Passed: ${byStatus('passed')}, Failed: ${byStatus('failed')}, Errors: ${byStatus('error')}, Skipped: ${byStatus('skipped')}, Other: ${byStatus('other')}.`] : []),
+      ...(driftLines.length ? ['Contract drift:', ...driftLines.slice(0, 50).map((line) => `- ${line.slice(0, 1000)}`)] : []),
+      ...(driftLines.length > 50 ? [`${driftLines.length - 50} more reference warning(s). See Testsaurus for full details.`] : []),
+      ...(!driftLines.length && unattributed.length ? unattributed.slice(0, 50).map((result) => `- ${(result.tcRefId ?? result.title ?? 'Unknown result').slice(0, 1000)}: ${result.reason}`) : []),
+    ].join('\n');
     const check = await this.createOrUpdateGithubCheck(
       {
         owner: repoOwner,
@@ -3517,7 +4352,7 @@ export class TestRunsService {
         completedAt: new Date().toISOString(),
         detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
-        outputSummary: `Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`,
+        outputSummary: [`Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
       },
       execution.githubCheckRunId ?? undefined,
     );
@@ -3526,11 +4361,44 @@ export class TestRunsService {
     }
   }
 
+  private async publishCancellationCheck(
+    run: TestRun,
+    execution: TestRunExecution,
+    token: string,
+  ): Promise<void> {
+    if (!execution.commit || !execution.githubRepoOwner || !execution.githubRepoName) return;
+    try {
+      const check = await this.createOrUpdateGithubCheck(
+        {
+          owner: execution.githubRepoOwner,
+          repo: execution.githubRepoName,
+          token,
+          headSha: execution.commit,
+        },
+        {
+          status: 'completed',
+          conclusion: 'cancelled',
+          completedAt: new Date().toISOString(),
+          detailsUrl: execution.githubWorkflowUrl ?? undefined,
+          outputTitle: `Testsaurus Run #${run.id}`,
+          outputSummary: 'Workflow was cancelled. Testsaurus did not invent scenario results.',
+        },
+        execution.githubCheckRunId ?? undefined,
+      );
+      if (check?.id) {
+        execution.githubCheckRunId = String(check.id);
+        await this.executionRepo.save(execution);
+      }
+    } catch {
+      // The build status is already cancelled. A missed check can be retried later.
+    }
+  }
+
   private async createOrUpdateGithubCheck(
     target: { owner: string; repo: string; token: string; headSha: string },
     state: {
       status: 'in_progress' | 'completed';
-      conclusion?: 'success' | 'failure';
+      conclusion?: 'success' | 'failure' | 'cancelled';
       completedAt?: string;
       detailsUrl?: string;
       outputTitle: string;
@@ -3542,28 +4410,18 @@ export class TestRunsService {
     const url = existingCheckRunId
       ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
       : `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs`;
-    const payload = existingCheckRunId
-      ? {
-          name: 'Testsaurus',
-          status: state.status,
-          conclusion: state.conclusion,
-          completed_at: state.completedAt,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        }
-      : {
-          name: 'Testsaurus',
-          head_sha: target.headSha,
-          status: state.status,
-          details_url: state.detailsUrl,
-          output: {
-            title: state.outputTitle,
-            summary: state.outputSummary,
-          },
-        };
+    const payload = {
+      name: 'Testsaurus',
+      ...(!existingCheckRunId ? { head_sha: target.headSha } : {}),
+      status: state.status,
+      conclusion: state.conclusion,
+      completed_at: state.completedAt,
+      details_url: state.detailsUrl,
+      output: {
+        title: state.outputTitle,
+        summary: state.outputSummary,
+      },
+    };
     const res = await fetch(url, {
       method,
       headers: this.githubService.headers(target.token),
@@ -3593,30 +4451,37 @@ export class TestRunsService {
       excludeRunIds: ReadonlySet<string>;
     },
   ): Promise<{ id: number; html_url?: string } | null> {
-    const res = await fetch(
-      `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
-      { headers: this.githubService.headers(token) },
-    );
-    if (!res.ok) {
-      return null;
-    }
-    const data = (await res.json()) as {
-      workflow_runs?: Array<{
-        id: number;
-        html_url?: string;
-        display_title?: string;
-        name?: string;
-        created_at?: string;
-      }>;
-    };
-    const notBeforeMs = criteria.notBefore.getTime();
-    for (const workflowRun of data.workflow_runs ?? []) {
-      const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
-      if (displayTitle !== criteria.expectedDisplayTitle) continue;
-      if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
-      const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
-      if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
-      return { id: workflowRun.id, html_url: workflowRun.html_url };
+    const notBeforeMs = Math.floor(criteria.notBefore.getTime() / 1000) * 1000;
+    for (let page = 1; page <= GITHUB_RUN_LIST_MAX_PAGES; page++) {
+      const res = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=${GITHUB_RUN_LIST_PAGE_SIZE}&page=${page}`,
+        { headers: this.githubService.headers(token) },
+      );
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        workflow_runs?: Array<{
+          id: number;
+          html_url?: string;
+          display_title?: string;
+          name?: string;
+          created_at?: string;
+        }>;
+      };
+      const workflowRuns = data.workflow_runs ?? [];
+      for (const workflowRun of workflowRuns) {
+        const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
+        if (displayTitle !== criteria.expectedDisplayTitle) continue;
+        if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
+        const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
+        if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
+        return {
+          id: workflowRun.id,
+          html_url: workflowRun.html_url
+            ?? this.buildGithubWorkflowUrl(owner, repo, String(workflowRun.id))
+            ?? undefined,
+        };
+      }
+      if (workflowRuns.length < GITHUB_RUN_LIST_PAGE_SIZE) break;
     }
     return null;
   }
@@ -3642,6 +4507,7 @@ export class TestRunsService {
 
     const artifact = this.artifactRepo.create({
       testRunItemId: itemId,
+      testRunIngestId: null,
       originalName: file.originalname,
       storedName: key,
       mimeType,
@@ -3709,7 +4575,8 @@ export class TestRunsService {
    * holds files written by other flows).
    */
   async resolveArtifactDownloadName(storedKey: string): Promise<string> {
-    const artifact = await this.artifactRepo.findOne({ where: { storedName: storedKey } });
+    const canonical = canonicalArtifactStorageKey(storedKey);
+    const artifact = await this.artifactRepo.findOne({ where: { storedName: canonical } });
     return artifact?.originalName || storedKey.split('/').pop() || 'download';
   }
 
@@ -3756,30 +4623,36 @@ export class TestRunsService {
       return run.items; // All test cases are already in the run
     }
 
+    this.assertTestCasesRunnable(newTestCases);
+
     if (!execution) throw new BadRequestException('Test run has no execution to receive items');
-    const snapshots = await this.snapshotRepo.save(newTestCases.map((tc) => this.snapshotRepo.create({
-      testRunId: run.id,
-      testRunExecutionId: execution.id,
-      testCaseId: tc.id,
-      snapshotRefId: normalizeSourceRefId(tc.refId),
-      snapshotTitle: tc.title,
-      snapshotSteps: { rawContent: tc.content ?? '' },
-      snapshotBackground: getSnapshotBackground(tc),
-      snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-      snapshotFolderId: tc.folderId ?? null,
-    })));
-    const snapshotsByCaseId = new Map(
-      snapshots.filter((snapshot) => snapshot.testCaseId != null).map((snapshot) => [snapshot.testCaseId!, snapshot]),
-    );
-    const savedItems = await this.saveExpandedItems(
-      newTestCases,
-      snapshotsByCaseId,
-      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
-      (data) => this.itemRepo.save(data),
-      (data) => this.itemRepo.save(data),
-      run.id,
-      execution.id,
-    );
+
+    const savedItems = await this.dataSource.transaction(async (em) => {
+      const snapshots = await em.save(newTestCases.map((tc) => em.create(TestRunSnapshot, {
+        testRunId: run.id,
+        testRunExecutionId: execution.id,
+        testCaseId: tc.id,
+        snapshotRefId: normalizeSourceRefId(tc.refId),
+        snapshotTitle: tc.title,
+        snapshotSteps: { rawContent: tc.content ?? '' },
+        snapshotBackground: getSnapshotBackground(tc),
+        snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+        snapshotFolderId: tc.folderId ?? null,
+      })));
+      const snapshotsByCaseId = new Map(
+        snapshots.filter((snapshot) => snapshot.testCaseId != null).map((snapshot) => [snapshot.testCaseId!, snapshot]),
+      );
+      return this.saveExpandedItems(
+        newTestCases,
+        snapshotsByCaseId,
+        (data) => em.create(TestRunItem, data as Partial<TestRunItem>),
+        (data) => em.save(data),
+        (data) => em.save(data),
+        run.id,
+        execution.id,
+      );
+    });
+
     const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
     await this.reconcileManualExecutionState(run, execution, executionItems);
     
