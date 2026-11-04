@@ -1,5 +1,5 @@
 import { IsString, IsOptional, IsArray, IsEnum } from 'class-validator';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../../common/scopes';
 
 export class UpdateRoleDto {
   @IsString()

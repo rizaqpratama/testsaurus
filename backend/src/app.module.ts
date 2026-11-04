@@ -10,7 +10,6 @@ import { TestCasesModule } from './test-cases/test-cases.module';
 import { TagsModule } from './tags/tags.module';
 import { TestRunsModule } from './test-runs/test-runs.module';
 import { UsersModule } from './users/users.module';
-import { RolesModule } from './roles/roles.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { JiraModule } from './jira/jira.module';
 import { AiGenerationModule } from './ai-generation/ai-generation.module';
@@ -54,7 +53,6 @@ import { TestRunReportsModule } from './test-run-reports/test-run-reports.module
     DashboardsModule,
     GuardsModule,
     AuditLogModule,
-    RolesModule,
     EmbeddingModule,
     JiraModule,
     CucumberImportModule,

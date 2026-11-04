@@ -1,17 +1,23 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
-import { RolesService } from './roles.service';
-import { Role } from './role.entity';
-import { Scope } from '../common/scopes';
+import { SeedRolesService } from '../src/identity/domain/seed-roles.service';
+import { ListRolesUseCase } from '../src/identity/features/list-roles/list-roles.use-case';
+import { GetRoleUseCase } from '../src/identity/features/get-role/get-role.use-case';
+import { GetRolesByIdsUseCase } from '../src/identity/features/get-roles-by-ids/get-roles-by-ids.use-case';
+import { CreateRoleUseCase } from '../src/identity/features/create-role/create-role.use-case';
+import { UpdateRoleUseCase } from '../src/identity/features/update-role/update-role.use-case';
+import { DeleteRoleUseCase } from '../src/identity/features/delete-role/delete-role.use-case';
+import { Role } from '../src/roles/role.entity';
+import { Scope } from '../src/common/scopes';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 
 const mockRole = (overrides: Partial<Role> = {}): Role =>
   ({ id: 1, name: 'Member', description: 'Desc', scopes: [Scope.READ_TEST_CASES], isSystem: false, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Role);
 
-describe('RolesService', () => {
-  let service: RolesService;
+describe('Identity role slices', () => {
+  let service: any;
   let repo: { find: vi.Mock; findOne: vi.Mock; save: vi.Mock; remove: vi.Mock; create: vi.Mock; findByIds: vi.Mock };
 
   beforeEach(async () => {
@@ -26,12 +32,20 @@ describe('RolesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        RolesService,
+        SeedRolesService, ListRolesUseCase, GetRoleUseCase, GetRolesByIdsUseCase, CreateRoleUseCase, UpdateRoleUseCase, DeleteRoleUseCase,
         { provide: getRepositoryToken(Role), useValue: repo },
       ],
     }).compile();
 
-    service = module.get<RolesService>(RolesService);
+    service = {
+    onModuleInit: () => module.get(SeedRolesService).onModuleInit(),
+    findAll: () => module.get(ListRolesUseCase).execute({}),
+    findOne: (id: number) => module.get(GetRoleUseCase).execute({ id }),
+    findByIds: (ids: number[]) => module.get(GetRolesByIdsUseCase).execute({ ids }),
+    create: (dto: any) => module.get(CreateRoleUseCase).execute({ dto }),
+    update: (id: number, dto: any) => module.get(UpdateRoleUseCase).execute({ id, dto }),
+    remove: (id: number) => module.get(DeleteRoleUseCase).execute({ id }),
+    };
   });
 
   describe('findAll()', () => {
