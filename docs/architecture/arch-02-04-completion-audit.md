@@ -113,6 +113,12 @@ test failures remain separate; full-root checks are not claimed green. The
 Vercel status reports “Deployment was blocked,” which is not evidence of a code
 build failure and has not been bypassed or changed.
 
+GitHub run 41839594686 passed the repaired docs compilation but then reproduced
+MCP's default-heap exhaustion in `yarn build`. CI's build step now explicitly uses
+the same bounded 4 GiB heap validated locally. This changes allocation only; it
+does not disable TypeScript checks or alter the test step. Latest-head CI must
+still be checked, including the known frontend failures.
+
 Review summary: Standards — zero substantive introduced violations, one optional P3
 duplication heuristic. Spec — two incomplete issues (#164 and #165); #163 meets its
 stated scope. Exceptions do not close those acceptance gaps.

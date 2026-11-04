@@ -85,4 +85,5 @@ shared checks passed. MCP sources were unchanged. Full-root checks are not claim
 as green; backend and E2E typechecks pass separately. The final full production build
 does pass with `NODE_OPTIONS=--max-old-space-size=4096` (five workspaces, four cached
 from the immediately preceding successful builds); the default-heap MCP limit
-remains. No permanent heap setting or compiler-check bypass was added.
+remains for local commands. CI's build step explicitly uses the verified 4 GiB
+heap after reproducing the same failure on GitHub. No compiler-check bypass was added.

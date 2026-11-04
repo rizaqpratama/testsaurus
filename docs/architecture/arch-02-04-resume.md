@@ -86,6 +86,11 @@ with `NODE_OPTIONS=--max-old-space-size=4096` (five workspaces, four reused succ
 build caches); default-heap MCP and frontend unit limits remain. Vercel reported deployment blocked;
 no deployment/account settings were changed.
 
+GitHub reproduced MCP heap exhaustion after the docs fix (run 41839594686). The
+workflow build step now sets the verified 4 GiB NODE_OPTIONS allocation; no test or
+type-checking step was disabled. Check latest-head CI rather than citing that older
+failed run as the result of the heap fix.
+
 ## Commands
 
 Use Node 24. The user's interactive zsh now switches from .nvmrc automatically; tool
