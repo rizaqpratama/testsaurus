@@ -1,20 +1,23 @@
+import { ProjectStats } from '@testsaurus/shared';
 import { DataSource, EntitySchema } from 'typeorm';
-import { ProjectsService } from './projects.service';
-import { Project } from './project.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { Tag } from '../tags/tag.entity';
-import { Folder } from '../folders/folder.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { ProjectTestCoverageSnapshot as Snapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
-import { CoverageReportingService } from '../coverage-reporting/coverage-reporting.service';
+import { CoverageReportingService } from '../src/coverage-reporting/coverage-reporting.service';
+import { ProjectTestCoverageSnapshot as Snapshot } from '../src/coverage-reporting/project-test-coverage-snapshot.entity';
+import { Folder } from '../src/folders/folder.entity';
+import { Project } from '../src/projects/project.entity';
+import { Tag } from '../src/tags/tag.entity';
+import { TestCase } from '../src/test-cases/test-case.entity';
+import { GetProjectExecutionOverviewUseCase } from '../src/test-execution/features/get-project-execution-overview/get-project-execution-overview.use-case';
+import { GetProjectOverviewUseCase } from '../src/test-management/features/get-project-overview/get-project-overview.use-case';
+import { ProjectExecutionOverviewRegistry } from '../src/test-management/public/project-execution-overview.registry';
+import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
+import { TestRunItem } from '../src/test-runs/test-run-item.entity';
+import { TestRun } from '../src/test-runs/test-run.entity';
+import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 // Opt in only against a dedicated disposable PostgreSQL instance, never app data.
 describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview PostgreSQL aggregates', () => {
   let db: DataSource;
-  let service: ProjectsService;
+  let service: { getStats(projectId: number): Promise<ProjectStats> };
   const id = { type: Number, primary: true };
   const number = { type: Number };
   const text = { type: String };
@@ -114,11 +117,11 @@ describe.skipIf(!process.env.OVERVIEW_TEST_POSTGRES_PORT)('Project overview Post
       (2007,10,106,'other',NULL,NULL),
       (2008,10,109,'passed',NULL,NULL),(2010,11,110,'failed',NULL,NULL),
       (4000,40,400,'skipped',NULL,NULL)`);
-    service = new ProjectsService(
-      db.getRepository(Project), db.getRepository(TestCase), db.getRepository(TestRun),
-      db.getRepository(TestRunItem), db.getRepository(Tag), db.getRepository(Folder),
-      db.getRepository(TestSuite), { get: vi.fn(), set: vi.fn() } as any, db.getRepository(TestRunExecution),
-    );
+    const executionOverview = new ProjectExecutionOverviewRegistry();
+    const executionQuery = new GetProjectExecutionOverviewUseCase(db.getRepository(TestRun), db.getRepository(TestRunItem), db.getRepository(TestRunExecution));
+    executionOverview.register((projectId) => executionQuery.execute({ projectId }));
+    const query = new GetProjectOverviewUseCase(executionOverview, db.getRepository(Project), db.getRepository(TestCase), db.getRepository(Tag), db.getRepository(Folder));
+    service = { getStats: (projectId) => query.execute({ projectId }) };
   });
 
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });

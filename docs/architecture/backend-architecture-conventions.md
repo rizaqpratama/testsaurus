@@ -13,7 +13,7 @@ credentials; generic crypto is registered by Platform; Management currently owns
 tag slices. Other contexts register their own resource authorization resolvers.
 See [migration progress](arch-02-04-progress.md) and
 [startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
-custody and existing-row persistence. D-05 project-wide composition remains open. The foundation description below records ARCH-01's original state.
+custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership and overview contracts; job-plan integration remains open. The foundation description below records ARCH-01's original state.
 
 ## Foundation and target layout
 
@@ -112,7 +112,7 @@ Platform merely because several contexts use it.
 | D-02 project backups | ARCH-07 with ARCH-03/04/05/06 | Assign backup/restore orchestration and persistence to a business owner; each participant owns export/restore of its own data. Agree transaction participation, ID remapping, FK/deletion ordering, storage compensation, and post-commit work. Avoid a new catch-all context or a Platform workflow querying all business repositories. |
 | D-03 audit | ARCH-07 with ARCH-03/04/05/06 | Separate technical log delivery from business audit events, audit persistence/query ownership, actor lookup, and authorization. Agree a sink/query contract and dependency direction without bidirectional context imports. Preserve the existing distinction between best-effort audit and audit written inside business transactions. |
 | D-04 credentials | ARCH-03 with ARCH-06/07 and integration consumers | Selected: Identity owns credential policy/interpretation and sealed payloads; configuration owners retain existing aggregate row persistence, including the opaque model-card payload in the same save. Consumers pass explicit authoritative security projections, not entities. Intelligence owns provider transport; Platform owns unchanged crypto mechanics. See [contract and transaction evidence](credential-custody-contract.md). No schema/row split or independent secret commit is introduced. |
-| D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Agree project listing/membership, project overview statistics, lifecycle cascades, and job-plan contracts. Execution depends on Management for catalog data; a Management aggregate view must not add a reverse Execution dependency. Locate aggregation at an acyclic composition point or register public metric capabilities explicitly. |
+| D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Selected for listing/overview: Identity supplies membership IDs; Management selects its own projects and assembles the overview; Execution registers a plain-data reader with Management public ProjectExecutionOverviewRegistry. Existing independent query timing and lifecycle persistence/cascades remain unchanged. See [project contract](project-composition-contract.md). Job-plan configuration/dispatch integration remains open. |
 
 ARCH-07 implements the agreed cross-cutting split together with the business owners.
 Record the selected owner, public contract, dependency graph, and transaction evidence

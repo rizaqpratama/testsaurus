@@ -1,17 +1,27 @@
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, ConflictException } from '@nestjs/common';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { ProjectsService } from './projects.service';
-import { Project } from './project.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { Tag } from '../tags/tag.entity';
-import { Folder } from '../folders/folder.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { IdentityFacade } from '../src/identity/public/identity.facade';
+import { GetProjectExecutionOverviewUseCase } from '../src/test-execution/features/get-project-execution-overview/get-project-execution-overview.use-case';
+import { bumpProjectsGeneration } from '../src/test-management/domain/project-rules';
+import { CreateProjectUseCase } from '../src/test-management/features/create-project/create-project.use-case';
+import { DeleteProjectUseCase } from '../src/test-management/features/delete-project/delete-project.use-case';
+import { GetProjectOverviewUseCase } from '../src/test-management/features/get-project-overview/get-project-overview.use-case';
+import { GetProjectUseCase } from '../src/test-management/features/get-project/get-project.use-case';
+import { ListProjectsUseCase } from '../src/test-management/features/list-projects/list-projects.use-case';
+import { UpdateProjectUseCase } from '../src/test-management/features/update-project/update-project.use-case';
+import { ProjectExecutionOverviewRegistry } from '../src/test-management/public/project-execution-overview.registry';
+
+import { Folder } from '../src/folders/folder.entity';
+import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
+import { Project } from '../src/projects/project.entity';
+import { Tag } from '../src/tags/tag.entity';
+import { TestCase } from '../src/test-cases/test-case.entity';
+import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
+import { TestRunItem } from '../src/test-runs/test-run-item.entity';
+import { TestRun } from '../src/test-runs/test-run.entity';
+import { TestSuite } from '../src/test-suites/test-suite.entity';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 
@@ -45,8 +55,9 @@ const makeMockRepo = () => ({
   })),
 });
 
-describe('ProjectsService', () => {
-  let service: ProjectsService;
+describe('Catalog project slices', () => {
+  let service: any;
+  let identity: { getUserProjectIds: ReturnType<typeof vi.fn<(...args: any[]) => Promise<number[]>>> };
   let projectRepo: ReturnType<typeof makeMockRepo>;
   let tcRepo: ReturnType<typeof makeMockRepo>;
   let runRepo: ReturnType<typeof makeMockRepo>;
@@ -58,6 +69,7 @@ describe('ProjectsService', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    identity = { getUserProjectIds: vi.fn().mockResolvedValue([10]) };
     projectRepo = makeMockRepo();
     tcRepo = makeMockRepo();
     runRepo = makeMockRepo();
@@ -75,7 +87,8 @@ describe('ProjectsService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        ProjectsService,
+        ListProjectsUseCase, GetProjectUseCase, CreateProjectUseCase, UpdateProjectUseCase, DeleteProjectUseCase, GetProjectOverviewUseCase, ProjectExecutionOverviewRegistry, GetProjectExecutionOverviewUseCase,
+        { provide: IdentityFacade, useValue: identity },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: getRepositoryToken(TestCase), useValue: tcRepo },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
@@ -88,10 +101,27 @@ describe('ProjectsService', () => {
       ],
     }).compile();
 
-    service = module.get<ProjectsService>(ProjectsService);
+    module.get(ProjectExecutionOverviewRegistry).register((projectId) => module.get(GetProjectExecutionOverviewUseCase).execute({ projectId }));
+    service = {
+      findAll: (user: any) => module.get(ListProjectsUseCase).execute({ user }),
+      findOne: (id: any) => module.get(GetProjectUseCase).execute({ id }),
+      create: (dto: any) => module.get(CreateProjectUseCase).execute({ dto }),
+      update: (id: any, dto: any) => module.get(UpdateProjectUseCase).execute({ id, dto }),
+      remove: (id: any) => module.get(DeleteProjectUseCase).execute({ id }),
+      getStats: (projectId: any) => module.get(GetProjectOverviewUseCase).execute({ projectId }),
+      bumpProjectsGen: () => bumpProjectsGeneration(cache as any),
+    };
   });
 
   describe('findAll()', () => {
+    it('returns and caches an empty list without querying projects when Identity reports no memberships', async () => {
+      identity.getUserProjectIds.mockResolvedValue([]);
+      expect(await service.findAll(mockUser(false))).toEqual([]);
+      expect(identity.getUserProjectIds).toHaveBeenCalledWith(5);
+      expect(projectRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(cache.set).toHaveBeenCalledWith('projects:user:5:v0', [], 300_000);
+    });
+
     it('returns all projects for super-admin', async () => {
       projectRepo.find.mockResolvedValue([mockProject()]);
 
@@ -101,7 +131,7 @@ describe('ProjectsService', () => {
       expect(result).toHaveLength(1);
     });
 
-    it('uses inner join for non-super-admin users', async () => {
+    it('filters projects using Identity membership for non-super-admin users', async () => {
       const qb = projectRepo.createQueryBuilder();
       vi.spyOn(projectRepo, 'createQueryBuilder').mockReturnValue(qb);
       qb.getMany.mockResolvedValue([mockProject()]);
@@ -112,7 +142,7 @@ describe('ProjectsService', () => {
 
       await service.findAll(mockUser(false));
 
-      expect(qb.innerJoin).toHaveBeenCalled();
+      expect(qb.where).toHaveBeenCalledWith('p.id IN (:...projectIds)', { projectIds: [10] });
     });
 
     it('returns cached projects when cache hit', async () => {

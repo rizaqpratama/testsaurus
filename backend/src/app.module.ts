@@ -21,7 +21,6 @@ import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
 import { PlatformModule } from './platform/platform.module';
 import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
-import { ProjectsModule } from './projects/projects.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 import { ReviewModule } from './review/review.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
@@ -63,7 +62,6 @@ import { TestRunsModule } from './test-runs/test-runs.module';
     PromptTemplatesModule,
     LlmModelCardsModule,
     AiChatModule,
-    ProjectsModule,
     TestCasesModule,
     TestRunsModule,
     GithubModule,

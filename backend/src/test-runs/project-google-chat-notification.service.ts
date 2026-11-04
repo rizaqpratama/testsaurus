@@ -7,7 +7,7 @@ import {
 } from '@testsaurus/shared';
 import { DataSource, In, Repository } from 'typeorm';
 import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
-import { Project } from '../projects/project.entity';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
@@ -22,8 +22,7 @@ export class ProjectGoogleChatNotificationService {
     private readonly runConfigRepo: Repository<TestRunNotificationConfig>,
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
-    @InjectRepository(Project)
-    private readonly projectRepo: Repository<Project>,
+    private readonly catalog: ExecutionCatalogFacade,
     private readonly dataSource: DataSource,
     private readonly credentials: GoogleChatCredentialsFacade,
     private readonly googleChat: GoogleChatNotificationService,
@@ -129,7 +128,7 @@ export class ProjectGoogleChatNotificationService {
       throw new BadRequestException('Configure a Google Chat webhook before sending a test message');
     }
 
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const project = await this.catalog.projectLabel(projectId);
     const webhookUrl = this.decryptWebhook(settings.webhookUrl);
     await this.googleChat.sendTestNotification(webhookUrl, project?.name ?? `Project #${projectId}`);
   }
@@ -163,8 +162,8 @@ export class ProjectGoogleChatNotificationService {
     }));
   }
 
-  private async requireProject(projectId: number): Promise<Project> {
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+  private async requireProject(projectId: number): Promise<{ id: number; name: string }> {
+    const project = await this.catalog.projectLabel(projectId);
     if (!project) {
       throw new NotFoundException(`Project #${projectId} not found`);
     }

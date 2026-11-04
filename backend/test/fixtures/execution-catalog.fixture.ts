@@ -3,6 +3,7 @@ import { DatabaseTransactionScope } from '../../src/platform/public/database-tra
 import { GetExecutionCaseContentsUseCase } from '../../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from '../../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
 import { GetProjectDispatchConfigurationUseCase } from '../../src/test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
+import { GetProjectLabelUseCase } from '../../src/test-management/features/get-project-label/get-project-label.use-case';
 import { GetSuiteDispatchWorkflowsUseCase } from '../../src/test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
 import { ListEmbeddedDefinitionsUseCase } from '../../src/test-management/features/list-embedded-definitions/list-embedded-definitions.use-case';
 import { ListExecutionPlanTagsUseCase } from '../../src/test-management/features/list-execution-plan-tags/list-execution-plan-tags.use-case';
@@ -34,6 +35,7 @@ export function executionCatalogFixture(repositories: Map<any, any>, dataSource:
     new ResolveSuiteWorkflowUseCase(source as any, transactions),
     new GetSuiteDispatchWorkflowsUseCase(source as any, transactions),
     new GetProjectDispatchConfigurationUseCase(source as any, transactions),
+    new GetProjectLabelUseCase(source as any, transactions),
     new ListExecutionPlanTagsUseCase(source as any, transactions)
   );
   return { catalog, transactions };

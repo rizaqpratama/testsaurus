@@ -644,90 +644,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
-      "from": "src/projects/projects-stats.persistence.spec.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects-stats.persistence.spec.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects-stats.persistence.spec.ts",
-      "import": "../test-runs/test-run.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.spec.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.spec.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.spec.ts",
-      "import": "../test-runs/test-run.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run.entity",
-      "reason": "Pre-existing test-management legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract."
-    },
-    {
       "from": "src/scheduler/schedule-runner.service.ts",
       "import": "../automation-health-check/automation-health-check.errors",
       "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
@@ -797,20 +713,6 @@
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
       "kind": "metadata"
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notification.service.spec.ts",
-      "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notification.service.ts",
-      "import": "../projects/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
     {
       "from": "src/test-runs/test-run-automation-config.entity.ts",

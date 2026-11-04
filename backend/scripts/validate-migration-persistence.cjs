@@ -40,11 +40,11 @@ async function main() {
     const port = docker('port', container, '5432').split(':').at(-1);
     const deadline = Date.now() + 30000;
     while (true) {
-      try { docker('exec', container, 'pg_isready', '-U', 'postgres'); break; } catch (error) { if (Date.now() >= deadline) throw error; }
+      try { docker('exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'); break; } catch (error) { if (Date.now() >= deadline) throw error; }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     for (const database of ['testsaurus_overview_test', 'measurement_test', 'health_test', 'trends_test', 'catalog_contract_test']) {
-      docker('exec', container, 'createdb', '-U', 'postgres', database);
+      docker('exec', container, 'createdb', '-h', '127.0.0.1', '-U', 'postgres', database);
     }
     const url = `postgresql://postgres@127.0.0.1:${port}/dashboard_test`;
     const env = { ...process.env, DASHBOARD_TEST_POSTGRES: '1', OVERVIEW_TEST_POSTGRES_PORT: port, MIGRATION_TEST_POSTGRES_PORT: port,

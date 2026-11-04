@@ -301,66 +301,6 @@
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
     {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run.entity",
-      "target": "src/test-runs/test-run.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "target": "src/test-runs/test-run-execution.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.module.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "target": "src/test-runs/test-run-item.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run.entity",
-      "target": "src/test-runs/test-run.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "target": "src/test-runs/test-run-item.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../test-runs/test-run-execution.entity",
-      "target": "src/test-runs/test-run-execution.entity.ts",
-      "sourceContext": "test-management",
-      "targetContext": "test-execution",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
       "from": "src/scheduler/schedule-runner.service.ts",
       "import": "../automation-health-check/automation-health-check.errors",
       "target": "src/automation-health-check/automation-health-check.errors.ts",
@@ -466,16 +406,6 @@
       "target": "src/scheduler/task-executor.interface.ts",
       "sourceContext": "test-execution",
       "targetContext": "platform",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notification.service.ts",
-      "import": "../projects/project.entity",
-      "target": "src/projects/project.entity.ts",
-      "sourceContext": "test-execution",
-      "targetContext": "test-management",
       "ownerIssue": "ARCH-05",
       "reason": "Existing dependency on the release branch before ARCH-03/04 migration.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
@@ -971,26 +901,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
     },
     {
-      "from": "src/projects/projects.controller.ts",
-      "import": "../identity/public/super-admin.guard",
-      "target": "src/identity/public/super-admin.guard.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "import": "../identity/public/require-scope.decorator",
-      "target": "src/identity/public/require-scope.decorator.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Migration transfer to an explicit Identity/Platform public capability or owner module. Legacy Platform metadata/migration/scheduler edges still close this cycle; this is not permission for foreign repository access.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure edge closing this dependency cycle; migrated context code must remain acyclic independently."
-    },
-    {
       "from": "src/prompt-templates/prompt-templates.controller.ts",
       "import": "../identity/public/super-admin.guard",
       "target": "src/identity/public/super-admin.guard.ts",
@@ -1311,26 +1221,6 @@
       "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
     },
     {
-      "from": "src/projects/projects.controller.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
-      "from": "src/projects/projects.service.ts",
-      "import": "../identity/public/identity.types",
-      "target": "src/identity/public/identity.types.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Identity migration transfers an existing persistence metadata reference or consumes the approved Identity/Platform public contract. Remaining legacy infrastructure still closes this cycle.",
-      "removalCondition": "Remove after ARCH-07 resolves the legacy infrastructure dependencies closing this cycle; foreign persistence remains allowed only for explicit metadata or gated backup workflows."
-    },
-    {
       "from": "src/test-cases/test-cases.controller.ts",
       "import": "../identity/public/identity.types",
       "target": "src/identity/public/identity.types.ts",
@@ -1507,16 +1397,6 @@
       "sourceContext": "intelligence",
       "targetContext": "identity",
       "ownerIssue": "ARCH-06",
-      "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
-      "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "import": "../identity/public/scopes",
-      "target": "src/identity/public/scopes.ts",
-      "sourceContext": "test-management",
-      "targetContext": "identity",
-      "ownerIssue": "ARCH-04",
       "reason": "Existing scope reference now consumes the canonical Identity public enum instead of the removed compatibility path.",
       "removalCondition": "Remove when the owning operation migrates to an acyclic public contract or an approved metadata-only dependency."
     },
@@ -2279,6 +2159,156 @@
       "ownerIssue": "ARCH-04",
       "reason": "Replace a pre-existing private catalog entity/service dependency with the owner public snapshot/folder capability.",
       "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; new migrated-context cycles remain forbidden."
+    },
+    {
+      "from": "src/test-execution/features/get-project-execution-overview/get-project-execution-overview.use-case.ts",
+      "import": "../../../test-management/public/project-execution-overview.registry",
+      "target": "src/test-management/public/project-execution-overview.registry.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-04",
+      "reason": "D-05 inversion: Execution owns overview evidence queries and registers a plain-data supplier with the catalog-owned aggregate; no reverse context-module dependency.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../test-management/test-management.module",
+      "target": "src/test-management/test-management.module.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-04",
+      "reason": "D-05 inversion: Execution owns overview evidence queries and registers a plain-data supplier with the catalog-owned aggregate; no reverse context-module dependency.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/create-project/create-project.controller.ts",
+      "import": "../../../identity/public/super-admin.guard",
+      "target": "src/identity/public/super-admin.guard.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/delete-project/delete-project.controller.ts",
+      "import": "../../../identity/public/super-admin.guard",
+      "target": "src/identity/public/super-admin.guard.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-project/get-project.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-project/get-project.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-project-label/get-project-label.use-case.ts",
+      "import": "../../../platform/public/database-transaction-scopes",
+      "target": "src/platform/public/database-transaction-scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "platform",
+      "ownerIssue": "ARCH-04",
+      "reason": "Use the same explicit unscoped owner query binding as the execution catalog contract; preserve independent project label lookup behavior.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-project-overview/get-project-overview.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/get-project-overview/get-project-overview.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-projects/list-projects.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-projects/list-projects.use-case.ts",
+      "import": "../../../identity/public/identity.facade",
+      "target": "src/identity/public/identity.facade.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-projects/list-projects.use-case.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/update-project/update-project.controller.ts",
+      "import": "../../../identity/public/super-admin.guard",
+      "target": "src/identity/public/super-admin.guard.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing project auth and principal edges to project slices; Identity membership IDs replace the former raw project_members join.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notification.service.ts",
+      "import": "../test-management/public/execution-catalog.facade",
+      "target": "src/test-management/public/execution-catalog.facade.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-04",
+      "reason": "Replace the pre-existing foreign Project repository with a minimal plain project label lookup; preserve missing-project and notification behavior.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../test-management/public/project-execution-overview.registry",
+      "target": "src/test-management/public/project-execution-overview.registry.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-04",
+      "reason": "D-05 composition registers the owner execution evidence query with the catalog-owned public aggregator without a reverse module import.",
+      "removalCondition": "Remove when the separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]
 }

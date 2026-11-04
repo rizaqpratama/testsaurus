@@ -1,32 +1,34 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { GetExecutionDefinitionsUseCase } from '../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
-import type { GetExecutionCaseContentsUseCase } from '../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
-import type { ListEmbeddedDefinitionsUseCase } from '../src/test-management/features/list-embedded-definitions/list-embedded-definitions.use-case';
-import type { ResolveTestSuiteUseCase } from '../src/test-management/features/resolve-test-suite/resolve-test-suite.use-case';
-import type { ResolveSuiteWorkflowUseCase } from '../src/test-management/features/resolve-suite-workflow/resolve-suite-workflow.use-case';
-import type { GetSuiteDispatchWorkflowsUseCase } from '../src/test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
-import type { GetProjectDispatchConfigurationUseCase } from '../src/test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
-import type { ListExecutionPlanTagsUseCase } from '../src/test-management/features/list-execution-plan-tags/list-execution-plan-tags.use-case';
 import { DataSource } from 'typeorm';
 import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/database/database.config';
-import type { TypeOrmTransactionScopes } from '../src/platform/database/typeorm-transaction-scopes';
-import type { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
-import type { Project } from '../src/projects/project.entity';
 import type { Folder } from '../src/folders/folder.entity';
+import type { TypeOrmTransactionScopes } from '../src/platform/database/typeorm-transaction-scopes';
+import type { Project } from '../src/projects/project.entity';
 import type { Tag } from '../src/tags/tag.entity';
 import type { TestCase } from '../src/test-cases/test-case.entity';
-import type { TestSuite } from '../src/test-suites/test-suite.entity';
-import type { TestSuiteWorkflow } from '../src/test-suites/test-suite-workflow.entity';
 import type { CreateSuiteWorkflowUseCase } from '../src/test-management/features/create-suite-workflow/create-suite-workflow.use-case';
-import type { UpdateSuiteWorkflowUseCase } from '../src/test-management/features/update-suite-workflow/update-suite-workflow.use-case';
 import type { DeleteTestSuiteUseCase } from '../src/test-management/features/delete-test-suite/delete-test-suite.use-case';
+import type { GetExecutionCaseContentsUseCase } from '../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
+import type { GetExecutionDefinitionsUseCase } from '../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
+import type { GetProjectDispatchConfigurationUseCase } from '../src/test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case';
+import type { GetProjectLabelUseCase } from '../src/test-management/features/get-project-label/get-project-label.use-case';
+import type { GetSuiteDispatchWorkflowsUseCase } from '../src/test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
+import type { ListEmbeddedDefinitionsUseCase } from '../src/test-management/features/list-embedded-definitions/list-embedded-definitions.use-case';
+import type { ListExecutionPlanTagsUseCase } from '../src/test-management/features/list-execution-plan-tags/list-execution-plan-tags.use-case';
+import type { ResolveSuiteWorkflowUseCase } from '../src/test-management/features/resolve-suite-workflow/resolve-suite-workflow.use-case';
+import type { ResolveTestSuiteUseCase } from '../src/test-management/features/resolve-test-suite/resolve-test-suite.use-case';
+import type { UpdateSuiteWorkflowUseCase } from '../src/test-management/features/update-suite-workflow/update-suite-workflow.use-case';
+import type { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
+import type { TestSuiteWorkflow } from '../src/test-suites/test-suite-workflow.entity';
+import type { TestSuite } from '../src/test-suites/test-suite.entity';
 
 // Only the disposable migration harness supplies this URL (a separate empty database).
 const url = process.env.MIGRATION_CATALOG_DATABASE_URL;
 describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   const load = (module: string) => createRequire(path.resolve('package.json'))(path.resolve('dist/src', module));
   let production: {
+    GetProjectLabelUseCase: typeof GetProjectLabelUseCase;
     GetExecutionDefinitionsUseCase: typeof GetExecutionDefinitionsUseCase;
     GetExecutionCaseContentsUseCase: typeof GetExecutionCaseContentsUseCase;
     ListEmbeddedDefinitionsUseCase: typeof ListEmbeddedDefinitionsUseCase;
@@ -59,6 +61,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
 
   beforeAll(async () => {
     production = {
+      GetProjectLabelUseCase: load('test-management/features/get-project-label/get-project-label.use-case').GetProjectLabelUseCase,
       GetExecutionDefinitionsUseCase: load('test-management/features/get-execution-definitions/get-execution-definitions.use-case').GetExecutionDefinitionsUseCase,
       GetExecutionCaseContentsUseCase: load('test-management/features/get-execution-case-contents/get-execution-case-contents.use-case').GetExecutionCaseContentsUseCase,
       ListEmbeddedDefinitionsUseCase: load('test-management/features/list-embedded-definitions/list-embedded-definitions.use-case').ListEmbeddedDefinitionsUseCase,
@@ -94,6 +97,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       new production.ResolveSuiteWorkflowUseCase(source, scopes),
       new production.GetSuiteDispatchWorkflowsUseCase(source, scopes),
       new production.GetProjectDispatchConfigurationUseCase(source, scopes),
+      new production.GetProjectLabelUseCase(source, scopes),
       new production.ListExecutionPlanTagsUseCase(source, scopes)
     );
     project = await source.getRepository(production.Project).save({ name: 'Catalog contract', slug: 'catalog-contract', githubRepoOwner: 'catalog-owner' });

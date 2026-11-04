@@ -178,3 +178,23 @@ for this checkpoint before calling the credential migration validated end to end
 Next: D-05 overview composition, projects/test cases/embedded scenarios, Cucumber,
 coverage/health jobs and job-plan configuration. Repeat configured startup/OpenAPI
 comparison for this committed checkpoint and again after subsequent migrations.
+
+## Project composition checkpoint
+
+Project CRUD/list/overview now have six catalog slices. Removed the legacy project
+controller/service/module. Identity membership IDs replace the foreign membership
+join; super-admin behavior, ordering, cache keys and invalidation remain unchanged.
+Execution owns and registers the existing run evidence query through a Management
+public registry, preserving counts, workload, leaf-only pass rates and live coverage.
+The catalog overview has no reverse Execution imports. See project-composition-contract.md.
+
+Configured startup exposed a missed Project repository injection in Google Chat
+settings after the catalog repository removal. That consumer now uses a plain catalog
+project-label capability, preserving its duplicate existence/label lookup sequence.
+The failed 72cb249 startup run is not passing evidence; repeat against the correction.
+
+Validation: 33 focused project/composition/notification tests pass; all 109 PostgreSQL
+tests pass, including the original project aggregate assertions against both owner
+queries. Backend typecheck passes. Architecture lint: 615 files; 12 documented legacy
+cycles, down from 15. Job-plan composition and the remaining catalog operations are
+still pending; no issue is complete yet.

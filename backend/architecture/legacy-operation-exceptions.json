@@ -697,54 +697,6 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "findAll",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "getStats",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "findOne",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "create",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "update",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/projects/projects.controller.ts",
-      "controller": "ProjectsController",
-      "method": "remove",
-      "ownerIssue": "ARCH-04",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/prompt-templates/prompt-templates.controller.ts",
       "controller": "PromptTemplatesController",
       "method": "listVersions",

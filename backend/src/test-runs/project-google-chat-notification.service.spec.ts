@@ -3,7 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
-import { Project } from '../projects/project.entity';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
@@ -98,7 +98,7 @@ describe('ProjectGoogleChatNotificationService', () => {
         { provide: getRepositoryToken(ProjectGoogleChatNotificationSettings), useValue: settingsRepo },
         { provide: getRepositoryToken(TestRunNotificationConfig), useValue: { createQueryBuilder: vi.fn() } },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
-        { provide: getRepositoryToken(Project), useValue: projectRepo },
+        { provide: ExecutionCatalogFacade, useValue: { projectLabel: (id: number) => (projectRepo.findOne as any)({ where: { id } }) } },
         { provide: DataSource, useValue: { transaction } },
         { provide: GoogleChatCredentialsFacade, useValue: new GoogleChatCredentialsFacade(integrationCrypto as any) },
         { provide: GoogleChatNotificationService, useValue: googleChat },
