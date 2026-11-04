@@ -508,13 +508,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/database/migrations/1761200000001-AddTestRunTcRefIdentity.ts",
-      "import": "../../test-runs/test-run-reference",
-      "reason": "Pre-existing platform legacy code imports test-execution implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
-    },
-    {
       "from": "src/generation-profiles/generation-profile.entity.ts",
       "import": "../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
@@ -558,13 +551,6 @@
       "reason": "Pre-existing intelligence legacy code imports platform implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/scheduler/schedule-runner.service.ts",
-      "import": "../test-management/public/automation-health-check.errors",
-      "reason": "Pre-existing platform legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract."
     },
     {
       "from": "src/test-runs/github-dispatch-schedule.service.ts",
@@ -1774,13 +1760,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "D-01: compose the catalog public coverage history capability in place of its former private reader module.",
       "removalCondition": "Remove when the owning D-01 dashboard composition migrates under ARCH-07."
-    },
-    {
-      "from": "src/database/migrations/1761200000000-FlattenScenarioOutlineItems.ts",
-      "import": "../../test-management/public/gherkin",
-      "ownerIssue": "ARCH-07",
-      "reason": "Historical migration already depended on these catalog language rules. Preserve its existing expansion and error behavior through the public pure contract; no infrastructure business orchestration is added.",
-      "removalCondition": "Remove when ARCH-07 freezes this historical migration dependency into a versioned migration-local helper without changing replay behavior."
     }
   ]
 }

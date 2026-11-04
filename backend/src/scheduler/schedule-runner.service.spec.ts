@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { ScheduleRunnerService } from './schedule-runner.service';
+import { PartialTaskFailureError } from '../platform/public/partial-task-failure.error';
 
 describe('ScheduleRunnerService', () => {
   let scheduleRepo: { update: ReturnType<typeof vi.fn> };
@@ -51,5 +52,19 @@ describe('ScheduleRunnerService', () => {
       },
     }));
     expect(execution.status).toBe('completed');
+  });
+
+  it('persists partial work and failed status for any task type', async () => {
+    const result = { copied: 3, failed: 1 };
+    taskRegistry.get.mockReturnValue({ execute: vi.fn().mockRejectedValue(new PartialTaskFailureError('Copy incomplete', result)) });
+    const execution = await service.run({ id: 'schedule-1', jobType: 'generic-copy', executionCount: 4 } as never);
+    expect(execution).toMatchObject({ status: 'failed', error: 'Copy incomplete', result });
+    expect(scheduleRepo.update).toHaveBeenCalledWith('schedule-1', expect.objectContaining({ executionCount: 5, lastErrorMessage: 'Copy incomplete' }));
+  });
+
+  it('does not interpret arbitrary thrown result properties as partial task results', async () => {
+    taskRegistry.get.mockReturnValue({ execute: vi.fn().mockRejectedValue(Object.assign(new Error('Ordinary failure'), { result: { private: true } })) });
+    const execution = await service.run({ id: 'schedule-1', jobType: 'generic-copy', executionCount: 0 } as never);
+    expect(execution).toMatchObject({ status: 'failed', error: 'Ordinary failure', result: null });
   });
 });

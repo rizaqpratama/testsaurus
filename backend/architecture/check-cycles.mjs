@@ -130,6 +130,11 @@ export function findUnbaselinedCycles(cycles, baselineCycles) {
   return cycles.filter((cycle) => !baselineKeys.has(cycleKey(cycle)));
 }
 
+export function findStaleCycles(cycles, baselineCycles) {
+  const currentKeys = new Set(cycles.map(cycleKey));
+  return baselineCycles.filter((cycle) => !currentKeys.has(cycleKey(cycle)));
+}
+
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   const edges = collectContextEdges();
   const migratedCycles = findMigratedContextCycles(edges);
@@ -162,6 +167,12 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     throw new Error('Cycle exceptions must record a cycle, ownerIssues, reason, and removalCondition.');
   }
   const newCycles = findUnbaselinedCycles(cycles, baseline.map((exception) => exception.cycle));
+  if (new Set(baseline.map((entry) => cycleKey(entry.cycle))).size !== baseline.length) {
+    throw new Error('Duplicate cycle exceptions.');
+  }
+  const staleCycles = findStaleCycles(cycles, baseline.map((exception) => exception.cycle));
+  for (const cycle of staleCycles) console.error(`Remove stale cycle exception: ${cycle.join(' -> ')}`);
+  if (staleCycles.length) process.exitCode = 1;
   if (newCycles.length) {
     console.error(`Unbaselined architecture dependency cycle${newCycles.length === 1 ? '' : 's'} found:`);
     for (const cycle of newCycles) console.error(`  ${cycle.join(' -> ')}`);

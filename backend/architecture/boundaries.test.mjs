@@ -6,7 +6,14 @@ import test from 'node:test';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import architecture from './eslint-plugin.mjs';
-import { findContextCycles, findUnbaselinedCycles, importSpecifiers, findUnbaselinedEdges, findMigratedContextCycles } from './check-cycles.mjs';
+import { findContextCycles, findUnbaselinedCycles, findStaleCycles, importSpecifiers, findUnbaselinedEdges, findMigratedContextCycles } from './check-cycles.mjs';
+
+test('cycle exceptions expire when the dependency is removed, independent of cycle rotation', () => {
+  const current = [['identity', 'platform', 'identity']];
+  const retired = ['test-management', 'platform', 'test-management'];
+  assert.deepEqual(findStaleCycles(current, [['platform', 'identity', 'platform'], retired]), [retired]);
+  assert.deepEqual(findStaleCycles([], current), current);
+});
 
 const backendRoot = path.resolve(import.meta.dirname, '..');
 const sourceRoot = path.join(backendRoot, 'src');

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AutomationHealthCheckPartialFailureError } from '../test-management/public/automation-health-check.errors';
+import { PartialTaskFailureError } from '../platform/public/partial-task-failure.error';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
 import { Schedule } from './entities/schedule.entity';
 import { ExecutionContext } from './task-executor.interface';
@@ -52,7 +52,7 @@ export class ScheduleRunnerService {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       const partialResult =
-        error instanceof AutomationHealthCheckPartialFailureError
+        error instanceof PartialTaskFailureError
           ? (error.result as Record<string, unknown>)
           : null;
       this.logger.error(`[${schedule.id}] Job failed: ${message}`, error instanceof Error ? error.stack : undefined);

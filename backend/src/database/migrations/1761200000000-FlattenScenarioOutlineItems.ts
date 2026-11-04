@@ -4,7 +4,7 @@ import {
   expandScenarioOutline,
   extractRawContent,
   ScenarioOutlineExpansionError,
-} from '../../test-management/public/gherkin';
+} from './helpers/outline-1761200000000';
 
 type LegacyItem = {
   id: number;
