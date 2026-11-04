@@ -1,12 +1,12 @@
-import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../../../embedding/embedding.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
 import { summarizeCoverage } from '../../../test-management/public/coverage-summary';
+import { CoverageFacade } from '../../../test-management/public/coverage.facade';
 import type { CoverageAnalysisTotals, CoverageGap, CoveragePipelineState } from './coverage-pipeline-annotation';
 
 export interface CoveragePipelineServices {
-  dataSource: DataSource;
+  catalog: CoverageFacade;
   embeddingService: EmbeddingService;
   llmModelCards: LlmModelCardsService;
   llmFactory: LlmChatModelFactory;
@@ -79,57 +79,16 @@ export async function fetchCoverageNode(
 ): Promise<Partial<CoveragePipelineState>> {
   const { coverageScope, projectId } = state;
 
-  const baseWhere: string[] = ['tc."projectId" = $1', 'tc."isEmbedded" = false', `tc."status" = 'active'`];
-  const params: unknown[] = [projectId];
-
-  if (coverageScope?.folderId) {
-    params.push(coverageScope.folderId);
-    baseWhere.push(`tc."folderId" = $${params.length}`);
-  }
-
-  if (coverageScope?.tagIds?.length) {
-    params.push(coverageScope.tagIds);
-    baseWhere.push(
-      `EXISTS (SELECT 1 FROM test_case_tags tct WHERE tct."testCaseId" = tc."id" AND tct."tagId" = ANY($${params.length}::int[]))`,
-    );
-  }
-
-  const whereSql = baseWhere.join(' AND ');
-
+  const evidence = await services.catalog.analysisEvidence({ projectId, query: state.coverageQuery,
+    folderId: coverageScope?.folderId, tagIds: coverageScope?.tagIds });
   let totals: CoverageAnalysisTotals | undefined;
-  try {
-    const rows = await services.dataSource.query(
-      `SELECT tc."automationTestCoverage" AS category, COUNT(*)::int AS count
-       FROM test_cases tc WHERE ${whereSql}
-       GROUP BY tc."automationTestCoverage"`,
-      params,
-    );
-    const summary = summarizeCoverage(rows);
-    totals = {
-      active: summary.eligibleCount,
-      covered: summary.autoCount,
+  if (evidence.population) {
+    const summary = summarizeCoverage(evidence.population);
+    totals = { active: summary.eligibleCount, covered: summary.autoCount,
       uncovered: summary.eligibleCount - summary.autoCount,
-      coveragePercent: summary.coveragePercent === null ? null : Number(summary.coveragePercent),
-    };
-  } catch {
-    totals = undefined;
+      coveragePercent: summary.coveragePercent === null ? null : Number(summary.coveragePercent) };
   }
-
-  let refs: { id: number; refId: string; title: string }[] = [];
-  try {
-    const queryParam = `%${state.coverageQuery}%`;
-    refs = await services.dataSource.query(
-      `SELECT tc."id", tc."refId", tc."title"
-        FROM test_cases tc
-        WHERE ${whereSql}
-          AND (tc."title" ILIKE $${params.length + 1} OR tc."content" ILIKE $${params.length + 1})
-        ORDER BY tc."updatedAt" DESC
-        LIMIT 10`,
-      [...params, queryParam],
-    );
-  } catch {
-    refs = [];
-  }
+  const refs = evidence.references;
 
   const gaps: CoverageGap[] = totals && totals.active > 0 ? [
     {

@@ -139,3 +139,24 @@ Swagger only. Use the new Identity and Execution contracts as reference. Recheck
 API parity and browser gates after final committed changes, update graphify and push
 checkpoints on the same authorized branch. Leave issues open and unrelated local
 folders untouched. Current user request authorizes these follow-up fixes.
+
+## Search follow-up checkpoint
+
+cc64c7f is pushed and its Node.js GitHub CI passes (41928261164); Vercel remains
+externally blocked. Strict 500cc07→cc64c7f startup/API/schema parity passes.
+Subsequent search integration removes Intelligence catalog SQL (except the existing
+index FK schema declaration): CatalogSearchFacade owns predicates, embedding input,
+derived catalog writes and paged text/tag evidence. Intelligence owns vectors,
+provider calls, ranking and MMR. Shared read scopes preserve visibility. Page size
+is bounded at 1,000 and per-page top pools merge globally without population loss.
+AI coverage and active-case lookups also use public owner capabilities.
+Tests: backend 1,154/102 files; PostgreSQL 145/19 suites; architecture 757/zero cycles.
+The search contract and frozen previous-query PG oracle document exact compatibility.
+
+Next implement D-02 catalog backup/export/restore participation, D-01 dashboard/review
+catalog access (including project locks and filter predicates), automation-reporting's
+Project lock, and the joined health evidence contracts. Do not stop after reporting
+these as remaining: the user's latest request authorizes fixing them. Preserve the
+original writer transaction, FK/deletion order, ID maps, storage compensation and
+read isolation. Add PostgreSQL equivalence/rollback/lock evidence and then recheck
+final startup/browser/CI and issue acceptance. Metadata callbacks alone may remain.

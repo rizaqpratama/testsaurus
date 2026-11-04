@@ -1,15 +1,17 @@
-import { Injectable, OnModuleInit, Logger, Inject } from '@nestjs/common';
+import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
+import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
+import { EMBEDDING_PROVIDER, EmbeddingProvider } from './embedding-provider.interface';
 import {
-  parseGherkin,
-  buildEmbedText,
-  generateFingerprint,
-  buildSearchVectorParts,
   buildActionHashes,
-  MetadataEntry,
+  buildEmbedText,
+  buildSearchVectorParts,
+  generateFingerprint,
+  parseGherkin
 } from './gherkin-parser';
-import { EmbeddingProvider, EMBEDDING_PROVIDER } from './embedding-provider.interface';
 import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
 
 export interface SimilarTestCase {
@@ -32,6 +34,8 @@ export class EmbeddingService implements OnModuleInit {
     private readonly dataSource: DataSource,
     @Inject(EMBEDDING_PROVIDER) private readonly provider: EmbeddingProvider,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly catalog: CatalogSearchFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -55,24 +59,7 @@ export class EmbeddingService implements OnModuleInit {
           ON test_case_embeddings
           USING hnsw (embedding vector_cosine_ops)
       `);
-      // Add search_vector and fingerprint columns for hybrid search
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_test_cases_search_vector
-          ON test_cases USING gin(search_vector)
-      `);
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS fingerprint TEXT
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_test_cases_fingerprint
-          ON test_cases(fingerprint)
-      `);
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS action_hashes TEXT[] DEFAULT '{}'
-      `);
+      await this.catalog.initializeSearchIndex();
       this.vectorEnabled = true;
       this.logger.log('pgvector extension ready, embedding service active');
     } catch (err: any) {
@@ -107,12 +94,8 @@ export class EmbeddingService implements OnModuleInit {
       return { total: 0, succeeded: 0, failed: 0 };
     }
 
-    const rows = await this.dataSource.query<{ id: number }[]>(
-      `SELECT id FROM test_cases WHERE "projectId" = $1`,
-      [projectId],
-    );
-
-    return this.embedEach(rows.map((r) => r.id), 'reembed');
+    const ids = await this.catalog.indexTargets(projectId);
+    return this.embedEach(ids, 'reembed');
   }
 
   /**
@@ -131,22 +114,20 @@ export class EmbeddingService implements OnModuleInit {
       return { total: 0, succeeded: 0, failed: 0 };
     }
 
-    const rows = await this.dataSource.query<{ id: number }[]>(
-      `SELECT tc.id
-       FROM test_cases tc
-       LEFT JOIN test_case_embeddings e ON e.test_case_id = tc.id
-       WHERE e.test_case_id IS NULL
-         AND ($1::int IS NULL OR tc."projectId" = $1)
-       ORDER BY tc.id`,
-      [projectId ?? null],
-    );
+    const ids = await this.readSnapshot(async () => {
+      const ids = await this.catalog.indexTargets(projectId, this.transactions.current());
+      const rows = await this.dataSource.query<Array<{ test_case_id: number }>>(
+        'SELECT test_case_id FROM test_case_embeddings WHERE test_case_id = ANY($1::int[])', [ids]);
+      const indexed = new Set(rows.map(row => row.test_case_id));
+      return ids.filter(id => !indexed.has(id)).sort((a, b) => a - b);
+    });
 
     this.logger.log(
-      `embedMissing: ${rows.length} test case(s) without an embedding` +
+      `embedMissing: ${ids.length} test case(s) without an embedding` +
         (projectId ? ` in project ${projectId}` : ' across all projects'),
     );
 
-    return this.embedEach(rows.map((r) => r.id), 'embedMissing');
+    return this.embedEach(ids, 'embedMissing');
   }
 
   /** Shared batch loop: embeds ids serially, pausing 60 s after every 50. */
@@ -194,26 +175,7 @@ export class EmbeddingService implements OnModuleInit {
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
 
-    return this.dataSource.query<SimilarTestCase[]>(
-      `
-      SELECT
-        tc.id,
-        tc."refId",
-        tc.title,
-        tc."projectId",
-        tc."folderId",
-        tc.status,
-        tc.priority,
-        1 - (tce.embedding <=> $1::vector) AS similarity
-      FROM test_case_embeddings tce
-      JOIN test_cases tc ON tc.id = tce.test_case_id
-      WHERE tc."projectId" = $2
-        AND tc."isEmbedded" = false
-      ORDER BY tce.embedding <=> $1::vector
-      LIMIT $3
-      `,
-      [vectorLiteral, projectId, limit],
-    );
+    return this.vectorMatches(vectorLiteral, projectId, null, limit);
   }
 
   /**
@@ -233,27 +195,43 @@ export class EmbeddingService implements OnModuleInit {
     );
     if (!rows.length) return [];
 
-    return this.dataSource.query<SimilarTestCase[]>(
-      `
-      SELECT
-        tc.id,
-        tc."refId",
-        tc.title,
-        tc."projectId",
-        tc."folderId",
-        tc.status,
-        tc.priority,
-        1 - (tce.embedding <=> $1::vector) AS similarity
-      FROM test_case_embeddings tce
-      JOIN test_cases tc ON tc.id = tce.test_case_id
-      WHERE tc."projectId" = $2
-        AND tce.test_case_id <> $3
-        AND tc."isEmbedded" = false
-      ORDER BY tce.embedding <=> $1::vector
-      LIMIT $4
-      `,
-      [rows[0].embedding, projectId, testCaseId, limit],
-    );
+    return this.vectorMatches(rows[0].embedding, projectId, testCaseId, limit);
+  }
+
+  private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const scope = this.transactions.current();
+    if (scope) return this.transactions.within(scope, read);
+    return this.dataSource.transaction('REPEATABLE READ', () => {
+      const current = this.transactions.current();
+      if (!current) throw new Error('Embedding projection read requires an active transaction scope');
+      return this.transactions.within(current, read);
+    });
+  }
+
+  private async vectorMatches(vector: string, projectId: number, excludeId: number | null, limit: number): Promise<SimilarTestCase[]> {
+    return this.readSnapshot(async () => {
+      let best: Array<SimilarTestCase & { distance: number }> = [];
+      let afterId: number | undefined;
+      while (true) {
+        const candidates = await this.catalog.semanticCandidates({
+          queryText: ' ', queryTags: [],
+          tagsAsFilter: false, scoreTagOverlap: false, includeDeprecated: true, projectId, excludeId
+        }, this.transactions.current(), { afterId, size: MAX_CATALOG_SEARCH_PAGE_SIZE });
+        const rows = await this.dataSource.query<Array<SimilarTestCase & { distance: number }>>(`SELECT tc.id, tc."refId", tc.title,
+        tc."projectId", tc."folderId", tc.status, tc.priority,
+        1 - (tce.embedding <=> $1::vector) AS similarity, (tce.embedding <=> $1::vector) AS distance
+        FROM test_case_embeddings tce
+        JOIN jsonb_to_recordset($2::jsonb) AS tc(id int, "refId" text, title text,
+          "projectId" int, "folderId" int, status text, priority text) ON tc.id = tce.test_case_id
+        ORDER BY tce.embedding <=> $1::vector LIMIT $3`, [vector, JSON.stringify(candidates), limit]);
+        best = [...best, ...rows].sort((a, b) => a.distance - b.distance).slice(0, limit);
+        if (candidates.length < MAX_CATALOG_SEARCH_PAGE_SIZE) break;
+        const next = candidates[candidates.length - 1].id;
+        if (afterId !== undefined && next <= afterId) throw new Error('Catalog candidate cursor did not advance');
+        afterId = next;
+      }
+      return best.map(({ distance, ...row }) => row);
+    });
   }
 
   // ── Embedding generation ──────────────────────────────────────────────────
@@ -272,42 +250,10 @@ export class EmbeddingService implements OnModuleInit {
    * embed text, generate & store embedding, then update search_vector and fingerprint.
    */
   async embedOne(testCaseId: number): Promise<void> {
-    // Load TC with tags and metadata in one query
-    const rows = await this.dataSource.query<
-      {
-        id: number;
-        title: string;
-        content: string;
-        tag_names: string | null;
-        metadata: string | null;
-      }[]
-    >(
-      `
-      SELECT
-        tc.id,
-        tc.title,
-        tc.content,
-        array_to_json(array_agg(DISTINCT t.name) FILTER (WHERE t.id IS NOT NULL)) AS tag_names,
-        json_agg(DISTINCT jsonb_build_object('key', tcm.key, 'value', tcm.value))
-          FILTER (WHERE tcm.id IS NOT NULL) AS metadata
-      FROM test_cases tc
-      LEFT JOIN test_case_tags tct ON tct."testCaseId" = tc.id
-      LEFT JOIN tags t ON t.id = tct."tagId"
-      LEFT JOIN test_case_metadata tcm ON tcm."testCaseId" = tc.id
-      WHERE tc.id = $1
-      GROUP BY tc.id
-      `,
-      [testCaseId],
-    );
-    if (!rows.length) throw new Error(`TestCase ${testCaseId} not found`);
-
-    const row = rows[0];
-    const tagNames: string[] = Array.isArray(row.tag_names)
-      ? row.tag_names
-      : row.tag_names ? JSON.parse(row.tag_names) : [];
-    const metadata: MetadataEntry[] = Array.isArray(row.metadata)
-      ? row.metadata
-      : row.metadata ? (JSON.parse(row.metadata) as MetadataEntry[]) : [];
+    const row = await this.catalog.embeddingInput(testCaseId);
+    if (!row) throw new Error(`TestCase ${testCaseId} not found`);
+    const tagNames = row.tagNames;
+    const metadata = row.metadata;
 
     // Parse Gherkin and build weighted embed text
     const parsed = parseGherkin(row.content ?? '');
@@ -337,29 +283,8 @@ export class EmbeddingService implements OnModuleInit {
     const actionHashes = buildActionHashes(parsed.whenSteps, parsed.thenSteps);
     const sv = buildSearchVectorParts(parsed, tagNames);
 
-    await this.dataSource.query(
-      `
-      UPDATE test_cases SET
-        fingerprint = $2,
-        action_hashes = $3,
-        search_vector =
-          setweight(to_tsvector('english', $4), 'A') ||
-          setweight(to_tsvector('english', $5), 'B') ||
-          setweight(to_tsvector('english', $6), 'B') ||
-          setweight(to_tsvector('english', $7), 'C') ||
-          setweight(to_tsvector('english', $8), 'D')
-      WHERE id = $1
-      `,
-      [
-        testCaseId,
-        fingerprint ?? '',
-        actionHashes,
-        sv.titleA || '',
-        sv.whenB || '',
-        sv.thenB || '',
-        sv.givenC || '',
-        sv.tagsD || '',
-      ],
-    );
+    await this.catalog.updateSearchDocument({ id: testCaseId, fingerprint: fingerprint ?? '', actionHashes,
+      text: { scenario: sv.titleA || '', when: sv.whenB || '', then: sv.thenB || '',
+        given: sv.givenC || '', tags: sv.tagsD || '' } });
   }
 }

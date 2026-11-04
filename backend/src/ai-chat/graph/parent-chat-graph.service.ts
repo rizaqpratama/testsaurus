@@ -3,7 +3,6 @@ import { MemorySaver } from '@langchain/langgraph-checkpoint';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
@@ -12,6 +11,7 @@ import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factor
 import { LlmModelCardsService } from '../../llm-model-cards/llm-model-cards.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
+import { CoverageFacade } from '../../test-management/public/coverage.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { AiChatSession } from '../ai-chat-session.entity';
 import { IntentControllerService, IntentSessionState } from '../intent-controller.service';
@@ -42,7 +42,7 @@ export class ParentChatGraphService implements OnModuleInit {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly dataSource: DataSource,
+    private readonly coverageCatalog: CoverageFacade,
     private readonly intentController: IntentControllerService,
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledgeService,
@@ -106,7 +106,7 @@ export class ParentChatGraphService implements OnModuleInit {
       llmFactory: this.llmFactory,
     };
     const coverageServices: CoveragePipelineServices = {
-      dataSource: this.dataSource,
+      catalog: this.coverageCatalog,
       embeddingService: this.embeddingService,
       llmModelCards: this.llmModelCards,
       llmFactory: this.llmFactory,
@@ -180,7 +180,7 @@ export class ParentChatGraphService implements OnModuleInit {
   }) {
     if (!this.compiledGraph) throw new Error('ParentChatGraphService not initialized.');
     const coverageGraph = buildCoveragePipelineGraph({
-      dataSource: this.dataSource,
+      catalog: this.coverageCatalog,
       embeddingService: this.embeddingService,
       llmModelCards: this.llmModelCards,
       llmFactory: this.llmFactory,

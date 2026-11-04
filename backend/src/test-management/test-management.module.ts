@@ -69,9 +69,12 @@ import { DeleteTestSuiteController } from './features/delete-test-suite/delete-t
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
 import { DuplicateTestCaseController } from './features/duplicate-test-case/duplicate-test-case.controller';
 import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplicate-test-case.use-case';
+import { FindCatalogDuplicatesUseCase } from './features/find-catalog-duplicates/find-catalog-duplicates.use-case';
 import { FindRunnableCatalogCaseUseCase } from './features/find-runnable-catalog-case/find-runnable-catalog-case.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
+import { GetCatalogCoverageAnalysisUseCase } from './features/get-catalog-coverage-analysis/get-catalog-coverage-analysis.use-case';
+import { GetCatalogEmbeddingInputUseCase } from './features/get-catalog-embedding-input/get-catalog-embedding-input.use-case';
 import { GetCatalogWorkflowsUseCase } from './features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
@@ -85,6 +88,7 @@ import { GetProjectOverviewController } from './features/get-project-overview/ge
 import { GetProjectOverviewUseCase } from './features/get-project-overview/get-project-overview.use-case';
 import { GetProjectController } from './features/get-project/get-project.controller';
 import { GetProjectUseCase } from './features/get-project/get-project.use-case';
+import { GetSemanticCatalogCandidatesUseCase } from './features/get-semantic-catalog-candidates/get-semantic-catalog-candidates.use-case';
 import { GetSuiteDispatchWorkflowsUseCase } from './features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case';
 import { GetTestCaseController } from './features/get-test-case/get-test-case.controller';
 import { GetTestCaseUseCase } from './features/get-test-case/get-test-case.use-case';
@@ -92,6 +96,8 @@ import { GetTestSuiteController } from './features/get-test-suite/get-test-suite
 import { GetTestSuiteUseCase } from './features/get-test-suite/get-test-suite.use-case';
 import { ImportCucumberScenariosController } from './features/import-cucumber-scenarios/import-cucumber-scenarios.controller';
 import { ImportCucumberScenariosUseCase } from './features/import-cucumber-scenarios/import-cucumber-scenarios.use-case';
+import { InitializeCatalogSearchIndexUseCase } from './features/initialize-catalog-search-index/initialize-catalog-search-index.use-case';
+import { ListCatalogIndexTargetsUseCase } from './features/list-catalog-index-targets/list-catalog-index-targets.use-case';
 import { ListCucumberFoldersController } from './features/list-cucumber-folders/list-cucumber-folders.controller';
 import { ListCucumberFoldersUseCase } from './features/list-cucumber-folders/list-cucumber-folders.use-case';
 import { ListCucumberScenariosController } from './features/list-cucumber-scenarios/list-cucumber-scenarios.controller';
@@ -138,6 +144,7 @@ import { SyncCucumberFoldersController } from './features/sync-cucumber-folders/
 import { SyncCucumberFoldersUseCase } from './features/sync-cucumber-folders/sync-cucumber-folders.use-case';
 import { SyncTestCaseReferencesController } from './features/sync-test-case-references/sync-test-case-references.controller';
 import { SyncTestCaseReferencesUseCase } from './features/sync-test-case-references/sync-test-case-references.use-case';
+import { UpdateCatalogSearchDocumentUseCase } from './features/update-catalog-search-document/update-catalog-search-document.use-case';
 import { UpdateFolderController } from './features/update-folder/update-folder.controller';
 import { UpdateFolderUseCase } from './features/update-folder/update-folder.use-case';
 import { UpdateProjectController } from './features/update-project/update-project.controller';
@@ -156,6 +163,7 @@ import { CatalogCasesFacade } from './public/catalog-cases.facade';
 import { CatalogDiscoveryFacade } from './public/catalog-discovery.facade';
 import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
 import { CatalogMaintenanceFacade } from './public/catalog-maintenance.facade';
+import { CatalogSearchFacade } from './public/catalog-search.facade';
 import { CoverageFacade } from './public/coverage.facade';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
@@ -169,6 +177,8 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
   providers: [
+    GetCatalogCoverageAnalysisUseCase,
+    CatalogSearchFacade, InitializeCatalogSearchIndexUseCase, ListCatalogIndexTargetsUseCase, GetCatalogEmbeddingInputUseCase, UpdateCatalogSearchDocumentUseCase, FindCatalogDuplicatesUseCase, GetSemanticCatalogCandidatesUseCase,
     GetCatalogWorkflowsUseCase,
     GetLiveCatalogCasesUseCase,
     FindRunnableCatalogCaseUseCase,
@@ -263,6 +273,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     DeleteTagUseCase,
   ],
   exports: [
+    CatalogSearchFacade,
     CatalogDiscoveryFacade,
     CatalogMaintenanceFacade,
     CoverageFacade,

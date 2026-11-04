@@ -22,6 +22,12 @@ lookup instead of catalog SQL. Execution live case/folder/workflow hydration now
 uses plain owner projections and scoped consistent reads; see the
 [Execution contract](execution-live-catalog-contract.md).
 
+Intelligence search/embedding, active-case chat lookup and AI coverage analysis are
+also repaired through catalog evidence capabilities; the paged implementation matches
+the frozen previous SQL on real PostgreSQL. See the
+[search contract](catalog-search-projection-contract.md). D-01/D-02 participants and
+health evidence remain in progress.
+
 The previously failing frontend suites are repaired: all 190 files / 1,885 tests
 pass (seven existing skips). The strict committed 500cc07→59f1cbd startup comparison
 passes with identical routes, OpenAPI, auth/storage, schema/migrations and schedules.
@@ -30,8 +36,8 @@ Backend unit tests pass (1,151); disposable PostgreSQL tests pass (139 across 18
 suites). Architecture checks pass with zero context cycles.
 
 #163 meets its enforcement scope; #164's reported public-contract criterion is
-resolved. #165 remains in progress: Intelligence hybrid/embedding SQL, D-01/D-02
-catalog participants and joined health evidence still need owner capabilities.
+resolved. #165 remains in progress: D-01/D-02 catalog participants and joined health evidence
+still need owner capabilities.
 The sections below preserve the initial audit and its completion sequence; they
 are not a claim that repaired paths remain outstanding. No issue has been closed.
 

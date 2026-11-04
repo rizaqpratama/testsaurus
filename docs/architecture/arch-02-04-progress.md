@@ -556,3 +556,29 @@ read scope; PostgreSQL compares the actual old relation JSON and verifies a
 concurrent edit does not alter a frozen execution snapshot. Backend units: 1,151
 passed. PostgreSQL: 18 suites / 139 passed. #165's remaining Intelligence and
 cross-cutting consumers are still being implemented; no issue closure is claimed.
+
+## Intelligence catalog search and coverage follow-up
+
+The pushed cc64c7f checkpoint passes GitHub Node.js CI (run 41928261164), including
+all builds and tests. Vercel still reports an account/deployment block separately.
+The complete Identity/Execution checkpoint also passes strict 500cc07→cc64c7f
+startup/restart, OpenAPI, routes, auth/storage and schema comparison in
+/private/tmp/testsaurus-findings-consumers-parity.
+
+Intelligence embedding/hybrid search now consumes catalog-owned projections rather
+than reading/updating catalog tables. Management owns predicates and text/tag
+scores; Intelligence retains vector persistence, provider work, ranking and MMR.
+A shared repeatable-read scope preserves joined visibility. Candidate pages are
+bounded at 1,000 and merge into the exact global top pool; the eligible population
+is not truncated. Pure vector deprecated inclusion and missing-index sweep behavior
+are preserved. See catalog-search-projection-contract.md.
+
+A broader source check found two additional original catalog reads in active-case
+chat lookup and AI coverage analysis; these are also moved behind owner contracts.
+Coverage population/reference failure fallbacks remain independent. Backend unit
+validation: 102 files / 1,154 tests pass. PostgreSQL: 19 suites / 145 tests pass,
+including the frozen old SQL score/filter/order matrix, more than 1,000 candidates,
+and concurrent catalog/vector edits. Typecheck and architecture validation pass
+(757 files, zero cycles). D-01/D-02 catalog participants and health evidence remain
+in progress; browser and final committed startup checks will be repeated after
+those integrations.
