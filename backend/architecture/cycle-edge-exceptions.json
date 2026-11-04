@@ -2279,6 +2279,156 @@
       "ownerIssue": "ARCH-04",
       "reason": "Transfer existing Cucumber import authorization/actor edges into catalog operation slices.",
       "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/domain/github-discovery-access.ts",
+      "import": "../../identity/public/identity.facade",
+      "target": "src/identity/public/identity.facade.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-branches/list-github-branches.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-branches/list-github-branches.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-branches/list-github-branches.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-repositories/list-github-repositories.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-repositories/list-github-repositories.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-repositories/list-github-repositories.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-workflows/list-github-workflows.controller.ts",
+      "import": "../../../identity/public/identity.types",
+      "target": "src/identity/public/identity.types.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-workflows/list-github-workflows.controller.ts",
+      "import": "../../../identity/public/require-scope.decorator",
+      "target": "src/identity/public/require-scope.decorator.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-management/features/list-github-workflows/list-github-workflows.controller.ts",
+      "import": "../../../identity/public/scopes",
+      "target": "src/identity/public/scopes.ts",
+      "sourceContext": "test-management",
+      "targetContext": "identity",
+      "ownerIssue": "ARCH-04",
+      "reason": "Transfer existing GitHub catalog discovery authorization and Identity token resolution into owning catalog slices.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../test-management/public/job-plan-format",
+      "target": "src/test-management/public/job-plan-format.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Transfer existing execution job-plan format calls to the plain catalog public definition-format capability.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
+    },
+    {
+      "from": "src/test-runs/test-runs.service.ts",
+      "import": "../test-management/public/catalog-discovery.facade",
+      "target": "src/test-management/public/catalog-discovery.facade.ts",
+      "sourceContext": "test-execution",
+      "targetContext": "test-management",
+      "ownerIssue": "ARCH-05",
+      "reason": "Transfer existing execution job-plan format calls to the plain catalog public definition-format capability.",
+      "removalCondition": "Remove when separately inventoried legacy reverse dependencies migrate; migrated-context cycles cannot be baselined."
     }
   ]
 }

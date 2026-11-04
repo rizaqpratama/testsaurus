@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-04T08:11:53.972Z",
+  "validatedAt": "2026-11-04T08:55:03.190Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -451,7 +451,7 @@
     ]
   },
   "candidate": {
-    "ref": "45cc74b4225d84e2267bfd9ca1211c9e7c205513",
+    "ref": "56c552f34b0e9130e09a729429a5bd845c698878",
     "fullStartup": true,
     "restart": true,
     "checks": [
@@ -883,7 +883,7 @@
     ],
     "freshStartupWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID",
-      "[ChatGraphService] LangGraph checkpointer setup failed: relation \"checkpoint_migrations\" already exists — falling back to in-memory"
+      "[ChatGraphService] LangGraph checkpointer setup failed: duplicate key value violates unique constraint \"checkpoint_migrations_pkey\" — falling back to in-memory"
     ],
     "restartWarnings": [
       "[CucumberImportService] Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID"

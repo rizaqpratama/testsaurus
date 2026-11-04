@@ -14,6 +14,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CucumberStudioClient } from './adapters/cucumber-studio.client';
+import { GithubCatalogClient } from './adapters/github-catalog.client';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
 import { AUTOMATION_HEALTH_EVIDENCE } from './domain/automation-health-evidence';
 import { CucumberDestination } from './domain/cucumber-destination';
@@ -22,6 +23,8 @@ import { CucumberScenarioText } from './domain/cucumber-scenario-text';
 import { CucumberScenariosQuery } from './domain/cucumber-scenarios-query';
 import { CUCUMBER_SOURCE } from './domain/cucumber-source';
 import { CucumberSourceCatalog } from './domain/cucumber-source-catalog';
+import { GITHUB_CATALOG_SOURCE } from './domain/github-catalog-source';
+import { GithubDiscoveryAccessResolver } from './domain/github-discovery-access';
 import { ProjectCoverageCapture } from './domain/project-coverage-capture';
 import { TestCaseCreation } from './domain/test-case-creation';
 import { TestCaseSearch } from './domain/test-case-search';
@@ -94,6 +97,14 @@ import { ListEmbeddedDefinitionsUseCase } from './features/list-embedded-definit
 import { ListExecutionPlanTagsUseCase } from './features/list-execution-plan-tags/list-execution-plan-tags.use-case';
 import { ListFoldersController } from './features/list-folders/list-folders.controller';
 import { ListFoldersUseCase } from './features/list-folders/list-folders.use-case';
+import { ListGithubBranchesController } from './features/list-github-branches/list-github-branches.controller';
+import { ListGithubBranchesUseCase } from './features/list-github-branches/list-github-branches.use-case';
+import { ListGithubRepositoriesController } from './features/list-github-repositories/list-github-repositories.controller';
+import { ListGithubRepositoriesUseCase } from './features/list-github-repositories/list-github-repositories.use-case';
+import { ListGithubTestDataProfilesController } from './features/list-github-test-data-profiles/list-github-test-data-profiles.controller';
+import { ListGithubTestDataProfilesUseCase } from './features/list-github-test-data-profiles/list-github-test-data-profiles.use-case';
+import { ListGithubWorkflowsController } from './features/list-github-workflows/list-github-workflows.controller';
+import { ListGithubWorkflowsUseCase } from './features/list-github-workflows/list-github-workflows.use-case';
 import { ListProjectMetadataKeysController } from './features/list-project-metadata-keys/list-project-metadata-keys.controller';
 import { ListProjectMetadataKeysUseCase } from './features/list-project-metadata-keys/list-project-metadata-keys.use-case';
 import { ListProjectStepsController } from './features/list-project-steps/list-project-steps.controller';
@@ -139,6 +150,7 @@ import { UpdateTestSuiteUseCase } from './features/update-test-suite/update-test
 import { UpsertTestCaseMetadataController } from './features/upsert-test-case-metadata/upsert-test-case-metadata.controller';
 import { UpsertTestCaseMetadataUseCase } from './features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
 import { CatalogCasesFacade } from './public/catalog-cases.facade';
+import { CatalogDiscoveryFacade } from './public/catalog-discovery.facade';
 import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
 import { CatalogMaintenanceFacade } from './public/catalog-maintenance.facade';
 import { CoverageFacade } from './public/coverage.facade';
@@ -154,6 +166,13 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
   providers: [
+    CatalogDiscoveryFacade,
+    GithubDiscoveryAccessResolver,
+    { provide: GITHUB_CATALOG_SOURCE, useClass: GithubCatalogClient },
+    ListGithubRepositoriesUseCase,
+    ListGithubWorkflowsUseCase,
+    ListGithubBranchesUseCase,
+    ListGithubTestDataProfilesUseCase,
     { provide: CUCUMBER_SOURCE, useClass: CucumberStudioClient },
     CucumberSourceCatalog,
     CucumberScenarioText,
@@ -238,6 +257,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     DeleteTagUseCase,
   ],
   exports: [
+    CatalogDiscoveryFacade,
     CatalogMaintenanceFacade,
     CoverageFacade,
     CatalogCasesFacade,
@@ -247,6 +267,10 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     FolderCatalogFacade,
   ],
   controllers: [
+    ListGithubRepositoriesController,
+    ListGithubWorkflowsController,
+    ListGithubBranchesController,
+    ListGithubTestDataProfilesController,
     ListCucumberFoldersController,
     ListCucumberScenariosController,
     ImportCucumberScenariosController,

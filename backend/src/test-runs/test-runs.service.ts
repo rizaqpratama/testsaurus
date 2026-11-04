@@ -23,11 +23,12 @@ import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
+import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
+import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
@@ -341,6 +342,7 @@ export class TestRunsService {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly storage: StorageService,
     private readonly githubService: GithubService,
+    private readonly catalogDiscovery: CatalogDiscoveryFacade,
     private readonly dataSource: DataSource,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
@@ -2322,7 +2324,7 @@ export class TestRunsService {
     const repoName = workflow.githubRepoName?.trim();
     if (!repoName) throw new BadRequestException('Workflow GitHub repository is not configured');
     if (!userId) throw new BadRequestException('Authenticated user is required to list GitHub branches');
-    return this.githubService.listBranches(run.projectId, repoName, userId);
+    return this.catalogDiscovery.listBranches(run.projectId, repoName, userId);
   }
 
   async updateAutomationConfiguration(

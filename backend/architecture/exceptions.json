@@ -1159,34 +1159,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/github/github.module.ts",
-      "import": "../projects/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/github/github.module.ts",
-      "import": "../identity/identity.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/github/github.service.spec.ts",
-      "import": "../projects/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/github/github.service.ts",
-      "import": "../projects/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/jira/jira.service.ts",
       "import": "../test-runs/test-run-item.entity",
       "ownerIssue": "ARCH-07",
@@ -1630,13 +1602,6 @@
     },
     {
       "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../project-job-plans/job-plan.serializer",
-      "ownerIssue": "ARCH-04/05",
-      "reason": "Existing dependency crossing the explicit project-job-plans ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-job-plans gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
       "import": "../audit-log/audit-log.service",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1669,13 +1634,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../project-job-plans/job-plan.serializer",
-      "ownerIssue": "ARCH-04/05",
-      "reason": "Existing dependency crossing the explicit project-job-plans ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-job-plans gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/scheduler/scheduler.controller.ts",

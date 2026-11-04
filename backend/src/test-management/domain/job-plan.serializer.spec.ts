@@ -1,15 +1,15 @@
+import type { JobPlanDocument } from '@testsaurus/shared';
+import { applyCompiledRefsToDocument } from '@testsaurus/shared';
+import * as yaml from 'js-yaml';
 import {
   GITHUB_DISPATCH_INPUTS_MAX_CHARS,
   importJobPlanYaml,
-  parseJobPlanDispatchYaml,
   normalizeJobPlanAutomation,
+  parseJobPlanDispatchYaml,
   serializeJobPlanDispatchYaml,
   serializeJobPlanYaml,
   validateJobPlanDocument,
 } from './job-plan.serializer';
-import * as yaml from 'js-yaml';
-import type { JobPlanDocument } from '@testsaurus/shared';
-import { applyCompiledRefsToDocument } from '@testsaurus/shared';
 
 const sampleDocument = (): JobPlanDocument => ({
   dialect: 'python',

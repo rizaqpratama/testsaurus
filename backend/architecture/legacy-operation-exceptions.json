@@ -409,38 +409,6 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
-      "from": "src/github/github.controller.ts",
-      "controller": "GithubController",
-      "method": "listRepos",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/github/github.controller.ts",
-      "controller": "GithubController",
-      "method": "listWorkflows",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/github/github.controller.ts",
-      "controller": "GithubController",
-      "method": "listTestDataProfiles",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/github/github.controller.ts",
-      "controller": "GithubController",
-      "method": "listBranches",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
       "controller": "AdminLlmModelCardsController",
       "method": "listSystem",

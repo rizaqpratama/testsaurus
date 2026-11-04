@@ -29,3 +29,10 @@ Evidence includes the existing project PostgreSQL aggregate assertions, now exec
 the two owner queries through the registry, plus missing/duplicate registration and
 empty-membership tests. The root composition test initializes the actual context
 modules to catch duplicate registration and dependency cycles.
+
+The remaining configuration/dispatch decision is now recorded in
+[job-plan-dispatch-contract.md](job-plan-dispatch-contract.md): the existing pure
+format rules belong to Management; Execution retains ref compilation and runtime
+state. GitHub catalog discovery is owned by Management, and its branch capability is
+public for Execution's configuration editor. There is no separate persisted plan
+module to migrate in this checkout.

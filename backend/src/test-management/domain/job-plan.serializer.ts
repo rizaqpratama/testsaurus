@@ -1,10 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import * as yaml from 'js-yaml';
 import type { JobPlanAutomationMode, JobPlanBranch, JobPlanDocument, JobPlanEnvEntry, JobPlanJob } from '@testsaurus/shared';
 import {
   flattenRoutingGroupTagIds,
   isJobPlanAutomationMode,
-  jobHasRoutingGroups,
+  isValidJobPlanParallelism,
   JOB_PLAN_AUTOMATION_MODE_KEY,
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_LEGACY_TAGS_KEY,
@@ -12,11 +11,12 @@ import {
   JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
-  normalizeJobRoutingGroups,
+  jobHasRoutingGroups,
   normalizeJobPlanConcurrency,
-  isValidJobPlanParallelism,
+  normalizeJobRoutingGroups,
   readPlanAutomationMode,
 } from '@testsaurus/shared';
+import * as yaml from 'js-yaml';
 
 /**
  * GitHub's `workflow_dispatch` inputs payload is capped at 65,535 characters

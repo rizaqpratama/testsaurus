@@ -1,14 +1,20 @@
-import { ProjectOwnershipRegistry } from '../identity/public/project-ownership.registry';
-import { Test, TestingModule } from '@nestjs/testing';
-import { GithubController } from './github.controller';
-import { GithubService } from './github.service';
-import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { Reflector } from '@nestjs/core';
+import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityFacade } from '../src/identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
+import { ProjectOwnershipRegistry } from '../src/identity/public/project-ownership.registry';
+import { ListGithubBranchesController } from '../src/test-management/features/list-github-branches/list-github-branches.controller';
+import { ListGithubBranchesUseCase } from '../src/test-management/features/list-github-branches/list-github-branches.use-case';
+import { ListGithubRepositoriesController } from '../src/test-management/features/list-github-repositories/list-github-repositories.controller';
+import { ListGithubRepositoriesUseCase } from '../src/test-management/features/list-github-repositories/list-github-repositories.use-case';
+import { ListGithubTestDataProfilesController } from '../src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.controller';
+import { ListGithubTestDataProfilesUseCase } from '../src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.use-case';
+import { ListGithubWorkflowsController } from '../src/test-management/features/list-github-workflows/list-github-workflows.controller';
+import { ListGithubWorkflowsUseCase } from '../src/test-management/features/list-github-workflows/list-github-workflows.use-case';
 
 describe('GithubController', () => {
-  let controller: GithubController;
+  let controller: { listRepos: ListGithubRepositoriesController['listRepos']; listWorkflows: ListGithubWorkflowsController['listWorkflows']; listBranches: ListGithubBranchesController['listBranches']; listTestDataProfiles: ListGithubTestDataProfilesController['listTestDataProfiles'] };
   let service: {
     listRepos: vi.Mock;
     listWorkflows: vi.Mock;
@@ -28,16 +34,22 @@ describe('GithubController', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      controllers: [GithubController],
+      controllers: [ListGithubRepositoriesController,ListGithubWorkflowsController,ListGithubBranchesController,ListGithubTestDataProfilesController],
       providers: [ProjectOwnershipRegistry,
-        { provide: GithubService, useValue: service },
+        { provide: ListGithubRepositoriesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listRepos(projectId, userId) } },
+{ provide: ListGithubWorkflowsUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listWorkflows(projectId, repoName, userId, ref) } },
+{ provide: ListGithubBranchesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listBranches(projectId, repoName, userId) } },
+{ provide: ListGithubTestDataProfilesUseCase, useValue: { execute: ({projectId, userId, repoName, ref}: any) => service.listTestDataProfiles(projectId, repoName, userId, ref) } },
         { provide: DataSource, useValue: { getRepository: vi.fn() } },
         { provide: IdentityFacade, useValue: { getUserProjectRoles: vi.fn() } },
         Reflector,
       ],
     }).compile();
 
-    controller = module.get<GithubController>(GithubController);
+    controller = { listRepos: module.get(ListGithubRepositoriesController).listRepos.bind(module.get(ListGithubRepositoriesController)),
+listWorkflows: module.get(ListGithubWorkflowsController).listWorkflows.bind(module.get(ListGithubWorkflowsController)),
+listBranches: module.get(ListGithubBranchesController).listBranches.bind(module.get(ListGithubBranchesController)),
+listTestDataProfiles: module.get(ListGithubTestDataProfilesController).listTestDataProfiles.bind(module.get(ListGithubTestDataProfilesController)) };
   });
 
   afterEach(() => {

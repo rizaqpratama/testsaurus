@@ -8,11 +8,12 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
-import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import { Project } from '../projects/project.entity';
 import { StorageService } from '../storage/storage.service';
 import { TestCase } from '../test-cases/test-case.entity';
+import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
+import { serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -286,6 +287,7 @@ describe('TestRunsService', () => {
         { provide: 'JiraService', useValue: jira },
         { provide: IdentityFacade, useValue: usersService },
         { provide: GithubService, useValue: githubService },
+        { provide: CatalogDiscoveryFacade, useValue: githubService },
       ],
     }).compile();
 

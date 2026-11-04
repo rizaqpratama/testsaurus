@@ -1,15 +1,22 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { GithubService } from './github.service';
-import { Project } from '../projects/project.entity';
-import { IdentityFacade } from '../identity/public/identity.facade';
+import { GithubService } from '../src/github/github.service';
+import { GithubCatalogClient } from '../src/test-management/adapters/github-catalog.client';
+import { GithubDiscoveryAccessResolver } from '../src/test-management/domain/github-discovery-access';
+import { ListGithubBranchesUseCase } from '../src/test-management/features/list-github-branches/list-github-branches.use-case';
+import { ListGithubRepositoriesUseCase } from '../src/test-management/features/list-github-repositories/list-github-repositories.use-case';
+import { ListGithubTestDataProfilesUseCase } from '../src/test-management/features/list-github-test-data-profiles/list-github-test-data-profiles.use-case';
+import { ListGithubWorkflowsUseCase } from '../src/test-management/features/list-github-workflows/list-github-workflows.use-case';
 
 describe('GithubService', () => {
-  let service: GithubService;
+  let service: { headers: GithubCatalogClient['headers']; getWorkflowRunAttempt: GithubService['getWorkflowRunAttempt'];
+listRepos(projectId: number, userId: number): ReturnType<ListGithubRepositoriesUseCase['execute']>;
+listWorkflows(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubWorkflowsUseCase['execute']>;
+listBranches(projectId: number, repoName: string, userId: number): ReturnType<ListGithubBranchesUseCase['execute']>;
+listTestDataProfiles(projectId: number, repoName: string, userId: number, ref?: string): ReturnType<ListGithubTestDataProfilesUseCase['execute']>;
+};
   let usersService: { resolveGithubToken: vi.Mock };
   let projectRepo: { findOne: vi.Mock };
 
@@ -32,15 +39,16 @@ describe('GithubService', () => {
     usersService = { resolveGithubToken: vi.fn() };
     projectRepo = { findOne: vi.fn() };
 
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        GithubService,
-        { provide: IdentityFacade, useValue: usersService },
-        { provide: getRepositoryToken(Project), useValue: projectRepo },
-      ],
-    }).compile();
-
-    service = module.get<GithubService>(GithubService);
+    const access = new GithubDiscoveryAccessResolver(usersService as any, projectRepo as any);
+    const client = new GithubCatalogClient();
+    const runtime = new GithubService();
+    service = {
+      headers: client.headers.bind(client), getWorkflowRunAttempt: runtime.getWorkflowRunAttempt.bind(runtime),
+      listRepos: (projectId, userId) => new ListGithubRepositoriesUseCase(access, client).execute({ projectId, userId }),
+      listWorkflows: (projectId, repoName, userId, ref) => new ListGithubWorkflowsUseCase(access, client).execute({ projectId, repoName, userId, ref }),
+      listBranches: (projectId, repoName, userId) => new ListGithubBranchesUseCase(access, client).execute({ projectId, repoName, userId }),
+      listTestDataProfiles: (projectId, repoName, userId, ref) => new ListGithubTestDataProfilesUseCase(access, client).execute({ projectId, repoName, userId, ref }),
+    };
   });
 
   afterEach(() => {

@@ -328,3 +328,24 @@ The configured startup comparison for 22c2033 found the coverage scheduler modul
 had become unreachable when dashboards switched to the public facade. AppModule
 now registers CoverageReportingModule explicitly. A new committed comparison must
 verify that all seven task types and bootstrap schedules are restored.
+
+## GitHub discovery and D-05 format checkpoint
+
+Four GitHub catalog discovery endpoints now have Management slices and slice-local
+request validation. Their fixed-origin HTTP adapter retains the existing organization
+fallback, pagination, file/profile discovery, IDs, sorting and error mapping. Identity
+resolves PATs, and Management reads its own project owner configuration. Execution's
+configuration editor consumes the plain CatalogDiscoveryFacade branch capability.
+Runtime status/attempt/cancel/rerun methods remain in the legacy Execution integration.
+
+Verified checkout reality against #165: there is no persisted job-plan configuration
+module or controller. The former project-job-plans directory held only pure format
+rules and tests. These rules now live in Management domain with a minimal public
+format capability for Execution; compilation, branch/runtime interpretation and
+execution YAML persistence remain in Execution. See job-plan-dispatch-contract.md.
+
+The full backend suite passes 99 files / 1,146 tests. The 32 GitHub discovery/controller
+checks retain the previous credential, API-error, branch/ref and profile assertions.
+The clean 56c552f checkpoint passed all configured startup/restart checks, exact
+237 routes / 158 OpenAPI paths, schema/migrations, real auth and storage roundtrips,
+and the restored seven scheduler task types. Repeat after the new commit.
