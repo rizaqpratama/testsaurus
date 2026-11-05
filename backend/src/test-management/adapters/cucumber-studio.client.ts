@@ -27,7 +27,16 @@ function toCompleteCredentials(
 @Injectable()
 export class CucumberStudioClient implements CucumberSource {
   private readonly logger = new Logger('CucumberImportService');
-  private readonly baseUrl = 'https://studio.cucumberstudio.com';
+  // The local E2E stack may fake only the remote source boundary. Require the
+  // explicit fixture switch and all three fixture credentials so real user or
+  // platform credentials can never be sent to the local fixture service.
+  private readonly baseUrl =
+    process.env.E2E_CUCUMBER_FIXTURE === 'true' &&
+    process.env.CUCUMBER_ACCESS_TOKEN === 'e2e-fixture-token' &&
+    process.env.CUCUMBER_CLIENT_ID === 'e2e-fixture-client' &&
+    process.env.CUCUMBER_UID === 'e2e-fixture-user'
+      ? 'http://fake-cucumber:3903'
+      : 'https://studio.cucumberstudio.com';
   private readonly fallbackAccessToken: string | null;
   private readonly fallbackClientId: string | null;
   private readonly fallbackUid: string | null;

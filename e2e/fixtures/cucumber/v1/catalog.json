@@ -1,0 +1,36 @@
+{
+  "cucumberProjectId": "e2e-cucumber-v1",
+  "folders": [
+    { "path": ["Checkout", "Payments"] },
+    { "path": ["Checkout", "Refunds"] }
+  ],
+  "scenarios": [
+    {
+      "id": "e2e-scenario-outline-v1",
+      "name": "Payment authorization rows",
+      "folderId": "payments",
+      "folderName": "Payments",
+      "content": "Feature: Payment authorization\n  Scenario Outline: authorize <method> payment\n    Given a cart total of <amount>\n    When I pay with <method>\n    Then the payment is <result>\n\n    Examples:\n      | method | amount | result  |\n      | card   | 25     | accepted |\n      | wallet | 40     | accepted |",
+      "priority": "high",
+      "tags": [{ "id": "e2e-tag-v1", "key": "coverage", "value": "auto" }]
+    },
+    {
+      "id": "e2e-scenario-refund-v1",
+      "name": "Refund is recorded",
+      "folderId": "refunds",
+      "folderName": "Refunds",
+      "content": "Feature: Refunds\n  Scenario: record refund\n    Given a captured payment\n    When I refund it\n    Then the refund is recorded",
+      "priority": "medium",
+      "tags": []
+    }
+  ],
+  "invalidScenario": {
+    "id": "e2e-scenario-invalid-v1",
+    "name": "Invalid import remains absent",
+    "folderId": "payments",
+    "folderName": "Payments",
+    "content": "Feature: invalid fixture\n  Scenario: invalid is never posted",
+    "priority": "low",
+    "tags": []
+  }
+}

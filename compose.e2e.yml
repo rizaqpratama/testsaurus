@@ -65,6 +65,17 @@ services:
       timeout: 5s
       retries: 20
 
+  fake-cucumber:
+    image: node:24-alpine
+    command: ["node", "/fixtures/fake-cucumber.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-cucumber.cjs:/fixtures/fake-cucumber.cjs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3903/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   backend:
     volumes:
       - ./e2e/.generated/auth:/fixtures/tls:ro
@@ -97,9 +108,10 @@ services:
       LANGSMITH_ENDPOINT: ""
       LANGSMITH_API_KEY: ""
       LANGSMITH_PROJECT: testsaurus-e2e
-      CUCUMBER_ACCESS_TOKEN: ""
-      CUCUMBER_CLIENT_ID: ""
-      CUCUMBER_UID: ""
+      E2E_CUCUMBER_FIXTURE: "true"
+      CUCUMBER_ACCESS_TOKEN: e2e-fixture-token
+      CUCUMBER_CLIENT_ID: e2e-fixture-client
+      CUCUMBER_UID: e2e-fixture-user
       LLM_CREDENTIALS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       INTEGRATION_TOKENS_MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       OPENAI_API_KEY: ""
@@ -114,6 +126,8 @@ services:
       fake-auth:
         condition: service_healthy
       fake-jira:
+        condition: service_healthy
+      fake-cucumber:
         condition: service_healthy
     healthcheck:
       # /health sits outside the /api/v1 global prefix.
