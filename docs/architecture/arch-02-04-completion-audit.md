@@ -3,7 +3,7 @@
 Checked against the live descriptions of GitHub issues #163, #164 and #165 using
 `gh` on November 5, the approved architecture standard, and the release base
 `e31205e1ac1a70c7e471ae0c5a587a235eb8927e`. The implementation checkpoint is
-`fed98c3`. This report supersedes the initial partial verdict; no issue closure or
+`f360588`. This report supersedes the initial partial verdict; no issue closure or
 merge is implied.
 
 ## Spec
@@ -63,7 +63,8 @@ violations. Spec review found one P2: the build-exclusion project lock still use
 It now uses the scoped catalog lock capability. The final Spec sweep found no other
 runtime catalog access; #165 is implemented with the committed
 [participant decision record](cross-cutting-catalog-participation-decisions.md).
-Review totals: Standards 0 actionable findings; Spec 1 P2 fixed, 0 outstanding.
+Review totals: Standards 0 actionable findings; Spec 1 P2 fixed, 0 outstanding. Standards also
+reviewed `fed98c3...f360588` and confirmed no blocker in the bounded fix.
 Earlier review findings about scheduler slice naming, internal module re-exports,
 Swagger parity, source-vector snapshot scope, and duplicate snapshot helpers are
 repaired. Tooling verifies boundaries; raw SQL semantics and cross-cutting consistency
@@ -84,13 +85,16 @@ remain explicit review obligations rather than a claim made by import lint alone
   registered schedules and restart behavior pass. Only the declared Cucumber schema
   migration/table repair is allowed. See
   [final startup evidence](arch-02-04-final-startup-evidence.json).
-- GitHub [Node CI run 41961475176](https://github.com/rizaqpratama/testsaurus/actions/runs/41961475176)
-  passes at `fed98c3`: immutable install, security audit, architecture fixtures,
+- GitHub [Node CI run 41962963191](https://github.com/rizaqpratama/testsaurus/actions/runs/41962963191)
+  passes at `f360588`: immutable install, security audit, architecture fixtures,
   boundaries/cycles, complete production build and workspace tests.
 - Backend, frontend and shared typechecks pass. The optional MCP typecheck with a
   4 GiB heap was stopped after ten minutes without a result to release local
   resources; a full root typecheck pass is not claimed. MCP sources are unchanged.
-- Final production Chromium gates are being recorded after completion.
+- Final production Chromium: 18 passed, zero failures/skips, from `f360588`
+  (1.4 minutes with cached image layers after the initial clean-image build).
+  [Browser evidence](arch-02-04-browser-evidence.json) records source hashes and
+  the successful last-run status.
 
 ## Remaining limitations and later work
 

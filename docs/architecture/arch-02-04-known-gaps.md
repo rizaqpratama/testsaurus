@@ -58,10 +58,10 @@ compiler workload; CI sets that allocation explicitly. Default-heap MCP commands
 can exhaust approximately 2 GiB. No compiler-check bypass was added by this
 migration. Backend/frontend/shared typechecks pass. The optional MCP typecheck at
 4 GiB was stopped after ten minutes without a result; full root typechecking is
-not claimed. MCP sources are unchanged. The final browser run is recorded in the
-completion audit after it finishes.
+not claimed. MCP sources are unchanged. All 18 final production browser gates pass at `f360588`; evidence is recorded in
+the completion audit.
 
-GitHub Node CI passes at `fed98c3` (run 41961475176), including the complete
+GitHub Node CI passes at `f360588` (run 41962963191), including the complete
 production build and workspace tests. Vercel reported “Deployment was blocked” at
 earlier checkpoints. That external status has not been bypassed or changed;
 deployment and code CI are separate checks.

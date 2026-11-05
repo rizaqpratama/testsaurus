@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-11-05T03:24:00.940Z",
+  "validatedAt": "2026-11-05T03:41:12.713Z",
   "node": "v24.22.0",
   "images": {
     "postgres": [
@@ -451,7 +451,7 @@
     ]
   },
   "candidate": {
-    "ref": "fed98c3f66ada6cb19e413dd669ac6c6b01cf3f2",
+    "ref": "f360588582d755a1a22eae048127f2fd8a1c4370",
     "fullStartup": true,
     "restart": true,
     "checks": [

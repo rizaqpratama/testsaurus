@@ -606,3 +606,14 @@ commit and a late reporting-settings failure rolls back exclusion history: all
 151 tests / 20 suites pass. Standards review found no actionable findings; Spec's
 single P2 is repaired with no other runtime catalog access found. The selected
 D-01–D-03 participant decision record is committed alongside this bounded fix.
+
+Final `f360588` browser verification passed all 18 production Chromium gates with
+zero failures/skips. The original release-base startup comparator also passed the
+final commit, preserving exact routes/OpenAPI/auth/storage/tasks/restart and only
+the declared Cucumber schema delta. Backend typecheck passes. Graphify AST update
+completed after the final code change. See the final tracked evidence and audit.
+
+GitHub Node CI also passed at final code `f360588`: run 41962963191. The complete
+production build and workspace tests are green. Later evidence-only commits do not
+change the verified production source trees. Vercel independently reports
+“Deployment was blocked”; its settings were not altered.

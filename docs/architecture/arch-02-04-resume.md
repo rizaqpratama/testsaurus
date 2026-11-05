@@ -1,5 +1,25 @@
 # ARCH-02–04 checkpoint
 
+## Completed November 5
+
+Issues #163, #164 and #165 are implemented; final code is `f360588` and the
+[completion audit](arch-02-04-completion-audit.md) supersedes earlier partial
+verdicts below. Standards has zero actionable findings; Spec's final P2 project-lock
+finding is fixed, with no outstanding findings. Explicit D-01–D-03 participant
+ownership decisions are recorded without expanding this work into ARCH-07.
+
+Final evidence: backend 1,155 tests; frontend 1,885 tests; PostgreSQL 151 / 20 suites;
+architecture 782 files, 30 fixtures, zero cycles; production Chromium 18 / 18;
+exact release-base startup/restart/API/OpenAPI/auth/storage/schema/tasks pass.
+Backend/frontend/shared typechecks pass; optional MCP typecheck was stopped after
+10 minutes without a result, so full root typecheck is not claimed. The final code
+CI check is recorded in the completion audit. Vercel remains externally blocked.
+
+Only documentation/evidence may follow `f360588`; compare its production source
+trees before attributing subsequent metadata commits to a different code build.
+The remaining historical notes below describe the implementation sequence.
+
+
 Worktree: `/Users/ekkisyam/Workspace/qa/qax/testsaurus`
 Branch: `refactor/arch-02-04-boundaries-identity-catalog`
 Release base: `e31205e1ac1a70c7e471ae0c5a587a235eb8927e`

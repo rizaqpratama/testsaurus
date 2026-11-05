@@ -1,9 +1,9 @@
 {
-  "validatedAt": "2026-11-04T13:07:40.847Z",
+  "validatedAt": "2026-11-05T03:45:25.201476+00:00",
   "node": "v24.22.0",
   "playwright": "1.62.1",
-  "productionCodeCommit": "d9a352db2d610638eb96ea266d3d293a3cde42b8",
-  "command": "cd e2e && BUILDX_BUILDER=testsaurus-arch-hardening COMPOSE_PARALLEL_LIMIT=1 corepack yarn test",
+  "productionCodeCommit": "f360588582d755a1a22eae048127f2fd8a1c4370",
+  "command": "cd e2e && BUILDX_BUILDER=testsaurus-findings-final COMPOSE_BAKE=true COMPOSE_PARALLEL_LIMIT=1 corepack yarn test",
   "browser": "Chromium",
   "tests": {
     "passed": 18,
@@ -43,5 +43,10 @@
     "Test-owned Auth0 v4 session and HTTPS RSA/JWKS issuer; interactive provider OAuth login/callback/refresh not covered.",
     "External integration/provider business workflows not exercised.",
     "Folder/run fixture setup and cleanup use authenticated APIs; this is focused smoke coverage."
-  ]
+  ],
+  "productionSourceTrees": {
+    "backend/src": "690277c376222bc7454efc9090a8bbc94d6c0b6b",
+    "frontend/src": "3e1440d22757e261f6465e1fa2dff1d2532ae9b8",
+    "shared/src": "861b6938ab9b836384ce1b02e41e44e37ee52897"
+  }
 }
