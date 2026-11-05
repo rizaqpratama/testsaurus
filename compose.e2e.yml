@@ -50,13 +50,9 @@ services:
   fake-jira:
     image: node:24-alpine
     working_dir: /app
-    command:
-      - sh
-      - -c
-      - >
-        node -e "const http=require('http');
-        http.createServer((req,res)=>{if((req.url||'/')==='/health'){res.writeHead(200);res.end('ok');return;}
-        res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true,path:req.url||'/'}));}).listen(3901,'0.0.0.0');"
+    command: ["node", "/fixtures/fake-jira.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-jira.cjs:/fixtures/fake-jira.cjs:ro
     ports:
       - "127.0.0.1:3901:3901"
     healthcheck:
@@ -72,6 +68,17 @@ services:
       - ./e2e/fixtures/fake-cucumber.cjs:/fixtures/fake-cucumber.cjs:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3903/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-llm:
+    image: node:24-alpine
+    command: ["node", "/fixtures/fake-llm.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-llm.cjs:/fixtures/fake-llm.cjs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3904/health > /dev/null"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -96,7 +103,8 @@ services:
       S3_SECRET_KEY: testsaurus123
       S3_BUCKET: testsaurus-e2e
       S3_REGION: us-east-1
-      GOOGLE_API_KEY: e2e-placeholder
+      GOOGLE_API_KEY: e2e-fixture-key
+      E2E_LLM_FIXTURE: "true"
       JIRA_BASE_URL: http://fake-jira:3901
       JIRA_USER_EMAIL: e2e@example.com
       JIRA_API_TOKEN: e2e-placeholder
@@ -128,6 +136,8 @@ services:
       fake-jira:
         condition: service_healthy
       fake-cucumber:
+        condition: service_healthy
+      fake-llm:
         condition: service_healthy
     healthcheck:
       # /health sits outside the /api/v1 global prefix.

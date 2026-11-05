@@ -26,10 +26,10 @@ on port 3300. Latch on the signed-in port-3000 app is for selector exploration.
 
 ## Implemented inventory
 
-Validated November 5, 2026: **21/21 executable tests passed, no skips, 2.0 minutes**
+Validated November 5, 2026: **33/33 executable tests passed, no skips, 1.8 minutes**
 including isolated stack setup/teardown with cached images and the serial builder.
 E2E typecheck also passed. J09 adds one complete report lifecycle and replaces five
-unseeded route-load checks; J01/J08 and independent security checks remain covered.
+unseeded route-load checks; J14–J20 and J22–J24 now have complete journey coverage.
 
 Paths are relative to `e2e/tests/`. J01–J10 IDs are also in the test titles.
 
@@ -91,17 +91,17 @@ coverage, even where backend contract tests already exist.
 
 | ID | Priority / owner | Journey, actors and prerequisites | Expected outcomes / consolidation boundary | Status |
 | --- | --- | --- | --- | --- |
-| J14 | P1 / Identity | Admin adds member → assigns read role → changes role → removes member; member checks project list and direct links | Effective access matches each transition and survives reload; J06 retains the separate API-key revocation assertion | Implemented; 1/1 passed locally Nov 5, 2026 |
-| J15 | P1 / Management | Member authors reusable scenario and Scenario Outline → references/selects executable rows in a run | Correct example expansion, reference resolution and saved selection; do not duplicate ordinary case editing from J01 | Planned |
-| J16 | P1 / Management | Member imports local Gherkin fixture containing hierarchy and examples, then inspects created catalog | Folder/case relationships and executable rows match fixture; repeated import follows existing contract. Invalid import/unchanged state remains an independent negative case | Implemented; 2/2 passed locally Nov 5, 2026 |
-| J17 | P1 / Management + D-01 | Dashboard editor with known catalog/execution evidence configures widgets and filters → saves → reloads | Visible metrics match seeded evidence and layout persists. Stale-revision conflict is independent; rollback/isolation belongs in persistence tests | Planned |
-| J18 | P1 / D-02 | Authorized backup/restore actor exports representative project → restores → views restored resources | Catalog relationships, memberships, execution references and stored files usable; IDs do not reference source project. Injected restore rollback belongs in backend persistence tests | Planned |
-| J19 | P1 / D-03 | Member makes business change → authorized audit reader inspects event; outsider attempts read | Correct actor/project/action; forbidden project access denied. Reuse a real change from its owning journey when practical; transactional audit guarantees stay in persistence tests | Planned |
-| J20 | P1 / Management | Admin/Member manages suite and folder tree → moves/reorders cases → reloads | Hierarchy, order and scope stay correct; project settings persist. Keep moves involving unauthorized target projects independently testable | Planned |
+| J14 | P1 / Identity | Admin adds member → assigns read role → changes role → removes member; member checks project list and direct links | Effective access matches each transition and survives reload; J06 retains the separate API-key revocation assertion | Passing (Nov 5, 2026) |
+| J15 | P1 / Management | Member authors reusable scenario and Scenario Outline → references/selects executable rows in a run | Correct example expansion, reference resolution and saved selection; do not duplicate ordinary case editing from J01 | Passing (Nov 5, 2026) |
+| J16 | P1 / Management | Member imports local Gherkin fixture containing hierarchy and examples, then inspects created catalog | Folder/case relationships and executable rows match fixture; repeated import follows existing contract. Invalid import/unchanged state remains an independent negative case | Passing (Nov 5, 2026) |
+| J17 | P1 / Management + D-01 | Dashboard editor with known catalog/execution evidence configures widgets and filters → saves → reloads | Visible metrics match seeded evidence and layout persists. Stale-revision conflict is independent; rollback/isolation belongs in persistence tests | Passing (Nov 5, 2026) |
+| J18 | P1 / D-02 | Authorized backup/restore actor exports representative project → restores → views restored resources | Catalog relationships, memberships, execution references and stored files usable; IDs do not reference source project. Injected restore rollback belongs in backend persistence tests | Passing (Nov 5, 2026) |
+| J19 | P1 / D-03 | Member makes business change → authorized audit reader inspects event; outsider attempts read | Correct actor/project/action; forbidden project access denied. Reuse a real change from its owning journey when practical; transactional audit guarantees stay in persistence tests | Passing (Nov 5, 2026) |
+| J20 | P1 / Management | Admin/Member manages suite and folder tree → moves/reorders cases → reloads | Hierarchy, order and scope stay correct; project settings persist. Keep moves involving unauthorized target projects independently testable | Passing (Nov 5, 2026) |
 | J21 | P2 / Management + Execution + Identity | Authorized actor configures workflow and dispatches → fixture receives payload → results ingested → failed-only rerun | Correct ref/selection/job-plan payload; separate build history; passing evidence retained on rerun. Add deterministic GitHub fixture first; provider failure is a separate negative journey | Deferred |
-| J22 | P2 / Intelligence + Identity | Authorized user selects model/profile → generates → reviews → saves cases | Deterministic generated content is saved in correct project and accessible to permitted readers. Model-list/provider/credential fixtures required; no live paid calls | Planned |
-| J23 | P2 / Intelligence | Knowledge editor uploads document → retrieval-ready state → permitted user chats against it → document deleted | Correct project retrieval, streaming completion and persistence; outsider denied; deleted knowledge follows current retrieval contract. Separate provider timeout/error recovery cases | Planned |
-| J24 | P2 / Platform + business owners | Authorized actor configures scheduled workflow → deterministic trigger → inspects history → deletes owner resource | Expected execution/history; overlap handled; deleted owner prevents future work. Trigger without waiting for cron; concurrency semantics remain backend checks | Planned |
+| J22 | P2 / Intelligence + Identity | Authorized user selects model/profile → generates → reviews → saves cases | Deterministic generated content is saved in correct project and accessible to permitted readers. Model-list/provider/credential fixtures required; no live paid calls | Passing (Nov 5, 2026) |
+| J23 | P2 / Intelligence | Knowledge editor uploads document → retrieval-ready state → permitted user chats against it → document deleted | Correct project retrieval, streaming completion and persistence; outsider denied; deleted knowledge follows current retrieval contract. Separate provider timeout/error recovery cases | Passing (Nov 5, 2026) |
+| J24 | P2 / Platform + business owners | Authorized actor configures scheduled workflow → deterministic trigger → inspects history → deletes owner resource | Expected execution/history; overlap handled; deleted owner prevents future work. Trigger without waiting for cron; concurrency semantics remain backend checks | Passing (Nov 5, 2026) |
 | J25 | P2 / Execution + Identity | Authorized user posts execution evidence/comment to Jira through a deterministic provider fixture | Correct ticket, comment and attachment content; authorization and provider failure behavior; no real Jira message during ordinary local runs | Deferred |
 
 ## Consolidation record

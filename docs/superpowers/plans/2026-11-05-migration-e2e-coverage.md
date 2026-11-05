@@ -1,7 +1,7 @@
 # Migration E2E coverage plan
 
-Status: in progress; local Identity/catalog, manual execution and native reporting
-journeys implemented. CI and live integration coverage are deferred.
+Status: planned local migration journeys J01–J20 and J22–J24 are implemented and
+passing. CI and live integration coverage are deferred.
 
 Execution preference: run locally for now. CI integration is deferred.
 
@@ -94,8 +94,26 @@ are explicitly deferred at the user's request and are not claimed as covered.
 J09 replaces five unseeded report-route tests; the separate anonymous report API
 test stays. After fixing test selectors and view-loading waits, focused J09 and
 the complete local suite pass: **21/21 tests, no skips, 2.0 minutes**, including
-cached stack setup/teardown; E2E typecheck passes. Next are P1 membership-role
-transitions and import coverage, with deferred integrations handled later.
+cached stack setup/teardown; E2E typecheck passes. The remaining planned local
+journeys J14–J20 and J22–J24 are also implemented and pass in the full 33/33 suite.
+J21 and J25 remain deferred as recorded in the user's scope.
+
+### Remaining planned migration journeys — validated November 5
+
+J14–J20 cover membership/role transitions, reusable scenarios, Gherkin import,
+dashboard editing/review, backup and cross-project restore, audit visibility, and
+suite/folder moves and ordering. J22–J24 cover deterministic AI proposal review,
+project knowledge retrieval/chat, and manually triggered scheduled backups. Each
+journey has isolated fixtures and named checkpoints in the [scenario checklist](2026-11-05-e2e-scenario-checklist.md).
+The local Jira, Gemini chat, and embedding fixtures use fixed sentinel credentials
+and do not call live paid services. The complete suite passed 33/33 with no skips
+in 1.8 minutes after E2E typecheck and backend build passed.
+
+The journey assertions also found and fixed three application defects: moving a
+case into another project's folder was permitted; restoring a backup into a new
+project replaced its unique slug and test-case prefix; and a chat session carried
+deleted knowledge references into later turns. Their regression assertions now
+run as part of the E2E suite.
 
 ## Objective
 

@@ -12,7 +12,7 @@ corepack yarn test
 
 The harness builds production backend/frontend images and starts its own ephemeral
 PostgreSQL, S3 and HTTPS identity fixtures. Its host ports are loopback-only: 3300,
-3301, 35432, 3900, 3901 and 3902. Keep them free. It does not use application .env
+3301, 35432 and 3900–3904. Keep them free. It does not use application .env
 files or an existing database. Setup generates a short-lived self-signed test
 certificate; only the fixture containers trust it through NODE_EXTRA_CA_CERTS.
 Teardown removes the owned compose project and generated certificate material.
@@ -65,6 +65,15 @@ report-route checks also run. This remains focused product/security coverage.
 Setup explicitly bootstraps the admin identity before workers start. Tests revoke
 their keys and delete their projects; teardown removes the disposable database.
 
+J14–J20 and J22–J24 exercise membership transitions, reusable scenarios, imports,
+dashboards, backup/restore, audit attribution, suite/folder moves, AI generation,
+knowledge chat, and scheduled backups. J22 uses a local Jira issue (`E2E-123`) and
+Jira/LLM/embedding fixtures; J23 uses the deterministic LLM/embedding fixture.
+The E2E-only model route requires both `E2E_LLM_FIXTURE=true` and the fixture key,
+and routes to the fixed local `fake-llm` service. Tests do not make paid provider
+calls. The project backup schedule is triggered directly, so the suite never waits
+for a cron interval.
+
 See the [scenario checklist](../docs/superpowers/plans/2026-11-05-e2e-scenario-checklist.md)
 for journey IDs, assertions, roles, gaps, status and test mappings. Add new checks
 to the existing journey when they share its lifecycle, then remove superseded tests
@@ -77,10 +86,10 @@ not turn this harness into a development-server runner. No real login/session is
 copied into the tests. Title, Tags, search, editor, and metadata selectors were
 checked in the signed-in tab without saving a case there.
 
-Validation on November 5, 2026: after adding J09 and replacing five route checks, E2E typecheck passed;
-all **21 tests passed in 2.0 minutes**, including stack setup/teardown with cached
-images and the serial builder. This is one successful run of this revision, not
-a flakiness benchmark.
+Validation on November 5, 2026: E2E typecheck passed and the complete suite passed
+**33/33 tests with no skips in 1.8 minutes**, including stack setup/teardown with
+cached images and the serial builder. This is one successful run of this revision,
+not a flakiness benchmark. The earlier J09 baseline was 21/21 in 2.0 minutes.
 
 On Docker engines with limited memory, use a dedicated serial builder:
 
