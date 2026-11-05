@@ -11,9 +11,13 @@ export class ApplyBackupProjectSettingsUseCase {
     if (!input.scope) throw new Error('Catalog restore participation requires an active scope');
     return this.transactions.within(input.scope, async () => {
       const item = input.settings;
+      const target = await this.source.getRepository(Project).findOneByOrFail({ id: input.projectId });
       await this.source.getRepository(Project).update(input.projectId, {
-        name: item.name, slug: item.slug,
-        description: item.description, color: item.color, tcPrefix: item.tcPrefix, nextRefNumber: item.nextRefNumber
+        // Restoring into a different project must retain its unique URL and
+        // test-case identity prefixes. Same-project restore naturally keeps the
+        // source values because target and backup refer to the same project.
+        name: item.name, slug: target.slug,
+        description: item.description, color: item.color, tcPrefix: target.tcPrefix, nextRefNumber: item.nextRefNumber
       });
     });
   }
