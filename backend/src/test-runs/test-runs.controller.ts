@@ -342,7 +342,7 @@ export class TestRunsController {
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
   @ApiOperation({
     summary: 'Ingest automated GitHub test results',
-    description: `Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Selected children with no result become skipped; absent (unselected) children are not created. Requires EXECUTE_TEST_RUNS.`,
+    description: `Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Supply workflowOutcome on final callbacks: selected items with no result remain not_executed, and failure permits an empty report while failing the execution. Legacy callbacks without workflowOutcome retain synthetic skip behavior. Requires EXECUTE_TEST_RUNS.`,
   })
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiCreatedResponse({ description: 'Ingest applied to the routed execution' })

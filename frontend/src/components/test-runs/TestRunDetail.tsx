@@ -1829,6 +1829,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 reportHref={executionHasAllureSource(selectedExec) ? `/projects/${run.projectId}/test-runs/${run.id}/reports?build=${selectedExec!.executionIndex}` : null}
                 onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
               />
+              {runExecutableItems.length > 0 && (
+                <span className="shrink-0 text-xs text-[var(--muted-foreground)]" data-testid="build-result-summary">
+                  {runExecutableItems.length - (counts.not_executed ?? 0)}/{runExecutableItems.length} executed
+                  {' · '}{counts.passed ?? 0} passed
+                  {' · '}{(counts.failed ?? 0) + (counts.error ?? 0)} failed
+                  {' · '}{counts.skipped ?? 0} skipped
+                  {' · '}{counts.not_executed ?? 0} not executed
+                </span>
+              )}
             </div>}
             {capabilities.canTriggerBuild && integrationProvider && (
               <AutomatedRunActions

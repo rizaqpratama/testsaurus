@@ -16,7 +16,7 @@ const TRIGGER_LABELS: Record<string, string> = {
 // Statuses where the build itself is still moving, regardless of item counts.
 const IN_FLIGHT_STATUSES = new Set<string>(['in_progress', ...ACTIVE_GITHUB_BUILD_STATUSES]);
 
-type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run' | 'drift';
+type Outcome = 'passed' | 'partial_failed' | 'failed' | 'execution_failed' | 'in_progress' | 'not_run' | 'drift';
 
 const OUTCOME_CONFIG: Record<Outcome, {
   Icon: React.ComponentType<{ className?: string }>;
@@ -27,6 +27,7 @@ const OUTCOME_CONFIG: Record<Outcome, {
   passed:        { Icon: CheckCircle2,   className: 'text-[#1f8a65]',                  label: 'All scenarios passed' },
   partial_failed:{ Icon: AlertTriangle,  className: 'text-[#c08532]',                  label: 'Some scenarios failed' },
   failed:        { Icon: XCircle,        className: 'text-[#cf2d56]',                  label: 'All scenarios failed' },
+  execution_failed: { Icon: XCircle, className: 'text-[var(--destructive)]', label: 'Execution failed' },
   in_progress:   { Icon: ArrowRight,     className: 'text-[#9fbbe0]',                  label: 'In progress' },
   not_run:       { Icon: Circle,         className: 'text-[var(--muted-foreground)]',  label: 'Not run' },
 };
@@ -45,6 +46,7 @@ function tally(summary?: TestRunExecutionSummary) {
 function outcomeOf(execution: TestRunExecution): Outcome {
   if (execution.status === 'failed' && execution.ingestDiagnostics?.unattributedResults.length) return 'drift';
   const { failed, executed, total } = tally(execution.summary);
+  if (execution.status === 'failed' && failed === 0) return 'execution_failed';
   if (total === 0 || executed === 0) {
     return IN_FLIGHT_STATUSES.has(execution.status) ? 'in_progress' : 'not_run';
   }
@@ -185,6 +187,8 @@ export default function ExecutionHistoryPanel({
                   {selectedCounts.executed}/{selectedCounts.total} executed
                   {selectedCounts.passed ? ` · ${selectedCounts.passed} passed` : ''}
                   {selectedCounts.failed ? ` · ${selectedCounts.failed} failed` : ''}
+                  {selectedCounts.skipped ? ` · ${selectedCounts.skipped} skipped` : ''}
+                  {selectedCounts.notExecuted ? ` · ${selectedCounts.notExecuted} not executed` : ''}
                 </span>
               )}
               <span>{formatDate(selected.createdAt)}</span>
