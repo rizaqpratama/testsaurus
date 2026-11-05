@@ -48,6 +48,12 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
     const tag = await data<{ id: number; name: string }>(await request.post(`${apiURL}/projects/${projectId}/tags`, {
       headers: member.headers, data: { name: 'Checkout regression' },
     }));
+    const controlFolder = await data<{ id: number }>(await request.post(`${apiURL}/projects/${projectId}/folders`, {
+      headers: member.headers, data: { name: 'Filter control', testSuiteId: suites[0].id },
+    }));
+    await data(await request.post(`${apiURL}/folders/${controlFolder.id}/test-cases`, {
+      headers: member.headers, data: { title: 'Unrelated filter control', content: 'Scenario: unrelated control\n  Given different data' },
+    }));
 
     const testCase = await test.step('Member creates a Gherkin case through UI', async () => {
       await page.goto(`/projects/${projectId}/test-cases/new?folderId=${folder.id}`);
@@ -90,6 +96,18 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
       await page.getByRole('textbox', { name: 'Search test cases', exact: true }).fill(title);
       await page.getByRole('button', { name: 'Search', exact: true }).click();
       await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
+      await expect(page.getByRole('main').getByText('Unrelated filter control', { exact: true })).toHaveCount(0);
+      await page.getByRole('textbox', { name: 'Search test cases', exact: true }).fill('');
+      await page.getByRole('button', { name: 'Advanced Filter', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Tags', exact: true }).fill(tag.name);
+      await page.getByRole('button', { name: tag.name, exact: true }).click();
+      await page.getByRole('textbox', { name: 'Tags', exact: true }).press('Escape');
+      await page.getByRole('textbox', { name: 'Metadata key', exact: true }).fill('area');
+      await page.getByRole('textbox', { name: 'Metadata value', exact: true }).fill('checkout');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
+      await expect(page.getByRole('main').getByText('Unrelated filter control', { exact: true })).toHaveCount(0);
       const filtered = await data<Array<{ id: number }>>(await request.get(`${apiURL}/projects/${projectId}/test-cases`, {
         headers: member.headers, params: { q: title, tags: tag.name, metadata: JSON.stringify([{ key: 'area', value: 'checkout' }]) },
       }));
@@ -98,6 +116,16 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
         headers: member.headers, params: { metadata: JSON.stringify([{ key: 'area', value: 'missing' }]) },
       }));
       expect(excluded).toEqual([]);
+      await page.getByRole('button', { name: 'Remove area: checkout', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Metadata key', exact: true }).fill('area');
+      await page.getByRole('textbox', { name: 'Metadata value', exact: true }).fill('missing');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page.getByRole('main').getByText(title, { exact: true })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Clear', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Search test cases', exact: true }).fill(title);
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
     });
 
     const run = await test.step('Member creates a manual run through UI and selects the saved case', async () => {

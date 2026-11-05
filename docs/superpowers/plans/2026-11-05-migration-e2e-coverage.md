@@ -280,3 +280,16 @@ Deliver steps 1–2 first: a reliable local run, reusable isolated fixtures, and
 coverage. Then complete Execution coverage before migrating its runtime paths.
 This produces a useful local regression suite early without waiting for comprehensive
 AI, GitHub, scheduler, and backup fixtures.
+
+### QA browser priority extension — validated November 5
+
+The user clarified the E2E method: API calls prepare fixtures, verify persistence
+and clean up; the action under test happens through UI. J01 now applies search,
+tag and metadata filters through UI against an unrelated control. J29 uploads an
+actual `.feature` file, then reloads plain and outline cases. J30 creates, renames,
+adds/removes selected cases, searches and deletes a manual run through UI with
+cancel/confirm checks. J31 creates an automated run through details, selection
+and job assignment, then edits next-execution name/description/branch through UI
+while preserving the original execution snapshot. The full mixed suite passed
+37/37, no skips, in 2.4 minutes. API-only baseline journeys still require the
+explicit browser extensions tracked in the checklist before claiming QA UI completeness.

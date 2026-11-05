@@ -26,7 +26,7 @@ on port 3300. Latch on the signed-in port-3000 app is for selector exploration.
 
 ## Implemented inventory
 
-Validated November 5, 2026: **33/33 executable tests passed, no skips, 1.8 minutes**
+Validated November 5, 2026: **37/37 executable tests passed, no skips, 2.4 minutes**
 including isolated stack setup/teardown with cached images and the serial builder.
 E2E typecheck also passed. J09 adds one complete report lifecycle and replaces five
 unseeded route-load checks; J14–J20 and J22–J24 now have complete journey coverage.
@@ -123,3 +123,38 @@ Next: P1 membership-role transitions and import journeys, selected alongside the
 owning migration workstreams. GitHub dispatch/reruns and Jira comment delivery
 remain deferred. Locking/concurrent-write guarantees remain backend persistence
 checks, not claims established by these browser journeys.
+
+## Coverage extensions requested after the initial 33-test baseline
+
+User clarification: QA journeys use API setup/verification/cleanup and UI actions.
+Priority is browser test-case CRUD, real `.feature` upload, UI search/filter, and
+manual plus automated test-run creation/editing. API-only drafts for additional
+modules are not counted as completed QA journeys.
+
+The passing baseline above covers the assertions in its files. The following
+extensions remain planned until their new assertions pass; the baseline does not
+establish complete browser or failure-path coverage for these journeys.
+
+| Journey | Additional scenarios and expected outcomes | Status |
+| --- | --- | --- |
+| J24 isolation | Actor authorized only in A cannot trigger, edit, delete or read history of B's schedule through A's URL. Payload/project reassignment is refused. Foreign schedule/history/backups remain unchanged. Deleting the owning project prevents future scheduled work. | Isolation API regression passing; owner-deletion extension planned |
+| J22 review | Real provider proposal reaches browser review. Edit/select, dismiss/reject, regenerate and save through the UI. Save the returned edited content once, reload it, preserve its project/folder, deny outsiders. | Planned |
+| J18 integrity | Representative backup includes execution evidence and stored file bytes. Restore remaps IDs and storage keys, preserves target slug/prefix, leaves source unchanged, and permits protected downloads. Invalid ZIP leaves target unchanged. Exercise restore UI. | Planned |
+| J23 isolation | Regular editor uploads local file; project A retrieval excludes a distinguishable B document. Outsider cannot read chat session. Fresh-session retrieval after deletion has no deleted or foreign reference. | API isolation regression passing; UI action extension planned |
+| J15 resolution | Assert executable referenced steps, selected outline substitutions and frozen snapshots after reusable edits. Missing references follow explicit product behavior. | Planned |
+| J17 browser | Configure widget/filter/layout through dashboard UI, reload and assert rendered values match seeded evidence. Existing stale-revision check stays independent. | Planned |
+| J16 browser | Select import source/destination, preview fixture scenarios, import and reload catalog through UI; retain API replay and invalid-destination checks. | Planned |
+| J26 review/anomaly | Seed stale case with qualifying automated membership and duplicate measured-run membership; inspect queues and linked runs. Reader cannot promote; Member promotion persists coverage/audit, repeat promotion is skipped, foreign IDs remain unchanged. | Planned |
+| J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Planned |
+| J28 model cards | Deterministic provider lists models; create personal card with sentinel BYOK, select/use it, update and delete. Responses never disclose key; another user cannot read/use/edit/delete it; unknown model rejected; system default/disabled selection follows contract. | Planned |
+
+J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
+
+### Priority QA browser journeys
+
+| ID | Action performed through UI | API role | Test mapping | Validation |
+| --- | --- | --- | --- | --- |
+| J01 extension | Create/read/edit/delete case; search; tag and metadata filter; no-results and clear/reset, against an unrelated control case | Seed membership, tag and control case; read persisted data; cleanup | smoke.spec.ts | Passing in complete 37/37 run (2.4 minutes) |
+| J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 37/37 run (2.4 minutes) |
+| J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 37/37 run (2.4 minutes) |
+| J31 | Create automated run through details/cases/job assignment; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 37/37 run (2.4 minutes) |

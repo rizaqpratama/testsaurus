@@ -29,6 +29,13 @@ real signature, issuer and audience through the HTTPS JWKS fixture. No productio
 auth bypass or real provider credentials are introduced. Interactive provider login,
 OAuth callback/refresh and external integration behavior are not covered here.
 
+QA journey policy: use API calls for prerequisite data, independent persistence
+checks and cleanup. Perform the action under test in the browser: create, edit,
+delete, upload a feature file, select cases, search and apply filters. Separate HTTP
+authorization regressions remain API security checks and are not counted as proof
+of a browser workflow. Existing API-only journeys need browser extensions before
+being described as complete QA UI coverage.
+
 J01 creates a project as admin through the UI, then switches to a regular Member
 to create a folder/case, edit Gherkin/tags/metadata, reload, search/filter, create a
 manual run with explicit case selection, record step evidence and verdict, reload,
@@ -87,9 +94,9 @@ copied into the tests. Title, Tags, search, editor, and metadata selectors were
 checked in the signed-in tab without saving a case there.
 
 Validation on November 5, 2026: E2E typecheck passed and the complete suite passed
-**33/33 tests with no skips in 1.8 minutes**, including stack setup/teardown with
+**37/37 tests with no skips in 2.4 minutes**, including stack setup/teardown with
 cached images and the serial builder. This is one successful run of this revision,
-not a flakiness benchmark. The earlier J09 baseline was 21/21 in 2.0 minutes.
+not a flakiness benchmark. The earlier baseline was 33/33 in 1.8 minutes.
 
 On Docker engines with limited memory, use a dedicated serial builder:
 
@@ -112,3 +119,9 @@ Reports and failure artifacts are ignored under playwright-report/ and artifacts
 Some early compose failures clean their containers before logs can be collected;
 setup.log collection is best effort. Reproduce an owned stack with Docker Compose
 when a failure occurs before Testcontainers can attach log consumers.
+
+The priority QA browser coverage includes real `.feature` file upload (J29),
+manual run creation/editing/selection/deletion (J30), and automated run creation
+through phased-job assignment plus next-execution configuration editing (J31).
+J01 applies search, tag and metadata filters through UI against a control case.
+API calls seed prerequisites and verify persisted results for these journeys.
