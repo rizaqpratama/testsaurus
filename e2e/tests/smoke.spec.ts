@@ -1,89 +1,171 @@
-import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, test, data } from '../src/catalog-fixture';
 import { authenticate } from '../src/auth-fixture';
 
-// UI writes are real API requests against the isolated database, with real JWT/JWKS.
-test('authenticated catalog create/edit/read/delete and persisted manual execution', async ({ page, request, baseURL, browser }) => {
+// One project lifecycle; each step asserts its own persisted outcome.
+test('J01: project setup, member catalog lifecycle and persisted manual execution', async ({ page, request, baseURL, member }) => {
   test.setTimeout(120_000);
   const { apiURL, headers } = await authenticate(page, request, baseURL!);
-  const name = `Migration smoke ${Date.now()}`;
+  const title = 'Checkout with saved payment';
+  const content = 'Scenario: saved payment\n  Given a saved card\n  When I confirm payment\n  Then the order is placed';
   let projectId: number | undefined;
   try {
-    await page.goto('/projects');
-    await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'New Project', exact: true }).click();
-    await page.getByPlaceholder('My Project').fill(name);
-    await page.getByPlaceholder('e.g. CS, CORE').fill('E2E');
-    const projectCreated = page.waitForResponse((res) => res.url() === `${apiURL.replace('localhost', '127.0.0.1')}/projects` && res.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
-    const projectResponse = await projectCreated;
-    expect(projectResponse.ok(), await projectResponse.text()).toBeTruthy();
-    projectId = (await projectResponse.json()).data.id;
-    const suites = await request.get(`${apiURL}/projects/${projectId}/test-suites`, { headers });
-    expect(suites.ok(), await suites.text()).toBeTruthy();
-    const suite = (await suites.json()).data[0];
-    const folderResponse = await request.post(`${apiURL}/projects/${projectId}/folders`, { headers, data: { name: 'Smoke folder', testSuiteId: suite.id } });
-    expect(folderResponse.ok(), await folderResponse.text()).toBeTruthy();
-    const folder = (await folderResponse.json()).data;
-    await page.goto(`/projects/${projectId}/test-cases/new?folderId=${folder.id}`);
-    await page.getByPlaceholder('Describe the test case...').fill('Smoke checkout');
-    await page.locator('.cm-content[contenteditable=true]').fill('Scenario: checkout\n  Given a cart\n  When I pay\n  Then checkout succeeds');
-    const caseCreated = page.waitForResponse((res) => res.url().includes(`/folders/${folder.id}/test-cases`) && res.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Create Test Case', exact: true }).click();
-    const created = await caseCreated;
-    expect(created.ok(), await created.text()).toBeTruthy();
-    const testCase = (await created.json()).data;
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await page.getByPlaceholder('Describe the test case...').fill('Smoke checkout updated');
-    const caseUpdated = page.waitForResponse((res) => res.url().endsWith(`/test-cases/${testCase.id}`) && res.request().method() === 'PATCH');
-    await page.getByRole('button', { name: 'Update Test Case', exact: true }).click();
-    expect((await caseUpdated).ok()).toBeTruthy();
-    await page.reload();
-    await expect(page.getByText('Smoke checkout updated', { exact: true }).first()).toBeVisible();
+    await test.step('Admin creates the project through UI', async () => {
+      await page.goto('/projects');
+      await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'New Project', exact: true }).click();
+      await page.getByPlaceholder('My Project').fill(`Migration journey ${randomUUID()}`);
+      await page.getByPlaceholder('e.g. CS, CORE').fill(randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase());
+      const created = page.waitForResponse(res => res.url() === `${apiURL.replace('localhost', '127.0.0.1')}/projects` && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
+      projectId = (await data<{ id: number }>(await created)).id;
+    });
 
-    const runResponse = await request.post(`${apiURL}/projects/${projectId}/test-runs`, { headers,
-      data: { name: 'Smoke manual run', executionMode: 'manual', testSuiteId: suite.id, testCaseIds: [testCase.id] } });
-    expect(runResponse.ok(), await runResponse.text()).toBeTruthy();
-    const run = (await runResponse.json()).data;
-    const detail = await request.get(`${apiURL}/test-runs/${run.id}`, { headers });
-    const item = (await detail.json()).data.items[0];
-    await page.goto(`/projects/${projectId}/test-runs/${run.id}/test-cases/${testCase.id}?item=${item.id}`);
-    for (let step = 0; step < 3; step++) {
-      const saved = page.waitForResponse((res) => res.url().includes(`/runs/${run.id}/items/${item.id}`) && res.request().method() === 'PATCH');
-      await page.getByTestId(`step-status-${item.id}-${step}-passed`).click();
+    // Membership and tag prerequisites use APIs; the lifecycle uses a regular Member.
+    const roles = await data<Array<{ id: number; name: string }>>(await request.get(`${apiURL}/roles`, { headers }));
+    const role = roles.find(role => role.name === 'Member');
+    expect(role).toBeDefined();
+    await data(await request.post(`${apiURL}/projects/${projectId}/members`, {
+      headers, data: { userId: member.user.id, roleIds: [role!.id] },
+    }));
+    const suites = await data<Array<{ id: number }>>(await request.get(`${apiURL}/projects/${projectId}/test-suites`, { headers }));
+    await authenticate(page, request, baseURL!, member.sub);
+    const folder = await test.step('Member creates a folder through UI and reloads it', async () => {
+      await page.goto(`/projects/${projectId}/test-cases`);
+      await page.getByRole('complementary').getByRole('combobox').selectOption(String(suites[0].id));
+      await page.getByRole('button', { name: 'Add Root Directory', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByPlaceholder('e.g. Authentication').fill('Journey folder');
+      const created = page.waitForResponse(res => res.url().endsWith(`/projects/${projectId}/folders`) && res.request().method() === 'POST');
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      const record = await data<{ id: number; testSuiteId: number }>(await created);
+      expect(record.testSuiteId).toBe(suites[0].id);
+      await expect(dialog).not.toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('complementary').getByRole('link', { name: /Journey folder/ })).toBeVisible();
+      return record;
+    });
+    const tag = await data<{ id: number; name: string }>(await request.post(`${apiURL}/projects/${projectId}/tags`, {
+      headers: member.headers, data: { name: 'Checkout regression' },
+    }));
+
+    const testCase = await test.step('Member creates a Gherkin case through UI', async () => {
+      await page.goto(`/projects/${projectId}/test-cases/new?folderId=${folder.id}`);
+      await page.getByPlaceholder('Describe the test case...').fill('Checkout');
+      await page.locator('.cm-content[contenteditable=true]').fill('Scenario: checkout\n  Given a cart\n  When I pay\n  Then checkout succeeds');
+      const created = page.waitForResponse(res => res.url().includes(`/folders/${folder.id}/test-cases`) && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Create Test Case', exact: true }).click();
+      const record = await data<{ id: number }>(await created);
+      await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+      return record;
+    });
+
+    await test.step('Member edits Gherkin, tags and metadata, then reloads', async () => {
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await page.getByPlaceholder('Describe the test case...').fill(title);
+      await page.locator('.cm-content[contenteditable=true]').fill(content);
+      await page.getByRole('textbox', { name: 'Tags', exact: true }).fill(tag.name);
+      await page.getByRole('button', { name: tag.name, exact: true }).click();
+      await page.getByRole('textbox', { name: 'Tags', exact: true }).press('Escape');
+      await page.getByTestId('metadata-add-field').click();
+      await page.getByTestId('metadata-key-0').fill('area');
+      await page.getByTestId('metadata-value-0').fill('checkout');
+      const saved = page.waitForResponse(res => res.url().endsWith(`/test-cases/${testCase.id}`) && res.request().method() === 'PATCH');
+      await page.getByRole('button', { name: 'Update Test Case', exact: true }).click();
       expect((await saved).ok()).toBeTruthy();
-      await expect(page.getByTestId(`step-progress-${item.id}`)).toHaveText(`${step + 1}/3 steps`);
-    }
-    await page.reload();
-    await expect(page.getByTestId(`step-progress-${item.id}`)).toHaveText('3/3 steps');
-    // Step evidence and the explicit scenario verdict are independent for manual runs.
-    const verdictSaved = page.waitForResponse((res) => res.url().includes(`/runs/${run.id}/items/${item.id}`) && res.request().method() === 'PATCH');
-    await page.getByTestId(`item-status-${item.id}`).click();
-    await page.getByRole('button', { name: 'Passed', exact: true }).click();
-    expect((await verdictSaved).ok()).toBeTruthy();
-    await expect(page.getByTestId(`item-status-${item.id}`)).toContainText('Passed');
-    await page.reload();
-    await expect(page.getByTestId(`item-status-${item.id}`)).toContainText('Passed');
-    const persisted = await request.get(`${apiURL}/test-runs/${run.id}`, { headers });
-    expect((await persisted.json()).data.items[0]).toMatchObject({ executionStatus: 'passed' });
+      await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(page.getByPlaceholder('Describe the test case...')).toHaveValue(title);
+      await expect(page.locator('.cm-content[contenteditable=true]')).toContainText('Given a saved card');
+      await expect(page.getByTestId('metadata-value-0')).toHaveValue('checkout');
+      expect(await data(await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers: member.headers }))).toMatchObject({
+        title, content, tags: [{ id: tag.id }], metadata: [{ key: 'area', value: 'checkout' }],
+      });
+    });
 
-    const outsider = await browser.newContext();
-    try {
-      const other = await authenticate(await outsider.newPage(), request, baseURL!, 'auth0|e2e-outsider');
-      const denied = await request.get(`${apiURL}/projects/${projectId}/test-cases`, { headers: other.headers });
-      expect(denied.status()).toBe(403);
-    } finally { await outsider.close(); }
-    const removed = await request.delete(`${apiURL}/test-cases/${testCase.id}`, { headers });
-    expect(removed.ok(), await removed.text()).toBeTruthy();
-    await page.goto(`/projects/${projectId}/folders/${folder.id}`);
-    await expect(page.getByRole('main').getByText('No test cases in this folder yet.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('main').getByText('Smoke checkout updated', { exact: true })).toHaveCount(0);
-    // A deleted case has no resolvable owning project, so the scope guard fails closed.
-    expect((await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers })).status()).toBe(403);
+    await test.step('Edited case is searchable and respects tag/metadata filters', async () => {
+      await page.goto(`/projects/${projectId}/test-cases`);
+      await page.getByRole('textbox', { name: 'Search test cases', exact: true }).fill(title);
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
+      const filtered = await data<Array<{ id: number }>>(await request.get(`${apiURL}/projects/${projectId}/test-cases`, {
+        headers: member.headers, params: { q: title, tags: tag.name, metadata: JSON.stringify([{ key: 'area', value: 'checkout' }]) },
+      }));
+      expect(filtered.map(item => item.id)).toEqual([testCase.id]);
+      const excluded = await data(await request.get(`${apiURL}/projects/${projectId}/test-cases`, {
+        headers: member.headers, params: { metadata: JSON.stringify([{ key: 'area', value: 'missing' }]) },
+      }));
+      expect(excluded).toEqual([]);
+    });
+
+    const run = await test.step('Member creates a manual run through UI and selects the saved case', async () => {
+      await page.getByRole('link', { name: 'Test Runs', exact: true }).click();
+      await page.getByRole('button', { name: 'New Test Run', exact: true }).click();
+      await page.getByTestId('test-run-type-manual').click();
+      await page.getByTestId('test-run-form-name').fill('Journey manual run');
+      const folderToggle = page.getByTestId(`testcase-selector-folder-${folder.id}-toggle`);
+      if (await folderToggle.getAttribute('aria-label') === 'Expand folder') await folderToggle.click();
+      const selection = page.getByTestId(`testcase-selector-tc-${testCase.id}`);
+      await selection.check();
+      await expect(selection).toBeChecked();
+      const created = page.waitForResponse(res => res.url().endsWith(`/projects/${projectId}/test-runs`) && res.request().method() === 'POST');
+      await page.getByTestId('test-run-form-submit').click();
+      const record = await data<{ id: number; items: Array<{ testCaseId: number }> }>(await created);
+      expect(record.items.map(item => item.testCaseId)).toEqual([testCase.id]);
+      await page.waitForURL(`**/projects/${projectId}/test-runs/${record.id}`);
+      await page.reload();
+      await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
+      return record;
+    });
+
+    await test.step('Member records manual step evidence and verdict, then reloads both', async () => {
+      const detail = await data<{ items: Array<{ id: number }> }>(await request.get(`${apiURL}/test-runs/${run.id}`, { headers: member.headers }));
+      const item = detail.items[0];
+      await page.goto(`/projects/${projectId}/test-runs/${run.id}/test-cases/${testCase.id}?item=${item.id}`);
+      for (let step = 0; step < 3; step++) {
+        const saved = page.waitForResponse(res => res.url().includes(`/runs/${run.id}/items/${item.id}`) && res.request().method() === 'PATCH');
+        await page.getByTestId(`step-status-${item.id}-${step}-passed`).click();
+        expect((await saved).ok()).toBeTruthy();
+        await expect(page.getByTestId(`step-progress-${item.id}`)).toHaveText(`${step + 1}/3 steps`);
+      }
+      await page.reload();
+      await expect(page.getByTestId(`step-progress-${item.id}`)).toHaveText('3/3 steps');
+      // Step evidence and the explicit scenario verdict are independent.
+      const saved = page.waitForResponse(res => res.url().includes(`/runs/${run.id}/items/${item.id}`) && res.request().method() === 'PATCH');
+      await page.getByTestId(`item-status-${item.id}`).click();
+      await page.getByRole('button', { name: 'Passed', exact: true }).click();
+      expect((await saved).ok()).toBeTruthy();
+      await expect(page.getByTestId(`item-status-${item.id}`)).toContainText('Passed');
+      await page.reload();
+      await expect(page.getByTestId(`item-status-${item.id}`)).toContainText('Passed');
+      const persisted = await data<{ status: string; items: Array<{ executionStatus: string }> }>(await request.get(`${apiURL}/test-runs/${run.id}`, { headers: member.headers }));
+      expect(persisted.items[0]).toMatchObject({ executionStatus: 'passed' });
+      expect(persisted.status).toBe('completed');
+    });
+
+    await test.step('Member cancels deletion, then confirms it through UI and reloads the empty folder', async () => {
+      await page.goto(`/projects/${projectId}/test-cases/${testCase.id}`);
+      await page.getByRole('main').getByRole('button', { name: 'Delete', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Delete test case?' });
+      await expect(dialog).toBeVisible();
+      await dialog.getByTestId('confirm-dialog-cancel').click();
+      await expect(dialog).not.toBeVisible();
+      expect((await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers: member.headers })).status()).toBe(200);
+      await page.getByRole('main').getByRole('button', { name: 'Delete', exact: true }).click();
+      const removed = page.waitForResponse(res => res.url().endsWith(`/test-cases/${testCase.id}`) && res.request().method() === 'DELETE');
+      await dialog.getByTestId('confirm-dialog-confirm').click();
+      expect((await removed).ok()).toBeTruthy();
+      await page.waitForURL(`**/projects/${projectId}/test-cases`);
+      await page.goto(`/projects/${projectId}/folders/${folder.id}`);
+      await page.reload();
+      await expect(page.getByRole('main').getByText('No test cases in this folder yet.', { exact: true })).toBeVisible();
+      await expect(page.getByRole('main').getByText(title, { exact: true })).toHaveCount(0);
+      // A deleted case has no resolvable project, so authorization fails closed.
+      expect((await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers: member.headers })).status()).toBe(403);
+    });
   } finally {
-    if (projectId) {
-      const removed = await request.delete(`${apiURL}/projects/${projectId}`, { headers });
-      expect(removed.ok(), await removed.text()).toBeTruthy();
-    }
+    if (projectId) expect((await request.delete(`${apiURL}/projects/${projectId}`, { headers })).ok()).toBeTruthy();
   }
 });

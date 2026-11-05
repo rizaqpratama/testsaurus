@@ -1,0 +1,123 @@
+# E2E journey and scenario checklist
+
+Companion to the [migration coverage plan](2026-11-05-migration-e2e-coverage.md).
+Local execution only; CI is deferred. Automated writes use the disposable stack
+on port 3300. Latch on the signed-in port-3000 app is for selector exploration.
+
+## How to use this checklist
+
+- A journey owns a coherent lifecycle and its assertions. Prefer expanding that
+  journey over adding another test that repeats its setup and happy path.
+- Keep named `test.step` checkpoints for creation, editing, reload, execution,
+  and deletion. Assert outcomes at each step, not only at the end.
+- Keep distinct authorization roles and rejected-write cases independent. A
+  failure halfway through a successful lifecycle must not hide those checks.
+- Each journey owns its data, can run alone, and cleans up after failure. Tests
+  never depend on another test's output or test order.
+- `Planned`: no equivalent automated assertions. `Implemented`: code exists but
+  the current revision has not passed. `Passing`: verified locally with a dated
+  result. `Blocked`: name the missing fixture/environment and retain the gap.
+  `Deferred`: intentionally postponed by the user.
+- A group of route/security tests can map to one row below. Test count is not a
+  count of product journeys, and a passing route check is not report correctness.
+- When extending a journey, mark new assertions planned until they pass. When
+  replacing tests, move all unique assertions and role requirements first, remove
+  the superseded test, then run the full local suite and update this checklist.
+
+## Implemented inventory
+
+Validated November 5, 2026: **21/21 executable tests passed, no skips, 2.0 minutes**
+including isolated stack setup/teardown with cached images and the serial builder.
+E2E typecheck also passed. J09 adds one complete report lifecycle and replaces five
+unseeded route-load checks; J01/J08 and independent security checks remain covered.
+
+Paths are relative to `e2e/tests/`. J01–J10 IDs are also in the test titles.
+
+| ID | Priority | Journey / role and prerequisites | Scenarios and expected outcomes | Test mapping | Status |
+| --- | --- | --- | --- | --- | --- |
+| J01 | P0 | Project → catalog → manual execution → deletion; admin creates project, regular Member owns subsequent work | UI project/folder/case creation; edit Gherkin/tags/metadata; reload/search/filter; UI manual-run creation with explicit saved-case selection; step evidence and passed verdict persist; run completes; cancel deletion preserves case; confirm deletion through UI, reload empty folder and deny stale resource read | [smoke.spec.ts](../../../e2e/tests/smoke.spec.ts), 1 test, 8 named steps | Passing |
+| J02 | P0 | Read-only Tester in a seeded project | Browser and HTTP can read case; create/edit/delete return 403; stored content and folder membership remain unchanged | [catalog-access.spec.ts](../../../e2e/tests/catalog-access.spec.ts), reader test | Passing |
+| J03 | P0 | Anonymous request, then signed-in outsider; seeded private project | Anonymous case read returns 401; outsider case/list reads and edits/deletion return 403; Member can still read unchanged case | catalog-access.spec.ts, anonymous/outsider test | Passing |
+| J04 | P0 | Member of A; no membership in B; one case/folder in each | A read succeeds; direct B case read/edit and B folder create return 403; admin confirms B data and folder contents unchanged | catalog-access.spec.ts, cross-project test | Passing |
+| J05 | P0 | API-key lifecycle; issuer has access to both A and B, key limited to A and read scope | Issue key; A read succeeds; write and B read return 403; data unchanged; revoke key; same key returns 401 while issuer bearer still works | catalog-access.spec.ts, key lifecycle test, 2 named steps | Passing |
+| J06 | P0 | Member with previously issued key; admin can remove membership | Key works before removal; after removal both Member bearer and key return 403; admin retains access | catalog-access.spec.ts, membership-removal test | Passing |
+| J07 | P0 | Member; seeded original case | Invalid update returns 400 without altering title/content/metadata; empty-title creation returns 400 without adding a case | [catalog-persistence.spec.ts](../../../e2e/tests/catalog-persistence.spec.ts), 1 test | Passing |
+| J08 | P0 | Tester with execute scope; Member seeds four-case manual run | Passed step evidence leaves verdict Not Executed and run not started; explicit passed/failed/skipped verdicts persist; fourth case remains untouched; UI counts and execution summary agree (4 total, 3 executed); run stays in progress; later edits preserve executed and untouched titles, steps and evidence in API and reloaded UI | [manual-execution.spec.ts](../../../e2e/tests/manual-execution.spec.ts), 1 test, 4 named steps | Passing |
+| J09 | P0 | Member/API-key ingest actor, Tester viewer and outsider; versioned local report archives and synthetic execution | Ingest known passed/failed outcomes; verify overview, suite/behavior/package trees and scenario deep links after reload; download exact report/execution attachment and frontend-proxy bytes; replay preserves identities and one ingest; second all-passed build leaves old failure/report/file intact; outsider denied API and proxy reads | [report-lifecycle.spec.ts](../../../e2e/tests/report-lifecycle.spec.ts), 1 test, 6 named steps | Passing |
+| J10 | P0 | Anonymous report API requests | Overview and suite/behavior/package APIs reject unauthenticated requests independently of the positive journey; fixed IDs exercise guard refusal before lookup | [native-reports-gate.spec.ts](../../../e2e/tests/native-reports-gate.spec.ts), 1 test | Passing |
+| J11 | P0 | Anonymous artifact requests to backend and frontend proxy | Artifact and backup-shaped storage keys refused; frontend proxy returns 401 without login redirect. No successful file read is tested here | [artifact-auth.spec.ts](../../../e2e/tests/artifact-auth.spec.ts), 3 tests | Passing |
+| J12 | P0 | Production frontend/API responses | Required security headers exist on both origins; frontend CSP permits the API origin | [security-headers.spec.ts](../../../e2e/tests/security-headers.spec.ts), 3 tests | Passing |
+| J13 | P0 | Production frontend bundles and scanner paths | Four map paths return 403/404; a real page loads bundles and their bodies contain no sourceMappingURL | [source-maps.spec.ts](../../../e2e/tests/source-maps.spec.ts), 5 tests | Passing |
+
+### J01 coverage boundaries
+
+Project/folder/case/run creation, case editing, search, step statuses, verdict, and
+case deletion with cancel/confirm use the UI. Membership/tag prerequisites, suite
+lookup, filtered API checks, persistence verification, and project cleanup use the
+API. This journey proves regular Member writes as well as admin project creation;
+consolidation must retain that distinction.
+
+J08 owns mixed outcomes and frozen snapshots, avoiding a second copy of J01's
+successful creation/deletion lifecycle. “Blocked” is not a supported execution
+status in the current shared type or UI. The earlier plan named it incorrectly;
+J08 covers Skipped, which is a distinct supported outcome. A Blocked feature would
+need a product decision and implementation before E2E assertions can be added.
+
+## J09 integration boundary
+
+J09 validates local ingestion, native reporting, storage, auth and build history.
+It does not dispatch GitHub Actions or post Jira comments. Those integrations are
+deferred at the user's request. No live account/session/credential is imported.
+
+Report generation requires a non-manual execution trigger. The test creates its
+run through the real API, then `report-fixture.ts` marks only that owned execution
+as synthetically GitHub-triggered in the disposable database. Seeding requires the
+owned compose project/file, valid IDs, a fixture-named project, and a new execution
+without commit, GitHub actor, run ID, repository or workflow. There is no production
+bypass, public seed endpoint or actual dispatch. The two versioned archives share
+scenario UUIDs but have different outcomes, exposing accidental cross-build writes.
+
+The archives use unique title matching; canonical reference/outline identity edge
+cases remain backend contract coverage. J09 is not evidence of real provider
+dispatch, OAuth, Jira delivery or failed-only rerun integration behavior.
+
+## Later migration coverage
+
+These rows define the intended journeys now. Expand fixtures and exact assertions
+before the owning migration changes their behavior. They are not implemented E2E
+coverage, even where backend contract tests already exist.
+
+| ID | Priority / owner | Journey, actors and prerequisites | Expected outcomes / consolidation boundary | Status |
+| --- | --- | --- | --- | --- |
+| J14 | P1 / Identity | Admin adds member → assigns read role → changes role → removes member; member checks project list and direct links | Effective access matches each transition and survives reload; incorporate J06's removal assertions if this journey fully replaces it | Planned |
+| J15 | P1 / Management | Member authors reusable scenario and Scenario Outline → references/selects executable rows in a run | Correct example expansion, reference resolution and saved selection; do not duplicate ordinary case editing from J01 | Planned |
+| J16 | P1 / Management | Member imports local Gherkin fixture containing hierarchy and examples, then inspects created catalog | Folder/case relationships and executable rows match fixture; repeated import follows existing contract. Invalid import/unchanged state remains an independent negative case | Planned |
+| J17 | P1 / Management + D-01 | Dashboard editor with known catalog/execution evidence configures widgets and filters → saves → reloads | Visible metrics match seeded evidence and layout persists. Stale-revision conflict is independent; rollback/isolation belongs in persistence tests | Planned |
+| J18 | P1 / D-02 | Authorized backup/restore actor exports representative project → restores → views restored resources | Catalog relationships, memberships, execution references and stored files usable; IDs do not reference source project. Injected restore rollback belongs in backend persistence tests | Planned |
+| J19 | P1 / D-03 | Member makes business change → authorized audit reader inspects event; outsider attempts read | Correct actor/project/action; forbidden project access denied. Reuse a real change from its owning journey when practical; transactional audit guarantees stay in persistence tests | Planned |
+| J20 | P1 / Management | Admin/Member manages suite and folder tree → moves/reorders cases → reloads | Hierarchy, order and scope stay correct; project settings persist. Keep moves involving unauthorized target projects independently testable | Planned |
+| J21 | P2 / Management + Execution + Identity | Authorized actor configures workflow and dispatches → fixture receives payload → results ingested → failed-only rerun | Correct ref/selection/job-plan payload; separate build history; passing evidence retained on rerun. Add deterministic GitHub fixture first; provider failure is a separate negative journey | Deferred |
+| J22 | P2 / Intelligence + Identity | Authorized user selects model/profile → generates → reviews → saves cases | Deterministic generated content is saved in correct project and accessible to permitted readers. Model-list/provider/credential fixtures required; no live paid calls | Planned |
+| J23 | P2 / Intelligence | Knowledge editor uploads document → retrieval-ready state → permitted user chats against it → document deleted | Correct project retrieval, streaming completion and persistence; outsider denied; deleted knowledge follows current retrieval contract. Separate provider timeout/error recovery cases | Planned |
+| J24 | P2 / Platform + business owners | Authorized actor configures scheduled workflow → deterministic trigger → inspects history → deletes owner resource | Expected execution/history; overlap handled; deleted owner prevents future work. Trigger without waiting for cron; concurrency semantics remain backend checks | Planned |
+| J25 | P2 / Execution + Identity | Authorized user posts execution evidence/comment to Jira through a deterministic provider fixture | Correct ticket, comment and attachment content; authorization and provider failure behavior; no real Jira message during ordinary local runs | Deferred |
+
+## Consolidation record
+
+- Merged the successful Member Gherkin/tag/metadata edit/reload/search test into
+  J01's project/case/manual-run lifecycle. J01 now performs case writes as a
+  regular Member instead of relying on admin privileges.
+- Merged read-only/project-scoped API-key checks and explicit revocation into
+  J05. J06 independently retains ordinary-member key issuance and live membership
+  revocation coverage.
+- Removed the outsider spot-check from J01; J03 already covers it more thoroughly.
+- Kept invalid writes, distinct roles, anonymous security checks and source-map
+  path checks independently runnable. These have distinct failure conditions.
+- J09's focused and full-suite runs passed populated overview, all three trees, scenario deep
+  links, downloads, replay and history checks. It replaces J10's five unseeded
+  route-load tests; J10's anonymous refusal test remains independent.
+
+Next: P1 membership-role transitions and import journeys, selected alongside their
+owning migration workstreams. GitHub dispatch/reruns and Jira comment delivery
+remain deferred. Locking/concurrent-write guarantees remain backend persistence
+checks, not claims established by these browser journeys.

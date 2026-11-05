@@ -29,14 +29,67 @@ real signature, issuer and audience through the HTTPS JWKS fixture. No productio
 auth bypass or real provider credentials are introduced. Interactive provider login,
 OAuth callback/refresh and external integration behavior are not covered here.
 
-The smoke flow creates a project and creates/edits a Gherkin case through the UI,
-reloads persisted data, records all manual execution steps through the UI and reloads
-the result. API calls prepare a folder and run, verify a non-member receives 403,
-validate deletion, and clean up the project. Existing source-map, security-header,
-artifact-auth and report-route gates also run. This is focused smoke coverage, not
-complete product E2E coverage.
+J01 creates a project as admin through the UI, then switches to a regular Member
+to create a folder/case, edit Gherkin/tags/metadata, reload, search/filter, create a
+manual run with explicit case selection, record step evidence and verdict, reload,
+and cancel/confirm case deletion through UI. API calls prepare membership/tag
+prerequisites, verify persistence/filters, and clean up the project. Named steps
+identify failing checkpoints.
+
+J08 uses a Tester identity to record passed/failed/skipped outcomes while leaving
+one case not executed. Step evidence alone must not set the verdict. Reloaded UI
+counts and the API summary must agree. Member edits to the live catalog afterward
+must preserve both executed and untouched snapshot titles, steps and evidence.
+The current product has no Blocked execution status; Skipped is tested explicitly.
+
+J09 uploads versioned fixture archives to the real ingest endpoint, verifies
+populated report views/scenario detail, downloads exact attachment bytes through
+backend and frontend proxy, verifies replay deduplication and build history, and
+checks outsider denial. It replaces five unseeded report-route checks. Anonymous
+report access remains an independent test.
+
+GitHub dispatch/reruns and Jira comments are deferred. J09 seeds only its owned
+execution's trigger in the disposable database to represent already-delivered
+results, without a commit, GitHub actor, repository, workflow, run ID or credentials.
+`src/report-fixture.ts` restricts this to the owned E2E compose stack and fixture
+project/execution. It adds no production endpoint or auth bypass. Archive source
+and optional regeneration instructions live in `fixtures/reports/v1/`; Python is
+only needed to regenerate the checked-in archives, not to run tests.
+
+The access/validation tests cover Tester read access and denied writes,
+anonymous/outsider denial, direct resource IDs across projects, a complete API-key
+scope/project-restriction/revocation lifecycle, membership removal, and rejected
+invalid writes. Shared happy paths are consolidated; distinct roles and failure
+conditions remain independent. Source-map, security-header, artifact-auth and
+report-route checks also run. This remains focused product/security coverage.
+Setup explicitly bootstraps the admin identity before workers start. Tests revoke
+their keys and delete their projects; teardown removes the disposable database.
+
+See the [scenario checklist](../docs/superpowers/plans/2026-11-05-e2e-scenario-checklist.md)
+for journey IDs, assertions, roles, gaps, status and test mappings. Add new checks
+to the existing journey when they share its lifecycle, then remove superseded tests
+only after retaining their unique assertions and verifying the replacement.
+
+For selector exploration, Latch can reuse the signed-in development tab on
+`http://localhost:3000`. The automated suite continues to use its disposable
+`http://127.0.0.1:3300` stack and test-owned auth; setting `E2E_BASE_URL` alone does
+not turn this harness into a development-server runner. No real login/session is
+copied into the tests. Title, Tags, search, editor, and metadata selectors were
+checked in the signed-in tab without saving a case there.
+
+Validation on November 5, 2026: after adding J09 and replacing five route checks, E2E typecheck passed;
+all **21 tests passed in 2.0 minutes**, including stack setup/teardown with cached
+images and the serial builder. This is one successful run of this revision, not
+a flakiness benchmark.
 
 On Docker engines with limited memory, use a dedicated serial builder:
+
+`COMPOSE_PARALLEL_LIMIT=1` alone did not prevent dependency-install memory
+failures on a local 3.8 GiB Docker VM. The dedicated builder below also limits
+BuildKit execution to one step at a time through `buildkitd.toml`. This
+configuration completed all 18 tests locally on November 5, 2026 without
+increasing Docker's memory allocation. Create the builder once; reuse the test
+command on subsequent runs. It does not change your default builder.
 
 ```sh
 docker buildx create --name testsaurus-e2e --driver docker-container \
