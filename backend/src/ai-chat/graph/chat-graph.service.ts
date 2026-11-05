@@ -1,26 +1,25 @@
+import { AIMessageChunk, BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { Command, LangGraphRunnableConfig } from '@langchain/langgraph';
+import { MemorySaver } from '@langchain/langgraph-checkpoint';
+import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
-import { MemorySaver } from '@langchain/langgraph-checkpoint';
-import { Command } from '@langchain/langgraph';
-import { LangGraphRunnableConfig } from '@langchain/langgraph';
-import { HumanMessage, AIMessageChunk, BaseMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
-import { EmbeddingService } from '../../embedding/embedding.service';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
-import { FoldersService } from '../../folders/folders.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
 import { JiraService } from '../../jira/jira.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
-import { buildChatGraph } from './chat-graph';
-import { makeChatTools, ChatToolConfigurable } from './chat-tools';
-import { AiChatMessage } from '../ai-chat-message.entity';
-import { AiChatSession } from '../ai-chat-session.entity';
-import { StreamEvent, PendingProposalsPayload, PendingJiraQualityPayload, SendMessageResult } from '../ai-chat.service';
-import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
+import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import { AiChatMessage } from '../ai-chat-message.entity';
+import { AiChatSession } from '../ai-chat-session.entity';
+import { PendingJiraQualityPayload, PendingProposalsPayload, SendMessageResult, StreamEvent } from '../ai-chat.service';
+import { buildChatGraph } from './chat-graph';
+import { ChatToolConfigurable, makeChatTools } from './chat-tools';
 
 const SUMMARY_THRESHOLD = 24;
 const RECENT_KEEP = 10;
@@ -38,10 +37,10 @@ export class ChatGraphService implements OnModuleInit {
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly aiGenerationService: AiGenerationService,
-    private readonly foldersService: FoldersService,
+    private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
@@ -69,7 +68,6 @@ export class ChatGraphService implements OnModuleInit {
       profilesService: this.profilesService,
       jiraService: this.jiraService,
       testCasesService: this.testCasesService,
-      dataSource: this.dataSource,
       resolveChatModel,
     });
 
@@ -136,7 +134,7 @@ export class ChatGraphService implements OnModuleInit {
       .join('\n');
     const run = async () => {
       try {
-        if (!this.config.get<string>('GOOGLE_API_KEY')) return;
+        if (!this.llmFactory.hasFallbackGeminiCredential()) return;
         // Throwaway summary — the result is discarded, so it needs no deep reasoning.
         const llm = this.llmFactory.createFallbackGemini({ reasoningEffort: 'low' });
         await llm.invoke(

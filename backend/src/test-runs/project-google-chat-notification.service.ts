@@ -1,17 +1,17 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
 import type { ProjectGoogleChatNotificationConfig } from '@testsaurus/shared';
 import {
   extractGoogleChatSpaceHint,
   validateGoogleChatWebhookUrl,
 } from '@testsaurus/shared';
-import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
-import { Project } from '../projects/project.entity';
+import { DataSource, In, Repository } from 'typeorm';
+import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
-import { TestRun } from './test-run.entity';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRun } from './test-run.entity';
 
 @Injectable()
 export class ProjectGoogleChatNotificationService {
@@ -22,10 +22,9 @@ export class ProjectGoogleChatNotificationService {
     private readonly runConfigRepo: Repository<TestRunNotificationConfig>,
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
-    @InjectRepository(Project)
-    private readonly projectRepo: Repository<Project>,
+    private readonly catalog: ExecutionCatalogFacade,
     private readonly dataSource: DataSource,
-    private readonly integrationCrypto: IntegrationCredentialsCryptoService,
+    private readonly credentials: GoogleChatCredentialsFacade,
     private readonly googleChat: GoogleChatNotificationService,
   ) {}
 
@@ -45,7 +44,7 @@ export class ProjectGoogleChatNotificationService {
     const parsedWebhook = webhookUrl !== undefined ? this.parseWebhookUrl(webhookUrl) : undefined;
 
     if (parsedWebhook) {
-      this.integrationCrypto.assertReady();
+      this.credentials.assertReady();
     }
 
     const entity = existing ?? this.settingsRepo.create({
@@ -54,7 +53,7 @@ export class ProjectGoogleChatNotificationService {
     });
 
     if (parsedWebhook) {
-      entity.webhookUrl = this.integrationCrypto.encrypt('google_chat', parsedWebhook);
+      entity.webhookUrl = this.credentials.seal(parsedWebhook);
     }
 
     const saved = await this.settingsRepo.save(entity);
@@ -129,7 +128,7 @@ export class ProjectGoogleChatNotificationService {
       throw new BadRequestException('Configure a Google Chat webhook before sending a test message');
     }
 
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const project = await this.catalog.projectLabel(projectId);
     const webhookUrl = this.decryptWebhook(settings.webhookUrl);
     await this.googleChat.sendTestNotification(webhookUrl, project?.name ?? `Project #${projectId}`);
   }
@@ -163,8 +162,8 @@ export class ProjectGoogleChatNotificationService {
     }));
   }
 
-  private async requireProject(projectId: number): Promise<Project> {
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+  private async requireProject(projectId: number): Promise<{ id: number; name: string }> {
+    const project = await this.catalog.projectLabel(projectId);
     if (!project) {
       throw new NotFoundException(`Project #${projectId} not found`);
     }
@@ -195,7 +194,7 @@ export class ProjectGoogleChatNotificationService {
   }
 
   private decryptWebhook(value: string): string {
-    return this.integrationCrypto.decrypt('google_chat', value);
+    return this.credentials.open(value);
   }
 
   private toDto(

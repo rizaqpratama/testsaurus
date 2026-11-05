@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { SemanticSearchService } from './semantic-search.service';
+import { catalogSearchFixture } from '../../test/fixtures/catalog-search.fixture';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope } from '../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
 import { EmbeddingService } from './embedding.service';
+import { SemanticSearchService } from './semantic-search.service';
 
 /** Concatenated SQL of every query issued, for predicate assertions. */
 const sqlOf = (ds: { query: { mock: { calls: unknown[][] } } }): string =>
@@ -22,9 +25,13 @@ describe('SemanticSearchService', () => {
       generateEmbedding: vi.fn().mockResolvedValue([0.1, 0.2, 0.3]),
     };
 
+    const scopes = { current: () => ({} as DatabaseTransactionScope), within: (_scope: unknown, work: () => Promise<any>) => work() };
+    const catalog = catalogSearchFixture(dataSource as unknown as DataSource, scopes);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SemanticSearchService,
+        { provide: CatalogSearchFacade, useValue: catalog },
+        { provide: DATABASE_TRANSACTION_SCOPES, useValue: scopes },
         { provide: DataSource, useValue: dataSource },
         { provide: EmbeddingService, useValue: embedding },
       ],
@@ -68,7 +75,7 @@ describe('SemanticSearchService', () => {
       expect(sql).not.toContain('sub.tag_score * 0.15');
       // The expensive Jaccard subquery is skipped entirely when unweighted.
       expect(sql).not.toContain('intersect_q');
-      expect(sql).toContain('0::float AS tag_score');
+      expect(sql).toContain('0::float AS "tagScore"');
     });
 
     it('binds no tags parameter when none are selected', async () => {
@@ -142,7 +149,8 @@ describe('SemanticSearchService', () => {
       await service.search({ query: 'login', projectId: 1, topK: 50 });
 
       // Last bound param is the LIMIT.
-      const params = paramsOf(dataSource)[0];
+      const calls = paramsOf(dataSource);
+      const params = calls[calls.length - 1];
       expect(params[params.length - 1]).toBe(100);
     });
   });
@@ -150,6 +158,7 @@ describe('SemanticSearchService', () => {
   describe('findSimilar — tags stay a scoring signal', () => {
     beforeEach(() => {
       dataSource.query.mockImplementation(async (sql: string) => {
+        if (String(sql).includes('SELECT embedding::text')) return [{ embedding_str: '[0.1,0.2,0.3]' }];
         if (String(sql).includes('array_to_json')) {
           return [{
             embedding_str: '[0.1,0.2,0.3]',

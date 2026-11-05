@@ -1,5 +1,5 @@
 import { CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
-import { Project } from '../projects/project.entity';
+import { Project } from '../test-management/domain/project.entity';
 
 @Entity('project_automation_reporting_settings')
 export class ProjectAutomationReportingSettings {

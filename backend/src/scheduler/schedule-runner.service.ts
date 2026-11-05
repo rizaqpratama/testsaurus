@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Schedule } from './entities/schedule.entity';
+import { PartialTaskFailureError } from '../platform/public/partial-task-failure.error';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
-import { AutomationHealthCheckPartialFailureError } from '../automation-health-check/automation-health-check.errors';
-import { TaskRegistry } from './task-registry';
+import { Schedule } from './entities/schedule.entity';
 import { ExecutionContext } from './task-executor.interface';
+import { TaskRegistry } from './task-registry';
 
 @Injectable()
 export class ScheduleRunnerService {
@@ -52,7 +52,7 @@ export class ScheduleRunnerService {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       const partialResult =
-        error instanceof AutomationHealthCheckPartialFailureError
+        error instanceof PartialTaskFailureError
           ? (error.result as Record<string, unknown>)
           : null;
       this.logger.error(`[${schedule.id}] Job failed: ${message}`, error instanceof Error ? error.stack : undefined);

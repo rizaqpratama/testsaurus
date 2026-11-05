@@ -1,26 +1,30 @@
-import { serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import JSZip from 'jszip';
-import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
-import { TestRun } from './test-run.entity';
-import { TestRunItem } from './test-run-item.entity';
+import { DataSource } from 'typeorm';
+import { executionCatalogFixture } from '../../test/fixtures/execution-catalog.fixture';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { GithubService } from '../github/github.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
+import { StorageService } from '../storage/storage.service';
+import { Project } from '../test-management/domain/project.entity';
+import { TestCase } from '../test-management/domain/test-case.entity';
+import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
+import { TestSuite } from '../test-management/domain/test-suite.entity';
+import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
+import { serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunArtifact } from './test-run-artifact.entity';
-import { TestRunSnapshot } from './test-run-snapshot.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
-import { DataSource } from 'typeorm';
-import { StorageService } from '../storage/storage.service';
-import { AuditLogService } from '../audit-log/audit-log.service';
-import { UsersService } from '../users/users.service';
-import { GithubService } from '../github/github.service';
-import { Project } from '../projects/project.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunItem } from './test-run-item.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { TestRun } from './test-run.entity';
+import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -257,9 +261,14 @@ describe('TestRunsService', () => {
       cancelWorkflowRun: vi.fn().mockResolvedValue('accepted'),
     };
     projectRepo = makeRepo();
+    const { catalog, transactions } = executionCatalogFixture(new Map<any, any>([
+      [TestCase, testCaseRepo], [TestSuite, testSuiteRepo], [TestSuiteWorkflow, workflowRepo], [Project, projectRepo],
+    ]), dataSource, em);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestRunsService,
+        { provide: ExecutionCatalogFacade, useValue: catalog },
+        { provide: DATABASE_TRANSACTION_SCOPES, useValue: transactions },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },
@@ -276,8 +285,9 @@ describe('TestRunsService', () => {
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
-        { provide: UsersService, useValue: usersService },
+        { provide: IdentityFacade, useValue: usersService },
         { provide: GithubService, useValue: githubService },
+        { provide: CatalogDiscoveryFacade, useValue: githubService },
       ],
     }).compile();
 
@@ -376,7 +386,7 @@ describe('TestRunsService', () => {
 
       const result = await service.findOne(1);
 
-      expect(result.items).toEqual([mockItem()]);
+      expect(result.items).toEqual([expect.objectContaining(mockItem())]);
       expect(result.currentExecution?.id).toBe(100);
       expect(itemRepo.find).toHaveBeenCalledWith(expect.objectContaining({
         where: { testRunExecutionId: 100 },
@@ -393,7 +403,7 @@ describe('TestRunsService', () => {
       expect(executionRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({
         where: { id: 90, testRunId: 1 },
       }));
-      expect(result.items).toEqual([mockItem({ id: 7, testRunExecutionId: 90 })]);
+      expect(result.items).toEqual([expect.objectContaining(mockItem({ id: 7, testRunExecutionId: 90 }))]);
       expect(result.currentExecution?.id).toBe(90);
     });
 

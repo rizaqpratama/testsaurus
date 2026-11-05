@@ -10,7 +10,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { LlmModelCardsService } from './llm-model-cards.service';
 import { CreateLlmModelCardDto } from './dto/create-llm-model-card.dto';
 import { UpdateLlmModelCardDto } from './dto/update-llm-model-card.dto';

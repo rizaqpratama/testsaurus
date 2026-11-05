@@ -1,7 +1,8 @@
+import type { DashboardWidget } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
 import type { DataSource } from 'typeorm';
-import type { DashboardWidget } from '@testsaurus/shared';
-import { Scope } from '../../common/scopes';
+import { createCatalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
+import { Scope } from '../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { restoreDashboardBackup } from '../dashboard-backup';
 import { WidgetRegistry } from '../widget.registry';
@@ -52,7 +53,8 @@ describe('Pie Chart registry integration', () => {
     query.mockReset().mockResolvedValue([{ total: 0 }]);
     transaction.mockReset().mockImplementation(async (_isolation, run) => run({ query }));
     registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
-    metric = new TestCaseFilterPieMetric(registry, { transaction } as unknown as DataSource);
+    metric = new TestCaseFilterPieMetric(registry, { transaction } as unknown as DataSource,
+      ...createCatalogReviewDependencies({ query } as any, { current: () => ({}), within: (_scope, operation) => operation() } as any));
     metric.onModuleInit();
     widget = { ...structuredClone(registry.catalog(access)[0].defaultWidget), id: randomUUID() };
   });

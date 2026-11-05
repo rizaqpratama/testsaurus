@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { WidgetData } from '@testsaurus/shared';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../identity/public/scopes';
 import { WidgetRegistry } from '../widget.registry';
 import { parseHealthConfig, TestCaseHealthService } from './test-case-health.service';
 

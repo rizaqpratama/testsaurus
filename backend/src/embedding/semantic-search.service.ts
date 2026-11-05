@@ -1,7 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { readCatalogSnapshot } from '../intelligence/adapters/catalog-read-snapshot';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
+import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
 import { EmbeddingService, SimilarTestCase } from './embedding.service';
-import { parseGherkin, generateFingerprint, bagJaccardSimilarity } from './gherkin-parser';
+import { bagJaccardSimilarity, parseGherkin } from './gherkin-parser';
 import { maximalMarginalRelevance, MmrCandidate } from './mmr';
 
 // ── Public interfaces ─────────────────────────────────────────────────────────
@@ -67,6 +71,7 @@ interface HybridRow {
   bm25_score: string;
   tag_score: string;
   action_hashes: string[] | null;
+  hybrid_score: number;
 }
 
 @Injectable()
@@ -76,6 +81,8 @@ export class SemanticSearchService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly embeddingService: EmbeddingService,
+    private readonly catalog: CatalogSearchFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
   ) {}
 
   get isEnabled(): boolean {
@@ -135,32 +142,14 @@ export class SemanticSearchService {
   ): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    // Load the source TC's embedding, text, tags, and action hashes
-    const sourceRows = await this.dataSource.query<
-      {
-        embedding_str: string;
-        title: string;
-        content: string;
-        tag_names: string | null;
-        action_hashes: string[] | null;
-      }[]
-    >(
-      `
-      SELECT
-        tce.embedding::text AS embedding_str,
-        tc.title,
-        tc.content,
-        tc.action_hashes,
-        array_to_json(array_agg(DISTINCT t.name) FILTER (WHERE t.id IS NOT NULL)) AS tag_names
-      FROM test_cases tc
-      JOIN test_case_embeddings tce ON tce.test_case_id = tc.id
-      LEFT JOIN test_case_tags tct ON tct."testCaseId" = tc.id
-      LEFT JOIN tags t ON t.id = tct."tagId"
-      WHERE tc.id = $1
-      GROUP BY tc.id, tce.embedding
-      `,
-      [testCaseId],
-    );
+    const sourceRows = await readCatalogSnapshot(this.dataSource, this.transactions, async () => {
+      const input = await this.catalog.embeddingInput(testCaseId, this.transactions.current());
+      const vectors = await this.dataSource.query<Array<{ embedding_str: string }>>(
+        'SELECT embedding::text AS embedding_str FROM test_case_embeddings WHERE test_case_id = $1', [testCaseId]);
+      if (!input || !vectors.length) return [];
+      return [{ embedding_str: vectors[0].embedding_str, title: input.title, content: input.content,
+        tag_names: input.tagNames, action_hashes: input.actionHashes }];
+    });
 
     if (!sourceRows.length) return [];
 
@@ -206,18 +195,7 @@ export class SemanticSearchService {
   ): Promise<{ id: number; refId: string; title: string }[]> {
     if (!fingerprint) return [];
 
-    const rows = await this.dataSource.query<{ id: number; refId: string; title: string }[]>(
-      `
-      SELECT id, "refId", title
-      FROM test_cases
-      WHERE fingerprint = $1
-        AND "projectId" = $2
-        ${excludeId != null ? 'AND id != $3' : ''}
-      `,
-      excludeId != null ? [fingerprint, projectId, excludeId] : [fingerprint, projectId],
-    );
-
-    return rows;
+    return this.catalog.duplicates(fingerprint, projectId, excludeId);
   }
 
   // ── Hybrid SQL query ────────────────────────────────────────────────────────
@@ -238,175 +216,50 @@ export class SemanticSearchService {
     excludeId: number | null;
     limit: number;
   }): Promise<HybridRow[]> {
-    const {
-      queryEmbedding, queryText, queryTags, tagsAsFilter, weights,
-      projectId, status, priority, automationTestCoverage, folderId, metadata, excludeId, limit,
-    } = params;
-
+    const { queryEmbedding, queryText, queryTags, tagsAsFilter, weights, projectId,
+      status, priority, automationTestCoverage, folderId, metadata, excludeId, limit } = params;
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
-    const safeQueryText = queryText.trim() || ' ';
-    // Lowercased at bind time so both the filter and the Jaccard term can
-    // compare against LOWER(tags.name) without re-lowering per row.
-    const tagsParam = queryTags.map((t) => t.toLowerCase());
-
-    // Build dynamic WHERE conditions. Deprecated cases are hidden by default,
-    // but an explicit status filter replaces that default rather than being
-    // silently ANDed with it — otherwise selecting "deprecated" would be a
-    // visible control that can never match anything.
-    const conditions: string[] = [`tc."isEmbedded" = false`];
-    if (!status?.length) {
-      conditions.push(`tc.status != 'deprecated'`);
-    }
-    const queryParams: any[] = [vectorLiteral, safeQueryText];
-    let paramIdx = 3;
-
-    // Bound only when something actually references it. Postgres rejects a bind
-    // that supplies more parameters than the statement uses, so an unconditional
-    // tags param would break every tagless search.
-    let tagsIdx: number | null = null;
-    if (tagsParam.length && (tagsAsFilter || weights.tag > 0)) {
-      tagsIdx = paramIdx++;
-      queryParams.push(tagsParam);
-    }
-
-    if (projectId != null) {
-      conditions.push(`tc."projectId" = $${paramIdx++}`);
-      queryParams.push(projectId);
-    }
-    // `= ANY(...)` so several values can be selected; an empty array means no
-    // filter and must never reach the query, or it would match nothing.
-    if (status?.length) {
-      conditions.push(`tc.status = ANY($${paramIdx++}::text[])`);
-      queryParams.push(status);
-    }
-    if (priority?.length) {
-      conditions.push(`tc.priority = ANY($${paramIdx++}::text[])`);
-      queryParams.push(priority);
-    }
-    if (automationTestCoverage?.length) {
-      conditions.push(`tc."automationTestCoverage" = ANY($${paramIdx++}::text[])`);
-      queryParams.push(automationTestCoverage);
-    }
-    if (folderId != null) {
-      conditions.push(`tc."folderId" = $${paramIdx++}`);
-      queryParams.push(folderId);
-    }
-    if (excludeId != null) {
-      conditions.push(`tc.id != $${paramIdx++}`);
-      queryParams.push(excludeId);
-    }
-    // ANY semantics, mirroring the keyword search predicate in
-    // test-case-search.sql.ts, so a tag chip narrows the same way in both modes.
-    if (tagsAsFilter && tagsIdx !== null) {
-      conditions.push(`EXISTS (
-        SELECT 1 FROM "test_case_tags" ftct
-        JOIN "tags" ft ON ft."id" = ftct."tagId"
-        WHERE ftct."testCaseId" = tc."id"
-          AND LOWER(ft."name") = ANY($${tagsIdx}::text[])
-      )`);
-    }
-    // Applied here rather than post-filtering the ranked candidates: only the
-    // small candidate pool survives to the reranker, so filtering afterwards
-    // would usually return nothing.
-    for (const m of metadata ?? []) {
-      conditions.push(`EXISTS (
-        SELECT 1 FROM "test_case_metadata" sm
-        WHERE sm."testCaseId" = tc."id"
-          AND sm."key" = $${paramIdx++}
-          AND sm."value" ILIKE $${paramIdx++}
-      )`);
-      queryParams.push(m.key, `%${m.value}%`);
-    }
-    queryParams.push(limit);
-    const limitIdx = paramIdx;
-
-    const whereClause = conditions.join(' AND ');
-
-    // Built once and reused by both the projection and the ORDER BY, which
-    // previously repeated the literal expression and could drift apart.
     const scoreExpr =
       `sub.vector_score * ${weights.vector} + sub.bm25_score * ${weights.bm25}` +
       (weights.tag > 0 ? ` + sub.tag_score * ${weights.tag}` : '');
-
-    // Two correlated INTERSECT/UNION subqueries per candidate row — skipped
-    // entirely when the term carries no weight. The column stays so HybridRow
-    // and SearchResult keep one shape.
-    const tagScoreExpr =
-      weights.tag > 0 && tagsIdx !== null
-        ? `COALESCE(
-            (
-              SELECT COUNT(*)::float
-              FROM (
-                SELECT LOWER(t2.name) AS name
-                FROM tags t2
-                JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
-                WHERE tct2."testCaseId" = tc.id
-                INTERSECT
-                SELECT unnest($${tagsIdx}::text[])
-              ) intersect_q
-            ) /
-            NULLIF(
-              (
-                SELECT COUNT(*)
-                FROM (
-                  SELECT LOWER(t2.name) AS name
-                  FROM tags t2
-                  JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
-                  WHERE tct2."testCaseId" = tc.id
-                  UNION
-                  SELECT unnest($${tagsIdx}::text[])
-                ) union_q
-              )::float,
-              0
-            ),
-            0
-          )`
-        : `0::float`;
-
-    const sql = `
-      SELECT
-        sub.id,
-        sub."refId",
-        sub.title,
-        sub."projectId",
-        sub."folderId",
-        sub.status,
-        sub.priority,
-        sub.embedding_str,
-        sub.vector_score,
-        sub.bm25_score,
-        sub.tag_score,
-        sub.action_hashes,
-        ${scoreExpr} AS hybrid_score
-      FROM (
-        SELECT
-          tc.id,
-          tc."refId",
-          tc.title,
-          tc."projectId",
-          tc."folderId",
-          tc.status,
-          tc.priority,
-          tce.embedding::text AS embedding_str,
-          tc.action_hashes,
-          (1 - (tce.embedding <=> $1::vector)) AS vector_score,
-          COALESCE(ts_rank(tc.search_vector, plainto_tsquery('english', $2)), 0) AS bm25_score,
-          ${tagScoreExpr} AS tag_score
-        FROM test_cases tc
-        JOIN test_case_embeddings tce ON tce.test_case_id = tc.id
-        WHERE ${whereClause}
-      ) sub
-      ORDER BY ${scoreExpr} DESC
-      LIMIT $${limitIdx}
-    `;
-
     try {
-      return await this.dataSource.query<HybridRow[]>(sql, queryParams);
+      return await readCatalogSnapshot(this.dataSource, this.transactions, async () => {
+        let best: HybridRow[] = [];
+        let afterId: number | undefined;
+        while (true) {
+          const candidates = await this.catalog.semanticCandidates({
+            queryText, queryTags, tagsAsFilter,
+            scoreTagOverlap: weights.tag > 0, projectId, status, priority, automationTestCoverage,
+            folderId, metadata, excludeId
+          }, this.transactions.current(), { afterId, size: MAX_CATALOG_SEARCH_PAGE_SIZE });
+          const rows = await this.dataSource.query<HybridRow[]>(`SELECT sub.id, sub."refId", sub.title,
+          sub."projectId", sub."folderId", sub.status, sub.priority, sub.embedding_str,
+          sub.vector_score, sub.bm25_score, sub.tag_score, sub.action_hashes,
+          ${scoreExpr} AS hybrid_score
+          FROM (SELECT tc.id, tc."refId", tc.title, tc."projectId", tc."folderId", tc.status, tc.priority,
+            tce.embedding::text AS embedding_str, tc."actionHashes" AS action_hashes,
+            (1 - (tce.embedding <=> $1::vector)) AS vector_score,
+            tc."textScore" AS bm25_score, tc."tagScore" AS tag_score
+            FROM jsonb_to_recordset($2::jsonb) AS tc(id int, "refId" text, title text,
+              "projectId" int, "folderId" int, status text, priority text, "actionHashes" text[],
+              "textScore" real, "tagScore" double precision)
+            JOIN test_case_embeddings tce ON tce.test_case_id = tc.id) sub
+          ORDER BY ${scoreExpr} DESC LIMIT $3`, [vectorLiteral, JSON.stringify(candidates), limit]);
+          best = [...best, ...rows].sort((a, b) => Number(b.hybrid_score) - Number(a.hybrid_score)).slice(0, limit);
+          if (candidates.length < MAX_CATALOG_SEARCH_PAGE_SIZE) break;
+          const next = candidates[candidates.length - 1].id;
+          if (afterId !== undefined && next <= afterId) throw new Error('Catalog candidate cursor did not advance');
+          afterId = next;
+        }
+        return best;
+      });
     } catch (err: any) {
       this.logger.error(`Hybrid search query failed: ${err.message}`);
       return [];
     }
   }
+
+
 
   // ── MMR reranking ───────────────────────────────────────────────────────────
 

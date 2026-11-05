@@ -1,16 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
 import type { AutomationFailureRate } from '@testsaurus/shared';
+import { DataSource, In, Repository } from 'typeorm';
 import { AuditLogService, type AuditActor } from '../audit-log/audit-log.service';
-import { Project } from '../projects/project.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { ProjectDashboardAutomationTestRun } from './project-dashboard-automation-test-run.entity';
+import { TestRun } from '../test-runs/test-run.entity';
 import { ProjectAutomationFailureRateSnapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from './project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings } from './project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun } from './project-dashboard-automation-test-run.entity';
 
 const LOOKBACK_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_CLEAN_RESULTS_PER_RUN = 30;
@@ -29,6 +30,8 @@ export class AutomationReportingService {
     @InjectRepository(TestRunExecution) private readonly executionRepo: Repository<TestRunExecution>,
     @InjectRepository(TestRunItem) private readonly itemRepo: Repository<TestRunItem>,
     private readonly auditLog: AuditLogService,
+    private readonly catalog: CatalogReviewFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
   ) {}
 
   async selections(projectId: number) {
@@ -66,9 +69,7 @@ export class AutomationReportingService {
     const selected = await this.dataSource.transaction(async (manager) => {
       // Serialize every selection write for a project, including the first write
       // (when there is no settings row yet), and the legacy replacement API.
-      const project = await manager.getRepository(Project).findOne({
-        select: { id: true }, where: { id: projectId }, lock: { mode: 'pessimistic_write' },
-      });
+      const project = await this.catalog.lockProject(projectId, this.scopes.current()!);
       if (!project) throw new NotFoundException('Project not found');
       const repo = manager.getRepository(ProjectDashboardAutomationTestRun);
       const before = (await repo.find({ where: { projectId } })).map((row) => row.testRunId).sort((a, b) => a - b);

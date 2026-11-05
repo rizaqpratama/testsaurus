@@ -1,70 +1,69 @@
-import { createHash } from 'crypto';
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
-  Optional,
   Inject,
+  Injectable,
   Logger,
+  NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
-import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
-import { TestRun } from './test-run.entity';
-import { TestRunItem } from './test-run-item.entity';
-import { TestRunArtifact } from './test-run-artifact.entity';
-import { TestRunSnapshot } from './test-run-snapshot.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { Project } from '../projects/project.entity';
-import { Tag } from '../tags/tag.entity';
-import { CreateTestRunDto } from './dto/create-test-run.dto';
-import { UpdateTestRunDto } from './dto/update-test-run.dto';
-import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { DEFAULT_GITHUB_BRANCH, ExecutionPlanSummary, ExecutionStatus, JOB_PLAN_TESTSAURUS_REFS_KEY, JobPlanDocument, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
+import { createHash } from 'crypto';
+import { XMLParser } from 'fast-xml-parser';
+import * as JSZip from 'jszip';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm';
+import { v4 as uuidv4 } from 'uuid';
+import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
+import { GithubService } from '../github/github.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
+import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
+import { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
+import { ScenarioOutlineExpansionError, expandScenarioOutline, extractRawContent, parseStepsWithTables, validateTestCaseGherkinContent } from '../test-management/public/gherkin';
+import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
-import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
-import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
-import { UsersService } from '../users/users.service';
-import { GithubService } from '../github/github.service';
-import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { v4 as uuidv4 } from 'uuid';
-import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { QueryTestRunDto } from './dto/query-test-run.dto';
-import { TestRunExecution } from './test-run-execution.entity';
-import { TestRunAutomationConfig } from './test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
-import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
-import { expandScenarioOutline, parseStepsWithTables, extractRawContent, validateTestCaseGherkinContent, ScenarioOutlineExpansionError } from '../common/gherkin.utils';
-import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
-import { buildTestRunItemBlueprint } from './test-run-item.factory';
-import {
-  InvalidTestCaseReferenceError,
-  normalizeSourceRefId,
-  normalizeTcRefId,
-  parseTcRefId,
-  parseOutlineRowRef,
-  buildRowTcRefId,
-} from './test-run-reference';
+import { CreateTestRunDto } from './dto/create-test-run.dto';
+import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
+import { QueryTestRunDto } from './dto/query-test-run.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
+import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { notificationDurationMs } from './notification-duration';
-import { TestRunNotificationService } from './test-run-notification.service';
-import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { TestRunArtifact } from './test-run-artifact.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
+import { TestRunExecution } from './test-run-execution.entity';
 import {
   collectDuplicateTcRefIds,
   collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
 } from './test-run-ingest-match';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunItem } from './test-run-item.entity';
+import { buildTestRunItemBlueprint } from './test-run-item.factory';
+import { TestRunNotificationService } from './test-run-notification.service';
+import {
+  InvalidTestCaseReferenceError,
+  buildRowTcRefId,
+  normalizeSourceRefId,
+  normalizeTcRefId,
+  parseOutlineRowRef,
+  parseTcRefId,
+} from './test-run-reference';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { TestRun } from './test-run.entity';
 
 type NormalizedIngestResult = {
   tcRefId?: string;
@@ -137,7 +136,7 @@ export function deriveOutlineParentStatus(children: TestRunItem[]): ExecutionSta
   return 'completed';
 }
 
-export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'content'>>): number {
+export function countExecutableScenarios(testCases: Array<Pick<ExecutionTestDefinition, 'content'>>): number {
   return testCases.reduce((total, testCase) => {
     const expanded = expandScenarioOutline(testCase.content ?? '');
     return total + (expanded ? expanded.rows.length : 1);
@@ -150,13 +149,6 @@ const GITHUB_CORRELATION_ATTEMPTS = 8;
 const GITHUB_RUN_LIST_PAGE_SIZE = 100;
 const GITHUB_RUN_LIST_MAX_PAGES = 3;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
-const TEST_CASE_SNAPSHOT_RELATIONS = [
-  'tags',
-  'folder',
-  'folder.parent',
-  'folder.parent.parent',
-  'folder.parent.parent.parent',
-];
 
 type GithubDispatchContext = {
   suiteId: number;
@@ -298,7 +290,7 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
   };
 }
 
-function getSnapshotBackground(testCase: TestCase): string | null {
+function getSnapshotBackground(testCase: ExecutionTestDefinition): string | null {
   let folder = testCase.folder;
   while (folder) {
     if (typeof folder.background === 'string' && folder.background.trim()) return folder.background;
@@ -346,24 +338,42 @@ export class TestRunsService {
     private readonly automationConfigRepo: Repository<TestRunAutomationConfig>,
     @InjectRepository(TestRunConfiguredTestCase)
     private readonly configuredTestCaseRepo: Repository<TestRunConfiguredTestCase>,
-    @InjectRepository(TestCase)
-    private readonly testCaseRepo: Repository<TestCase>,
-    @InjectRepository(TestSuite)
-    private readonly testSuiteRepo: Repository<TestSuite>,
-    @InjectRepository(TestSuiteWorkflow)
-    private readonly workflowRepo: Repository<TestSuiteWorkflow>,
-    @InjectRepository(Project)
-    private readonly projectRepo: Repository<Project>,
+    private readonly catalog: ExecutionCatalogFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly storage: StorageService,
     private readonly githubService: GithubService,
+    private readonly catalogDiscovery: CatalogDiscoveryFacade,
     private readonly dataSource: DataSource,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
-    @Optional() private readonly usersService?: UsersService,
+    @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
+
+  /** Owner projections share the original row read's MVCC snapshot. */
+  private async readCatalogSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const scope = this.transactions.current();
+    if (scope) return this.transactions.within(scope, read);
+    return this.dataSource.transaction('REPEATABLE READ', () => {
+      const scope = this.transactions.current();
+      if (!scope) throw new Error('Catalog projection read requires an active transaction scope');
+      return this.transactions.within(scope, read);
+    });
+  }
+
+  private async withLiveCatalogItems<T extends TestRunItem | TestRunItem[] | null>(load: () => Promise<T>, parentDepth: 0 | 2): Promise<T> {
+    return this.readCatalogSnapshot(async () => {
+      const result = await load();
+      const items = Array.isArray(result) ? result : result ? [result] : [];
+      if (!items.length) return result;
+      const rows = await this.catalog.liveDefinitions([...new Set(items.map(item => item.testCaseId))], parentDepth, this.transactions.current());
+      const byId = new Map(rows.map(row => [row.id, row]));
+      for (const item of items) Object.assign(item, { testCase: byId.get(item.testCaseId) ?? null });
+      return result;
+    });
+  }
 
   /**
    * Resolves the execution a call targets: the given one (validated to belong
@@ -429,10 +439,7 @@ export class TestRunsService {
       return null;
     }
 
-    const tags = await this.dataSource.getRepository(Tag).find({
-      where: { projectId },
-      select: ['id', 'name'],
-    });
+    const tags = await this.catalog.tagsForExecutionPlan(projectId);
     const tagNameById = Object.fromEntries(tags.map((tag) => [tag.id, tag.name]));
     return this.buildExecutionPlanFromSnapshot(
       execution.jobPlanYaml,
@@ -519,7 +526,7 @@ export class TestRunsService {
   private validateExecutionLayoutForSave(
     layout: ExecutionLayout,
     projectId: number,
-    testCases: TestCase[],
+    testCases: ExecutionTestDefinition[],
     testCaseIds: number[],
     outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
   ): ExecutionLayout {
@@ -594,17 +601,11 @@ export class TestRunsService {
   }
 
   private async loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
-    const items = await this.itemRepo.find({
+    const items = await this.withLiveCatalogItems(() => this.itemRepo.find({
       where: { testRunExecutionId: executionId },
-      relations: [
-        'testCase',
-        'testCase.folder',
-        'testCase.folder.parent',
-        'testCase.folder.parent.parent',
-        'artifacts',
-      ],
+      relations: ['artifacts'],
       order: { id: 'ASC' },
-    });
+    }), 2);
     const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
     const acceptedIngestId = execution?.acceptedIngestId ?? null;
     for (const item of items) {
@@ -779,7 +780,7 @@ export class TestRunsService {
   }
 
   private async saveExpandedItems(
-    testCases: TestCase[],
+    testCases: ExecutionTestDefinition[],
     snapshotsByCaseId: Map<number, TestRunSnapshot>,
     create: (data: any) => TestRunItem,
     saveOne: (data: TestRunItem) => Promise<TestRunItem>,
@@ -807,7 +808,7 @@ export class TestRunsService {
     return saved;
   }
 
-  private assertTestCasesRunnable(testCases: TestCase[]): void {
+  private assertTestCasesRunnable(testCases: ExecutionTestDefinition[]): void {
     let invalidCount = 0;
     for (const testCase of testCases) {
       try {
@@ -830,7 +831,7 @@ export class TestRunsService {
   }
 
   private validateOutlineSelections(
-    testCases: TestCase[],
+    testCases: ExecutionTestDefinition[],
     selections?: Array<{ testCaseId: number; rowIndexes: number[] }>,
   ): Map<number, Set<number>> | undefined {
     if (!selections) return undefined;
@@ -1247,12 +1248,9 @@ export class TestRunsService {
   }
 
   private async loadAllureEmbeddedMap(projectId: number): Promise<Map<string, string[]>> {
-    const embeddedCases = await this.testCaseRepo.find({
-      where: { projectId, isEmbedded: true },
-      select: ['title', 'content'],
-    });
+    const embeddedCases = await this.catalog.embeddedDefinitions(projectId);
     const allureEmbeddedMap = new Map<string, string[]>();
-    const embeddedByTitle = new Map<string, TestCase[]>();
+    const embeddedByTitle = new Map<string, Array<{ title: string; content: string }>>();
     for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
       if (!testCase || typeof testCase.title !== 'string') continue;
       const key = testCase.title.toLocaleLowerCase();
@@ -1967,6 +1965,10 @@ export class TestRunsService {
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    return this.readCatalogSnapshot(() => this.findByProjectFromSnapshot(projectId, query));
+  }
+
+  private async findByProjectFromSnapshot(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
     const measuredOnly = query?.membership === 'measured';
     const page = measuredOnly ? 1 : (query?.page ?? 1);
     const limit = measuredOnly ? 50 : (query?.limit ?? 20);
@@ -1974,7 +1976,6 @@ export class TestRunsService {
 
     const qb = this.runRepo
       .createQueryBuilder('run')
-      .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
       .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
@@ -2016,7 +2017,10 @@ export class TestRunsService {
 
     qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
+    const workflows = await this.catalog.workflowDefinitions([...new Set(data.map(run => run.testSuiteWorkflowId).filter((id): id is number => id != null))], this.transactions.current());
+    const workflowsById = new Map(workflows.map(workflow => [workflow.id, workflow]));
     for (const run of data) {
+      Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null : workflowsById.get(run.testSuiteWorkflowId) ?? null });
       const current = run.executions?.[0] ?? null;
       run.currentExecution = current;
     }
@@ -2066,12 +2070,17 @@ export class TestRunsService {
   }
 
   async findOne(id: number, executionId?: number): Promise<TestRun> {
+    return this.readCatalogSnapshot(() => this.findOneFromSnapshot(id, executionId));
+  }
+
+  private async findOneFromSnapshot(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
-      relations: ['testSuiteWorkflow'],
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
 
+    Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null
+      : await this.catalog.workflow(run.testSuiteWorkflowId, undefined, this.transactions.current()) });
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
@@ -2080,17 +2089,11 @@ export class TestRunsService {
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = await this.itemRepo.find({
+      run.items = await this.withLiveCatalogItems(() => this.itemRepo.find({
         where: { testRunId: id },
-        relations: [
-          'testCase',
-          'testCase.folder',
-          'testCase.folder.parent',
-          'testCase.folder.parent.parent',
-          'artifacts',
-        ],
+        relations: ['artifacts'],
         order: { id: 'ASC' },
-      });
+      }), 2);
       run.currentExecution = null;
     }
     return run;
@@ -2115,7 +2118,7 @@ export class TestRunsService {
     }
 
     const selectedTestCaseIds = [...new Set(dto.testCaseIds)];
-    const testCases = await this.testCaseRepo.find({ where: { id: In(selectedTestCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
+    const testCases = await this.catalog.snapshots(selectedTestCaseIds);
     const validIds = new Set(testCases.map((tc) => tc.id));
     const invalid = selectedTestCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
@@ -2126,18 +2129,18 @@ export class TestRunsService {
 
     let testSuiteId = dto.testSuiteId ?? null;
     if (testSuiteId) {
-      const suite = await this.testSuiteRepo.findOne({ where: { id: testSuiteId, projectId } });
+      const suite = await this.catalog.suite({ id: testSuiteId, projectId });
       if (!suite) {
         throw new NotFoundException(`Test suite #${testSuiteId} not found`);
       }
     } else {
-      const defaultSuite = await this.testSuiteRepo.findOne({ where: { projectId, isDefault: true } });
+      const defaultSuite = await this.catalog.suite({ projectId, defaultOnly: true });
       testSuiteId = defaultSuite?.id ?? null;
     }
 
     const testSuiteWorkflowId = dto.testSuiteWorkflowId ?? null;
     if (testSuiteWorkflowId) {
-      const workflow = await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId, suiteId: testSuiteId ?? undefined } });
+      const workflow = await this.catalog.workflow(testSuiteWorkflowId, testSuiteId ?? undefined);
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
     let executionLayout: ExecutionLayout | null = null;
@@ -2154,10 +2157,10 @@ export class TestRunsService {
       );
     }
     const selectedWorkflow = testSuiteWorkflowId
-      ? await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId } })
+      ? await this.catalog.workflow(testSuiteWorkflowId)
       : null;
     const project = dto.executionMode === 'automated'
-      ? await this.projectRepo.findOne({ where: { id: projectId } })
+      ? await this.catalog.projectDispatchConfiguration(projectId)
       : null;
 
     const savedRunId = await this.dataSource.transaction(async (em) => {
@@ -2282,6 +2285,10 @@ export class TestRunsService {
   }
 
   async getAutomationConfiguration(id: number): Promise<TestRunAutomationConfiguration> {
+    return this.readCatalogSnapshot(() => this.getAutomationConfigurationFromSnapshot(id));
+  }
+
+  private async getAutomationConfigurationFromSnapshot(id: number): Promise<TestRunAutomationConfiguration> {
     const run = await this.runRepo.findOne({ where: { id } });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
     if (run.executionMode !== 'automated') {
@@ -2292,18 +2299,15 @@ export class TestRunsService {
     }
 
     const [config, suite, workflows, configuredCases] = await Promise.all([
-      this.automationConfigRepo.findOne({ where: { testRunId: id }, relations: ['workflow'] }),
-      this.testSuiteRepo.findOne({ where: { id: run.testSuiteId, projectId: run.projectId } }),
-      this.workflowRepo.find({ where: { suiteId: run.testSuiteId }, order: { isDefault: 'DESC', name: 'ASC' } }),
+      this.automationConfigRepo.findOne({ where: { testRunId: id } }),
+      this.catalog.suite({ id: run.testSuiteId, projectId: run.projectId }),
+      this.catalog.suiteWorkflows(run.testSuiteId),
       this.configuredTestCaseRepo.find({ where: { testRunId: id }, order: { testCaseId: 'ASC' } }),
     ]);
     if (!config) throw new NotFoundException(`Automation configuration for test run #${id} not found`);
     if (!suite) throw new NotFoundException(`Test suite #${run.testSuiteId} not found`);
     const configuredTestCases = configuredCases.length
-      ? await this.testCaseRepo.find({
-          where: { id: In(configuredCases.map((item) => item.testCaseId)) },
-          select: ['id', 'content'],
-        })
+      ? await this.catalog.caseContents(configuredCases.map((item) => item.testCaseId))
       : [];
 
     return {
@@ -2314,7 +2318,8 @@ export class TestRunsService {
       testSuiteId: suite.id,
       testSuiteName: suite.name,
       testSuiteWorkflowId: config.testSuiteWorkflowId,
-      workflow: config.workflow ?? null,
+      workflow: config.testSuiteWorkflowId == null ? null
+        : await this.catalog.workflow(config.testSuiteWorkflowId, undefined, this.transactions.current()),
       availableWorkflows: workflows,
       executionLayout: config.executionLayout ?? null,
       branch: config.branch,
@@ -2341,12 +2346,12 @@ export class TestRunsService {
     if (run.executionMode !== 'automated' || !run.testSuiteId) {
       throw new BadRequestException('Branch discovery is only available for configured automated test runs');
     }
-    const workflow = await this.workflowRepo.findOne({ where: { id: workflowId, suiteId: run.testSuiteId } });
+    const workflow = await this.catalog.workflow(workflowId, run.testSuiteId);
     if (!workflow) throw new NotFoundException(`Workflow #${workflowId} not found for this test run`);
     const repoName = workflow.githubRepoName?.trim();
     if (!repoName) throw new BadRequestException('Workflow GitHub repository is not configured');
     if (!userId) throw new BadRequestException('Authenticated user is required to list GitHub branches');
-    return this.githubService.listBranches(run.projectId, repoName, userId);
+    return this.catalogDiscovery.listBranches(run.projectId, repoName, userId);
   }
 
   async updateAutomationConfiguration(
@@ -2381,18 +2386,13 @@ export class TestRunsService {
         throw new ConflictException('Automation configuration changed since it was opened. Reload the latest settings.');
       }
 
-      const workflow = await em.findOne(TestSuiteWorkflow, {
-        where: { id: dto.testSuiteWorkflowId, suiteId: run.testSuiteId },
-      });
+      const workflow = await this.catalog.workflow(dto.testSuiteWorkflowId, run.testSuiteId, this.transactions.current());
       if (!workflow) throw new NotFoundException(`Workflow #${dto.testSuiteWorkflowId} not found for this test suite`);
       if (!workflow.githubRepoName?.trim() || !workflow.workflowFile?.trim()) {
         throw new BadRequestException('Selected workflow must have a GitHub repository and workflow file');
       }
 
-      const testCases = await em.find(TestCase, {
-        where: { id: In(selectedTestCaseIds) },
-        relations: TEST_CASE_SNAPSHOT_RELATIONS,
-      });
+      const testCases = await this.catalog.snapshots(selectedTestCaseIds, this.transactions.current());
       const foundIds = new Set(testCases.map((testCase) => testCase.id));
       const missingIds = selectedTestCaseIds.filter((testCaseId) => !foundIds.has(testCaseId));
       if (missingIds.length) throw new NotFoundException(`Test cases not found: ${missingIds.join(', ')}`);
@@ -2504,7 +2504,7 @@ export class TestRunsService {
 
     if (!testCaseIds.length) return run;
 
-    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
+    const testCases = await this.catalog.snapshots(testCaseIds);
     let syncedItemCount = 0;
 
     for (const tc of testCases) {
@@ -2695,9 +2695,9 @@ export class TestRunsService {
           const config = await em.findOne(TestRunAutomationConfig, { where: { testRunId: runId } });
           if (!config) throw new BadRequestException('Automation configuration is missing for this test run');
           const workflow = config.testSuiteWorkflowId
-            ? await em.findOne(TestSuiteWorkflow, { where: { id: config.testSuiteWorkflowId } })
+            ? await this.catalog.workflow(config.testSuiteWorkflowId, undefined, this.transactions.current())
             : null;
-          const project = await em.findOne(Project, { where: { id: run.projectId } });
+          const project = await this.catalog.projectDispatchConfiguration(run.projectId, this.transactions.current());
           const configured = await em.find(TestRunConfiguredTestCase, { where: { testRunId: runId } });
           caseIds = configured.map((item) => item.testCaseId);
           outlineSelections = new Map(
@@ -2724,7 +2724,7 @@ export class TestRunsService {
       if (!caseIds.length) throw new BadRequestException('At least one test case must be configured');
 
       const testCasesToValidate = caseIds.length
-        ? await em.find(TestCase, { where: { id: In(caseIds) } })
+        ? await this.catalog.runnableDefinitions(caseIds, this.transactions.current())
         : [];
       this.assertTestCasesRunnable(testCasesToValidate);
 
@@ -2746,7 +2746,7 @@ export class TestRunsService {
         }),
       );
       const testCases = caseIds.length
-        ? await em.find(TestCase, { where: { id: In(caseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS })
+        ? await this.catalog.snapshots(caseIds, this.transactions.current())
         : [];
 
       const snapshots = testCases.map((tc) =>
@@ -2862,7 +2862,7 @@ export class TestRunsService {
     }
 
     const suite = run.testSuiteId
-      ? await this.testSuiteRepo.findOne({ where: { id: run.testSuiteId, projectId: run.projectId } })
+      ? await this.catalog.suite({ id: run.testSuiteId, projectId: run.projectId })
       : null;
     if (!suite) throw new BadRequestException('Test suite is required to dispatch automated run');
 
@@ -2874,7 +2874,7 @@ export class TestRunsService {
       throw new BadRequestException('GitHub Personal Access Token is not configured. Set it in Settings → Integrations.');
     }
 
-    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    const project = await this.catalog.projectDispatchConfiguration(run.projectId);
     const repoOwner = project?.githubRepoOwner?.trim();
     if (!repoOwner) {
       throw new BadRequestException('Project GitHub owner is not configured. Set it in Project Settings → GitHub.');
@@ -2882,7 +2882,7 @@ export class TestRunsService {
 
     const config = execution
       ? null
-      : await this.automationConfigRepo.findOne({ where: { testRunId: run.id }, relations: ['workflow'] });
+      : await this.automationConfigRepo.findOne({ where: { testRunId: run.id } });
     const automationConfig = config ?? await this.automationConfigRepo.findOne({
       where: { testRunId: run.id },
     });
@@ -2892,7 +2892,7 @@ export class TestRunsService {
 
     const fallbackWorkflowId = execution?.testSuiteWorkflowId ?? config?.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
     const selectedWorkflow = fallbackWorkflowId
-      ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId, suiteId: suite.id } })
+      ? await this.catalog.workflow(fallbackWorkflowId, suite.id)
       : null;
     const repoName = (execution?.githubRepoName ?? selectedWorkflow?.githubRepoName)?.trim();
     if (!repoName) {
@@ -2917,7 +2917,7 @@ export class TestRunsService {
     if (!testCaseIds.length) {
       throw new BadRequestException('At least one test case must be configured before dispatch');
     }
-    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) } });
+    const testCases = await this.catalog.runnableDefinitions(testCaseIds);
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const testCaseRefs = execution
       ? this.resolveSelectedDispatchRefs(run.items)
@@ -3050,9 +3050,9 @@ export class TestRunsService {
     if (!captured && !config) return;
     const workflowId = captured?.workflowId ?? config?.testSuiteWorkflowId ?? null;
     const workflow = workflowId
-      ? await this.workflowRepo.findOne({ where: { id: workflowId } })
+      ? await this.catalog.workflow(workflowId)
       : null;
-    const project = captured ? null : await this.projectRepo.findOne({ where: { id: run.projectId } });
+    const project = captured ? null : await this.catalog.projectDispatchConfiguration(run.projectId);
     const configuredIds = captured?.testCaseIds ?? (
       await this.configuredTestCaseRepo.find({ where: { testRunId: runId } })
     ).map((item) => item.testCaseId);
@@ -3060,7 +3060,7 @@ export class TestRunsService {
       (captured?.outlineSelections ?? config?.outlineSelections ?? [])
         .map((selection) => [selection.testCaseId, new Set(selection.rowIndexes)]),
     );
-    const testCases = await this.testCaseRepo.find({ where: { id: In(configuredIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
+    const testCases = await this.catalog.snapshots(configuredIds);
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const configuredSet = new Set(configuredIds);
     const removedItems = run.items.filter((item) => !configuredSet.has(item.testCaseId));
@@ -3962,13 +3962,13 @@ export class TestRunsService {
     let repoOwner = execution.githubRepoOwner?.trim() || '';
     let repoName = execution.githubRepoName?.trim() || '';
     if (!repoOwner) {
-      const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+      const project = await this.catalog.projectDispatchConfiguration(run.projectId);
       repoOwner = project?.githubRepoOwner?.trim() || '';
     }
     if (!repoName) {
       const fallbackWorkflowId = execution.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
       const workflow = fallbackWorkflowId
-        ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId } })
+        ? await this.catalog.workflow(fallbackWorkflowId)
         : null;
       repoName = workflow?.githubRepoName?.trim() || '';
     }
@@ -4044,10 +4044,10 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItem> {
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
 
     const result = await this.applyItemUpdate(item, dto, actor, auth);
@@ -4068,14 +4068,14 @@ export class TestRunsService {
       }
       throw error;
     }
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: {
         testRunId,
         testRunExecutionId: executionId,
         tcRefId,
       },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) {
       throw new NotFoundException(
         `Executable item ${tcRefId} was not selected for test run #${testRunId}, execution #${executionId}`,
@@ -4091,10 +4091,10 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItemUpdateResult> {
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId, testRunId },
-      relations: ['artifacts', 'testCase', 'testCase.folder'],
-    });
+      relations: ['artifacts'],
+    }), 0);
     if (!item) {
       throw new NotFoundException(`Test run item #${itemId} not found for run #${testRunId}`);
     }
@@ -4302,14 +4302,14 @@ export class TestRunsService {
     if (!execution?.commit) {
       return;
     }
-    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    const project = await this.catalog.projectDispatchConfiguration(run.projectId);
     const repoOwner = execution.githubRepoOwner?.trim() || project?.githubRepoOwner?.trim();
     if (!repoOwner) {
       return;
     }
     const fallbackWorkflowId = execution.testSuiteWorkflowId ?? run.testSuiteWorkflowId;
     const workflow = fallbackWorkflowId
-      ? await this.workflowRepo.findOne({ where: { id: fallbackWorkflowId } })
+      ? await this.catalog.workflow(fallbackWorkflowId)
       : null;
     const repoName = execution.githubRepoName?.trim() || workflow?.githubRepoName?.trim();
     if (!repoName) {
@@ -4527,10 +4527,10 @@ export class TestRunsService {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const item = await this.itemRepo.findOne({
+    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId },
-      relations: ['testRun', 'testCase', 'testCase.folder', 'artifacts'],
-    });
+      relations: ['testRun', 'artifacts'],
+    }), 0);
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
     const creds = { token: jiraCreds.token, userEmail: jiraCreds.userEmail };
@@ -4603,7 +4603,7 @@ export class TestRunsService {
     }
     
     // Check if test cases exist and belong to the same project
-    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
+    const testCases = await this.catalog.snapshots(testCaseIds);
     const validIds = new Set(testCases.map((tc) => tc.id));
     const invalid = testCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
@@ -4664,10 +4664,10 @@ export class TestRunsService {
     });
 
     const refreshedItemIds = savedItems.map((i) => i.id);
-    const refreshedItems = await this.itemRepo.find({
+    const refreshedItems = await this.withLiveCatalogItems(() => this.itemRepo.find({
       where: { id: In(refreshedItemIds) },
-      relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
-    });
+      relations: ['artifacts'],
+    }), 2);
 
     return refreshedItems;
   }

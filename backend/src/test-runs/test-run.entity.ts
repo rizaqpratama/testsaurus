@@ -1,22 +1,22 @@
+import { TestRunStatus } from '@testsaurus/shared';
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  JoinColumn,
   ManyToOne,
   OneToMany,
   OneToOne,
-  JoinColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { TestRunExecution } from './test-run-execution.entity';
-import { Project } from '../projects/project.entity';
-import { TestRunItem } from './test-run-item.entity';
-import { TestRunStatus } from '@testsaurus/shared';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { Project } from '../test-management/domain/project.entity';
+import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
+import { TestSuite } from '../test-management/domain/test-suite.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunItem } from './test-run-item.entity';
 
 @Entity('test_runs')
 export class TestRun {

@@ -44,6 +44,8 @@ describe('Existing Error Rate calculation regression', () => {
       executions,
       items,
       {} as any,
+      {} as any,
+      {} as any,
     );
   });
   afterEach(() => vi.useRealTimers());
@@ -215,6 +217,8 @@ describe('Existing reporting refresh policy', () => {
       {} as any,
       { createQueryBuilder: () => selectQ } as any,
       { createQueryBuilder: () => cleanupQ } as any,
+      {} as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,

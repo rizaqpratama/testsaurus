@@ -11,10 +11,10 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '../common/guards/auth.guard';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
-import { Scope } from '../common/scopes';
+import { AuthGuard } from '../identity/public/auth.guard';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
 import {
   ReplaceProjectGoogleChatNotificationTestRunsDto,
   UpsertProjectGoogleChatNotificationDto,

@@ -1,6 +1,7 @@
 node_modules/
 **/node_modules/
 .git/
+**/.env*
 .turbo/
 **/.next/
 **/.yarn/install-state.gz

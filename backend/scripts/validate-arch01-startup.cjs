@@ -11,10 +11,17 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { Pool } = require('pg');
+const yaml = require('js-yaml');
 const { S3Client, HeadBucketCommand } = require('@aws-sdk/client-s3');
 
 const repo = path.resolve(__dirname, '../..');
-const [baseline = '9614f27', candidate = 'HEAD', outputArgument] = process.argv.slice(2);
+const [baseline = '9614f27', candidate = 'HEAD', outputArgument, schemaDeltaArgument] = process.argv.slice(2);
+const schemaDelta = schemaDeltaArgument ? JSON.parse(fs.readFileSync(path.resolve(schemaDeltaArgument), 'utf8')) : null;
+if (schemaDelta) {
+  assert.deepEqual(Object.keys(schemaDelta).sort(), ['addedMigrations', 'renamedTables']);
+  assert.ok(Array.isArray(schemaDelta.addedMigrations) && schemaDelta.addedMigrations.every((name) => typeof name === 'string'));
+  assert.ok(Array.isArray(schemaDelta.renamedTables) && schemaDelta.renamedTables.every((entry) => typeof entry.from === 'string' && typeof entry.to === 'string'));
+}
 const output = outputArgument ? path.resolve(outputArgument) : fs.mkdtempSync(path.join(os.tmpdir(), 'arch01-evidence-'));
 fs.mkdirSync(output, { recursive: true });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'arch01-startup-'));
@@ -34,8 +41,14 @@ const git = (...args) => command('git', args);
 const docker = (...args) => command('docker', args);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
-const canonical = (value) => Array.isArray(value) ? value.map(canonical)
-  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
+// Object-key and OpenAPI enum order are nonsemantic. TypeScript's Swagger plugin
+// can reorder union members when the import graph changes; compare every allowed
+// enum value exactly while retaining order for all other arrays.
+const canonical = (value, property) => Array.isArray(value)
+  ? (property === 'enum' && value.every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item))
+    ? [...value].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))
+    : value.map((item) => canonical(item)))
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key], key)])) : value;
 const hashJson = (value) => sha(JSON.stringify(canonical(value)));
 
 async function freePort() {
@@ -72,7 +85,8 @@ function snapshot(ref, label) {
   command('tar', ['-xf', archive, '-C', directory]);
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(directory, 'node_modules'), 'dir');
   console.log(`Building clean ${label} snapshot: ${git('rev-parse', ref)}`);
-  const build = command('npm', ['run', 'build:backend'], directory);
+  // Invoke the installed compiler directly: archived revisions do not carry Yarn's install-state cache.
+  const build = command(process.execPath, [path.join(repo, 'node_modules/@nestjs/cli/bin/nest.js'), 'build'], path.join(directory, 'backend'));
   fs.writeFileSync(path.join(output, `${label}-build.log`), `${build}\n`);
   return directory;
 }
@@ -137,7 +151,8 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   assert.match(boot.logs(), /pgvector extension ready, embedding service active/);
   assert.match(boot.logs(), /Parent chat graph compiled/);
   assert.match(boot.logs(), /Chat agent graph compiled/);
-  assert.match(boot.logs(), /Discovered and registered 6 task executor\(s\)/);
+  const discovered = boot.logs().match(/Discovered and registered (\d+) task executor\(s\)/);
+  assert.ok(discovered && Number(discovered[1]) > 0, 'Task discovery must register executors');
   assert.doesNotMatch(boot.logs(), /Failed to create bucket/);
 
   const checks = [];
@@ -183,7 +198,10 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   const tags = await request(base, tagPath, 200, { headers });
   assert.equal(tags.data[0].name, 'arch01-tag');
   checks.push('project/default-suite creation, DTO rejection, tag persistence and readback');
-  const { Scope } = require(path.join(directory, 'backend/dist/src/common/scopes.js'));
+  const scopeModule = ['identity/public/scopes.js', 'common/scopes.js']
+    .map((relative) => path.join(directory, 'backend/dist/src', relative)).find((file) => fs.existsSync(file));
+  assert.ok(scopeModule, 'Compiled canonical scopes module exists');
+  const { Scope } = require(scopeModule);
   const key = await request(base, '/api/v1/users/me/api-keys', 201, {
     method: 'POST', headers, body: JSON.stringify({ name: 'arch01', scopes: [Scope.READ_TAGS], projectIds: [projects[0]] }),
   });
@@ -207,19 +225,23 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   checks.push('both real storage provider buckets ready; production StorageService upload/read/delete round trip');
 
   const openapi = await request(base, '/api/docs-json', 200);
+  fs.writeFileSync(path.join(output, `${label}-openapi.json`), JSON.stringify(canonical(openapi), null, 2));
   const adapterRoutes = [];
   for (const route of ['/api/docs', '/api/yaml', '/api/docs-yaml']) {
     const response = await fetch(`${base}${route}`, { signal: AbortSignal.timeout(10000) });
     const body = await response.text();
     assert.equal(response.status, 200, `${route}: ${body}`);
-    adapterRoutes.push({ route, status: response.status, contentType: response.headers.get('content-type'), sha256: sha(body) });
+    const contentType = response.headers.get('content-type');
+    const yamlResponse = contentType?.includes('yaml');
+    adapterRoutes.push({ route, status: response.status, contentType, comparison: yamlResponse ? 'canonical-yaml' : 'bytes', sha256: yamlResponse ? hashJson(yaml.load(body)) : sha(body) });
   }
-  checks.push('Swagger UI and both raw YAML spec endpoints return 200; response content compared across revisions');
+  checks.push('Swagger UI bytes and canonical documents from both YAML spec endpoints compared across revisions (mapping order is not semantic)');
   const migrationNames = (await pool.query('SELECT name FROM migrations ORDER BY timestamp, name')).rows.map((row) => row.name);
   const tables = (await pool.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")).rows.map((row) => row.tablename);
   assert.ok(tables.includes('checkpoints') && tables.includes('knowledge_chunks') && tables.includes('test_case_embeddings'));
   const scheduledJobs = (await pool.query('SELECT "jobType" FROM schedules ORDER BY "jobType"')).rows.map((row) => row.jobType);
   const registeredTasks = [...boot.logs().matchAll(/Registered task executor: ([\w-]+)/g)].map((match) => match[1]).sort();
+  assert.equal(registeredTasks.length, Number(discovered[1]), 'Every discovered executor must be registered');
   const freshLogs = boot.logs();
   const originalRoutes = routes(freshLogs);
   assert.ok(originalRoutes.length > 100);
@@ -289,8 +311,11 @@ async function main() {
   assert.deepEqual(candidateResult.routes, baselineResult.routes);
   assert.equal(candidateResult.openApiSha256, baselineResult.openApiSha256);
   assert.deepEqual(candidateResult.adapterRoutes, baselineResult.adapterRoutes);
-  assert.deepEqual(candidateResult.migrationNames, baselineResult.migrationNames);
-  assert.deepEqual(candidateResult.tables, baselineResult.tables);
+  const expectedMigrations = [...baselineResult.migrationNames, ...(schemaDelta?.addedMigrations ?? [])];
+  const expectedTables = baselineResult.tables.map((table) => schemaDelta?.renamedTables.find((entry) => entry.from === table)?.to ?? table).sort();
+  for (const rename of schemaDelta?.renamedTables ?? []) assert.ok(baselineResult.tables.includes(rename.from), `Expected source table absent: ${rename.from}`);
+  assert.deepEqual(candidateResult.migrationNames, expectedMigrations);
+  assert.deepEqual(candidateResult.tables, expectedTables);
   assert.deepEqual(candidateResult.registeredTasks, baselineResult.registeredTasks);
   assert.deepEqual(candidateResult.scheduledJobs, baselineResult.scheduledJobs);
   assert.equal(candidateResult.initializedContexts.length, 5);
@@ -299,7 +324,8 @@ async function main() {
     images: Object.fromEntries(Object.entries(images).map(([key, image]) => [key, JSON.parse(docker('image', 'inspect', image, '--format', '{{json .RepoDigests}}'))])),
     publishedStandardSha256, jwksRequests,
     baseline: baselineResult, candidate: candidateResult,
-    comparison: { routesIdentical: true, openApiIdentical: true, adapterRoutesIdentical: true, migrationHistoryIdentical: true, tablesIdentical: true, scheduledJobsIdentical: true, taskExecutorsIdentical: true },
+    schemaDelta,
+    comparison: { routesIdentical: true, openApiIdentical: true, adapterRoutesIdentical: true, migrationHistoryIdentical: !schemaDelta, tablesIdentical: !schemaDelta, schemaMatchesDeclaredDelta: true, scheduledJobsIdentical: true, taskExecutorsIdentical: true },
     limitations: ['Local HTTPS JWKS fixture replaces external Auth0 network, with real JWT guard and signature verification.',
       'AI graph/provider startup is enabled with a placeholder Google key; no paid LLM generation/embedding requests are made.',
       'Optional Jira/Confluence/Cucumber integrations are disabled via configuration; their business flows are not exercised.',

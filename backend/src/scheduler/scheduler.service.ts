@@ -1,16 +1,16 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import { SchedulerRegistry } from '@nestjs/schedule';
-import { CronJob } from 'cron';
-import { Repository } from 'typeorm';
-import * as cronParser from 'cron-parser';
-import { Schedule } from './entities/schedule.entity';
-import { ScheduleExecution } from './entities/schedule-execution.entity';
-import { CreateScheduleDto } from './dto/create-schedule.dto';
-import { UpdateScheduleDto } from './dto/update-schedule.dto';
-import { ScheduleRunnerService } from './schedule-runner.service';
+import { InjectRepository } from '@nestjs/typeorm';
 import { isAutomationHealthCheckJobType, isGithubTestRunDispatchJobType } from '@testsaurus/shared';
+import { CronJob } from 'cron';
+import * as cronParser from 'cron-parser';
+import { Repository } from 'typeorm';
+import { CreateScheduleDto } from '../platform/public/create-schedule.dto';
+import { UpdateScheduleDto } from '../platform/public/update-schedule.dto';
+import { ScheduleExecution } from './entities/schedule-execution.entity';
+import { Schedule } from './entities/schedule.entity';
 import { validateAndNormalizeSchedulePayload } from './schedule-payload.validation';
+import { ScheduleRunnerService } from './schedule-runner.service';
 
 @Injectable()
 export class SchedulerService {

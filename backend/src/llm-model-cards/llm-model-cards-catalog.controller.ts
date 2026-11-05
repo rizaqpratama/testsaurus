@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { User } from '../users/user.entity';
-import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
 import { LlmModelCardsService } from './llm-model-cards.service';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 import { ListProviderModelsDto } from './dto/list-provider-models.dto';

@@ -1,10 +1,11 @@
+import { ProjectOwnershipRegistry } from '../identity/public/project-ownership.registry';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { GenerationProfilesController } from '../../src/generation-profiles/generation-profiles.controller';
 import { GenerationProfilesService } from '../../src/generation-profiles/generation-profiles.service';
 import { CreateGenerationProfileDto, UpdateGenerationProfileDto } from '../../src/generation-profiles/dto/create-generation-profile.dto';
-import { UsersService } from '../../src/users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 describe('GenerationProfilesController', () => {
   let controller: GenerationProfilesController;
@@ -21,7 +22,7 @@ describe('GenerationProfilesController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [GenerationProfilesController],
-      providers: [
+      providers: [ProjectOwnershipRegistry,
         {
           provide: GenerationProfilesService,
           useValue: mockService,
@@ -31,7 +32,7 @@ describe('GenerationProfilesController', () => {
           useValue: { getRepository: vi.fn() },
         },
         {
-          provide: UsersService,
+          provide: IdentityFacade,
           useValue: { getUserProjectRoles: vi.fn() },
         },
         Reflector,

@@ -1,67 +1,72 @@
-import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
-import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
-import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
-import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
-import { TrackAttemptReportFailures1793000000000 } from './migrations/1793000000000-TrackAttemptReportFailures';
-import { AddBuildAttempts1791800000000 } from './migrations/1791800000000-AddBuildAttempts';
-import { AddIngestDiagnostics1791700000002 } from './migrations/1791700000002-AddIngestDiagnostics';
-import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
-import { AddDriftedRefsToTestRunIngests1791700000001 } from './migrations/1791700000001-AddDriftedRefsToTestRunIngests';
+import { RepairCucumberMigrationSkips1793600000000 } from './migrations/1793600000000-RepairCucumberMigrationSkips';
+import type { DataSourceOptions } from 'typeorm';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
+import { ProjectTestCoverageSnapshot } from '../test-management/domain/project-test-coverage-snapshot.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
-import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
 import { CreateTestCoverageSnapshots1761500000000 } from './migrations/1761500000000-CreateTestCoverageSnapshots';
 import { IndexTestCaseHealthEvidence1761600000000 } from './migrations/1761600000000-IndexTestCaseHealthEvidence';
-import type { DataSourceOptions } from 'typeorm';
+import { PersistExecutionLayoutJobIds1791700000000 } from './migrations/1791700000000-PersistExecutionLayoutJobIds';
+import { AddDriftedRefsToTestRunIngests1791700000001 } from './migrations/1791700000001-AddDriftedRefsToTestRunIngests';
+import { AddIngestDiagnostics1791700000002 } from './migrations/1791700000002-AddIngestDiagnostics';
+import { AddBuildAttempts1791800000000 } from './migrations/1791800000000-AddBuildAttempts';
+import { TrackAttemptReportFailures1793000000000 } from './migrations/1793000000000-TrackAttemptReportFailures';
+import { NativeGithubIngestProvenance1793100000000 } from './migrations/1793100000000-NativeGithubIngestProvenance';
+import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
+import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
+import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
 
 // entities
-import { Project } from '../projects/project.entity';
-import { Folder } from '../folders/folder.entity';
-import { TestCase } from '../test-cases/test-case.entity';
-import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
-import { Tag } from '../tags/tag.entity';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
-import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
-import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
-import { TestRunNotificationConfig } from '../test-runs/test-run-notification-config.entity';
-import { ProjectGoogleChatNotificationSettings } from '../test-runs/project-google-chat-notification-settings.entity';
-import { User } from '../users/user.entity';
-import { ProjectMember } from '../users/project-member.entity';
-import { Role } from '../roles/role.entity';
-import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
-import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
-import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
-import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AiChatContextFile } from '../ai-chat/ai-chat-context-file.entity';
-import { AuditLog } from '../audit-log/audit-log.entity';
-import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
-import { PromptVersion } from '../prompt-templates/prompt-version.entity';
-import { PromptBlock } from '../prompt-templates/prompt-block.entity';
-import { ApiKey } from '../users/api-key.entity';
-import { ProjectBackup } from '../project-backups/project-backup.entity';
-import { Schedule } from '../scheduler/entities/schedule.entity';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
+import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
+import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { TestRunArchivalPolicyEntity } from '../archival/test-run-archival-policy.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
-import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
-import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
-import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
+import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
+import { ApiKey } from '../identity/domain/api-key.entity';
+import { ProjectMember } from '../identity/domain/project-member.entity';
+import { Role } from '../identity/domain/role.entity';
+import { User } from '../identity/domain/user.entity';
+import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
+import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
+import { ProjectBackup } from '../project-backups/project-backup.entity';
+import { PromptBlock } from '../prompt-templates/prompt-block.entity';
+import { PromptVersion } from '../prompt-templates/prompt-version.entity';
+import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { Schedule } from '../scheduler/entities/schedule.entity';
+import { CucumberMigrationSkip } from '../test-management/domain/cucumber-migration-skip.entity';
+import { Folder } from '../test-management/domain/folder.entity';
+import { Project } from '../test-management/domain/project.entity';
+import { Tag } from '../test-management/domain/tag.entity';
+import { TestCaseMetadata } from '../test-management/domain/test-case-metadata.entity';
+import { TestCase } from '../test-management/domain/test-case.entity';
+import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
+import { TestSuite } from '../test-management/domain/test-suite.entity';
+import { ProjectGoogleChatNotificationSettings } from '../test-runs/project-google-chat-notification-settings.entity';
+import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
+import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRunNotificationConfig } from '../test-runs/test-run-notification-config.entity';
+import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
+import { TestRun } from '../test-runs/test-run.entity';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
 import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
 import { AddAutomationConfigOutlineSelections1761200000002 } from './migrations/1761200000002-AddAutomationConfigOutlineSelections';
 
 // Migrations
+import { TestRunReportAttachment } from '../test-run-reports/test-run-report-attachment.entity';
+import { TestRunReportGeneration } from '../test-run-reports/test-run-report-generation.entity';
+import { TestRunReportScenario } from '../test-run-reports/test-run-report-scenario.entity';
+import { TestRunReportSource } from '../test-run-reports/test-run-report-source.entity';
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
 import { AddPromptTemplatesAndApiKeys1704175800000 } from './migrations/1704175800000-AddPromptTemplatesAndApiKeys';
 import { AddPromptBlockPosition1704175900000 } from './migrations/1704175900000-AddPromptBlockPosition';
@@ -80,8 +85,8 @@ import { AddUnmatchedTitlesToTestRunIngests1750200000000 } from './migrations/17
 import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
-import { AddTestRunBambooBuilds1750600000000 } from './migrations/1750600000000-AddTestRunBambooBuilds';
 import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/1750600000000-AddSnapshotStepsListToTestRunItems';
+import { AddTestRunBambooBuilds1750600000000 } from './migrations/1750600000000-AddTestRunBambooBuilds';
 import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
 import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 import { AddBambooTokenToUsers1760000000000 } from './migrations/1760000000000-AddBambooTokenToUsers';
@@ -100,8 +105,8 @@ import { AlignBackupRestoreTables1760900000002 } from './migrations/176090000000
 import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-EnableTrigramSearch';
 import { AddTestCaseDescription1760900000004 } from './migrations/1760900000004-AddTestCaseDescription';
 import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-AddTestCaseSequence';
-import { RemoveLlmBaseUrlAndLegacyProviders1760900000006 } from './migrations/1760900000006-RemoveLlmBaseUrlAndLegacyProviders';
 import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-DropUserJiraBaseUrl';
+import { RemoveLlmBaseUrlAndLegacyProviders1760900000006 } from './migrations/1760900000006-RemoveLlmBaseUrlAndLegacyProviders';
 import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
@@ -110,10 +115,6 @@ import { AddRunScopedExecutionLayout1761500000000 } from './migrations/176150000
 import { AddStepIdentityToTestRunArtifacts1791417600000 } from './migrations/1791417600000-AddStepIdentityToTestRunArtifacts';
 import { AddSnapshotBackgroundToTestRuns1791504000000 } from './migrations/1791504000000-AddSnapshotBackgroundToTestRuns';
 import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/1791600000000-NormalizeTestRunStepStatuses';
-import { TestRunReportAttachment } from '../test-run-reports/test-run-report-attachment.entity';
-import { TestRunReportGeneration } from '../test-run-reports/test-run-report-generation.entity';
-import { TestRunReportScenario } from '../test-run-reports/test-run-report-scenario.entity';
-import { TestRunReportSource } from '../test-run-reports/test-run-report-source.entity';
 import { CreateTestRunReports1793400000000 } from './migrations/1793400000000-CreateTestRunReports';
 
 export interface DatabaseConnectionConfig {
@@ -174,6 +175,7 @@ export const DATABASE_ENTITIES = [
 ];
 
 export const DATABASE_MIGRATIONS = [
+  RepairCucumberMigrationSkips1793600000000,
   CreateDashboards1761400000000,
   CreateTestCoverageSnapshots1761500000000,
   IndexTestCaseHealthEvidence1761600000000,

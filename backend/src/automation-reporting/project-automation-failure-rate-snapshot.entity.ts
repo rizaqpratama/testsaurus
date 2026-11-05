@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { Project } from '../projects/project.entity';
+import { Project } from '../test-management/domain/project.entity';
 
 @Entity('project_automation_failure_rate_snapshots')
 @Index(['projectId', 'calculatedAt'])

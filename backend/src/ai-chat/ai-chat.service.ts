@@ -1,32 +1,32 @@
-import { Injectable, Logger, ServiceUnavailableException, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { DataSource } from 'typeorm';
-import { extname } from 'path';
 import JSZip from 'jszip';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
-import { EmbeddingService } from '../embedding/embedding.service';
-import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { extname } from 'path';
+import { DataSource, Repository } from 'typeorm';
 import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
-import { FoldersService, FolderNode } from '../folders/folders.service';
+import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraService } from '../jira/jira.service';
-import { UsersService } from '../users/users.service';
-import { TestCasesService } from '../test-cases/test-cases.service';
-import { AiChatSession } from './ai-chat-session.entity';
-import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-message.entity';
+import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
+import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
+import { FolderNode } from '../test-management/public/folder-catalog.types';
 import { AiChatFeedback } from './ai-chat-feedback.entity';
+import { AiChatMessage, KnowledgeReference, MessageReference } from './ai-chat-message.entity';
+import { AiChatSession } from './ai-chat-session.entity';
 import { AppManualService } from './app-manual.service';
+import { ChatGraphService } from './graph/chat-graph.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
-import { ChatGraphService } from './graph/chat-graph.service';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
-import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
-import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { StorageService } from '../storage/storage.service';
+import { AiChatContextFile } from './ai-chat-context-file.entity';
+import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { IntentSessionState } from './intent-controller.service';
 
 import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
@@ -279,12 +279,12 @@ export class AiChatService {
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly dataSource: DataSource,
     private readonly aiGenerationService: AiGenerationService,
-    private readonly foldersService: FoldersService,
+    private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
     private readonly appManualService: AppManualService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly promptComposer: PromptComposerService,
 private readonly parentChatGraph: ParentChatGraphService,
     private readonly guardrails: AiResponseGuardrailService,
@@ -1167,11 +1167,7 @@ if (routeDecision.lane === 'jira_pipeline') {
     id: number,
     projectId: number,
   ): Promise<{ id: number; refId: string; title: string; content: string } | null> {
-    const rows = await this.dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-      `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
-      [id, projectId],
-    );
-    return rows[0] ?? null;
+    return this.testCasesService.findRunnable(projectId, { id });
   }
 
   private buildPageGuideHint(pathname: string): string {

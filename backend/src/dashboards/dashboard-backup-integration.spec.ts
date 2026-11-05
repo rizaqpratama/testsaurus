@@ -1,18 +1,18 @@
 import JSZip = require('jszip');
-import { ProjectBackupsService } from '../project-backups/project-backups.service';
-import { Dashboard } from './dashboard.entity';
+import { randomUUID } from 'crypto';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectBackupsService } from '../project-backups/project-backups.service';
+import { DashboardAccessPolicy } from './dashboard-access.policy';
+import { Dashboard } from './dashboard.entity';
 import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { WidgetRegistry } from './widget.registry';
-import { DashboardAccessPolicy } from './dashboard-access.policy';
-import { randomUUID } from 'crypto';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
     const service = Object.create(ProjectBackupsService.prototype) as any;
     const emptyRepo = { find: vi.fn().mockResolvedValue([]) };
     const project = { id: 1, name: 'Project', slug: 'project' };
     const registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
-    new TestCaseFilterPieMetric(registry, {} as any).onModuleInit();
+    new TestCaseFilterPieMetric(registry, {} as any, {} as any, {} as any).onModuleInit();
     const widgets = [{
       ...registry.catalog({ userId: 1, allScopes: true, scopes: new Set() })[0].defaultWidget,
       id: randomUUID(),
@@ -28,17 +28,15 @@ describe('Dashboard project backup section', () => {
     });
     Object.assign(service, {
       logger: { log: vi.fn() },
-      projectRepo: { findOne: vi.fn().mockResolvedValue(project) },
-      folderRepo: emptyRepo,
-      tagRepo: emptyRepo,
+      catalog: { project: vi.fn().mockResolvedValue(project), exportCatalog: vi.fn().mockResolvedValue({ folders: [], tags: [], testCases: [] }) },
+      executionCatalog: { workflowDefinitions: vi.fn().mockResolvedValue([]) },
+      transactions: { current: () => ({}), within: (_scope: unknown, work: () => Promise<any>) => work() },
       profileRepo: emptyRepo,
-      testCaseRepo: emptyRepo,
       testRunRepo: emptyRepo,
       knowledgeDocRepo: emptyRepo,
       sessionRepo: emptyRepo,
       feedbackRepo: emptyRepo,
-      memberRepo: emptyRepo,
-      userRepo: emptyRepo,
+      identity: { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) },
       auditLogRepo: {
         createQueryBuilder: () => ({
           leftJoinAndSelect() {

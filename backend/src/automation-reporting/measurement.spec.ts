@@ -1,12 +1,12 @@
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import 'reflect-metadata';
+import { Reflector } from '@nestjs/core';
 import { validate } from 'class-validator';
+import 'reflect-metadata';
+import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
+import { REQUIRED_SCOPE_KEY } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
 import { AutomationReportingController } from './automation-reporting.controller';
 import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';
-import { REQUIRED_SCOPE_KEY } from '../common/decorators/require-scope.decorator';
-import { Reflector } from '@nestjs/core';
-import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
-import { Scope } from '../common/scopes';
 
 describe('Measurement API contract', () => {
   it('requires read scope to view and write scope to change membership', () => {

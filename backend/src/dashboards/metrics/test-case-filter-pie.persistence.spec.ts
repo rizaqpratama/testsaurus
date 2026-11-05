@@ -1,15 +1,16 @@
-import { DataSource } from 'typeorm';
 import type { TestCaseFilter, WidgetData } from '@testsaurus/shared';
-import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';
-import { WidgetRegistry } from '../widget.registry';
+import { DataSource } from 'typeorm';
+import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
+import { WidgetRegistry } from '../widget.registry';
+import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';
 
 /** Dedicated disposable PostgreSQL fixture, shared with the dashboard persistence suite. */
 describe.skipIf(!process.env.FILTER_PIE_TEST_POSTGRES)('Pie Chart PostgreSQL counts', () => {
   let db: DataSource;
   let metric: TestCaseFilterPieMetric;
   beforeAll(async () => {
-    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: 35439,
+    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35439),
       username: 'postgres', password: 'dashboard_test', database: 'dashboard_test' });
     await db.initialize();
     await db.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');
@@ -33,7 +34,7 @@ describe.skipIf(!process.env.FILTER_PIE_TEST_POSTGRES)('Pie Chart PostgreSQL cou
     await db.query(`INSERT INTO test_case_metadata VALUES
       (1,'browser','Chrome Desktop'),(1,'os','Linux'),(1,'browser','Chrome Mobile'),
       (2,'browser','Chrome Desktop'),(2,'os','Windows'),(5,'browser','Chrome Desktop'),(5,'os','Linux')`);
-    metric = new TestCaseFilterPieMetric(new WidgetRegistry(new DashboardAccessPolicy({} as any)), db);
+    metric = new TestCaseFilterPieMetric(new WidgetRegistry(new DashboardAccessPolicy({} as any)), db, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
 

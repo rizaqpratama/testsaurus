@@ -35,4 +35,8 @@ jobs:
     # handled separately.
     - run: yarn npm audit --severity high
     - run: yarn build
+      env:
+        # MCP compilation exceeds Node 24's default ~2 GiB heap. The complete
+        # production build is verified with this bounded heap allocation.
+        NODE_OPTIONS: --max-old-space-size=4096
     - run: yarn test

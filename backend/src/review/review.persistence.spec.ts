@@ -1,8 +1,9 @@
+import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { ReviewService } from './review.service';
+import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
 import { ReviewQueryDto } from './dto/review-query.dto';
-import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
+import { ReviewService } from './review.service';
 
 /** Opt in with an isolated PostgreSQL URL. Only a uniquely named test schema is modified. */
 describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries and promotion', () => {
@@ -33,7 +34,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
       PRIMARY KEY ("projectId", "testRunId"))`);
     await db.query(`CREATE TABLE audit_logs (id serial PRIMARY KEY, "entityType" text, "entityId" int, "projectId" int,
       action text, "actorId" int, "actorSub" text, diff jsonb, "createdAt" timestamp DEFAULT now())`);
-    service = new ReviewService(db, { invalidateProjectCaches: invalidate } as any, cache as any);
+    service = new ReviewService(db, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db));
   });
 
   afterAll(async () => {
@@ -247,7 +248,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
         if (sql.startsWith('SELECT "executionMode"') && sql.includes('FOR SHARE')) observed();
         return em.query(sql, params);
       } })) };
-      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any).promote(1, [3], actor, 13);
+      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db)).promote(1, [3], actor, 13);
       await reached;
       await advancing.commitTransaction();
       expect((await checking).results[0].status).toBe('skipped');
@@ -285,7 +286,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
         if (sql.includes('FOR SHARE OF membership')) observed();
         return em.query(sql, params);
       } })) };
-      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any).promote(1, [5], actor);
+      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db)).promote(1, [5], actor);
       await reached;
       await remover.commitTransaction();
       expect((await checking).results[0].status).toBe('skipped');

@@ -1,20 +1,22 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import {
   executionPeriodBounds,
   type ExecutionPeriod,
   type ExecutionPeriodBounds,
   type FailureRankingSort,
   type FailureTrendConfig,
-  type FailureTrendContributors,
   type FailureTrendContributor,
+  type FailureTrendContributors,
   type FailureTrendDay,
   type FailureTrendSeries,
   type RecurringFailureRanking,
   type RecurringFailureRow,
 } from '@testsaurus/shared';
-import { TestCaseHealthService } from './test-case-health.service';
+import { DataSource, EntityManager } from 'typeorm';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
 import { QUALIFYING_SCENARIO_OUTCOME_SQL, TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
+import { TestCaseHealthService } from './test-case-health.service';
 
 // This selector deliberately shares terminal-build and canonical scenario identity
 // rules with Health, while leaving Health's current auto-case and last-N policy out.
@@ -28,8 +30,8 @@ export const QUALIFYING_EXECUTION_EVIDENCE = `
   FROM test_run_items item
   JOIN test_run_executions execution ON execution.id = item."testRunExecutionId"
   JOIN test_runs run ON run.id = execution."testRunId" AND run.id = item."testRunId"
-  JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId"
-  WHERE run."projectId" = $1 AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
+  JOIN jsonb_to_recordset($1::jsonb->'cases') tc(id integer) ON tc.id = item."testCaseId"
+  WHERE run."projectId" = ($1::jsonb->>'projectId')::int AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
     AND execution."finishedAt" >= $2 AND execution."finishedAt" < $3
     AND item."tcRefId" IS NOT NULL
     AND ${QUALIFYING_SCENARIO_OUTCOME_SQL}
@@ -60,7 +62,11 @@ export function parseFailureTrendConfig(value: Record<string, unknown>, ranking:
 
 @Injectable()
 export class FailureTrendsService {
-  constructor(private readonly db: DataSource, private readonly health: TestCaseHealthService) {}
+  constructor(private readonly db: DataSource, private readonly health: TestCaseHealthService, private readonly catalog: CatalogReviewFacade, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes) {}
+  private async evidenceInput(projectId: number): Promise<string> {
+    const ids = await this.catalog.projectCaseIds(projectId, this.scopes.current()!);
+    return JSON.stringify({ projectId, cases: ids.map(id => ({ id })) });
+  }
 
   private async ambiguousCount(manager: EntityManager, projectId: number, bounds: ExecutionPeriodBounds): Promise<number> {
     const rows = await manager.query(`
@@ -80,6 +86,7 @@ export class FailureTrendsService {
     const evaluatedAt = new Date().toISOString();
     const bounds = executionPeriodBounds(period, new Date(evaluatedAt));
     return this.db.transaction('REPEATABLE READ', async (manager) => {
+      const evidence = await this.evidenceInput(projectId);
       const raw: Array<{ day: string } & CountRow> = await manager.query(`
         WITH evidence AS (${QUALIFYING_EXECUTION_EVIDENCE})
         SELECT to_char("finishedAt", 'YYYY-MM-DD') AS day,
@@ -87,7 +94,7 @@ export class FailureTrendsService {
           COUNT(*) FILTER (WHERE outcome = 'failed') AS "failedCount",
           COUNT(*) FILTER (WHERE outcome = 'error') AS "errorCount"
         FROM evidence GROUP BY 1 ORDER BY 1
-      `, [projectId, bounds.from, bounds.to]);
+      `, [evidence, bounds.from, bounds.to]);
       const byDay = new Map(raw.map((row) => [row.day, row]));
       const days: FailureTrendDay[] = [];
       const start = new Date(bounds.from).getTime();
@@ -107,6 +114,7 @@ export class FailureTrendsService {
   }
 
   private async rankingRows(manager: EntityManager, projectId: number, bounds: ExecutionPeriodBounds, sortBy: FailureRankingSort, page: number, limit: number): Promise<{ total: number; rows: RecurringFailureRow[] }> {
+    const evidence = await this.evidenceInput(projectId);
     const grouped = `WITH evidence AS (${QUALIFYING_EXECUTION_EVIDENCE}), grouped AS (
       SELECT "testCaseId", "tcRefId", "sourceFingerprint",
         (array_agg(title ORDER BY "finishedAt" DESC, "itemId" DESC))[1] AS title,
@@ -117,13 +125,13 @@ export class FailureTrendsService {
       FROM evidence GROUP BY "testCaseId", "tcRefId", "sourceFingerprint"
       HAVING COUNT(*) FILTER (WHERE outcome IN ('failed', 'error')) >= 2
     )`;
-    const totals = await manager.query(`${grouped} SELECT COUNT(*) AS total FROM grouped`, [projectId, bounds.from, bounds.to]);
+    const totals = await manager.query(`${grouped} SELECT COUNT(*) AS total FROM grouped`, [evidence, bounds.from, bounds.to]);
     const sort = sortBy === 'failure_percentage'
       ? '(("failedCount" + "errorCount")::numeric / ("passedCount" + "failedCount" + "errorCount")) DESC, ("failedCount" + "errorCount") DESC'
       : '("failedCount" + "errorCount") DESC, (("failedCount" + "errorCount")::numeric / ("passedCount" + "failedCount" + "errorCount")) DESC';
     const raw: Array<{ testCaseId: number; tcRefId: string; sourceFingerprint: string; title: string | null; latestFailureAt: Date } & CountRow> = await manager.query(`
       ${grouped} SELECT * FROM grouped ORDER BY ${sort}, "testCaseId" ASC, "tcRefId" ASC, "sourceFingerprint" ASC LIMIT $4 OFFSET $5
-    `, [projectId, bounds.from, bounds.to, limit, (page - 1) * limit]);
+    `, [evidence, bounds.from, bounds.to, limit, (page - 1) * limit]);
     return { total: toCount(totals[0]?.total), rows: raw.map((row) => {
       const passedCount = toCount(row.passedCount), failedCount = toCount(row.failedCount), errorCount = toCount(row.errorCount);
       return { key: `${row.testCaseId}:${row.tcRefId}:${row.sourceFingerprint}`,
@@ -164,9 +172,10 @@ export class FailureTrendsService {
     const filter = day !== null ? `to_char("finishedAt", 'YYYY-MM-DD') = $4` : `("testCaseId"::text || ':' || "tcRefId" || ':' || "sourceFingerprint") = $4`;
     const selected = day ?? scenarioKey!;
     return this.db.transaction('REPEATABLE READ', async (manager) => {
+      const evidence = await this.evidenceInput(projectId);
       const cte = `WITH evidence AS (${QUALIFYING_EXECUTION_EVIDENCE})`;
-      const totals = await manager.query(`${cte} SELECT COUNT(*) AS total FROM evidence WHERE ${filter}`, [projectId, period.from, period.to, selected]);
-      const raw: EvidenceRow[] = await manager.query(`${cte} SELECT * FROM evidence WHERE ${filter} ORDER BY "finishedAt" DESC, "executionId" DESC, "itemId" DESC LIMIT $5 OFFSET $6`, [projectId, period.from, period.to, selected, limit, (page - 1) * limit]);
+      const totals = await manager.query(`${cte} SELECT COUNT(*) AS total FROM evidence WHERE ${filter}`, [evidence, period.from, period.to, selected]);
+      const raw: EvidenceRow[] = await manager.query(`${cte} SELECT * FROM evidence WHERE ${filter} ORDER BY "finishedAt" DESC, "executionId" DESC, "itemId" DESC LIMIT $5 OFFSET $6`, [evidence, period.from, period.to, selected, limit, (page - 1) * limit]);
       const rows: FailureTrendContributor[] = raw.map((row) => ({
         itemId: Number(row.itemId), runId: Number(row.runId), runName: row.runName,
         executionId: Number(row.executionId), executionIndex: Number(row.executionIndex), finishedAt: iso(row.finishedAt),

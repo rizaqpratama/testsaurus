@@ -4,15 +4,15 @@ import {
   type CalculationPeriod,
   type WidgetData,
 } from '@testsaurus/shared';
-import { CoverageReportingReader } from '../../coverage-reporting/coverage-reporting.reader';
-import { Scope } from '../../common/scopes';
+import { Scope } from '../../identity/public/scopes';
+import { CoverageFacade } from '../../test-management/public/coverage.facade';
 import { WidgetRegistry } from '../widget.registry';
 
 @Injectable()
 export class TestCoverageMetric implements OnModuleInit {
   constructor(
     private readonly registry: WidgetRegistry,
-    private readonly reader: CoverageReportingReader,
+    private readonly reader: CoverageFacade,
   ) {}
   onModuleInit() {
     this.registry.register({

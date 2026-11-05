@@ -1,34 +1,33 @@
-import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { z } from 'zod';
+import { tool } from '@langchain/core/tools';
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
-import { DataSource } from 'typeorm';
-import { EmbeddingService } from '../../embedding/embedding.service';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { z } from 'zod';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
-import { FoldersService, FolderNode } from '../../folders/folders.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
 import { JiraService } from '../../jira/jira.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
-import {
-  PendingProposalsPayload,
-  FolderOption,
-  PendingTestRunPayload,
-  PendingTestCaseUpdatePayload,
-  PendingJiraQualityPayload,
-} from '../ai-chat.service';
-import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
 import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import { FolderNode } from '../../test-management/public/folder-catalog.types';
+import { KnowledgeReference, MessageReference } from '../ai-chat-message.entity';
+import {
+  FolderOption,
+  PendingJiraQualityPayload,
+  PendingProposalsPayload,
+  PendingTestCaseUpdatePayload,
+  PendingTestRunPayload,
+} from '../ai-chat.service';
 
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
   knowledgeService: ProductKnowledgeService;
   aiGenerationService: AiGenerationService;
-  foldersService: FoldersService;
+  foldersService: FolderCatalogFacade;
   profilesService: GenerationProfilesService;
   jiraService: JiraService;
-  testCasesService: TestCasesService;
-  dataSource: DataSource;
+  testCasesService: CatalogCasesFacade;
   resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;
 }
 
@@ -89,30 +88,6 @@ function flattenFolderTree(nodes: FolderNode[], depth = 0): { id: number; label:
   return result;
 }
 
-async function fetchTestCaseById(
-  dataSource: DataSource,
-  id: number,
-  projectId: number,
-): Promise<{ id: number; refId: string; title: string; content: string } | null> {
-  const rows = await dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-    `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
-    [id, projectId],
-  );
-  return rows[0] ?? null;
-}
-
-async function fetchTestCaseByRefId(
-  dataSource: DataSource,
-  refId: string,
-  projectId: number,
-): Promise<{ id: number; refId: string; title: string; content: string } | null> {
-  const rows = await dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-    `SELECT id, "refId", title, content FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
-    [refId, projectId],
-  );
-  return rows[0] ?? null;
-}
-
 function isExplicitRegenerationRequest(message: string): boolean {
   const m = (message ?? '').toLowerCase();
   return ['regenerate', 're-generate', 'generate again', 'new proposals', 'refresh proposals', 'rerun generation'].some(
@@ -138,7 +113,6 @@ export function makeChatTools(services: ChatToolServices) {
     profilesService,
     jiraService,
     testCasesService,
-    dataSource,
     resolveChatModel,
   } = services;
 
@@ -205,9 +179,9 @@ export function makeChatTools(services: ChatToolServices) {
     async ({ id, refId }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
       const tc = id !== undefined
-        ? await fetchTestCaseById(dataSource, id, projectId)
+        ? await testCasesService.findRunnable(projectId, { id })
         : refId !== undefined
-        ? await fetchTestCaseByRefId(dataSource, refId, projectId)
+        ? await testCasesService.findRunnable(projectId, { refId })
         : null;
       if (!tc) return JSON.stringify({ output: 'Test case not found.' });
       const references: MessageReference[] = [{ id: tc.id, refId: tc.refId, title: tc.title }];
@@ -267,21 +241,13 @@ export function makeChatTools(services: ChatToolServices) {
       }
 
       const fetchFullById = async (tcId: number) => {
-        const idRows = await dataSource.query<{ id: number }[]>(
-          `SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
-          [tcId, projectId],
-        );
-        if (!idRows[0]?.id) return null;
-        return testCasesService.findOne(idRows[0].id).catch(() => null);
+        const selected = await testCasesService.findRunnable(projectId, { id: tcId });
+        return selected ? testCasesService.findOne(selected.id).catch(() => null) : null;
       };
 
-      const fetchFullByRefId = async (rId: string) => {
-        const rows = await dataSource.query<{ id: number }[]>(
-          `SELECT id FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
-          [rId, projectId],
-        );
-        if (!rows[0]?.id) return null;
-        return testCasesService.findOne(rows[0].id).catch(() => null);
+      const fetchFullByRefId = async (refId: string) => {
+        const selected = await testCasesService.findRunnable(projectId, { refId });
+        return selected ? testCasesService.findOne(selected.id).catch(() => null) : null;
       };
 
       const tc = targetId
@@ -1061,8 +1027,8 @@ TICKET_AC_TEXT:
         return JSON.stringify({ output: 'To delete a test case, provide id or refId (for example "TC-42").' });
       }
       const tc = id !== undefined
-        ? await fetchTestCaseById(dataSource, id, projectId)
-        : await fetchTestCaseByRefId(dataSource, refId!, projectId);
+        ? await testCasesService.findRunnable(projectId, { id })
+        : await testCasesService.findRunnable(projectId, { refId: refId! });
       if (!tc) return JSON.stringify({ output: 'Test case not found in this project.' });
       await testCasesService.remove(tc.id, { id: actorId, sub: null });
       return JSON.stringify({ output: `Deleted test case ${tc.refId} (${tc.title}).` });

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { modelCredentialsFixture } from '../../test/fixtures/model-credentials.fixture';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
 import type { LlmModelCard } from './llm-model-card.entity';
 
@@ -53,7 +54,7 @@ const ENV: Record<string, string> = {
 function makeFactory(decrypted: { apiKey?: string } = { apiKey: 'stored-card-key' }) {
   const config = { get: vi.fn((k: string) => ENV[k]) };
   const crypto = { decryptJson: vi.fn().mockReturnValue(decrypted) };
-  return new LlmChatModelFactory(config as any, crypto as any);
+  return new LlmChatModelFactory(modelCredentialsFixture(config, crypto));
 }
 
 /** A card as the attacker would have crafted it, plus the stray field. */

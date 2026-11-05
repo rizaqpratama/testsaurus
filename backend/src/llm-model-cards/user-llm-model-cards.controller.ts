@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Req } from '@nestjs/common';
-import { User } from '../users/user.entity';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { LlmModelCardsService } from './llm-model-cards.service';
 import { CreatePersonalLlmModelCardDto } from './dto/create-llm-model-card.dto';
 import { UpdateLlmModelCardDto } from './dto/update-llm-model-card.dto';

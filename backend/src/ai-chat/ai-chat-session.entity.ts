@@ -1,16 +1,16 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
+  JoinColumn,
   ManyToOne,
   OneToMany,
-  JoinColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
+import { User } from '../identity/domain/user.entity';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
+import { Project } from '../test-management/domain/project.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
 
 @Entity('ai_chat_sessions')

@@ -1,17 +1,17 @@
+import type { ExecutionLayout } from '@testsaurus/shared';
 import {
   Column,
   CreateDateColumn,
   Entity,
-  JoinColumn,
   Index,
+  JoinColumn,
   ManyToOne,
   OneToOne,
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
 import { TestRun } from './test-run.entity';
-import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import type { ExecutionLayout } from '@testsaurus/shared';
 
 export interface StoredOutlineSelection {
   testCaseId: number;

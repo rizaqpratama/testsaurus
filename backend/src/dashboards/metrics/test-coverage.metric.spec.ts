@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Scope } from '../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
 import { TestCoverageMetric } from './test-coverage.metric';
-import { Scope } from '../../common/scopes';
 
 describe('Test Coverage metric authorization and saved source', () => {
   const setup = () => {

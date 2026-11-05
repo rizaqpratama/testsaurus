@@ -1,12 +1,16 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { EmbeddingService } from './embedding.service';
-import { SemanticSearchService } from './semantic-search.service';
-import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
+import { IdentityModule } from '../identity/identity.module';
+import { warnCatalogDuplicate } from '../intelligence/domain/catalog-duplicate-warning';
+import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
+import { TestManagementModule } from '../test-management/test-management.module';
 import { EMBEDDING_PROVIDER } from './embedding-provider.interface';
+import { EmbeddingService } from './embedding.service';
+import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
+import { SemanticSearchService } from './semantic-search.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, IdentityModule, TestManagementModule],
   providers: [
     GeminiEmbeddingProvider,
     {
@@ -15,6 +19,15 @@ import { EMBEDDING_PROVIDER } from './embedding-provider.interface';
     },
     EmbeddingService,
     SemanticSearchService,
+    { provide: 'CatalogEnrichmentRegistration',
+      inject: [CatalogEnrichmentRegistry, EmbeddingService, SemanticSearchService],
+      useFactory: (registry: CatalogEnrichmentRegistry, embedding: EmbeddingService, semantic: SemanticSearchService) => ({
+        onModuleInit: () => registry.register({
+          scheduleEmbed: (id) => embedding.scheduleEmbed(id),
+          warnDuplicate: (id, content, projectId) => warnCatalogDuplicate(semantic, new Logger('TestCasesService'), id, content, projectId),
+        }),
+      }),
+    },
   ],
   exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER],
 })

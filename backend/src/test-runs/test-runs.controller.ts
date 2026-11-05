@@ -1,69 +1,68 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Put,
+  BadRequestException,
   Body,
-  Param,
-  ParseIntPipe,
-  ParseUUIDPipe,
-  Query,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
-  UseInterceptors,
-  UploadedFile,
-  Res,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
   Req,
+  Res,
+  UploadedFile,
   UseGuards,
-  BadRequestException,
+  UseInterceptors
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
-import { extname } from 'path';
-import { v4 as uuidv4 } from 'uuid';
-import { Response } from 'express';
-import { TestRunsService } from './test-runs.service';
-import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
-import {
-  UpdateGithubDispatchScheduleDto,
-  UpsertGithubDispatchScheduleDto,
-} from './dto/github-dispatch-schedule.dto';
-import { StorageService } from '../storage/storage.service';
-import { CreateTestRunDto } from './dto/create-test-run.dto';
-import { UpdateTestRunDto } from './dto/update-test-run.dto';
-import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
-import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
-import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
-import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
-import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
-import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
-import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { QueryTestRunDto } from './dto/query-test-run.dto';
-import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
-import { TriggerExecutionDto } from './dto/trigger-execution.dto';
-import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import {
-  assertAllowedArtifactUpload,
-  contentDispositionHeader,
-  resolveServedFile,
-  MAX_ARTIFACT_UPLOAD_BYTES,
-  MAX_INGEST_UPLOAD_BYTES,
-} from './artifact-file-types';
-import { canonicalArtifactStorageKey } from './artifact-storage-key';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
-import { User } from '../users/user.entity';
 import {
   ApiBadRequestResponse,
   ApiConsumes,
   ApiCreatedResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+import { Response } from 'express';
+import { memoryStorage } from 'multer';
+import { extname } from 'path';
+import { v4 as uuidv4 } from 'uuid';
+import { API_KEY_AUTH_FLAG } from '../identity/public/api-key.guard';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { SuperAdminGuard } from '../identity/public/super-admin.guard';
+import { StorageService } from '../storage/storage.service';
+import {
+  assertAllowedArtifactUpload,
+  contentDispositionHeader,
+  MAX_ARTIFACT_UPLOAD_BYTES,
+  MAX_INGEST_UPLOAD_BYTES,
+  resolveServedFile,
+} from './artifact-file-types';
+import { canonicalArtifactStorageKey } from './artifact-storage-key';
+import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
+import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
+import { CreateTestRunDto } from './dto/create-test-run.dto';
+import {
+  UpdateGithubDispatchScheduleDto,
+  UpsertGithubDispatchScheduleDto,
+} from './dto/github-dispatch-schedule.dto';
+import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
+import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
+import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
+import { QueryTestRunDto } from './dto/query-test-run.dto';
+import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
+import { TriggerExecutionDto } from './dto/trigger-execution.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
+import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
+import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunDto } from './dto/update-test-run.dto';
+import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
+import { TestRunsService } from './test-runs.service';
 
 type AuthenticatedRequest = {
   user?: User;

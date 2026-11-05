@@ -1,21 +1,21 @@
 import {
+  Body,
   Controller,
   Get,
-  Post,
   Param,
-  Body,
-  Req,
   ParseIntPipe,
+  Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AiGenerationService } from './ai-generation.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
+import { IdentityPrincipal as User } from '../identity/public/identity.types';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
+import { UserThrottlerGuard } from '../identity/public/user-throttler.guard';
 import { JiraService } from '../jira/jira.service';
-import { UsersService } from '../users/users.service';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
-import { Scope } from '../common/scopes';
-import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
-import { User } from '../users/user.entity';
+import { AiGenerationService } from './ai-generation.service';
 
 @Controller()
 @UseGuards(UserThrottlerGuard)
@@ -24,7 +24,7 @@ export class AiGenerationController {
   constructor(
     private readonly aiService: AiGenerationService,
     private readonly jiraService: JiraService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
   ) {}
 
   @Get('projects/:projectId/jira/tickets/:ticketId')

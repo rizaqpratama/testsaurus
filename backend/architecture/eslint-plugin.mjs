@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { legacyOwner } from './legacy-ownership.mjs';
+import { legacyOwner, isKnownSourcePath, ownershipGateRoot } from './legacy-ownership.mjs';
+import { validateExceptionBaseline } from './exception-baseline.mjs';
 
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(backendRoot, 'src');
@@ -11,6 +12,7 @@ const tsconfig = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
 const compilerOptions = tsconfig.error
   ? {}
   : ts.parseJsonConfigFileContent(tsconfig.config, ts.sys, backendRoot, undefined, tsconfigPath).options;
+const moduleResolutionCache = ts.createModuleResolutionCache(backendRoot, (value) => value, compilerOptions);
 const contexts = [
   'identity',
   'test-management',
@@ -19,13 +21,16 @@ const contexts = [
   'platform',
 ];
 
+const businessCredentialEnvKeys = new Set(['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'JIRA_API_TOKEN', 'CUCUMBER_ACCESS_TOKEN']);
+const isInfrastructureSpecifier = (specifier) => /^(?:typeorm(?:\/|$)|@aws-sdk\/|@google\/(?:generative-ai|genai)(?:\/|$)|@langchain\/|@octokit\/|openai(?:\/|$)|@anthropic-ai\/)/.test(specifier);
+
 function candidatesFor(base) {
   const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'];
   return [base, ...extensions.map((extension) => `${base}${extension}`), ...extensions.map((extension) => path.join(base, `index${extension}`))];
 }
 
 export function resolveLocalImport(importer, specifier) {
-  const typescriptResolution = ts.resolveModuleName(specifier, importer, compilerOptions, ts.sys).resolvedModule?.resolvedFileName;
+  const typescriptResolution = ts.resolveModuleName(specifier, importer, compilerOptions, ts.sys, moduleResolutionCache).resolvedModule?.resolvedFileName;
   if (typescriptResolution && fs.existsSync(typescriptResolution)) return path.resolve(typescriptResolution);
   const roots = [];
   if (specifier.startsWith('.')) roots.push(path.resolve(path.dirname(importer), specifier));
@@ -79,24 +84,17 @@ function isRootModule(filePath, context) {
 }
 
 const exceptionsPath = path.join(backendRoot, 'architecture', 'exceptions.json');
-const exceptions = JSON.parse(fs.readFileSync(exceptionsPath, 'utf8')).exceptions;
-if (!Array.isArray(exceptions) || exceptions.some((entry) =>
-  !entry || typeof entry.from !== 'string' || typeof entry.import !== 'string' ||
-  typeof entry.reason !== 'string' || typeof entry.ownerIssue !== 'string' || typeof entry.removalCondition !== 'string' ||
-  entry.from.includes('*') || entry.import.includes('*')
-)) {
-  throw new Error('Architecture exceptions must be exact imports with from, import, reason, ownerIssue, and removalCondition fields.');
-}
+const exceptions = validateExceptionBaseline(JSON.parse(fs.readFileSync(exceptionsPath, 'utf8')).exceptions);
 
-function hasException(importer, specifier) {
+function exceptionFor(importer, specifier) {
   const from = path.relative(backendRoot, importer).split(path.sep).join('/');
-  return exceptions.some((exception) => exception.from === from && exception.import === specifier);
+  return exceptions.find((exception) => exception.from === from && exception.import === specifier);
 }
 
 function boundaryMessage(importer, specifier, target, isReexport = false) {
   const source = classify(importer);
   const destination = classify(target);
-  if (hasException(importer, specifier)) return null;
+  if (exceptionFor(importer, specifier)) return null;
 
   const destinationOwner = destination?.kind === 'context' ? destination.context : destination?.kind === 'shared' ? null : legacyOwner(target);
   const sourceOwner = source?.kind === 'context' ? source.context : source?.kind === 'shared' ? null : legacyOwner(importer);
@@ -108,7 +106,27 @@ function boundaryMessage(importer, specifier, target, isReexport = false) {
     return 'backend/src/shared must remain generic and cannot depend on business-context or infrastructure code.';
   }
 
+  const testRoot = path.join(backendRoot, 'test') + path.sep;
+  if (target.startsWith(testRoot) && !/\.(spec|test)\.[cm]?tsx?$/.test(importer)) {
+    return 'Production code cannot import test fixtures to bypass context boundaries.';
+  }
+  const relativeTarget = path.relative(sourceRoot, target);
+  if (relativeTarget === '..' || relativeTarget.startsWith('..' + path.sep) || path.isAbsolute(relativeTarget)) return null;
+  const sourceGate = ownershipGateRoot(importer);
+  const destinationGate = ownershipGateRoot(target);
+  if (sourceGate || destinationGate) {
+    if (sourceGate && sourceGate === destinationGate) return null;
+    if (destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
+    if (importer === path.join(sourceRoot, 'app.module.ts') && target.endsWith('.module.ts')) return null;
+    return 'Unresolved ownership boundaries require an exact temporary exception with the accountable migration gate; foreign internals are not public contracts.';
+  }
+
   if (!sourceOwner || !destinationOwner) return null;
+
+  if (['src/platform/public/credentials-crypto.service.ts', 'src/platform/public/integration-credentials-crypto.service.ts'].includes(
+    'src/' + path.relative(sourceRoot, target).split(path.sep).join('/')) && !['identity', 'platform'].includes(sourceOwner)) {
+    return 'Credential custody belongs to Identity; consume a purpose-specific Identity public capability instead of its crypto mechanism.';
+  }
 
   const sourceFeature = isFeaturePath(source?.layers ?? []);
   const targetFeature = isFeaturePath(destination?.layers ?? []);
@@ -122,7 +140,7 @@ function boundaryMessage(importer, specifier, target, isReexport = false) {
   }
 
   if (sourceOwner !== destinationOwner) {
-    if (destinationOwner === 'platform' || destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
+    if (destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
     if (source?.kind === 'context' && destination?.kind === 'context' && isRootModule(importer, sourceOwner) && isRootModule(target, destinationOwner)) return null;
     return `Cross-context imports must use ${destinationOwner}/public or the owning context module for Nest composition; legacy internals require an exact temporary exception.`;
   }
@@ -169,29 +187,106 @@ const boundaries = {
   create(context) {
     const importer = path.resolve(context.filename ?? context.getFilename());
     const importedBindings = new Map();
+    const metadataBindings = new Set();
+    const localDeclarations = new Map();
     function check(sourceNode, isReexport = false) {
       if (typeof sourceNode.value !== 'string') return;
+      const source = classify(importer);
+      if (isReexport && source?.kind === 'context' && isPublicPath(source.layers) && isInfrastructureSpecifier(sourceNode.value)) {
+        context.report({ node: sourceNode, messageId: 'violation', data: { message: 'Public contracts cannot export persistence or SDK implementation types', specifier: sourceNode.value } });
+        return;
+      }
+      const exception = exceptionFor(importer, sourceNode.value);
+      if (exception?.kind === 'metadata' && sourceNode.parent?.type !== 'ImportDeclaration') {
+        context.report({ node: sourceNode, messageId: 'violation', data: {
+          message: 'Metadata exceptions apply only to static entity imports', specifier: sourceNode.value,
+        } });
+        return;
+      }
       const target = resolveLocalImport(importer, sourceNode.value);
       if (!target) return;
       const message = boundaryMessage(importer, sourceNode.value, target, isReexport);
       if (message) context.report({ node: sourceNode, messageId: 'violation', data: { message, specifier: sourceNode.value } });
     }
+    function checkMetadataIdentifier(node) {
+      if (!metadataBindings.has(node.name)) return;
+      if (['ImportSpecifier', 'ImportDefaultSpecifier', 'ImportNamespaceSpecifier'].includes(node.parent?.type)) return;
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if (['TSTypeReference', 'TSTypeQuery', 'TSQualifiedName'].includes(parent.type)) return;
+      }
+      const arrow = node.parent;
+      const call = arrow?.parent;
+      if (arrow?.type === 'ArrowFunctionExpression' && arrow.body === node && call?.type === 'CallExpression' &&
+          call.arguments[0] === arrow && ['ManyToOne', 'OneToMany', 'ManyToMany', 'OneToOne'].includes(call.callee?.name) &&
+          call.parent?.type === 'Decorator') return;
+      const array = node.parent;
+      const property = array?.parent;
+      if (importer === path.join(sourceRoot, 'database/database.config.ts') && array?.type === 'ArrayExpression' &&
+          ((property?.type === 'Property' && property.key?.name === 'entities') ||
+           (property?.type === 'VariableDeclarator' && property.id?.name === 'DATABASE_ENTITIES'))) return;
+      context.report({ node, messageId: 'violation', data: {
+        message: 'Entity metadata exceptions cannot be used for business persistence access', specifier: node.name,
+      } });
+    }
     function trackImportedBinding(localName, sourceNode) {
       if (!sourceNode || typeof sourceNode.value !== 'string') return;
+      const source = classify(importer);
+      if (source?.kind === 'context' && isPublicPath(source.layers) && isInfrastructureSpecifier(sourceNode.value)) {
+        importedBindings.set(localName, { sourceNode, specifier: sourceNode.value, infrastructure: true });
+        return;
+      }
       const target = resolveLocalImport(importer, sourceNode.value);
       if (!target) return;
-      const source = classify(importer);
       const destination = classify(target);
       const destinationOwner = destination?.kind === 'context' ? destination.context : destination?.kind === 'shared' ? null : legacyOwner(target);
       if (source?.kind !== 'context' || !isPublicPath(source.layers) || destinationOwner !== source.context ||
           (destination?.kind === 'context' && isPublicPath(destination.layers))) return;
       importedBindings.set(localName, { sourceNode, specifier: sourceNode.value, target });
     }
+    function checkPublicSignature(node) {
+      const source = classify(importer);
+      if (source?.kind !== 'context' || !isPublicPath(source.layers)) return;
+      const visited = new Set();
+      function visit(value) {
+        if (!value || typeof value !== 'object' || visited.has(value)) return;
+        visited.add(value);
+        if (value.accessibility === 'private' || value.accessibility === 'protected') return;
+        if ((value.type === 'MethodDefinition' && value.kind !== 'constructor' && !value.value.returnType) ||
+            (value.type === 'FunctionDeclaration' && !value.returnType)) {
+          context.report({ node: value, messageId: 'violation', data: {
+            message: 'Public capabilities require explicit return types so inferred internal types cannot escape',
+            specifier: path.relative(sourceRoot, importer),
+          } });
+        }
+        if (value.type === 'VariableDeclarator' && !value.id.typeAnnotation && value.init &&
+            (['ArrowFunctionExpression', 'FunctionExpression'].includes(value.init.type) ? !value.init.returnType : value.init.type !== 'Literal')) {
+          context.report({ node: value, messageId: 'violation', data: { message: 'Public capabilities require explicit return types or value types', specifier: path.relative(sourceRoot, importer) } });
+        }
+        if (value.type === 'Identifier' && localDeclarations.has(value.name)) visit(localDeclarations.get(value.name));
+        if (value.type === 'Identifier' && importedBindings.has(value.name)) {
+          context.report({ node: value, messageId: 'violation', data: {
+            message: 'Public contract signatures cannot expose context internals; declare explicit public data types',
+            specifier: importedBindings.get(value.name).specifier,
+          } });
+          return;
+        }
+        for (const [key, child] of Object.entries(value)) {
+          if (['parent', 'loc', 'range', 'body', 'decorators'].includes(key)) continue;
+          if (Array.isArray(child)) child.forEach(visit);
+          else visit(child);
+        }
+        // Class/interface bodies contain signatures; executable method bodies do not.
+        if (value.type === 'ClassDeclaration' || value.type === 'TSInterfaceDeclaration') {
+          for (const member of value.body.body) visit(member);
+        }
+      }
+      visit(node);
+    }
     function checkLocalExports(node) {
       function checkName(localName, reportNode) {
         const imported = importedBindings.get(localName);
         if (!imported) return;
-        const message = boundaryMessage(importer, imported.specifier, imported.target, true);
+        const message = imported.infrastructure ? 'Public contracts cannot export persistence or SDK implementation types' : boundaryMessage(importer, imported.specifier, imported.target, true);
         if (message) context.report({ node: reportNode, messageId: 'violation', data: { message, specifier: imported.specifier } });
       }
       if (node.type === 'ExportNamedDeclaration' && !node.source) {
@@ -205,7 +300,10 @@ const boundaries = {
     return {
       ImportDeclaration(node) {
         importSourceNodes(node).forEach(check);
-        for (const specifier of node.specifiers ?? []) trackImportedBinding(specifier.local.name, node.source);
+        for (const specifier of node.specifiers ?? []) {
+          trackImportedBinding(specifier.local.name, node.source);
+          if (exceptionFor(importer, node.source.value)?.kind === 'metadata') metadataBindings.add(specifier.local.name);
+        }
       },
       ExportNamedDeclaration(node) {
         if (node.source) importSourceNodes(node).forEach((sourceNode) => check(sourceNode, true));
@@ -229,9 +327,38 @@ const boundaries = {
             trackImportedBinding(statement.id.name, statement.moduleReference.expression);
           }
         }
-        for (const statement of program.body) checkLocalExports(statement);
+        for (const statement of program.body) {
+          const declaration = statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration' ? statement.declaration : statement;
+          if (declaration?.id?.name) localDeclarations.set(declaration.id.name, declaration);
+          if (declaration?.type === 'VariableDeclaration') for (const item of declaration.declarations) {
+            if (item.id.type === 'Identifier') localDeclarations.set(item.id.name, item);
+          }
+        }
+        for (const statement of program.body) {
+          checkLocalExports(statement);
+          if ((statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration') && statement.declaration) {
+            checkPublicSignature(statement.declaration);
+          }
+        }
+      },
+      Identifier: checkMetadataIdentifier,
+      MemberExpression(node) {
+        const owner = legacyOwner(importer);
+        if (['identity', 'platform'].includes(owner)) return;
+        if (node.object?.type === 'MemberExpression' && node.object.object?.name === 'process' && node.object.property?.name === 'env') {
+          const name = node.computed ? node.property?.value : node.property?.name;
+          if (businessCredentialEnvKeys.has(name)) context.report({ node, messageId: 'violation', data: { message: 'Business credential environment access belongs to Identity public capabilities', specifier: name } });
+        }
       },
       ImportExpression(node) { check(node.source); },
+      CallExpression(node) {
+        const owner = legacyOwner(importer);
+        if (!['identity', 'platform'].includes(owner) && node.callee.type === 'MemberExpression' && node.callee.property?.name === 'get' &&
+            node.arguments[0]?.type === 'Literal' && businessCredentialEnvKeys.has(node.arguments[0].value)) {
+          context.report({ node, messageId: 'violation', data: { message: 'Business credential environment access belongs to Identity public capabilities', specifier: node.arguments[0].value } });
+        }
+        if (node.callee.type === 'Identifier' && node.callee.name === 'require' && node.arguments.length === 1) check(node.arguments[0]);
+      },
     };
   },
 };
@@ -242,9 +369,12 @@ const verticalSlices = {
     docs: { description: 'enforce feature-slice layout and use-case entrypoint conventions' },
     schema: [],
     messages: {
+      unknownOwner: 'Source ownership must be assigned to a context or an explicit migration decision gate before adding a new root area.',
       misplaced: 'Business feature files must live inside a named features/<action>-<subject>/ slice.',
       misplacedUseCase: 'Use-case classes and *.use-case.ts files must live inside features/<action>-<subject>/.',
       misplacedController: 'Controllers must live inside a feature slice.',
+      misplacedDto: 'Request DTO directories belong inside a feature slice.',
+      useCaseClassName: 'Use-case class must match its slice: {{expected}}.',
       useCaseName: 'A use-case file must be named after its slice: {{expected}}.',
       missingExecute: 'Use-case classes must expose execute(input) as their operation entry point.',
       platformFeature: 'Platform provides generic infrastructure and cannot own business feature slices.',
@@ -253,7 +383,10 @@ const verticalSlices = {
   create(context) {
     const filename = path.resolve(context.filename ?? context.getFilename());
     const source = classify(filename);
-    if (source?.kind !== 'context') return {};
+    if (source?.kind !== 'context') {
+      if (!isKnownSourcePath(filename)) return { Program(node) { context.report({ node, messageId: 'unknownOwner' }); } };
+      return {};
+    }
     const inFeatures = source.layers[0] === 'features';
     const slice = source.layers[1];
     const validSlice = typeof slice === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(slice);
@@ -270,6 +403,7 @@ const verticalSlices = {
           context.report({ node, messageId: 'useCaseName', data: { expected } });
         }
         if (!inFeatures && basename.endsWith('.use-case.ts')) context.report({ node, messageId: 'misplacedUseCase' });
+        if (['dto', 'dtos'].includes(source.layers[0]) && !inFeatures) context.report({ node, messageId: 'misplacedDto' });
         if (source.layers.includes('controllers') && !inFeatures) context.report({ node, messageId: 'misplacedController' });
       },
       'ClassDeclaration:exit'(node) {
@@ -278,6 +412,8 @@ const verticalSlices = {
           context.report({ node, messageId: 'misplacedController' });
         }
         if (className.endsWith('UseCase')) {
+          const expectedClass = validSlice ? slice.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join('') + 'UseCase' : '';
+          if (inFeatures && validSlice && className !== expectedClass) context.report({ node, messageId: 'useCaseClassName', data: { expected: expectedClass } });
           if ((!inFeatures || source.layers.length < 3 || !validSlice) && !basename.endsWith('.use-case.ts')) {
             context.report({ node, messageId: 'misplacedUseCase' });
           }

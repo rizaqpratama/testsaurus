@@ -1,5 +1,5 @@
+import { Scope } from '../identity/public/scopes';
 import { DashboardAccessPolicy } from './dashboard-access.policy';
-import { Scope } from '../common/scopes';
 describe('DashboardAccessPolicy', () => {
   const users = { getUserProjectRoles: vi.fn() };
   const policy = new DashboardAccessPolicy(users as any);

@@ -1,18 +1,18 @@
+import type { DashboardWidget } from '@testsaurus/shared';
 import {
-  Entity,
-  PrimaryGeneratedColumn,
+  Check,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
+  Entity,
   Index,
-  Check,
+  JoinColumn,
+  ManyToOne,
   PrimaryColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../projects/project.entity';
-import { User } from '../users/user.entity';
-import type { DashboardWidget } from '@testsaurus/shared';
+import { User } from '../identity/domain/user.entity';
+import { Project } from '../test-management/domain/project.entity';
 
 @Entity('dashboards')
 @Index('dashboard_default_unique', ['projectId'], {

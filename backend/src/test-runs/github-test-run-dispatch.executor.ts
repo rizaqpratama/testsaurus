@@ -6,7 +6,7 @@ import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRun } from './test-run.entity';
 import { TestRunsService } from './test-runs.service';
-import { UsersService } from '../users/users.service';
+import { IdentityFacade } from '../identity/public/identity.facade';
 
 @Injectable()
 export class GithubTestRunDispatchExecutor implements TaskExecutor {
@@ -19,7 +19,7 @@ export class GithubTestRunDispatchExecutor implements TaskExecutor {
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
     private readonly testRunsService: TestRunsService,
-    private readonly usersService: UsersService,
+    private readonly usersService: IdentityFacade,
   ) {}
 
   async execute(payload: unknown, context: ExecutionContext): Promise<GithubTestRunDispatchExecutionResult> {

@@ -1,16 +1,17 @@
-import { BuildExclusionsService } from './build-exclusions.service';
-import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { SchedulerModule } from '../scheduler/scheduler.module';
-import { TestRun } from '../test-runs/test-run.entity';
+import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRun } from '../test-runs/test-run.entity';
+import { AutomationReportingReader } from './automation-reporting-reader.service';
+import { AutomationReportingScheduleBootstrapService } from './automation-reporting-schedule-bootstrap.service';
 import { AutomationReportingController } from './automation-reporting.controller';
 import { AutomationReportingExecutor } from './automation-reporting.executor';
-import { AutomationReportingScheduleBootstrapService } from './automation-reporting-schedule-bootstrap.service';
 import { AutomationReportingService } from './automation-reporting.service';
+import { BuildExclusionsService } from './build-exclusions.service';
 import { ProjectAutomationFailureRateSnapshot } from './project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from './project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings } from './project-automation-reporting-settings.entity';
@@ -18,6 +19,7 @@ import { ProjectDashboardAutomationTestRun } from './project-dashboard-automatio
 
 @Module({
   imports: [
+    TestManagementModule,
     TypeOrmModule.forFeature([
       ProjectDashboardAutomationTestRun,
       ProjectAutomationReportingSettings,

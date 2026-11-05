@@ -1,14 +1,14 @@
 import {
   Controller,
+  DefaultValuePipe,
   Get,
   Param,
-  Query,
   ParseIntPipe,
-  DefaultValuePipe,
+  Query,
 } from '@nestjs/common';
+import { RequireScope } from '../identity/public/require-scope.decorator';
+import { Scope } from '../identity/public/scopes';
 import { AuditLogService } from './audit-log.service';
-import { RequireScope } from '../common/decorators/require-scope.decorator';
-import { Scope } from '../common/scopes';
 
 @Controller()
 export class AuditLogController {

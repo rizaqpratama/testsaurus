@@ -1,34 +1,32 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
+  ForbiddenException, Inject, Injectable,
+  NotFoundException
 } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
-import { Dashboard, DashboardPreference } from './dashboard.entity';
+import { DataSource, EntityManager } from 'typeorm';
+import { AuditLog } from '../audit-log/audit-log.entity';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 import {
   DashboardAccess,
   DashboardAccessPolicy,
 } from './dashboard-access.policy';
+import { Dashboard, DashboardPreference } from './dashboard.entity';
 import { WidgetRegistry } from './widget.registry';
-import { Project } from '../projects/project.entity';
-import { AuditLog } from '../audit-log/audit-log.entity';
-import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 @Injectable()
 export class DashboardsService {
   constructor(
     private readonly db: DataSource,
     private readonly policy: DashboardAccessPolicy,
     private readonly registry: WidgetRegistry,
+    private readonly catalog: CatalogReviewFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
   ) {}
-  private async lock(em: EntityManager, projectId: number) {
-    const p = await em.getRepository(Project).findOne({
-      where: { id: projectId },
-      select: ['id'],
-      lock: { mode: 'pessimistic_write' },
-    });
+  private async lock(_em: EntityManager, projectId: number) {
+    const p = await this.catalog.lockProject(projectId, this.scopes.current()!);
     if (!p) throw new NotFoundException('Project not found');
   }
   async ensureDefault(em: EntityManager, projectId: number) {

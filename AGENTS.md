@@ -75,7 +75,7 @@ Default local URLs:
 - Root scripts are Turbo-based.
 - Frontend auth uses Auth0 sessions; backend auth validates Auth0 bearer JWTs.
 - API keys (`X-API-Key`) are supported for automation and integrations.
-- `shared/` is the canonical home for cross-workspace domain types; `backend/src/common/scopes.ts` and `frontend/src/lib/scopes.ts` mirror project-scope enums (keep them in sync).
+- `shared/` is the canonical home for cross-workspace domain types; `backend/src/identity/public/scopes.ts` and `frontend/src/lib/scopes.ts` mirror project-scope enums (keep them in sync).
 - E2E harness scaffolding exists under `e2e/` with `compose.e2e.yml`; browser flows are still being added (smoke spec is currently skipped).
 - Known gaps: frontend type-export/build issues, incomplete frontend test/lint coverage, and occasional shared-package resolution friction during builds.
 
@@ -111,14 +111,14 @@ Current implementation:
 - Frontend obtains an Auth0 access token in `frontend/src/app/layout.tsx`
 - `UserProvider` stores the bearer token for frontend API requests and syncs user data through `POST /users/sync`
 - Frontend API calls send `Authorization: Bearer <token>`
-- Backend `AuthGuard` validates the JWT using Auth0 JWKS, stores the JWT payload on the request, and loads the local user via `UsersService.findByAuth0Sub(payload.sub)`
+- Backend `AuthGuard` validates the JWT using Auth0 JWKS, stores the JWT payload on the request, and loads the local user via `IdentityFacade.findByAuth0Sub(payload.sub)`
 - `@AllowNewUser()` is used for first-time sync so a user can be created before normal guarded access
 - `ApiKeyGuard` runs before `AuthGuard`; a valid `X-API-Key` header sets `req.apiKeyAuth` and skips JWT validation
 - User API keys are created in settings (`/settings/api-keys`) with selected project scopes
 
 ### Authorization
 
-- Project permissions use the `Scope` enum in `backend/src/common/scopes.ts`
+- Project permissions use the `Scope` enum in `backend/src/identity/public/scopes.ts`
 - `@RequireScope()` on controllers is enforced by `ProjectScopeGuard`
 - Super-admin routes use `SuperAdminGuard`
 - AI chat endpoints additionally require `AI_CHAT` (OAuth scope for external clients; not yet exposed in the frontend scope picker)

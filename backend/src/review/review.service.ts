@@ -1,10 +1,11 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { DataSource } from 'typeorm';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
+import { DataSource } from 'typeorm';
 import type { AuditActor } from '../audit-log/audit-log.service';
-import { TestCasesService } from '../test-cases/test-cases.service';
-import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
+import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 import { ReviewQueryDto } from './dto/review-query.dto';
 import { AUTOMATED_REVIEW_MEMBERSHIP, MANUAL_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';
 
@@ -14,8 +15,10 @@ export class ReviewService {
 
   constructor(
     private readonly db: DataSource,
-    private readonly testCases: TestCasesService,
+    private readonly testCases: CatalogCasesFacade,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly catalog: CatalogReviewFacade,
+    @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
   ) {}
 
   async list(projectId: number, queue: ReviewQueue, query: ReviewQueryDto, runId?: number): Promise<ReviewCaseResponse> {
@@ -38,18 +41,10 @@ export class ReviewService {
           ? `${STALE_REVIEW_PREDICATE} AND EXISTS (SELECT 1 ${AUTOMATED_REVIEW_MEMBERSHIP} AND run.id = $2)`
           : `tc."automationTestCoverage" = 'stale' AND EXISTS (SELECT 1 ${MANUAL_REVIEW_MEMBERSHIP} AND run.id = $2)`;
       }
-      if (query.q?.trim()) {
-        params.push(query.q.trim());
-        const p = `$${params.length}`;
-        // Literal substring search: '%' and '_' are not wildcard operators here.
-        predicate += ` AND (strpos(lower(tc.title), lower(${p})) > 0
-          OR strpos(lower(COALESCE(NULLIF(tc."refId", ''), tc.id::text)), lower(${p})) > 0)`;
-      }
-      const filters = buildTestCaseFilterPredicates(query, (value) => {
-        params.push(value);
-        return `$${params.length}`;
-      });
-      const where = `FROM test_cases tc WHERE tc."projectId" = $1 AND ${predicate}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`;
+      const candidates = await this.catalog.reviewCandidates(projectId, query, this.scopes.current()!);
+      params.push(JSON.stringify(candidates));
+      const source = `jsonb_to_recordset($${params.length}::jsonb) tc(id integer, "projectId" integer, "refId" text, title text, "automationTestCoverage" text)`;
+      const where = `FROM ${source} WHERE tc."projectId" = $1 AND ${predicate}`;
       const [count] = await em.query(`SELECT COUNT(*)::int AS total ${where}`, params);
       const cases: ReviewCase[] = await em.query(`SELECT tc.id, tc."refId", tc.title, tc."automationTestCoverage"
         ${where} ORDER BY lower(tc.title), tc.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -59,11 +54,11 @@ export class ReviewService {
         // One round trip for every page's bounded run previews, not N+1 queries.
         // Membership's composite primary key guarantees one row per case/run.
         const contexts: (ReviewRun & { caseId: number; runCount: number })[] = await em.query(`
-          SELECT tc.id AS "caseId", context.* FROM test_cases tc
+          SELECT tc.id AS "caseId", context.* FROM jsonb_to_recordset($3::jsonb) tc(id integer, "projectId" integer)
           CROSS JOIN LATERAL (
             SELECT ${this.runColumns('tc.id')}, COUNT(*) OVER ()::int AS "runCount"
             ${membership} ORDER BY lower(run.name), run.id LIMIT 3
-          ) context WHERE tc."projectId" = $1 AND tc.id = ANY($2::int[])`, [projectId, cases.map((tc) => tc.id)]);
+          ) context WHERE tc."projectId" = $1 AND tc.id = ANY($2::int[])`, [projectId, cases.map((tc) => tc.id), JSON.stringify(cases.map(tc => ({ id: tc.id, projectId })))]);
         for (const tc of cases) {
           const rows = contexts.filter((context) => context.caseId === tc.id);
           tc.runCount = rows[0]?.runCount ?? 0;
@@ -100,7 +95,7 @@ export class ReviewService {
 
   async listRuns(projectId: number, caseId: number, queue: ReviewQueue, query: ReviewQueryDto) {
     return this.db.transaction('REPEATABLE READ', async (em) => {
-      const [tc] = await em.query('SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2', [caseId, projectId]);
+      const tc = (await this.catalog.projectCaseIds(projectId, this.scopes.current()!)).includes(caseId);
       if (!tc) throw new NotFoundException('Test case not found in this project');
       const membership = (queue === 'stale' ? AUTOMATED_REVIEW_MEMBERSHIP : MEASURED_REVIEW_MEMBERSHIP)
         .replaceAll('tc.id', '$1').replaceAll('tc."projectId"', '$2');
@@ -124,7 +119,7 @@ export class ReviewService {
         const result = await this.db.transaction(async (em): Promise<ReviewPromotionResult> => {
           // Lock the source before inspecting coverage. Repeated/concurrent requests
           // see the committed coverage and cannot produce a second audit transition.
-          const [tc] = await em.query(`SELECT * FROM test_cases WHERE id = $1 AND "projectId" = $2 FOR UPDATE`, [id, projectId]);
+          const tc = await this.catalog.lockReviewCase(projectId, id, this.scopes.current()!);
           if (!tc) return { id, status: 'skipped', reason: 'Case is no longer available in this project.' };
           if (tc.automationTestCoverage !== 'stale') return { id, status: 'skipped', reason: 'Coverage is no longer stale.' };
           let membership = AUTOMATED_REVIEW_MEMBERSHIP;
@@ -148,7 +143,7 @@ export class ReviewService {
             FOR SHARE OF ${membershipAlias}, run`, membershipParams);
           if (!members.length) return { id, status: 'skipped', reason: runId === undefined
             ? 'No configured automated run membership remains.' : 'Case no longer belongs to this run\'s current review membership.' };
-          await em.query(`UPDATE test_cases SET "automationTestCoverage" = 'auto', "updatedAt" = now() WHERE id = $1 AND "projectId" = $2`, [id, projectId]);
+          await this.catalog.promoteReviewedCase(projectId, id, this.scopes.current()!);
           // Audit and coverage commit atomically. A failed audit rolls back this case.
           await em.query(`INSERT INTO audit_logs ("entityType", "entityId", "projectId", action, "actorId", "actorSub", diff)
             VALUES ('TestCase', $1, $2, 'updated', $3, $4, $5::jsonb)`, [id, projectId, actor.id, actor.sub, JSON.stringify({

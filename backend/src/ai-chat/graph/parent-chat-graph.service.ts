@@ -1,30 +1,30 @@
+import { LangGraphRunnableConfig } from '@langchain/langgraph';
+import { MemorySaver } from '@langchain/langgraph-checkpoint';
+import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
-import { LangGraphRunnableConfig } from '@langchain/langgraph';
-import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
-import { MemorySaver } from '@langchain/langgraph-checkpoint';
-import { IntentControllerService, IntentSessionState } from '../intent-controller.service';
-import { AiChatSession } from '../ai-chat-session.entity';
-import { buildParentChatGraph, ParentChatGraphDeps } from './parent-chat-graph';
-import { createClassifyIntentNode } from './parent-chat-nodes';
-import { buildJiraPipelineGraph } from './jira-pipeline/jira-pipeline-graph';
-import { buildCoveragePipelineGraph } from './coverage-pipeline/coverage-pipeline-graph';
-import { buildChatAgentGraph } from './chat-agent/chat-agent-graph';
-import { makeChatTools, ChatToolConfigurable } from './chat-tools';
-import { JiraQualityEvaluationService } from './shared/jira-quality-evaluation.service';
-import type { JiraPipelineServices } from './jira-pipeline/jira-pipeline-nodes';
-import type { CoveragePipelineServices } from './coverage-pipeline/coverage-pipeline-nodes';
-import type { IntentDecision } from './intent.types';
-import { EmbeddingService } from '../../embedding/embedding.service';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
-import { FoldersService } from '../../folders/folders.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
 import { JiraService } from '../../jira/jira.service';
-import { TestCasesService } from '../../test-cases/test-cases.service';
-import { LlmModelCardsService } from '../../llm-model-cards/llm-model-cards.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
+import { LlmModelCardsService } from '../../llm-model-cards/llm-model-cards.service';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
+import { CoverageFacade } from '../../test-management/public/coverage.facade';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import { AiChatSession } from '../ai-chat-session.entity';
+import { IntentControllerService, IntentSessionState } from '../intent-controller.service';
+import { buildChatAgentGraph } from './chat-agent/chat-agent-graph';
+import { ChatToolConfigurable, makeChatTools } from './chat-tools';
+import { buildCoveragePipelineGraph } from './coverage-pipeline/coverage-pipeline-graph';
+import type { CoveragePipelineServices } from './coverage-pipeline/coverage-pipeline-nodes';
+import type { IntentDecision } from './intent.types';
+import { buildJiraPipelineGraph } from './jira-pipeline/jira-pipeline-graph';
+import type { JiraPipelineServices } from './jira-pipeline/jira-pipeline-nodes';
+import { buildParentChatGraph, ParentChatGraphDeps } from './parent-chat-graph';
+import { createClassifyIntentNode } from './parent-chat-nodes';
+import { JiraQualityEvaluationService } from './shared/jira-quality-evaluation.service';
 
 export interface ParentChatRouteDecision {
   lane: string;
@@ -42,15 +42,15 @@ export class ParentChatGraphService implements OnModuleInit {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly dataSource: DataSource,
+    private readonly coverageCatalog: CoverageFacade,
     private readonly intentController: IntentControllerService,
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly aiGenerationService: AiGenerationService,
-    private readonly foldersService: FoldersService,
+    private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
-    private readonly testCasesService: TestCasesService,
+    private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
@@ -73,7 +73,6 @@ export class ParentChatGraphService implements OnModuleInit {
       profilesService: this.profilesService,
       jiraService: this.jiraService,
       testCasesService: this.testCasesService,
-      dataSource: this.dataSource,
       resolveChatModel,
     });
 
@@ -107,7 +106,7 @@ export class ParentChatGraphService implements OnModuleInit {
       llmFactory: this.llmFactory,
     };
     const coverageServices: CoveragePipelineServices = {
-      dataSource: this.dataSource,
+      catalog: this.coverageCatalog,
       embeddingService: this.embeddingService,
       llmModelCards: this.llmModelCards,
       llmFactory: this.llmFactory,
@@ -181,7 +180,7 @@ export class ParentChatGraphService implements OnModuleInit {
   }) {
     if (!this.compiledGraph) throw new Error('ParentChatGraphService not initialized.');
     const coverageGraph = buildCoveragePipelineGraph({
-      dataSource: this.dataSource,
+      catalog: this.coverageCatalog,
       embeddingService: this.embeddingService,
       llmModelCards: this.llmModelCards,
       llmFactory: this.llmFactory,

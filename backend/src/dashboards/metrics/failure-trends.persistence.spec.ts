@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
 import { FailureTrendsService } from './failure-trends.service';
 
 /** Dedicated disposable PostgreSQL fixture on port 35442; never point at app data. */
@@ -7,7 +8,7 @@ describe.skipIf(!process.env.FAILURE_TRENDS_TEST_POSTGRES)('Failure Trends Postg
   let trends: FailureTrendsService;
   const period = { kind: 'custom' as const, from: '2026-10-05T00:00:00.000Z', to: '2026-10-08T00:00:00.000Z' };
   beforeAll(async () => {
-    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: 35442, username: 'postgres', password: 'trends_test', database: 'trends_test', entities: [], synchronize: false });
+    db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35442), username: 'postgres', password: 'trends_test', database: 'trends_test', entities: [], synchronize: false });
     await db.initialize();
     await db.query('DROP TABLE IF EXISTS test_run_items, test_run_executions, test_runs, test_cases CASCADE');
     await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "projectId" integer)');
@@ -31,7 +32,7 @@ describe.skipIf(!process.env.FAILURE_TRENDS_TEST_POSTGRES)('Failure Trends Postg
       (340,1,'TC-1','Login',NULL,NULL,NULL,11,140,'failed'),
       (341,4,'TC-4','Foreign',NULL,NULL,NULL,12,141,'failed'),
       (342,1,'TC-1','Login',NULL,NULL,NULL,10,142,'failed')`);
-    trends = new FailureTrendsService(db, { currentStates: async () => [{ testCaseId: 1, tcRefId: 'TC-1', sourceFingerprint: 'normal', state: 'healthy' }] } as any);
+    trends = new FailureTrendsService(db, { currentStates: async () => [{ testCaseId: 1, tcRefId: 'TC-1', sourceFingerprint: 'normal', state: 'healthy' }] } as any, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
 

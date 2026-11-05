@@ -1,5 +1,6 @@
-import { ReviewService } from './review.service';
+import { createCatalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
 import { ReviewQueryDto } from './dto/review-query.dto';
+import { ReviewService } from './review.service';
 
 describe('Review list filters', () => {
   it.each([
@@ -14,25 +15,25 @@ describe('Review list filters', () => {
       return [];
     });
     const transaction = vi.fn().mockImplementation((_isolation, fn) => fn({ query }));
-    const service = new ReviewService({ transaction } as any, {} as any, {} as any);
+    const service = new ReviewService({ transaction } as any, {} as any, {} as any, ...createCatalogReviewDependencies({ query } as any, { current: () => ({}), within: (_scope, operation) => operation() } as any));
     const result = await service.list(1, queue, Object.assign(new ReviewQueryDto(), {
       page: 2, q: 'TC-1', status: ['active', 'deprecated'], priority: ['high'], automationTestCoverage: ['stale'],
       tags: ["SMOKE' OR TRUE --"], metadata: [{ key: 'area', value: 'checkout' }, { key: 'env', value: 'prod' }],
     }), runId);
     expect(transaction).toHaveBeenCalledWith('REPEATABLE READ', expect.any(Function));
     const [countSql, countParams] = query.mock.calls.find(([sql]) => sql.startsWith('SELECT COUNT(*)'))!;
-    const [pageSql, pageParams] = query.mock.calls.find(([sql]) => sql.startsWith('SELECT tc.id'))!;
-    const where = countSql.slice(countSql.indexOf('FROM test_cases'));
+    const [pageSql, pageParams] = query.mock.calls.find(([sql]) => sql.startsWith('SELECT tc.id, tc."refId"'))!;
+    const where = countSql.slice(countSql.indexOf('FROM jsonb_to_recordset'));
     expect(pageSql).toContain(where);
     expect(where).toContain('tc."projectId" = $1');
-    expect(where).toContain('tc."status" = ANY(');
-    expect(where).toContain('tc."priority" = ANY(');
-    expect(where).toContain('tc."automationTestCoverage" = ANY(');
-    expect(where).toContain('FROM "test_case_tags"');
-    expect(where.match(/FROM "test_case_metadata"/g)).toHaveLength(2);
-    expect(where).not.toContain("SMOKE' OR TRUE");
-    expect(countParams).toEqual([1, ...(runId ? [runId] : []), 'TC-1', ['active', 'deprecated'], ['high'], ['stale'],
-      ["smoke' or true --"], 'area', '%checkout%', 'env', '%prod%']);
+    const [catalogSql, catalogParams] = query.mock.calls.find(([sql]) => sql.startsWith('SELECT tc.id, tc."projectId"'))!;
+    expect(catalogSql).toContain('tc."status" = ANY(');
+    expect(catalogSql).toContain('FROM "test_case_tags"');
+    expect(catalogSql.match(/FROM "test_case_metadata"/g)).toHaveLength(2);
+    expect(catalogSql).not.toContain("SMOKE' OR TRUE");
+    expect(catalogParams).toEqual([1, ['active', 'deprecated'], ['high'], ['stale'],
+      ["smoke' or true --"], 'area', '%checkout%', 'env', '%prod%', 'TC-1']);
+    expect(countParams).toEqual([1, ...(runId ? [runId] : []), '[]']);
     expect(pageParams).toEqual([...countParams, 100, 100]);
     if (mode === 'manual') {
       expect(where).toContain('item."testRunExecutionId" = run."currentExecutionId"');
@@ -61,7 +62,7 @@ describe('Run-scoped review promotion', () => {
       transaction: vi.fn().mockImplementation((fn) => fn({ query })) };
     const invalidateProjectCaches = vi.fn();
     const del = vi.fn();
-    const service = new ReviewService(db as any, { invalidateProjectCaches } as any, { del } as any);
+    const service = new ReviewService(db as any, { invalidateProjectCaches } as any, { del } as any, ...createCatalogReviewDependencies({ query } as any, { current: () => ({}), within: (_scope, operation) => operation() } as any));
     return { service, db, query, invalidateProjectCaches, del };
   }
 

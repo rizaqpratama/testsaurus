@@ -4,6 +4,7 @@ import path from "node:path";
 
 export type RuntimeState = {
   apiURL: string;
+  authURL?: string;
   baseURL: string;
   composeFile: string;
   projectName: string;

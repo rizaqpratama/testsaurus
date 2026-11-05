@@ -1,24 +1,21 @@
-import { createHash } from 'node:crypto';
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   Logger,
-  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'node:crypto';
 import { Repository } from 'typeorm';
-import { LlmModelCard } from './llm-model-card.entity';
-import { CredentialsCryptoService } from './credentials-crypto.service';
+import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
 import { sanitizeValue } from './llm-error-logging';
+import { LlmModelCard } from './llm-model-card.entity';
 import {
-  LLM_PROVIDER_ENV_KEYS,
   LLM_PROVIDER_LABELS,
   type LlmModelOption,
   type LlmProviderId,
 } from './llm-provider';
+import { modelCredentialAccess } from './model-credential-access';
 
 export interface ResolveKeyOptions {
   /** A key the caller supplied directly (typed into a form, not yet saved). */
@@ -92,8 +89,7 @@ export class LlmProviderModelsService {
   constructor(
     @InjectRepository(LlmModelCard)
     private readonly cardRepo: Repository<LlmModelCard>,
-    private readonly crypto: CredentialsCryptoService,
-    private readonly config: ConfigService,
+    private readonly credentials: ModelCredentialsFacade,
   ) {}
 
   async listForRequest(
@@ -109,41 +105,11 @@ export class LlmProviderModelsService {
    * the three is available, rather than silently listing with the wrong account.
    */
   async resolveApiKey(provider: LlmProviderId, opts: ResolveKeyOptions): Promise<string> {
-    const typed = opts.apiKey?.trim();
-    if (typed) return typed;
-
-    if (opts.modelCardId) {
-      const fromCard = await this.apiKeyFromCard(provider, opts.modelCardId, opts.userId);
-      if (fromCard) return fromCard;
-    }
-
-    const envKey = this.config.get<string>(LLM_PROVIDER_ENV_KEYS[provider])?.trim();
-    if (envKey) return envKey;
-
-    throw new BadRequestException(
-      `No credentials available to list ${LLM_PROVIDER_LABELS[provider]} models. Enter an API key, or configure ${LLM_PROVIDER_ENV_KEYS[provider]} on the server.`,
-    );
-  }
-
-  private async apiKeyFromCard(
-    provider: LlmProviderId,
-    cardId: number,
-    userId: number,
-  ): Promise<string | null> {
-    const card = await this.cardRepo.findOne({ where: { id: cardId } });
-    if (!card) throw new NotFoundException('Model card not found');
-    if (card.kind === 'personal' && card.ownerUserId !== userId) {
-      throw new ForbiddenException('Not your model card');
-    }
-    // Without this, passing a card id for one provider while asking for another
-    // would ship that card's key to the wrong vendor.
-    if (card.provider !== provider) {
-      throw new BadRequestException(`Model card ${cardId} is not a ${provider} card`);
-    }
-    if (!card.encryptedSecret) return null;
-
-    const secret = this.crypto.decryptJson(card.encryptedSecret) as unknown as { apiKey?: string };
-    return secret?.apiKey?.trim() || null;
+    // The configuration owner supplies authoritative access metadata; HTTP input supplies only the card id.
+    const card = !opts.apiKey?.trim() && opts.modelCardId
+      ? await this.cardRepo.findOne({ where: { id: opts.modelCardId } })
+      : undefined;
+    return this.credentials.forDiscovery(provider, opts, card ? modelCredentialAccess(card) : card);
   }
 
   async list(provider: LlmProviderId, apiKey: string): Promise<LlmModelOption[]> {

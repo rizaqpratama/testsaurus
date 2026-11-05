@@ -1,15 +1,12 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { ChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { ChatOpenAI } from '@langchain/openai';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
 import { LlmModelCard } from './llm-model-card.entity';
-import { CredentialsCryptoService } from './credentials-crypto.service';
+import { modelCredentialAccess } from './model-credential-access';
 
-export interface PersonalLlmSecret {
-  apiKey: string;
-}
 
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
@@ -58,87 +55,16 @@ function openAiReasoningParams(
 
 @Injectable()
 export class LlmChatModelFactory {
-  constructor(
-    private readonly config: ConfigService,
-    private readonly crypto: CredentialsCryptoService,
-  ) {}
+  constructor(private readonly credentials: ModelCredentialsFacade) {}
 
   createChatModel(card: LlmModelCard, actingUserId: number, opts?: ChatModelOptions): BaseChatModel {
-    if (card.kind === 'personal' && card.ownerUserId !== actingUserId) {
-      throw new ForbiddenException('Not your model card');
-    }
-    if (!card.enabled) {
-      throw new BadRequestException('Model card is disabled');
-    }
+    const apiKey = this.credentials.forChat(modelCredentialAccess(card), actingUserId);
 
     const temperature = card.temperature ?? undefined;
     const maxTokens = card.maxOutputTokens ?? undefined;
     const reasoningEffort = opts?.reasoningEffort;
 
-    if (card.kind === 'system') {
-      if (card.encryptedSecret) {
-        const secret = this.crypto.decryptJson(card.encryptedSecret) as unknown as PersonalLlmSecret;
-        if (!secret?.apiKey) {
-          throw new BadRequestException('Stored model credentials are invalid');
-        }
-        return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens, reasoningEffort);
-      }
-      return this.createSystemModel(card, temperature, maxTokens, reasoningEffort);
-    }
-    if (!card.encryptedSecret) {
-      throw new BadRequestException('Personal model card has no credentials');
-    }
-    const secret = this.crypto.decryptJson(card.encryptedSecret) as unknown as PersonalLlmSecret;
-    if (!secret?.apiKey) {
-      throw new BadRequestException('Personal model credentials are invalid');
-    }
-    return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens, reasoningEffort);
-  }
-
-  private createSystemModel(
-    card: LlmModelCard,
-    temperature: number | undefined,
-    maxTokens: number | undefined,
-    reasoningEffort?: ReasoningEffort,
-  ): BaseChatModel {
-    switch (card.provider) {
-      case 'openai': {
-        const apiKey = this.config.get<string>('OPENAI_API_KEY');
-        if (!apiKey) throw new BadRequestException('OPENAI_API_KEY not configured');
-        return new ChatOpenAI({
-          model: card.model,
-          apiKey,
-          temperature,
-          maxTokens,
-          ...openAiReasoningParams(card.model, reasoningEffort),
-        });
-      }
-      case 'gemini': {
-        const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-        if (!apiKey) throw new BadRequestException('GOOGLE_API_KEY not configured');
-        return new ChatGoogleGenerativeAI({
-          model: card.model,
-          apiKey,
-          temperature,
-          maxOutputTokens: maxTokens,
-          ...(reasoningEffort
-            ? { thinkingConfig: { thinkingLevel: reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
-            : {}),
-        });
-      }
-      case 'anthropic': {
-        const apiKey = this.config.get<string>('ANTHROPIC_API_KEY');
-        if (!apiKey) throw new BadRequestException('ANTHROPIC_API_KEY not configured');
-        return new ChatAnthropic({
-          model: card.model,
-          apiKey,
-          temperature,
-          maxTokens,
-        });
-      }
-      default:
-        throw new BadRequestException(`Unsupported provider: ${card.provider}`);
-    }
+    return this.createWithApiKey(card, apiKey, temperature, maxTokens, reasoningEffort);
   }
 
   private createWithApiKey(
@@ -179,10 +105,11 @@ export class LlmChatModelFactory {
     }
   }
 
+  hasFallbackGeminiCredential(): boolean { return this.credentials.hasSystemKey('gemini'); }
+
   /** Used when no platform default card is configured but `GOOGLE_API_KEY` is set (bootstrap). */
   createFallbackGemini(opts?: ChatModelOptions): BaseChatModel {
-    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-    if (!apiKey) throw new BadRequestException('GOOGLE_API_KEY not configured');
+    const apiKey = this.credentials.systemKey('gemini');
     return new ChatGoogleGenerativeAI({
       model: 'gemini-3.6-flash',
       apiKey,

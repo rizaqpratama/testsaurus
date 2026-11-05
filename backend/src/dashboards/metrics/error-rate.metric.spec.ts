@@ -1,9 +1,9 @@
-import { ErrorRateMetric } from './error-rate.metric';
-import { WidgetRegistry } from '../widget.registry';
-import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { calculationBounds } from '@testsaurus/shared';
-import { Scope } from '../../common/scopes';
 import { randomUUID } from 'crypto';
+import { Scope } from '../../identity/public/scopes';
+import { DashboardAccessPolicy } from '../dashboard-access.policy';
+import { WidgetRegistry } from '../widget.registry';
+import { ErrorRateMetric } from './error-rate.metric';
 describe('Error Rate metric registration and adaptation', () => {
   let registry: WidgetRegistry, metric: ErrorRateMetric, reader: any;
   const access = {

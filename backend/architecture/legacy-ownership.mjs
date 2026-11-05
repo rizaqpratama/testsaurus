@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url';
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(backendRoot, 'src');
 
+// Retain historical ownership below for inventory interpretation, but do not let
+// completed migrations become new legacy entry points.
+const retiredRoots = new Set([
+  'users', 'roles', 'projects', 'folders', 'test-cases', 'test-suites', 'tags',
+  'cucumber-import', 'coverage-reporting', 'project-job-plans',
+]);
+
 const legacyRoots = new Map([
   ['users', 'identity'],
   ['roles', 'identity'],
@@ -18,6 +25,7 @@ const legacyRoots = new Map([
   ['test-runs', 'test-execution'],
   ['archival', 'test-execution'],
   ['automation-reporting', 'test-execution'],
+  ['test-run-reports', 'test-execution'],
   ['ai-chat', 'intelligence'],
   ['ai-generation', 'intelligence'],
   ['product-knowledge', 'intelligence'],
@@ -29,6 +37,27 @@ const legacyRoots = new Map([
   ['storage', 'platform'],
   ['scheduler', 'platform'],
 ]);
+
+// Named legacy ownership gates remain visible; these are not blanket Platform assignments.
+export const ownershipGates = new Map([
+  ['dashboards', 'D-01 / ARCH-07'], ['review', 'D-01 / ARCH-07 with ARCH-04/05'],
+  ['project-backups', 'D-02 / ARCH-07'], ['audit-log', 'D-03 / ARCH-07'],
+  ['project-job-plans', 'D-05 / ARCH-04/05'],
+  ['github', 'ARCH-04/05/06 capability split'], ['jira', 'ARCH-04/05/06 capability split'],
+]);
+
+export function ownershipGateRoot(filePath) {
+  const root = path.relative(sourceRoot, path.resolve(filePath)).split(path.sep)[0];
+  return ownershipGates.has(root) ? root : null;
+}
+
+export function isKnownSourcePath(filePath) {
+  const relative = path.relative(sourceRoot, path.resolve(filePath)).split(path.sep);
+  if (relative[0] === '..') return true;
+  if (retiredRoots.has(relative[0]) || relative.join('/') === 'common/gherkin.utils.ts') return false;
+  if (relative.length === 1) return ['app.controller.ts', 'app.controller.spec.ts', 'app.module.ts', 'main.ts', 'vitest-compat.d.ts'].includes(relative[0]);
+  return ['identity', 'test-management', 'test-execution', 'intelligence', 'platform', 'shared', 'common'].includes(relative[0]) || legacyRoots.has(relative[0]) || ownershipGates.has(relative[0]);
+}
 
 export function legacyOwner(filePath) {
   const relative = path.relative(sourceRoot, path.resolve(filePath)).split(path.sep);

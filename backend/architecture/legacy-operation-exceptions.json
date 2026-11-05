@@ -1,0 +1,1124 @@
+{
+  "exceptions": [
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "createSession",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "generateFromJiraSubgraph",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "listSessions",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "getSession",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "patchSession",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "deleteSession",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "streamMessage",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "submitFeedback",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "regenerateMessage",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "resumeSession",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "listContextFiles",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "uploadContextFile",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "promoteContextFile",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-chat/ai-chat.controller.ts",
+      "controller": "AiChatController",
+      "method": "deleteContextFile",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "controller": "AiGenerationController",
+      "method": "getJiraTicket",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/ai-generation/ai-generation.controller.ts",
+      "controller": "AiGenerationController",
+      "method": "generateProfileSuggestion",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "list",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "create",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "update",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "remove",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "trigger",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/archival/test-run-archival.controller.ts",
+      "controller": "TestRunArchivalController",
+      "method": "executions",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/audit-log/audit-log.controller.ts",
+      "controller": "AuditLogController",
+      "method": "findByProject",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/audit-log/audit-log.controller.ts",
+      "controller": "AuditLogController",
+      "method": "getEntityActors",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "projectBuildExclusions",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "buildExclusions",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "updateBuildExclusion",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "selections",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "replace",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "updateSelections",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "quality",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "history",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "runSummaries",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.controller.ts",
+      "controller": "AutomationReportingController",
+      "method": "contributors",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "list",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "create",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "get",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "save",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "remove",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "reset",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "select",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "catalog",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "batch",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "healthScenarios",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "failureRanking",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/dashboards/dashboards.controller.ts",
+      "controller": "DashboardsController",
+      "method": "failureContributors",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "controller": "GenerationProfilesController",
+      "method": "findByProject",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "controller": "GenerationProfilesController",
+      "method": "create",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "controller": "GenerationProfilesController",
+      "method": "findOne",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "controller": "GenerationProfilesController",
+      "method": "update",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/generation-profiles/generation-profiles.controller.ts",
+      "controller": "GenerationProfilesController",
+      "method": "remove",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "controller": "AdminLlmModelCardsController",
+      "method": "listSystem",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "controller": "AdminLlmModelCardsController",
+      "method": "create",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "controller": "AdminLlmModelCardsController",
+      "method": "update",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "controller": "AdminLlmModelCardsController",
+      "method": "remove",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
+      "controller": "AdminLlmModelCardsController",
+      "method": "setDefault",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
+      "controller": "LlmModelCardsCatalogController",
+      "method": "listCatalog",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/llm-model-cards-catalog.controller.ts",
+      "controller": "LlmModelCardsCatalogController",
+      "method": "listProviderModels",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
+      "controller": "UserLlmModelCardsController",
+      "method": "list",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
+      "controller": "UserLlmModelCardsController",
+      "method": "create",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
+      "controller": "UserLlmModelCardsController",
+      "method": "update",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/llm-model-cards/user-llm-model-cards.controller.ts",
+      "controller": "UserLlmModelCardsController",
+      "method": "remove",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "findByProject",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "createFromText",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "createFromFile",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "createFromConfluence",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "findOne",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "getContent",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "update",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "remove",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/product-knowledge/product-knowledge.controller.ts",
+      "controller": "ProductKnowledgeController",
+      "method": "reindex",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "list",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "create",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "remove",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "download",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "validate",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/project-backups/project-backups.controller.ts",
+      "controller": "ProjectBackupsController",
+      "method": "restore",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "listVersions",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "findOne",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "cloneVersion",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "activateVersion",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "updateBlock",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/prompt-templates/prompt-templates.controller.ts",
+      "controller": "PromptTemplatesController",
+      "method": "deleteVersion",
+      "ownerIssue": "ARCH-06",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "runReview",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "promoteRun",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "list",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "runs",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "promote",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "overview",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "status",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "regenerate",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "scenarios",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "behaviors",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "packages",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "timeline",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "categories",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "scenario",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-run-reports/test-run-reports.controller.ts",
+      "controller": "TestRunReportsController",
+      "method": "attachment",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "controller": "ProjectGoogleChatNotificationsController",
+      "method": "get",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "controller": "ProjectGoogleChatNotificationsController",
+      "method": "upsertWebhook",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "controller": "ProjectGoogleChatNotificationsController",
+      "method": "replaceEnabledTestRuns",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "controller": "ProjectGoogleChatNotificationsController",
+      "method": "clearWebhook",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
+      "controller": "ProjectGoogleChatNotificationsController",
+      "method": "sendTest",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "findByProject",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "findByTestCase",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "create",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "findOne",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "listExecutions",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "findExecution",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "startNewExecution",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "addOutlineExecutionItem",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "removeOutlineExecutionItem",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "findTestCaseList",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "update",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "getAutomationConfiguration",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "listAutomationConfigurationBranches",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "updateAutomationConfiguration",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "remove",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "getGithubDispatchSchedule",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "upsertGithubDispatchSchedule",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "updateGithubDispatchSchedule",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "deleteGithubDispatchSchedule",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "triggerGithubDispatchSchedule",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "listGithubDispatchScheduleExecutions",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "dispatchToGithub",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "stopGithubBuild",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "syncGithubBuild",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "rerunGithubBuild",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "syncSnapshots",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "ingest",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "updateItem",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "updateRunItem",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "updateItemByTcRefId",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "addItems",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "removeItem",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "uploadArtifact",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "postJiraComment",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "deleteArtifact",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "backfillSnapshotStepsList",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    },
+    {
+      "from": "src/test-runs/test-runs.controller.ts",
+      "controller": "TestRunsController",
+      "method": "serveFile",
+      "ownerIssue": "ARCH-05",
+      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
+      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
+    }
+  ]
+}

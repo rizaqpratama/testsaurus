@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
+import { buildRowTcRefId, normalizeSourceRefId } from './helpers/reference-1761200000001';
 
 type SnapshotRow = { id: number; refId: string | null };
 type ItemRow = {

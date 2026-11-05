@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Scope } from '../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
-import { Scope } from '../../common/scopes';
 import { FailureTrendsMetric } from './failure-trends.metric';
 import { parseFailureTrendConfig } from './failure-trends.service';
 

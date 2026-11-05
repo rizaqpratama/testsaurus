@@ -1,14 +1,15 @@
-import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import {
-  TEST_CASE_STATUSES,
-  TEST_CASE_PRIORITIES,
   TEST_CASE_AUTOMATION_COVERAGES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_STATUSES,
   type TestCaseFilterPieConfig,
   type WidgetData,
 } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { Scope } from '../../common/scopes';
-import { buildSearchSql } from '../../test-cases/test-case-search.sql';
+import { Scope } from '../../identity/public/scopes';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
 import { WidgetRegistry } from '../widget.registry';
 
 function objectWithKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -50,7 +51,7 @@ export function parseFilterPieConfig(value: unknown): TestCaseFilterPieConfig {
 
 @Injectable()
 export class TestCaseFilterPieMetric implements OnModuleInit {
-  constructor(private readonly registry: WidgetRegistry, private readonly db: DataSource) {}
+  constructor(private readonly registry: WidgetRegistry, private readonly db: DataSource, private readonly catalog: CatalogReviewFacade, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes) {}
 
   onModuleInit() {
     this.registry.register({
@@ -76,15 +77,11 @@ export class TestCaseFilterPieMetric implements OnModuleInit {
 
   async evaluate(config: Record<string, unknown>, projectId: number): Promise<WidgetData> {
     const { segments } = parseFilterPieConfig(config);
-    return this.db.transaction('REPEATABLE READ', async (manager) => {
+    return this.db.transaction('REPEATABLE READ', async () => {
       const categories: Array<{ key: string; label: string; value: number }> = [];
       for (const { id, label, filter } of segments) {
-        const { countSql, params } = buildSearchSql({
-          projectId, q: filter.q, status: filter.status, priority: filter.priority,
-          automationTestCoverage: filter.coverage, tags: filter.tags, metadata: filter.metadata,
-        });
-        const [row] = await manager.query(countSql, params);
-        categories.push({ key: id, label, value: Number(row.total) });
+        const value = await this.catalog.countFiltered(projectId, filter, this.scopes.current()!);
+        categories.push({ key: id, label, value });
       }
       return { kind: 'category_series', categories };
     });
