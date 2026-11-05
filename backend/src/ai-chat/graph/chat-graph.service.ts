@@ -229,6 +229,8 @@ export class ChatGraphService implements OnModuleInit {
 
     const input = {
       messages: [...baseMessages, new HumanMessage(userMessage)],
+      references: [],
+      knowledgeReferences: [],
       projectId: configurable.projectId,
       sessionId,
       actorId: configurable.actorId,

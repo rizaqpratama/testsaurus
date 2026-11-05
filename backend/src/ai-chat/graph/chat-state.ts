@@ -23,11 +23,11 @@ export const ChatAnnotation = Annotation.Root({
 
   // ── Accumulating side-effects from tools ──────────────────────────────────
   references: Annotation<MessageReference[]>({
-    reducer: (a, b) => [...a, ...b],
+    reducer: (current, update) => update.length ? [...current, ...update] : [],
     default: () => [],
   }),
   knowledgeReferences: Annotation<KnowledgeReference[]>({
-    reducer: (a, b) => [...a, ...b],
+    reducer: (current, update) => update.length ? [...current, ...update] : [],
     default: () => [],
   }),
 
