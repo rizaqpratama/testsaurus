@@ -43,13 +43,13 @@ describe('AutomationHealthCheckService', () => {
   });
 
   describe('findStaleTestCaseIds', () => {
-    it('passes inactivity days and qualifying statuses to the query', async () => {
+    it('passes inactivity days to the evidence capability', async () => {
       dataSource.query.mockResolvedValue([{ id: 10 }, { id: 11 }]);
       const ids = await service.findStaleTestCaseIds(3);
       expect(ids).toEqual([10, 11]);
       expect(dataSource.query).toHaveBeenCalledWith(
-        expect.stringContaining('github_projects'),
-        [3, ['passed', 'failed', 'error', 'other', 'completed']],
+        'find-stale',
+        [3],
       );
     });
   });

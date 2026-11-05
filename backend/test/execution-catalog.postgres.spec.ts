@@ -25,6 +25,7 @@ import type { ResolveSuiteWorkflowUseCase } from '../src/test-management/feature
 import type { ResolveTestSuiteUseCase } from '../src/test-management/features/resolve-test-suite/resolve-test-suite.use-case';
 import type { UpdateSuiteWorkflowUseCase } from '../src/test-management/features/update-suite-workflow/update-suite-workflow.use-case';
 import type { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
+import { COUNT_SCANNED_CANDIDATES_QUERY, STALE_TEST_CASES_QUERY } from './fixtures/legacy-automation-health-query';
 
 // Only the disposable migration harness supplies this URL (a separate empty database).
 const url = process.env.MIGRATION_CATALOG_DATABASE_URL;
@@ -459,12 +460,57 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     ]);
     await source.getRepository(Audit).save({ entityType: 'TestCase', entityId: rows[3].id, projectId: cohort.id,
       action: 'updated', diff: { changes: { automationTestCoverage: { old: 'manual', new: 'auto' } } }, createdAt: recent });
-    const Evidence = load('automation-health-check/automation-health-evidence.adapter').AutomationHealthEvidenceAdapter;
+    const Evidence = load('test-management/adapters/automation-health-evidence.adapter').AutomationHealthEvidenceAdapter;
     const Health = command('run-automation-health-check', 'RunAutomationHealthCheckUseCase');
-    const evidence = new Evidence(source);
+    const registry = new (load('test-management/public/automation-health-evidence.registry').AutomationHealthEvidenceRegistry)();
+    const executionReader = new (load('test-execution/public/execution-automation-health.facade').ExecutionAutomationHealthFacade)(
+      new (load('test-execution/features/list-github-automation-projects/list-github-automation-projects.use-case').ListGithubAutomationProjectsUseCase)(source, scopes),
+      new (load('test-execution/features/get-latest-automation-activity/get-latest-automation-activity.use-case').GetLatestAutomationActivityUseCase)(source, scopes));
+    const auditReader = new (load('audit-log/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
+    registry.register(executionReader, auditReader);
+    const evidence = new Evidence(source, scopes, registry);
     expect(await evidence.countScannedCandidates()).toBe(6);
     const staleIds = [rows[0].id, rows[2].id, rows[5].id];
     expect(await evidence.findStaleTestCaseIds(14)).toEqual(staleIds);
+    await source.transaction('REPEATABLE READ', async em => {
+      const [legacyCount] = await em.query(COUNT_SCANNED_CANDIDATES_QUERY);
+      const legacyIds = await em.query(STALE_TEST_CASES_QUERY, [14, ['passed', 'failed', 'error', 'other', 'completed']]);
+      expect(await evidence.countScannedCandidates()).toBe(Number(legacyCount.count));
+      expect(await evidence.findStaleTestCaseIds(14)).toEqual(legacyIds.map((row: { id: number }) => row.id));
+    });
+    // Keep PostgreSQL microseconds in owner evidence, including the strict boundary.
+    await source.transaction('REPEATABLE READ', async em => {
+      await em.query(`UPDATE test_cases SET "createdAt" = NOW() - INTERVAL '14 days' - INTERVAL '1 microsecond' WHERE id = $1`, [rows[0].id]);
+      await em.query(`UPDATE test_cases SET "createdAt" = NOW() - INTERVAL '14 days' + INTERVAL '1 microsecond' WHERE id = $1`, [rows[5].id]);
+      await em.query(`UPDATE test_run_executions SET "finishedAt" = NOW() - INTERVAL '14 days' - INTERVAL '1 microsecond' WHERE id = $1`, [execution.id]);
+      await em.query(`UPDATE audit_logs SET "createdAt" = NOW() - INTERVAL '14 days' + INTERVAL '1 microsecond' WHERE "entityType" = 'TestCase' AND "entityId" = $1`, [rows[3].id]);
+      const legacyIds = await em.query(STALE_TEST_CASES_QUERY, [14, ['passed', 'failed', 'error', 'other', 'completed']]);
+      expect(await evidence.findStaleTestCaseIds(14)).toEqual(legacyIds.map((row: { id: number }) => row.id));
+      expect(legacyIds.map((row: { id: number }) => row.id)).toContain(rows[0].id);
+      expect(legacyIds.map((row: { id: number }) => row.id)).not.toContain(rows[5].id);
+      expect(legacyIds.map((row: { id: number }) => row.id)).toContain(rows[1].id);
+      expect(legacyIds.map((row: { id: number }) => row.id)).not.toContain(rows[3].id);
+    });
+    await source.getRepository(production.TestCase).update({ id: rows[0].id }, { createdAt: old });
+    await source.getRepository(production.TestCase).update({ id: rows[5].id }, { createdAt: old });
+    await source.getRepository(Execution).update({ id: execution.id }, { finishedAt: recent });
+    await source.query(`UPDATE audit_logs SET "createdAt" = $1 WHERE "entityType" = 'TestCase' AND "entityId" = $2`, [recent, rows[3].id]);
+    // A concurrent committed catalog edit between evidence reads cannot tear the snapshot.
+    const writer = source.createQueryRunner();
+    await writer.connect();
+    try {
+      const concurrentRegistry = new (load('test-management/public/automation-health-evidence.registry').AutomationHealthEvidenceRegistry)();
+      concurrentRegistry.register(executionReader, { latestBecameAutoTimes: async (scope: unknown) => {
+        await writer.query(`UPDATE test_cases SET "createdAt" = NOW() WHERE id = $1`, [rows[0].id]);
+        return auditReader.latestBecameAutoTimes(scope);
+      } });
+      const concurrentEvidence = new Evidence(source, scopes, concurrentRegistry);
+      await source.transaction('REPEATABLE READ', async em => {
+        const before = await em.query(STALE_TEST_CASES_QUERY, [14, ['passed', 'failed', 'error', 'other', 'completed']]);
+        expect(await concurrentEvidence.findStaleTestCaseIds(14)).toEqual(before.map((row: { id: number }) => row.id));
+      });
+    } finally { await writer.release(); }
+    await source.getRepository(production.TestCase).update({ id: rows[0].id }, { createdAt: old });
     const { facade, audit, enrichment } = caseFacade();
     const operation = new Health(evidence, facade);
     await expect(operation.execute({ inactivityDays: 14 })).resolves.toEqual({ scanned: 6, stale: 3, flipped: 3, healthy: 3, unchanged: 0, errors: 0 });

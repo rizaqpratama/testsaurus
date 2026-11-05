@@ -1,4 +1,5 @@
 import { DataSource, EntitySchema } from 'typeorm';
+import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
 import { ErrorRateMetric } from '../dashboards/metrics/error-rate.metric';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
@@ -71,7 +72,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await new AddErrorRateBuildExclusions1793500000000().up(db.createQueryRunner());
     service = new AutomationReportingService(db, db.getRepository(Selection), db.getRepository(Snapshot),
       db.getRepository(Source), db.getRepository(Settings), db.getRepository(TestRun),
-      db.getRepository(TestRunExecution), db.getRepository(TestRunItem), {} as never);
+      db.getRepository(TestRunExecution), db.getRepository(TestRunItem), {} as never, ...catalogReviewDependencies(db));
     reader = new AutomationReportingReader(db.getRepository(Snapshot), db.getRepository(Source),
       db.getRepository(Settings), db.getRepository(TestRun), db.getRepository(TestRunExecution), service);
   });

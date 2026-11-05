@@ -1,3 +1,4 @@
+// Frozen joined SQL from 4cfff09; test oracle only.
 export const GITHUB_PROJECTS_CTE = `
   github_projects AS (
     SELECT DISTINCT r."projectId" AS "projectId"

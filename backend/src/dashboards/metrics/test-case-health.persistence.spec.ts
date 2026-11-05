@@ -1,5 +1,6 @@
 import { DataSource, EntitySchema } from 'typeorm';
 import { vi } from 'vitest';
+import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
 import { IndexTestCaseHealthEvidence1761600000000 } from '../../database/migrations/1761600000000-IndexTestCaseHealthEvidence';
 import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestCaseHealthService } from './test-case-health.service';
@@ -45,7 +46,7 @@ describe.skipIf(!process.env.HEALTH_TEST_POSTGRES)('Test Case Health PostgreSQL 
       (5,1,'TC-1',NULL,11,104,'passed'),
       (6,4,'TC-4',NULL,12,105,'failed'),
       (7,2,'TC-2',NULL,10,101,'skipped')`);
-    health = new TestCaseHealthService(db);
+    health = new TestCaseHealthService(db, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
 

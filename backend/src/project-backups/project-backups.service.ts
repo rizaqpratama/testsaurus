@@ -15,7 +15,6 @@ import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
-import { normalizeNameLoose } from '../common/normalize-name';
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { WidgetRegistry } from '../dashboards/widget.registry';
@@ -26,12 +25,9 @@ import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platf
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { StorageService } from '../storage/storage.service';
-import { Folder } from '../test-management/domain/folder.entity';
-import { Project } from '../test-management/domain/project.entity';
-import { Tag } from '../test-management/domain/tag.entity';
-import { TestCase } from '../test-management/domain/test-case.entity';
-import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
-import { TestSuite } from '../test-management/domain/test-suite.entity';
+import { CatalogBackupFacade } from '../test-management/public/catalog-backup.facade';
+import { CatalogBackupCase, CatalogBackupFolder, CatalogBackupTag, CatalogProjectRestoreSettings } from '../test-management/public/catalog-backup.types';
+import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
@@ -46,11 +42,11 @@ const APP_VERSION = '0.2.0';
 
 type BackupBundle = {
   manifest: ProjectBackupManifest;
-  project: Record<string, any>;
-  folders: Record<string, any>[];
-  tags: Record<string, any>[];
+  project: CatalogProjectRestoreSettings;
+  folders: CatalogBackupFolder[];
+  tags: CatalogBackupTag[];
   generationProfiles: Record<string, any>[];
-  testCases: Record<string, any>[];
+  testCases: CatalogBackupCase[];
   testRuns: Record<string, any>[];
   knowledgeDocuments: Record<string, any>[];
   aiChatSessions: Record<string, any>[];
@@ -68,16 +64,14 @@ export class ProjectBackupsService {
 
   constructor(
     @InjectRepository(ProjectBackup) private readonly backupRepo: Repository<ProjectBackup>,
-    @InjectRepository(Project) private readonly projectRepo: Repository<Project>,
-    @InjectRepository(Folder) private readonly folderRepo: Repository<Folder>,
-    @InjectRepository(TestCase) private readonly testCaseRepo: Repository<TestCase>,
-    @InjectRepository(Tag) private readonly tagRepo: Repository<Tag>,
     @InjectRepository(TestRun) private readonly testRunRepo: Repository<TestRun>,
     @InjectRepository(KnowledgeDocument) private readonly knowledgeDocRepo: Repository<KnowledgeDocument>,
     @InjectRepository(AiChatSession) private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatFeedback) private readonly feedbackRepo: Repository<AiChatFeedback>,
     @InjectRepository(AuditLog) private readonly auditLogRepo: Repository<AuditLog>,
     @InjectRepository(GenerationProfile) private readonly profileRepo: Repository<GenerationProfile>,
+    private readonly catalog: CatalogBackupFacade,
+    private readonly executionCatalog: ExecutionCatalogFacade,
     private readonly identity: IdentityDirectoryFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly dataSource: DataSource,
@@ -195,81 +189,28 @@ export class ProjectBackupsService {
 
     try {
       await this.dataSource.transaction(async (em) => {
-        await em.getRepository(Project).update(projectId, {
-          name: bundle.project.name,
-          slug: bundle.project.slug,
-          description: bundle.project.description,
-          color: bundle.project.color,
-          tcPrefix: bundle.project.tcPrefix,
-          nextRefNumber: bundle.project.nextRefNumber,
-        });
+        const restoreScope = this.transactions.current();
+        if (!restoreScope) throw new Error('Backup restore requires an active transaction scope');
+        await this.catalog.applyProjectSettings(projectId, bundle.project, restoreScope);
         await this.deleteProjectData(em, projectId);
-
-        // Backups carry no test suite information, but folders require one — attach
-        // every restored folder to the target project's default suite.
-        const testSuiteId = await this.resolveDefaultTestSuiteId(em, projectId);
-
-        const folderMap = new Map<number, number>();
-        for (const item of bundle.folders) {
-          const inserted = await em.insert(Folder, {
-            // Restores insert straight past the services, so the trim that
-            // create/update apply has to be repeated here or an older bundle
-            // reintroduces whitespace. Loose variant: a bundle is stored data,
-            // not user input, and one blank name must not fail a whole restore.
-            name: normalizeNameLoose(item.name), description: item.description, background: item.background,
-            projectId, testSuiteId, parentId: item.parentId ? folderMap.get(item.parentId) ?? null : null, position: item.position,
-          });
-          folderMap.set(item.id, Number(inserted.identifiers[0].id));
-        }
-
-        const tagMap = new Map<number, number>();
-        for (const item of bundle.tags) {
-          const inserted = await em.insert(Tag, { name: item.name, projectId, color: item.color });
-          tagMap.set(item.id, Number(inserted.identifiers[0].id));
-        }
+        const preparation = await this.catalog.prepareRestore(projectId, bundle.folders, bundle.tags, restoreScope);
+        const testSuiteId = preparation.testSuiteId;
+        const folderMap = new Map(preparation.folderIds.map(({ sourceId, targetId }) => [sourceId, targetId]));
+        const tagMap = new Map(preparation.tagIds.map(({ sourceId, targetId }) => [sourceId, targetId]));
 
         for (const item of bundle.generationProfiles) {
           await em.insert(GenerationProfile, { projectId, name: item.name, description: item.description, content: item.content });
         }
 
-        const testCaseMap = new Map<number, number>();
-        for (const item of bundle.testCases) {
-          const inserted = await em.insert(TestCase, {
-            refId: item.refId, title: normalizeNameLoose(item.title), content: item.content, description: item.description ?? null, folderId: item.folderId ? folderMap.get(item.folderId) ?? null : null,
-            // Bundles from before the sequence column restore as 0 and fall
-            // back to the id tiebreak, i.e. creation order.
-            projectId, status: item.status, priority: item.priority, isEmbedded: !!item.isEmbedded, sequence: item.sequence ?? 0,
-          });
-          const newId = Number(inserted.identifiers[0].id);
-          testCaseMap.set(item.id, newId);
-          for (const meta of item.metadata ?? []) {
-            await em.query(`INSERT INTO test_case_metadata ("testCaseId", key, value) VALUES ($1, $2, $3)`, [newId, meta.key, meta.value]);
-          }
-          for (const oldTagId of item.tagIds ?? []) {
-            const newTagId = tagMap.get(oldTagId);
-            if (newTagId) await em.query(`INSERT INTO test_case_tags ("testCaseId", "tagId") VALUES ($1, $2)`, [newId, newTagId]);
-          }
-        }
+        const restoredCases = await this.catalog.restoreCases(projectId, bundle.testCases, preparation.folderIds, preparation.tagIds, restoreScope);
+        const testCaseMap = new Map(restoredCases.map(({ sourceId, targetId }) => [sourceId, targetId]));
 
         const runMap = new Map<number, number>();
         const runItemMap = new Map<number, number>();
         for (const run of bundle.testRuns) {
           const backedUpAutomation = run.executionMode === 'automated' ? run.automationConfiguration : null;
-          const workflowWhere = backedUpAutomation
-            ? [
-                backedUpAutomation.workflowFile
-                  ? { suiteId: testSuiteId, workflowFile: backedUpAutomation.workflowFile }
-                  : null,
-                backedUpAutomation.workflowName
-                  ? { suiteId: testSuiteId, name: backedUpAutomation.workflowName }
-                  : null,
-              ].filter(Boolean)
-            : [];
-          const targetWorkflow = workflowWhere.length
-            ? await em.getRepository(TestSuiteWorkflow).findOne({
-                where: workflowWhere,
-                order: { isDefault: 'DESC' },
-              })
+          const targetWorkflow = backedUpAutomation
+            ? await this.catalog.workflowForRestore(testSuiteId, backedUpAutomation.workflowFile, backedUpAutomation.workflowName, restoreScope)
             : null;
           const executionMode = backedUpAutomation && targetWorkflow ? 'automated' : 'manual';
           if (backedUpAutomation && !targetWorkflow) {
@@ -492,27 +433,57 @@ export class ProjectBackupsService {
     return { buffer, checksum };
   }
 
+  private async readBackupRows(projectId: number) {
+    return this.readSnapshot(async () => {
+      const project = await this.getProject(projectId);
+      const [catalog, profiles, testRuns, docs, sessions, feedback, logs, members, reportingSelections, projectDashboard] = await Promise.all([
+        this.catalog.exportCatalog(projectId, this.transactions.current()),
+        this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
+        this.testRunRepo.find({
+          where: { projectId },
+          relations: ['items', 'items.artifacts', 'automationConfig', 'configuredTestCases', 'executions'],
+          order: { createdAt: 'ASC' },
+        }),
+        this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
+        this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
+        this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
+        this.auditLogRepo.createQueryBuilder('log').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
+        this.identity.exportMembers(projectId, this.transactions.current()),
+        this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
+        this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
+      ]);
+
+
+      const { folders, tags, testCases } = catalog;
+      const workflows = await this.executionCatalog.workflowDefinitions([...new Set(testRuns
+        .map(run => run.automationConfig?.testSuiteWorkflowId).filter((id): id is number => id != null))], this.transactions.current());
+      const workflowsById = new Map(workflows.map(workflow => [workflow.id, workflow]));
+      for (const run of testRuns) if (run.automationConfig) Object.assign(run.automationConfig,
+        { workflow: workflowsById.get(run.automationConfig.testSuiteWorkflowId) ?? null });
+      const userIds = [...new Set([...members.map((item) => item.userId), ...sessions.map((item) => item.userId), ...feedback.map((item) => item.userId), ...logs.map((item) => item.actorId).filter(Boolean)])];
+      const users = await this.identity.usersByIds(userIds, this.transactions.current());
+      const usersById = new Map(users.map((item) => [item.id, item]));
+      return {
+        project, folders, tags, testCases, profiles, testRuns, docs, sessions, feedback, logs, members,
+        reportingSelections, projectDashboard, usersById
+      };
+    });
+  }
+
+  private async readSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const current = this.transactions.current();
+    if (current) return this.transactions.within(current, read);
+    return this.dataSource.transaction('REPEATABLE READ', () => {
+      const scope = this.transactions.current();
+      if (!scope) throw new Error('Backup read requires an active transaction scope');
+      return this.transactions.within(scope, read);
+    });
+  }
+
   private async collectBundle(projectId: number): Promise<BackupBundle> {
     this.logger.log(`Collect bundle start: projectId=${projectId}`);
-    const project = await this.getProject(projectId);
-    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members, reportingSelections, projectDashboard] = await Promise.all([
-      this.folderRepo.find({ where: { projectId }, order: { position: 'ASC', createdAt: 'ASC' } }),
-      this.tagRepo.find({ where: { projectId } }),
-      this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
-      this.testCaseRepo.find({ where: { projectId }, relations: ['metadata', 'tags'], order: { createdAt: 'ASC' } }),
-      this.testRunRepo.find({
-        where: { projectId },
-        relations: ['items', 'items.artifacts', 'automationConfig', 'automationConfig.workflow', 'configuredTestCases', 'executions'],
-        order: { createdAt: 'ASC' },
-      }),
-      this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
-      this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
-      this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
-      this.auditLogRepo.createQueryBuilder('log').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
-      this.identity.exportMembers(projectId),
-      this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
-      this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
-    ]);
+    const { project, folders, tags, testCases, profiles, testRuns, docs, sessions, feedback, logs, members,
+      reportingSelections, projectDashboard, usersById } = await this.readBackupRows(projectId);
 
     const files = new Map<string, Buffer>();
     const manifestFiles: ProjectBackupManifest['files'] = [];
@@ -520,9 +491,7 @@ export class ProjectBackupsService {
       files.set(path, buffer);
       manifestFiles.push({ path, size: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex') });
     };
-    const userIds = [...new Set([...members.map((item) => item.userId), ...sessions.map((item) => item.userId), ...feedback.map((item) => item.userId), ...logs.map((item) => item.actorId).filter(Boolean)])];
-    const users = await this.identity.usersByIds(userIds);
-    const usersById = new Map(users.map((item) => [item.id, item]));
+
 
     const knowledgeDocuments = [];
     for (const item of docs) {
@@ -611,10 +580,10 @@ export class ProjectBackupsService {
         files: manifestFiles,
       },
       project: { id: project.id, name: project.name, slug: project.slug, description: project.description, color: project.color, tcPrefix: project.tcPrefix, nextRefNumber: project.nextRefNumber },
-      folders: folders.map((item) => ({ id: item.id, name: item.name, description: item.description, background: item.background, parentId: item.parentId, position: item.position })),
-      tags: tags.map((item) => ({ id: item.id, name: item.name, color: item.color })),
+      folders,
+      tags,
       generationProfiles: profiles.map((item) => ({ id: item.id, name: item.name, description: item.description, content: item.content })),
-      testCases: testCases.map((item) => ({ id: item.id, refId: item.refId, title: item.title, content: item.content, description: item.description ?? null, folderId: item.folderId, status: item.status, priority: item.priority, isEmbedded: item.isEmbedded, sequence: item.sequence, metadata: (item.metadata ?? []).map((meta) => ({ key: meta.key, value: meta.value })), tagIds: (item.tags ?? []).map((tag) => tag.id) })),
+      testCases,
       testRuns: testRunsData,
       knowledgeDocuments,
       aiChatSessions: sessions.map((item) => ({ id: item.id, userEmail: usersById.get(item.userId)?.email ?? null, title: item.title, messages: (item.messages ?? []).map((message) => ({ id: message.id, role: message.role, content: message.content, references: message.references, knowledgeReferences: message.knowledgeReferences })) })),
@@ -698,19 +667,6 @@ export class ProjectBackupsService {
     };
   }
 
-  /** Default suite of the target project, creating one if the project has none. */
-  private async resolveDefaultTestSuiteId(em: DataSource['manager'], projectId: number): Promise<number> {
-    const repo = em.getRepository(TestSuite);
-    const existing =
-      (await repo.findOne({ where: { projectId, isDefault: true } })) ??
-      (await repo.findOne({ where: { projectId }, order: { position: 'ASC', id: 'ASC' } }));
-    if (existing) return existing.id;
-    const inserted = await em.insert(TestSuite, {
-      name: 'Default TestSuite', description: 'Default test suite', projectId, position: 0, isDefault: true,
-    });
-    return Number(inserted.identifiers[0].id);
-  }
-
   private async deleteProjectData(em: DataSource['manager'], projectId: number) {
     await em.query(`DELETE FROM audit_logs WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM ai_chat_feedback WHERE "projectId" = $1`, [projectId]);
@@ -722,12 +678,9 @@ export class ProjectBackupsService {
     await em.query(`DELETE FROM project_automation_failure_rate_snapshots WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM project_automation_reporting_settings WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_runs WHERE "projectId" = $1`, [projectId]);
-    await em.query(`DELETE FROM test_case_tags WHERE "testCaseId" IN (SELECT id FROM test_cases WHERE "projectId" = $1)`, [projectId]);
-    await em.query(`DELETE FROM test_cases WHERE "projectId" = $1`, [projectId]);
-    await em.query(`DELETE FROM tags WHERE "projectId" = $1`, [projectId]);
-    await em.query(`DELETE FROM folders WHERE "projectId" = $1`, [projectId]);
     const scope = this.transactions.current();
     if (!scope) throw new Error('Backup deletion requires an active transaction scope');
+    await this.catalog.clearCatalog(projectId, scope);
     await this.identity.clearMembers(projectId, scope);
   }
 
@@ -752,7 +705,7 @@ export class ProjectBackupsService {
   }
 
   private async getProject(projectId: number) {
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const project = await this.catalog.project(projectId, this.transactions.current());
     if (!project) throw new NotFoundException(`Project #${projectId} not found`);
     return project;
   }

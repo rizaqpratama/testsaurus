@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import {
   TEST_CASE_HEALTH_DEFAULTS,
   TEST_CASE_HEALTH_LIMITS,
@@ -13,12 +13,14 @@ import {
 } from '@testsaurus/shared';
 import { createHash } from 'crypto';
 import { DataSource } from 'typeorm';
-import { TestCase } from '../../test-management/domain/test-case.entity';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
+import { CatalogHealthSource } from '../../test-management/public/catalog-review.types';
 import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../test-management/public/gherkin';
 import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
 import { TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 
-type SourceCase = Pick<TestCase, 'id' | 'refId' | 'title' | 'content'>;
+type SourceCase = CatalogHealthSource;
 type HistoryRow = {
   testCaseId: number;
   tcRefId: string;
@@ -103,16 +105,12 @@ function sourceScenarios(testCases: SourceCase[]): TestCaseHealthScenario[] {
 
 @Injectable()
 export class TestCaseHealthService {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource, private readonly catalog: CatalogReviewFacade, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes) {}
 
   private async calculate(projectId: number, config: TestCaseHealthConfig, at: Date) {
     const from = new Date(at.getTime() - config.recencyDays * 86_400_000);
     return this.db.transaction('REPEATABLE READ', async (manager) => {
-      const testCases = await manager.getRepository(TestCase).find({
-        select: ['id', 'refId', 'title', 'content'],
-        where: { projectId, automationTestCoverage: 'auto', status: 'active', isEmbedded: false },
-        order: { id: 'ASC' },
-      });
+      const testCases = await this.catalog.healthSources(projectId, this.scopes.current()!);
       const scenarios = sourceScenarios(testCases);
       if (!scenarios.length) return scenarios;
       // Rank finished automated outcomes per source and row reference in SQL. A bounded
@@ -137,9 +135,7 @@ export class TestCaseHealthService {
             AND (current."rawContent" IS NULL OR item."snapshotSteps"->>'rawContent' = current."rawContent")
           JOIN test_run_executions execution ON execution.id = item."testRunExecutionId"
           JOIN test_runs run ON run.id = execution."testRunId" AND run.id = item."testRunId"
-          JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId"
-          WHERE run."projectId" = $1 AND tc."automationTestCoverage" = 'auto'
-            AND tc.status = 'active' AND tc."isEmbedded" = false
+          WHERE run."projectId" = $1
             AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
             AND execution."finishedAt" >= $2 AND execution."finishedAt" <= $3
             AND item."tcRefId" IS NOT NULL

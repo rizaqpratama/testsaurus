@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
-import { AutomationHealthEvidenceAdapter } from '../automation-health-check/automation-health-evidence.adapter';
 import { IdentityModule } from '../identity/identity.module';
 import { PlatformModule } from '../platform/platform.module';
+import { AutomationHealthEvidenceAdapter } from './adapters/automation-health-evidence.adapter';
 import { CucumberStudioClient } from './adapters/cucumber-studio.client';
 import { GithubCatalogClient } from './adapters/github-catalog.client';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -30,10 +30,13 @@ import { TestSuiteWorkflow } from './domain/test-suite-workflow.entity';
 import { TestSuite } from './domain/test-suite.entity';
 import { AddTestCaseTagController } from './features/add-test-case-tag/add-test-case-tag.controller';
 import { AddTestCaseTagUseCase } from './features/add-test-case-tag/add-test-case-tag.use-case';
+import { ApplyBackupProjectSettingsUseCase } from './features/apply-backup-project-settings/apply-backup-project-settings.use-case';
 import { ApplyBulkTestCaseTagsController } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.controller';
 import { ApplyBulkTestCaseTagsUseCase } from './features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case';
 import { CaptureAllProjectCoverageUseCase } from './features/capture-all-project-coverage/capture-all-project-coverage.use-case';
 import { CaptureProjectCoverageUseCase } from './features/capture-project-coverage/capture-project-coverage.use-case';
+import { ClearBackupCatalogUseCase } from './features/clear-backup-catalog/clear-backup-catalog.use-case';
+import { CountFilteredCatalogCasesUseCase } from './features/count-filtered-catalog-cases/count-filtered-catalog-cases.use-case';
 import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
 import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
 import { CreateCucumberMigrationSkipController } from './features/create-cucumber-migration-skip/create-cucumber-migration-skip.controller';
@@ -69,12 +72,16 @@ import { DeleteTestSuiteController } from './features/delete-test-suite/delete-t
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
 import { DuplicateTestCaseController } from './features/duplicate-test-case/duplicate-test-case.controller';
 import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplicate-test-case.use-case';
+import { ExportBackupCatalogUseCase } from './features/export-backup-catalog/export-backup-catalog.use-case';
 import { FindCatalogDuplicatesUseCase } from './features/find-catalog-duplicates/find-catalog-duplicates.use-case';
 import { FindRunnableCatalogCaseUseCase } from './features/find-runnable-catalog-case/find-runnable-catalog-case.use-case';
 import { FindTestCaseTitleConflictsController } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.controller';
 import { FindTestCaseTitleConflictsUseCase } from './features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
+import { GetBackupProjectUseCase } from './features/get-backup-project/get-backup-project.use-case';
 import { GetCatalogCoverageAnalysisUseCase } from './features/get-catalog-coverage-analysis/get-catalog-coverage-analysis.use-case';
 import { GetCatalogEmbeddingInputUseCase } from './features/get-catalog-embedding-input/get-catalog-embedding-input.use-case';
+import { GetCatalogHealthSourcesUseCase } from './features/get-catalog-health-sources/get-catalog-health-sources.use-case';
+import { GetCatalogReviewCandidatesUseCase } from './features/get-catalog-review-candidates/get-catalog-review-candidates.use-case';
 import { GetCatalogWorkflowsUseCase } from './features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from './features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from './features/get-execution-definitions/get-execution-definitions.use-case';
@@ -114,6 +121,7 @@ import { ListGithubTestDataProfilesController } from './features/list-github-tes
 import { ListGithubTestDataProfilesUseCase } from './features/list-github-test-data-profiles/list-github-test-data-profiles.use-case';
 import { ListGithubWorkflowsController } from './features/list-github-workflows/list-github-workflows.controller';
 import { ListGithubWorkflowsUseCase } from './features/list-github-workflows/list-github-workflows.use-case';
+import { ListProjectCatalogCaseIdsUseCase } from './features/list-project-catalog-case-ids/list-project-catalog-case-ids.use-case';
 import { ListProjectMetadataKeysController } from './features/list-project-metadata-keys/list-project-metadata-keys.controller';
 import { ListProjectMetadataKeysUseCase } from './features/list-project-metadata-keys/list-project-metadata-keys.use-case';
 import { ListProjectStepsController } from './features/list-project-steps/list-project-steps.controller';
@@ -126,15 +134,21 @@ import { ListTagsController } from './features/list-tags/list-tags.controller';
 import { ListTagsUseCase } from './features/list-tags/list-tags.use-case';
 import { ListTestSuitesController } from './features/list-test-suites/list-test-suites.controller';
 import { ListTestSuitesUseCase } from './features/list-test-suites/list-test-suites.use-case';
+import { LockCatalogProjectUseCase } from './features/lock-catalog-project/lock-catalog-project.use-case';
+import { LockCatalogReviewCaseUseCase } from './features/lock-catalog-review-case/lock-catalog-review-case.use-case';
+import { PrepareBackupCatalogRestoreUseCase } from './features/prepare-backup-catalog-restore/prepare-backup-catalog-restore.use-case';
+import { PromoteReviewedCatalogCaseUseCase } from './features/promote-reviewed-catalog-case/promote-reviewed-catalog-case.use-case';
 import { RemoveCucumberMigrationSkipController } from './features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.controller';
 import { RemoveCucumberMigrationSkipUseCase } from './features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.use-case';
 import { RemoveTestCaseTagController } from './features/remove-test-case-tag/remove-test-case-tag.controller';
 import { RemoveTestCaseTagUseCase } from './features/remove-test-case-tag/remove-test-case-tag.use-case';
 import { ReorderFolderTestCasesController } from './features/reorder-folder-test-cases/reorder-folder-test-cases.controller';
 import { ReorderFolderTestCasesUseCase } from './features/reorder-folder-test-cases/reorder-folder-test-cases.use-case';
+import { ResolveBackupWorkflowUseCase } from './features/resolve-backup-workflow/resolve-backup-workflow.use-case';
 import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.use-case';
 import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
+import { RestoreBackupCasesUseCase } from './features/restore-backup-cases/restore-backup-cases.use-case';
 import { RunAutomationHealthCheckUseCase } from './features/run-automation-health-check/run-automation-health-check.use-case';
 import { ScanTestCaseGherkinIssuesController } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller';
 import { ScanTestCaseGherkinIssuesUseCase } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
@@ -159,10 +173,13 @@ import { UpdateTestSuiteController } from './features/update-test-suite/update-t
 import { UpdateTestSuiteUseCase } from './features/update-test-suite/update-test-suite.use-case';
 import { UpsertTestCaseMetadataController } from './features/upsert-test-case-metadata/upsert-test-case-metadata.controller';
 import { UpsertTestCaseMetadataUseCase } from './features/upsert-test-case-metadata/upsert-test-case-metadata.use-case';
+import { AutomationHealthEvidenceRegistry } from './public/automation-health-evidence.registry';
+import { CatalogBackupFacade } from './public/catalog-backup.facade';
 import { CatalogCasesFacade } from './public/catalog-cases.facade';
 import { CatalogDiscoveryFacade } from './public/catalog-discovery.facade';
 import { CatalogEnrichmentRegistry } from './public/catalog-enrichment.registry';
 import { CatalogMaintenanceFacade } from './public/catalog-maintenance.facade';
+import { CatalogReviewFacade } from './public/catalog-review.facade';
 import { CatalogSearchFacade } from './public/catalog-search.facade';
 import { CoverageFacade } from './public/coverage.facade';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
@@ -176,7 +193,9 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     IdentityModule,
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
-  providers: [
+  providers: [AutomationHealthEvidenceRegistry,
+    CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
+    CatalogBackupFacade, GetBackupProjectUseCase, ExportBackupCatalogUseCase, ApplyBackupProjectSettingsUseCase, ClearBackupCatalogUseCase, PrepareBackupCatalogRestoreUseCase, RestoreBackupCasesUseCase, ResolveBackupWorkflowUseCase,
     GetCatalogCoverageAnalysisUseCase,
     CatalogSearchFacade, InitializeCatalogSearchIndexUseCase, ListCatalogIndexTargetsUseCase, GetCatalogEmbeddingInputUseCase, UpdateCatalogSearchDocumentUseCase, FindCatalogDuplicatesUseCase, GetSemanticCatalogCandidatesUseCase,
     GetCatalogWorkflowsUseCase,
@@ -272,7 +291,8 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     UpdateTagUseCase,
     DeleteTagUseCase,
   ],
-  exports: [
+  exports: [AutomationHealthEvidenceRegistry, CatalogReviewFacade,
+    CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,
     CatalogMaintenanceFacade,

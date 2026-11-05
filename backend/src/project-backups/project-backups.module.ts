@@ -12,11 +12,7 @@ import { GenerationProfile } from '../generation-profiles/generation-profile.ent
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { StorageModule } from '../storage/storage.module';
-import { Folder } from '../test-management/domain/folder.entity';
-import { Project } from '../test-management/domain/project.entity';
-import { Tag } from '../test-management/domain/tag.entity';
-import { TestCase } from '../test-management/domain/test-case.entity';
-import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
+import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
@@ -30,20 +26,16 @@ import { ProjectBackupsService } from './project-backups.service';
 
 @Module({
   imports: [
+    TestManagementModule,
     DashboardsModule,
     TypeOrmModule.forFeature([
       ProjectBackup,
-      Project,
-      Folder,
-      TestCase,
-      Tag,
       TestRun,
       TestRunItem,
       TestRunArtifact,
       TestRunExecution,
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
-      TestSuiteWorkflow,
       KnowledgeDocument,
       AiChatSession,
       AiChatMessage,

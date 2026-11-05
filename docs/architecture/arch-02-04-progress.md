@@ -582,3 +582,19 @@ and concurrent catalog/vector edits. Typecheck and architecture validation pass
 (757 files, zero cycles). D-01/D-02 catalog participants and health evidence remain
 in progress; browser and final committed startup checks will be repeated after
 those integrations.
+
+## November 5 — final catalog consumer participants
+
+Completed backup catalog export/restore participants, dashboard/measurement project
+locks, filter counts, health definitions, failure-trend case membership, and review
+selection/locked promotion through Management public contracts. Preserved original
+coordinator write order and rollback, including coverage plus audit atomicity and
+backup ID remapping/storage compensation. Added explicit Nest composition for the
+backup and measurement public providers; runtime private-import exceptions were
+removed rather than broadened.
+
+Replaced the remaining joined automation-health adapter with registered Execution
+and Audit plain evidence readers and a Management-owned eligibility query. Retired
+the legacy runtime SQL and retained it only as a PostgreSQL oracle. Exact microsecond
+cutoffs and concurrent snapshot behavior are covered. See the catalog backup,
+dashboard/review, and automation-health contract documents for ownership and evidence.

@@ -6,6 +6,7 @@ import { AiGenerationModule } from './ai-generation/ai-generation.module';
 import { AppController } from './app.controller';
 import { ArchivalModule } from './archival/archival.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
+import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './database/database.module';
@@ -23,14 +24,24 @@ import { PromptTemplatesModule } from './prompt-templates/prompt-templates.modul
 import { ReviewModule } from './review/review.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { ExecutionAutomationHealthFacade } from './test-execution/public/execution-automation-health.facade';
 import { TestExecutionModule } from './test-execution/test-execution.module';
 import { AutomationHealthCheckModule } from './test-management/automation-health-check.module';
 import { CoverageReportingModule } from './test-management/coverage-reporting.module';
+import { AutomationHealthEvidenceRegistry } from './test-management/public/automation-health-evidence.registry';
 import { TestManagementModule } from './test-management/test-management.module';
 import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
 import { TestRunsModule } from './test-runs/test-runs.module';
+const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
 
 @Module({
+  providers: [{
+    provide: AUTOMATION_HEALTH_REGISTRATION,
+    inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade, AuditAutomationHealthFacade],
+    useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade, audit: AuditAutomationHealthFacade) => {
+      registry.register(execution, audit); return true;
+    },
+  }],
   controllers: [AppController],
   imports: [
     // ARCH-01 foundation: legacy wiring stays until the owning context migrates.

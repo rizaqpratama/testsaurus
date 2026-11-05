@@ -1,5 +1,6 @@
 import type { TestCaseFilter, WidgetData } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
+import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
 import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';
@@ -33,7 +34,7 @@ describe.skipIf(!process.env.FILTER_PIE_TEST_POSTGRES)('Pie Chart PostgreSQL cou
     await db.query(`INSERT INTO test_case_metadata VALUES
       (1,'browser','Chrome Desktop'),(1,'os','Linux'),(1,'browser','Chrome Mobile'),
       (2,'browser','Chrome Desktop'),(2,'os','Windows'),(5,'browser','Chrome Desktop'),(5,'os','Linux')`);
-    metric = new TestCaseFilterPieMetric(new WidgetRegistry(new DashboardAccessPolicy({} as any)), db);
+    metric = new TestCaseFilterPieMetric(new WidgetRegistry(new DashboardAccessPolicy({} as any)), db, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
 

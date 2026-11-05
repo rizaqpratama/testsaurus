@@ -137,13 +137,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
     {
-      "from": "src/automation-reporting/automation-reporting.service.ts",
-      "import": "../test-management/domain/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/automation-reporting/measurement.persistence.spec.ts",
       "import": "../test-management/domain/project.entity",
       "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
@@ -1010,13 +1003,6 @@
     },
     {
       "from": "src/dashboards/dashboards.service.ts",
-      "import": "../test-management/domain/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.service.ts",
       "import": "../audit-log/audit-log.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1025,13 +1011,6 @@
     {
       "from": "src/dashboards/metrics/error-rate.metric.ts",
       "import": "../../automation-reporting/automation-reporting-reader.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/test-case-filter-pie.metric.ts",
-      "import": "../../test-management/domain/test-case-search.sql",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1053,13 +1032,6 @@
     {
       "from": "src/dashboards/metrics/test-case-health.service.ts",
       "import": "../../test-runs/test-run-reference",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/test-case-health.service.ts",
-      "import": "../../test-management/domain/test-case.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1119,34 +1091,6 @@
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../test-management/domain/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../test-management/domain/folder.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../test-management/domain/test-case.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../test-management/domain/tag.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
       "import": "../test-runs/test-run.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1183,13 +1127,6 @@
     {
       "from": "src/project-backups/project-backups.module.ts",
       "import": "../test-runs/test-run-configured-test-case.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../test-management/domain/test-suite-workflow.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1294,41 +1231,6 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/folder.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/test-case.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/tag.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/test-suite.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
       "import": "../test-runs/test-run.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1365,13 +1267,6 @@
     {
       "from": "src/project-backups/project-backups.service.ts",
       "import": "../test-runs/test-run-artifact.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../test-management/domain/test-suite-workflow.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1459,13 +1354,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/review/review.service.ts",
-      "import": "../test-management/domain/test-case-search.sql",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit review ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the review gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/test-runs/test-runs.module.ts",
@@ -1683,6 +1571,27 @@
       "ownerIssue": "ARCH-07",
       "reason": "D-01: compose the catalog public coverage history capability in place of its former private reader module.",
       "removalCondition": "Remove when the owning D-01 dashboard composition migrates under ARCH-07."
+    },
+    {
+      "from": "src/project-backups/project-backups.module.ts",
+      "import": "../test-management/test-management.module",
+      "reason": "Temporary Nest composition only: register Management public catalog participants; services consume public contracts and cannot import private persistence.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when the legacy coordinator module migrates to its owning context."
+    },
+    {
+      "from": "src/automation-reporting/automation-reporting.module.ts",
+      "import": "../test-management/test-management.module",
+      "reason": "Temporary Nest composition only: register Management public catalog participants; services consume public contracts and cannot import private persistence.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when the legacy coordinator module migrates to its owning context."
+    },
+    {
+      "from": "src/app.module.ts",
+      "import": "./audit-log/public/audit-automation-health.facade",
+      "reason": "D-03 application composition registers the audit-owned plain activity reader with Management; no audit repositories or SQL cross the boundary.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when the audit gate is assigned to its final business context and the public provider moves there."
     }
   ]
 }

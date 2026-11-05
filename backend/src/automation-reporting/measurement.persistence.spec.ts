@@ -1,4 +1,5 @@
 import { DataSource, EntitySchema } from 'typeorm';
+import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
 import { Project } from '../test-management/domain/project.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { AutomationReportingService } from './automation-reporting.service';
@@ -33,7 +34,7 @@ describe.skipIf(!process.env.MEASUREMENT_TEST_POSTGRES)('Measurement selection P
       ],
     });
     await db.initialize();
-    service = new AutomationReportingService(db, db.getRepository(Selection), {} as any, {} as any, db.getRepository(Settings), db.getRepository(TestRun), {} as any, {} as any, audit as any);
+    service = new AutomationReportingService(db, db.getRepository(Selection), {} as any, {} as any, db.getRepository(Settings), db.getRepository(TestRun), {} as any, {} as any, audit as any, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
   beforeEach(async () => {

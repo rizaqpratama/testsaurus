@@ -12,7 +12,7 @@ describe('Dashboard project backup section', () => {
     const emptyRepo = { find: vi.fn().mockResolvedValue([]) };
     const project = { id: 1, name: 'Project', slug: 'project' };
     const registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
-    new TestCaseFilterPieMetric(registry, {} as any).onModuleInit();
+    new TestCaseFilterPieMetric(registry, {} as any, {} as any, {} as any).onModuleInit();
     const widgets = [{
       ...registry.catalog({ userId: 1, allScopes: true, scopes: new Set() })[0].defaultWidget,
       id: randomUUID(),
@@ -28,11 +28,10 @@ describe('Dashboard project backup section', () => {
     });
     Object.assign(service, {
       logger: { log: vi.fn() },
-      projectRepo: { findOne: vi.fn().mockResolvedValue(project) },
-      folderRepo: emptyRepo,
-      tagRepo: emptyRepo,
+      catalog: { project: vi.fn().mockResolvedValue(project), exportCatalog: vi.fn().mockResolvedValue({ folders: [], tags: [], testCases: [] }) },
+      executionCatalog: { workflowDefinitions: vi.fn().mockResolvedValue([]) },
+      transactions: { current: () => ({}), within: (_scope: unknown, work: () => Promise<any>) => work() },
       profileRepo: emptyRepo,
-      testCaseRepo: emptyRepo,
       testRunRepo: emptyRepo,
       knowledgeDocRepo: emptyRepo,
       sessionRepo: emptyRepo,

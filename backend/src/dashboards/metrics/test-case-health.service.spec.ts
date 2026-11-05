@@ -1,6 +1,6 @@
+import type { TestCaseHealthEvidence } from '@testsaurus/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { classifyHealth, parseHealthConfig, TestCaseHealthService } from './test-case-health.service';
-import type { TestCaseHealthEvidence } from '@testsaurus/shared';
 
 const evidence = (...outcomes: Array<'passed' | 'failed' | 'error'>): TestCaseHealthEvidence[] => outcomes.map((outcome, index) => ({
   itemId: index + 1, runId: 7, runName: 'Build', executionId: index + 1,
@@ -31,7 +31,7 @@ describe('Test Case Health', () => {
     const query = vi.fn().mockResolvedValue([{ testCaseId: 1, tcRefId: 'TC-1', itemId: 3, runId: 4, runName: 'Smoke', executionId: 5, executionIndex: 2, finishedAt: new Date(), outcome: 'passed', externalUrl: null, excludedCount: '1' }]);
     const find = vi.fn().mockResolvedValue(cases);
     const db = { transaction: (_level: string, callback: any) => callback({ getRepository: () => ({ find }), query }) };
-    const service = new TestCaseHealthService(db as any);
+    const service = new TestCaseHealthService(db as any, { healthSources: find } as any, { current: () => ({}) } as any);
     const page = await service.page(10, parseHealthConfig({}), 'unknown', '', 1, 20);
     expect(page.summary.counts).toEqual({ healthy: 1, flaky: 0, failing: 0, unknown: 2 });
     expect(page.scenarios.map((scenario) => scenario.tcRefId)).toEqual(['TC-2#0', 'TC-2#1']);
