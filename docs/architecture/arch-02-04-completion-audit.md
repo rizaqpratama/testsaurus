@@ -1,159 +1,109 @@
 # ARCH-02–04 completion audit
 
-Reviewed against the live GitHub issue descriptions using `gh`, the approved
-architecture standard, and the release base
-`e31205e1ac1a70c7e471ae0c5a587a235eb8927e`. Implementation review covers the branch
-through `a00a285`; the subsequent docs-build repair is validated separately below.
-All three issues remain open. No issue closure or merge is implied by this record.
-
-## Follow-up implementation (November 5)
-
-The user authorized fixing these findings. The Identity access gap is repaired:
-backup membership/contact operations and audit actor projections now use owner
-public capabilities, preserving the restore transaction and non-secret actor API.
-An independent Spec recheck found no remaining runtime foreign Identity repository
-or SQL access. The scheduler HTTP policy is extracted into Identity slices, leaving
-zero context cycles. Two new Standards findings (noun slice naming and re-exporting
-an internal scheduler module) were also corrected. See the
-[Identity consumer contract](identity-directory-consumer-contract.md).
-
-The optional logging duplication is removed. Chat tools use a project-scoped owner
-lookup instead of catalog SQL. Execution live case/folder/workflow hydration now
-uses plain owner projections and scoped consistent reads; see the
-[Execution contract](execution-live-catalog-contract.md).
-
-Intelligence search/embedding, active-case chat lookup and AI coverage analysis are
-also repaired through catalog evidence capabilities; the paged implementation matches
-the frozen previous SQL on real PostgreSQL. See the
-[search contract](catalog-search-projection-contract.md). D-01/D-02 participants and
-health evidence remain in progress.
-
-The previously failing frontend suites are repaired: all 190 files / 1,885 tests
-pass (seven existing skips). The strict committed 500cc07→59f1cbd startup comparison
-passes with identical routes, OpenAPI, auth/storage, schema/migrations and schedules.
-Later consumer refinements are checked separately before their final evidence.
-Backend unit tests pass (1,151); disposable PostgreSQL tests pass (139 across 18
-suites). Architecture checks pass with zero context cycles.
-
-#163 meets its enforcement scope; #164's reported public-contract criterion is
-resolved. #165 remains in progress: D-01/D-02 catalog participants and joined health evidence
-still need owner capabilities.
-The sections below preserve the initial audit and its completion sequence; they
-are not a claim that repaired paths remain outstanding. No issue has been closed.
-
-## Standards (initial audit)
-
-No substantive new standards violation remains after comparing findings with the
-release baseline. Four erased request types in migrated controllers were already
-erased in the original controllers: user sync, workflow update, semantic search,
-and metadata upsert. Adding class validation would change the preserved validation
-contract and needs separate behavior hardening. Root-level slice suites retain
-legacy coverage while exercising multiple extracted use cases; moving those tests
-is cleanup, not a demonstrated correctness defect.
-
-One optional P3 judgement call remains: the four GitHub discovery controllers
-repeat request/success/failure logging. A shared logging interceptor could reduce
-duplication later; retaining the existing logging does not block the migration.
-No additional credential, transaction-participation, public-contract, ownership,
-or job-plan-format violation was identified in the migrated implementation.
+Checked against the live descriptions of GitHub issues #163, #164 and #165 using
+`gh` on November 5, the approved architecture standard, and the release base
+`e31205e1ac1a70c7e471ae0c5a587a235eb8927e`. The implementation checkpoint is
+`fed98c3`. This report supersedes the initial partial verdict; no issue closure or
+merge is implied.
 
 ## Spec
 
-| Issue | Verdict | Acceptance evidence or missing work |
+| Issue | Implementation verdict | Evidence |
 | --- | --- | --- |
-| [#163](https://github.com/rizaqpratama/testsaurus/issues/163) | Implemented for its stated enforcement scope | Resolved ESLint boundaries, slice/layer/ownership/public checks, exact exceptions, cycle ratchet and CI wiring; 706 files and 30 fixtures pass. The one documented legacy cycle does not permit new migrated-context cycles. Raw SQL meaning remains an explicit human review obligation, as the issue allows. |
-| [#164](https://github.com/rizaqpratama/testsaurus/issues/164) | Partial; do not close | Identity owns its migrated operations and persistence, but “Other contexts use explicit Identity public contracts” is not yet true for backup/restore and audit actor queries. |
-| [#165](https://github.com/rizaqpratama/testsaurus/issues/165) | Partial; do not close | Catalog slices and public capabilities are implemented, but “Execution, Intelligence, and other consumers use Test Management public contracts” is not yet true for all retained consumers. |
+| [#163](https://github.com/rizaqpratama/testsaurus/issues/163) | Implemented | Resolved-path ESLint boundaries, slice/layer/ownership checks, plain public contracts, exact temporary exceptions, cycle ratchet, local/CI wiring; 782 files and 30 positive/negative fixtures pass, zero context cycles. |
+| [#164](https://github.com/rizaqpratama/testsaurus/issues/164) | Implemented | Identity owns user/membership/roles/API keys/auth/scopes/credential policy and scheduler HTTP authorization slices. Foreign backup/audit access uses owner contacts, full non-secret actor projections, and transaction participants; crypto mechanics remain Platform-owned. |
+| [#165](https://github.com/rizaqpratama/testsaurus/issues/165) | Implemented | Catalog slices own projects/folders/cases/suites/tags/metadata/import and relevant configuration. Execution live definitions, Intelligence search/chat/coverage, backup, dashboard/review and health consumers use plain catalog capabilities. No runtime foreign catalog repository, relation hydration, or SQL remains in the reviewed consumers. |
 
-### #164: remaining runtime access
+The issue examples contain stale paths and npm commands. This checkout actually
+uses Node 24, Yarn 4/Corepack and the migrated context paths. There is no persisted
+project-job-plan module/entity/controller to move: Management owns the existing YAML
+format, Execution retains dispatch/runtime persistence. These corrections do not
+change the standard or expand the issues into completing #166–169.
 
-- `backend/src/project-backups/project-backups.service.ts:81–83` injects
-  `ProjectMember`, `User`, and `Role` repositories. Restore also performs Identity
-  lookups and membership writes directly. D-02 must replace these with owner-side
-  export/restore participants in the existing shared transaction.
-- `backend/src/audit-log/audit-log.service.ts:70–88` hydrates `actor` and reads
-  Identity names/emails; `:111–123` joins and returns hydrated actors. A relation
-  metadata exception does not authorize this runtime query. D-03 needs an actor
-  projection/query contract preserving response shape and read semantics.
+## Findings repaired
 
-Other retained Identity entity references found by review are metadata callbacks or
-central entity registration. They do not independently establish runtime access.
-Solving backup alone will not finish #164 while audit actor hydration remains.
+- Backup Identity membership/contact access and audit actor hydration now use owner
+  capabilities. Full non-secret audit wire fields, deleted-actor fallback, caches,
+  best-effort logging and transactional restore behavior are preserved.
+- Execution live case/folder/workflow reads use plain definitions inside consistent
+  read scopes while frozen execution snapshots remain unchanged.
+- Intelligence owns vector/provider/ranking logic; Management owns catalog predicates,
+  text/tag evidence and derived document writes. Bounded 1,000-row owner pages preserve
+  the global result pool. Pure similarity reads include the source vector in the
+  same snapshot. Active-case chat and AI coverage evidence also use owner contracts.
+- Backup catalog export/restore participants preserve archive shapes, IDs/FKs,
+  deletion order, shared transaction, storage compensation and post-commit work.
+- Dashboard and measurement retain their project lock. Pie counts, health sources,
+  trend case membership and review filters/promotions use scoped owner operations.
+  Coverage and audit still commit atomically, including concurrent/retry behavior.
+- Joined automation-health SQL is replaced by registered Execution/Audit evidence
+  readers and Management eligibility in one read snapshot per previous statement.
+  PostgreSQL timestamps preserve microseconds; the legacy SQL is a test oracle only.
+- Scheduler HTTP authorization now belongs to Identity. The Platform implementation
+  no longer imports Identity, exports only its approved public administration facade,
+  and preserves exact Swagger metadata. All context cycle exceptions are retired.
+- The four GitHub discovery controllers share their unchanged logging helper. The
+  duplicated Intelligence read-snapshot helpers are consolidated locally.
+- Nine stale frontend assertions now match current pagination, Coverage-menu and
+  Results-link behavior; the complete frontend suite passes.
 
-### #165: remaining runtime access
+See the [Identity](identity-directory-consumer-contract.md),
+[Execution](execution-live-catalog-contract.md),
+[search](catalog-search-projection-contract.md),
+[backup](catalog-backup-participant-contract.md),
+[dashboard/review](catalog-dashboard-review-contract.md), and
+[health](automation-health-evidence-contract.md) contracts for precise ownership and
+transaction decisions. The final bounded fix retains the build-exclusion project
+lock until coordinator commit and rolls back exclusion history if settings fail.
 
-- `backend/src/ai-chat/graph/chat-tools.ts:93–114,270–285` performs catalog SQL.
-- `backend/src/embedding/embedding.service.ts:110–140,197–215,274–300` and
-  `backend/src/embedding/semantic-search.service.ts:149–160,395–397` retain
-  catalog/embedding joined reads. These require coordinated ARCH-06 capabilities,
-  preserving filtering, ranking, visibility, and consistent read behavior.
-- `backend/src/test-runs/test-runs.service.ts:4020–4023,4640–4643` hydrates live
-  catalog relations. ARCH-05 must use explicit catalog projections while preserving
-  snapshots, deleted-case handling, authorization, and response compatibility.
-- `backend/src/automation-health-check/automation-health-check.sql.ts:11–50`
-  joins catalog, execution, and audit evidence. The documented evidence gate remains
-  unresolved; splitting one joined statement into unrelated reads is not equivalent.
-- D-01 dashboard/review and D-02 backup/restore still access catalog data. Their
-  existing exceptions are temporary migration allowances, not completed acceptance.
+## Standards
 
-### Concrete completion sequence
+Independent Standards review of `4cfff09...fed98c3` found zero blockers or actionable
+violations. Spec review found one P2: the build-exclusion project lock still used catalog SQL.
+It now uses the scoped catalog lock capability. The final Spec sweep found no other
+runtime catalog access; #165 is implemented with the committed
+[participant decision record](cross-cutting-catalog-participation-decisions.md).
+Review totals: Standards 0 actionable findings; Spec 1 P2 fixed, 0 outstanding.
+Earlier review findings about scheduler slice naming, internal module re-exports,
+Swagger parity, source-vector snapshot scope, and duplicate snapshot helpers are
+repaired. Tooling verifies boundaries; raw SQL semantics and cross-cutting consistency
+remain explicit review obligations rather than a claim made by import lint alone.
 
-1. Resolve D-03 audit ownership and dependency direction with ARCH-07. Provide plain
-   actor projections and an acyclic audit sink/query contract. Preserve transactional
-   versus best-effort delivery and response fields; verify actor deletion and cache
-   behavior. Remove runtime Identity hydration, retaining only required metadata.
-2. Resolve D-02 backup orchestration and participant contracts with ARCH-07. Identity,
-   Management, Execution and Intelligence each own export/restore of their data.
-   Preserve one transaction, ID remapping, deletion/FK order, storage compensation,
-   and post-commit work. Test rollback after each participant and real round trips.
-3. Complete ARCH-05/06 consumer integration using owner capabilities. Replace live
-   Execution hydration and Intelligence catalog SQL without exposing repositories,
-   managers, SQL fragments or entities through public contracts. Verify selection,
-   ranking, deleted relations, snapshots and authorization against release behavior.
-4. Resolve D-01 and joined-health evidence with an acyclic query/composition design.
-   Preserve joined-read visibility, repeatable-read isolation, project locking,
-   revisions and transactional audit. Require PostgreSQL consistency tests.
-5. Delete only the exceptions made obsolete by those changes. Repeat architecture,
-   backend, PostgreSQL, browser and committed startup/API comparisons. Re-audit every
-   literal acceptance criterion before declaring #164/#165 complete.
+## Validation
 
-These steps implement the existing named ownership gates; moving whole cross-context
-workflows into Platform or adding facade wrappers around foreign repositories would
-not satisfy them. They extend beyond the five approved hardening fixes, all of which
-are implemented. See [known gaps](arch-02-04-known-gaps.md) and the
-[hardening plan](arch-02-04-hardening-plan.md).
+- Backend: 103 files / 1,155 passing tests; optional database suites are verified
+  separately rather than counted as passing when skipped in the unit command.
+- Disposable PostgreSQL: 20 suites / 151 passing tests, including real backup ZIP
+  roundtrip and late rollback/storage compensation, concurrent dashboard/measurement
+  edits, review membership/run locks and audit rollback, semantic-query equivalence,
+  microsecond health cutoffs, and concurrent evidence visibility.
+- Architecture: 782 files, 30 fixtures, zero context cycles.
+- Frontend: 190 files / 1,885 passing tests, seven existing skips.
+- Committed release-base startup comparison: all 237 routes / 158 OpenAPI paths,
+  exact schemas, auth and API-key restrictions, storage roundtrip, scheduler types,
+  registered schedules and restart behavior pass. Only the declared Cucumber schema
+  migration/table repair is allowed. See
+  [final startup evidence](arch-02-04-final-startup-evidence.json).
+- GitHub [Node CI run 41961475176](https://github.com/rizaqpratama/testsaurus/actions/runs/41961475176)
+  passes at `fed98c3`: immutable install, security audit, architecture fixtures,
+  boundaries/cycles, complete production build and workspace tests.
+- Backend, frontend and shared typechecks pass. The optional MCP typecheck with a
+  4 GiB heap was stopped after ten minutes without a result to release local
+  resources; a full root typecheck pass is not claimed. MCP sources are unchanged.
+- Final production Chromium gates are being recorded after completion.
 
-## Verification and CI
+## Remaining limitations and later work
 
-Recorded migration evidence: backend 1,151 passing tests; disposable PostgreSQL 130
-passing tests; all 18 Chromium gates pass; backend/E2E typechecks pass. Original
-release startup comparison preserves 237 routes, 158 OpenAPI paths, auth/storage,
-seven task types, schedules and restart behavior with only the declared Cucumber
-schema delta. See the tracked startup/browser evidence and deployment limitations.
+Wider D-01/D-02/D-03 orchestration and audit persistence/delivery relocation belongs
+to ARCH-07; Identity and catalog participation at those gates is implemented here.
+Metadata callbacks/central registration and explicit legacy Nest composition remain
+narrow exceptions, never permission to query foreign repositories. Large candidate
+projections may need measured performance optimization; no candidate truncation or
+performance benchmark is claimed. Interactive external-provider login/callback/refresh
+and arbitrary integration workflows are outside the focused browser gates.
 
-Final audit reran architecture validation: 706 files, 30 fixtures, one documented
-legacy cycle, all passing. The PR's failed CI build exposed a missing Fumadocs
-PostCSS configuration and UI/OpenAPI package incompatibility. Adding the Tailwind
-PostCSS plugin configuration and pinning Core/UI to the compatible 16.9.2 release
-restores the docs production build; immutable installation and high-severity audit
-also pass. This does not establish that all CI steps pass.
-
-The default-heap full build passed shared, backend, frontend and docs, then exhausted
-MCP's approximately 2 GiB heap. A separate MCP production build and the complete
-five-workspace `yarn build` pass with `NODE_OPTIONS=--max-old-space-size=4096`
-(the final combined run reused four successful workspace build caches). The optional
-parallel MCP typecheck was stopped to free memory for that build; a larger-heap
-MCP typecheck pass is not claimed. The previously reproduced nine frontend
-test failures remain separate; full-root checks are not claimed green. The
-Vercel status reports “Deployment was blocked,” which is not evidence of a code
-build failure and has not been bypassed or changed.
-
-GitHub run 41839594686 passed the repaired docs compilation but then reproduced
-MCP's default-heap exhaustion in `yarn build`. CI's build step now explicitly uses
-the same bounded 4 GiB heap validated locally. This changes allocation only; it
-does not disable TypeScript checks or alter the test step. Latest-head CI must
-still be checked, including the known frontend failures.
-
-Review summary: Standards — zero substantive introduced violations, one optional P3
-duplication heuristic. Spec — two incomplete issues (#164 and #165); #163 meets its
-stated scope. Exceptions do not close those acceptance gaps.
+The existing MCP compilation workload needs a 4 GiB heap for the complete production
+build, which CI explicitly allocates. The Cucumber data reconciliation/rollback
+limitations and the externally blocked Vercel deployment are documented in
+[known gaps](arch-02-04-known-gaps.md). No deployment setting or production database
+was changed.

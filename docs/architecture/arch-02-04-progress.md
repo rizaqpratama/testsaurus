@@ -598,3 +598,11 @@ and Audit plain evidence readers and a Management-owned eligibility query. Retir
 the legacy runtime SQL and retained it only as a PostgreSQL oracle. Exact microsecond
 cutoffs and concurrent snapshot behavior are covered. See the catalog backup,
 dashboard/review, and automation-health contract documents for ownership and evidence.
+
+Final Spec review caught one additional catalog access in BuildExclusionsService.
+Its project lock now uses the existing scoped owner capability, retaining its error
+message and lock order. PostgreSQL proves the lock remains held until coordinator
+commit and a late reporting-settings failure rolls back exclusion history: all
+151 tests / 20 suites pass. Standards review found no actionable findings; Spec's
+single P2 is repaired with no other runtime catalog access found. The selected
+D-01–D-03 participant decision record is committed alongside this bounded fix.

@@ -104,7 +104,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await execution(1, 146, 'completed', { passed: 70, failed: 20, error: 10 });
     await execution(2, 146, 'completed', { passed: 45, failed: 3, error: 2 });
     await execution(3, 161, 'completed', { passed: 5, failed: 4, error: 1 });
-    const policy = new BuildExclusionsService(db);
+    const policy = new BuildExclusionsService(db, ...catalogReviewDependencies(db));
     const actor = { id: 7, name: 'Super Admin' };
     const latest = () => db.getRepository(Snapshot).findOneOrFail({ where: { projectId: 1 }, order: { id: 'DESC' } });
     await service.calculateProject(1);
@@ -134,9 +134,53 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await expect(policy.update(2, 1, { excluded: true, reason: 'Wrong project' }, actor)).rejects.toThrow('unavailable');
   });
 
+  it('holds the owner project lock until the exclusion transaction commits', async () => {
+    await execution(1, 146, 'completed', { passed: 1 });
+    const [catalog, scopes] = catalogReviewDependencies(db);
+    const lock = catalog.lockProject.bind(catalog);
+    let observed!: () => void;
+    let resume!: () => void;
+    const held = new Promise<void>(resolve => { observed = resolve; });
+    const release = new Promise<void>(resolve => { resume = resolve; });
+    vi.spyOn(catalog, 'lockProject').mockImplementation(async (projectId, scope) => {
+      const exists = await lock(projectId, scope);
+      observed();
+      await release;
+      return exists;
+    });
+    const pending = new BuildExclusionsService(db, catalog, scopes).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 });
+    const contender = db.createQueryRunner();
+    try {
+      await held;
+      await contender.connect();
+      await contender.startTransaction();
+      await expect(contender.query('SELECT id FROM projects WHERE id=1 FOR UPDATE NOWAIT')).rejects.toMatchObject({ code: '55P03' });
+      await contender.rollbackTransaction();
+    } finally {
+      if (contender.isTransactionActive) await contender.rollbackTransaction();
+      await contender.release();
+      resume();
+    }
+    await expect(pending).resolves.toMatchObject({ excluded: true, reason: 'Fixture outage' });
+    await expect(new BuildExclusionsService(db, catalog, scopes).update(999, 1, { excluded: true, reason: 'Missing project' }, { id: 7 })).rejects.toThrow('Project unavailable');
+  });
+
+  it('rolls back an exclusion when the reporting settings write fails', async () => {
+    await execution(1, 146, 'completed', { passed: 1 });
+    await db.query(`CREATE FUNCTION reject_exclusion_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'settings fixture failure'; END $$`);
+    await db.query(`CREATE TRIGGER reject_exclusion_settings BEFORE INSERT OR UPDATE ON project_automation_reporting_settings FOR EACH ROW EXECUTE FUNCTION reject_exclusion_settings()`);
+    try {
+      await expect(new BuildExclusionsService(db, ...catalogReviewDependencies(db)).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 })).rejects.toThrow('settings fixture failure');
+      expect(await db.query('SELECT * FROM automation_build_exclusions')).toEqual([]);
+    } finally {
+      await db.query('DROP TRIGGER reject_exclusion_settings ON project_automation_reporting_settings');
+      await db.query('DROP FUNCTION reject_exclusion_settings()');
+    }
+  });
+
   it('fills excluded slots with the next eligible builds while keeping the cap at 30', async () => {
     for (let id = 1; id <= 31; id++) await execution(id, 146, 'completed', { passed: 9, error: 1 });
-    await new BuildExclusionsService(db).update(1, 31, { excluded: true, reason: 'Infrastructure issue' }, { id: 7 });
+    await new BuildExclusionsService(db, ...catalogReviewDependencies(db)).update(1, 31, { excluded: true, reason: 'Infrastructure issue' }, { id: 7 });
     await service.calculateProject(1);
     const snapshot = await db.getRepository(Snapshot).findOneByOrFail({ projectId: 1 });
     expect(snapshot).toMatchObject({ executedCount: 300, errorCount: 30, failureRate: '10.0000' });

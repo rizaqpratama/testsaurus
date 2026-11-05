@@ -117,6 +117,17 @@ Platform merely because several contexts use it.
 | D-04 credentials | ARCH-03 with ARCH-06/07 and integration consumers | Selected: Identity owns credential policy/interpretation and sealed payloads; configuration owners retain existing aggregate row persistence, including the opaque model-card payload in the same save. Consumers pass explicit authoritative security projections, not entities. Intelligence owns provider transport; Platform owns unchanged crypto mechanics. See [contract and transaction evidence](credential-custody-contract.md). No schema/row split or independent secret commit is introduced. |
 | D-05 project-wide composition | ARCH-04 with ARCH-03/05/07 | Selected for listing/overview: Identity supplies membership IDs; Management selects its own projects and assembles the overview; Execution registers a plain-data reader with Management public ProjectExecutionOverviewRegistry. Existing independent query timing and lifecycle persistence/cascades remain unchanged. See [project contract](project-composition-contract.md). Definition format and GitHub catalog discovery are now Management-owned; Execution retains ref compilation and runtime YAML persistence. See [dispatch contract](job-plan-dispatch-contract.md). |
 
+The [D-01–D-03 participant decision record](cross-cutting-catalog-participation-decisions.md)
+selects the contract boundaries and assigns final coordinator ownership to ARCH-07.
+ARCH-04 follow-up resolved catalog participation at these gates without relocating
+whole coordinators: [dashboard/review](catalog-dashboard-review-contract.md),
+[backup/restore](catalog-backup-participant-contract.md), and
+[automation-health evidence](automation-health-evidence-contract.md). Identity actor
+and membership participation is recorded in the
+[Identity consumer contract](identity-directory-consumer-contract.md). Wider D-01,
+D-02 and D-03 orchestration/storage relocation remains ARCH-07; these gates no longer
+authorize runtime access to Identity or catalog internals from those consumers.
+
 ARCH-07 implements the agreed cross-cutting split together with the business owners.
 Record the selected owner, public contract, dependency graph, and transaction evidence
 in the resolving PR and update this table. A gate is not permission for permanent

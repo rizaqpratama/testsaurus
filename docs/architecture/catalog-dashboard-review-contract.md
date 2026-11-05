@@ -10,7 +10,7 @@ Seven owner operations have slice-local `execute(input)` entry points. All requi
 an active opaque database scope. The coordinator retains transaction isolation,
 commit, rollback, and ordering. No participant starts an independent transaction.
 
-- Dashboard edits and automation measurement selection still acquire the project
+- Dashboard edits, build exclusions and automation measurement selection still acquire the project
   pessimistic write lock before reading or changing their local rows.
 - Pie counts use the existing catalog search builder privately inside Management.
   All segments share the original repeatable-read snapshot.

@@ -1,6 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
+import { DataSource } from 'typeorm';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 
 export class UpdateBuildExclusionDto {
   @IsBoolean() excluded: boolean;
@@ -9,7 +11,7 @@ export class UpdateBuildExclusionDto {
 
 @Injectable()
 export class BuildExclusionsService {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource, private readonly catalog: CatalogReviewFacade, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes) {}
 
   list(projectId: number, testRunId?: number) {
     return this.db.query(`SELECT * FROM (
@@ -23,8 +25,8 @@ export class BuildExclusionsService {
     if (!reason) throw new BadRequestException('A reason is required');
     return this.db.transaction(async (manager) => {
       // Serialize policy changes with measurement selection changes.
-      const projects = await manager.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE', [projectId]);
-      if (!projects.length) throw new NotFoundException('Project unavailable');
+      const project = await this.catalog.lockProject(projectId, this.scopes.current()!);
+      if (!project) throw new NotFoundException('Project unavailable');
       const rows = await manager.query(`
         SELECT e.id AS "executionId", e."executionIndex", r.id AS "testRunId", r.name AS "testRunName"
         FROM test_run_executions e JOIN test_runs r ON r.id=e."testRunId"
