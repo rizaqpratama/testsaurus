@@ -41,7 +41,33 @@ test('J24: a project schedule triggers deterministic backup executions, records 
     expect((await request.delete(`${schedulesURL}/${schedule.id}`, { headers })).status()).toBe(200);
     expect(await data<Schedule[]>(await request.get(schedulesURL, { headers }))).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: schedule.id })]));
     expect((await request.post(`${schedulesURL}/${schedule.id}/trigger`, { headers })).status()).toBe(404);
-    expect(await data<Execution[]>(await request.get(`${schedulesURL}/${schedule.id}/executions`, { headers }))).toHaveLength(0);
+    expect((await request.get(`${schedulesURL}/${schedule.id}/executions`, { headers })).status()).toBe(404);
     expect(await data<Backup[]>(await request.get(backupURL, { headers }))).toHaveLength(initialBackups.length + 2);
+  });
+});
+
+test('J24: project-scoped actor cannot operate on a foreign schedule ID', async ({ request, catalog, otherCatalog, admin, createKey }) => {
+  const key = await createKey(admin, [catalog.project.id], ['MANAGE_PROJECT_BACKUPS']);
+  const foreignURL = `${admin.apiURL}/projects/${otherCatalog.project.id}`;
+  const foreign = await data<Schedule>(await request.post(`${foreignURL}/schedules`, {
+    headers: admin.headers, data: { name: 'Foreign backup schedule', jobType: 'project-backup', payload: { projectId: otherCatalog.project.id }, cronExpression: '*/5 * * * *', isEnabled: false },
+  }));
+  const disguisedURL = `${admin.apiURL}/projects/${catalog.project.id}/schedules/${foreign.id}`;
+  await test.step('A project schedule cannot target another project through its payload', async () => {
+    expect((await request.post(`${admin.apiURL}/projects/${catalog.project.id}/schedules`, {
+      headers: key.headers, data: { name: 'Forged backup target', jobType: 'project-backup', payload: { projectId: otherCatalog.project.id }, cronExpression: '*/5 * * * *', isEnabled: false },
+    })).status()).toBe(400);
+  });
+  const backupsBefore = await data<Backup[]>(await request.get(`${foreignURL}/backups`, { headers: admin.headers }));
+  await test.step('Foreign trigger, update, delete and execution history are refused', async () => {
+    expect((await request.post(`${disguisedURL}/trigger`, { headers: key.headers })).status()).toBe(404);
+    expect((await request.patch(disguisedURL, { headers: key.headers, data: { name: 'Unauthorized rename' } })).status()).toBe(404);
+    expect((await request.get(`${disguisedURL}/executions`, { headers: key.headers })).status()).toBe(404);
+    expect((await request.delete(disguisedURL, { headers: key.headers })).status()).toBe(404);
+  });
+  await test.step('Foreign project schedule, history and backups remain unchanged', async () => {
+    expect(await data<Schedule[]>(await request.get(`${foreignURL}/schedules`, { headers: admin.headers }))).toEqual(expect.arrayContaining([expect.objectContaining({ id: foreign.id, name: foreign.name })]));
+    expect(await data<Execution[]>(await request.get(`${foreignURL}/schedules/${foreign.id}/executions`, { headers: admin.headers }))).toEqual([]);
+    expect(await data<Backup[]>(await request.get(`${foreignURL}/backups`, { headers: admin.headers }))).toEqual(backupsBefore);
   });
 });
