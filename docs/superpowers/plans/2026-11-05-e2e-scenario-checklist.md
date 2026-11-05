@@ -48,6 +48,7 @@ Paths are relative to `e2e/tests/`. J01–J10 IDs are also in the test titles.
 | J11 | P0 | Anonymous artifact requests to backend and frontend proxy | Artifact and backup-shaped storage keys refused; frontend proxy returns 401 without login redirect. No successful file read is tested here | [artifact-auth.spec.ts](../../../e2e/tests/artifact-auth.spec.ts), 3 tests | Passing |
 | J12 | P0 | Production frontend/API responses | Required security headers exist on both origins; frontend CSP permits the API origin | [security-headers.spec.ts](../../../e2e/tests/security-headers.spec.ts), 3 tests | Passing |
 | J13 | P0 | Production frontend bundles and scanner paths | Four map paths return 403/404; a real page loads bundles and their bodies contain no sourceMappingURL | [source-maps.spec.ts](../../../e2e/tests/source-maps.spec.ts), 5 tests | Passing |
+| J14 | P1 | Admin-managed membership and roles; a newly synced user transitions from Tester to Member and is removed | Project listing, direct read, denied writes, granted write, and post-removal denial reflect each role after API reload; admin retains access | [membership-roles.spec.ts](../../../e2e/tests/membership-roles.spec.ts), 1 test, 3 named steps | Passing (Nov 5, 2026) |
 
 ### J01 coverage boundaries
 
@@ -89,7 +90,7 @@ coverage, even where backend contract tests already exist.
 
 | ID | Priority / owner | Journey, actors and prerequisites | Expected outcomes / consolidation boundary | Status |
 | --- | --- | --- | --- | --- |
-| J14 | P1 / Identity | Admin adds member → assigns read role → changes role → removes member; member checks project list and direct links | Effective access matches each transition and survives reload; incorporate J06's removal assertions if this journey fully replaces it | Planned |
+| J14 | P1 / Identity | Admin adds member → assigns read role → changes role → removes member; member checks project list and direct links | Effective access matches each transition and survives reload; J06 retains the separate API-key revocation assertion | Implemented; 1/1 passed locally Nov 5, 2026 |
 | J15 | P1 / Management | Member authors reusable scenario and Scenario Outline → references/selects executable rows in a run | Correct example expansion, reference resolution and saved selection; do not duplicate ordinary case editing from J01 | Planned |
 | J16 | P1 / Management | Member imports local Gherkin fixture containing hierarchy and examples, then inspects created catalog | Folder/case relationships and executable rows match fixture; repeated import follows existing contract. Invalid import/unchanged state remains an independent negative case | Planned |
 | J17 | P1 / Management + D-01 | Dashboard editor with known catalog/execution evidence configures widgets and filters → saves → reloads | Visible metrics match seeded evidence and layout persists. Stale-revision conflict is independent; rollback/isolation belongs in persistence tests | Planned |
