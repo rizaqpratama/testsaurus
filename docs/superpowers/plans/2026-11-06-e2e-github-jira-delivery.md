@@ -6,7 +6,7 @@ Status: Planned; sandbox connection details pending. No new tests implemented or
 ## Agreed scope
 
 - J21: GitHub dispatch → result ingestion → native failed-jobs rerun, fresh-build history, stop/sync, permissions and provider rejection behavior.
-- J25: Jira Server/Data Center comments and attachments, permissions, provider failures, visible partial-delivery warnings and recovery.
+- J25: Jira Server/Data Center issue-content fetching, comments and attachments, permissions, provider failures, visible partial-delivery warnings and recovery. Use one dedicated existing Jira issue; delete only test-created comments and attachments after each test.
 - Deterministic local provider fixtures are the ordinary release gate. Separately opted-in real smoke tests use the user's existing disposable GitHub repository/workflow and Jira issue/project.
 - API calls prepare owned data, verify persistence and clean up. The browser performs the integration actions under test. Use named `test.step` checkpoints throughout each shared lifecycle.
 - Workflow discovery/settings breadth and GitHub scheduling UI are outside this batch except the minimum discovery responses needed by execution forms. Jira Cloud is outside this plan.
@@ -26,7 +26,7 @@ Current baseline: 47/47 E2E tests passing. J09 already proves report ingestion a
 ## Batch 1 — Provider fixtures and routing
 
 1. Add a stateful fake GitHub service to the isolated Compose stack. Implement only exercised contracts: branch/source revision lookups, workflow dispatch, run listing/correlation, run/attempt status, cancel, failed-jobs rerun and check-run publication where invoked.
-2. Extend fake Jira without removing the existing E2E-123 issue used by generation tests. Support issue-specific comments, multipart attachments, stored byte retrieval and controlled rejection responses.
+2. Extend fake Jira without removing the existing E2E-123 issue used by generation tests. Support issue-content fetching, issue-specific comments, multipart attachments, stored byte retrieval, deletion of test-owned comments/attachments and controlled rejection responses.
 3. Both fakes expose test-only reset/control/inspection endpoints, scoped by unique owned repository/run or ticket. Record sanitized requests and exact payload/file bytes; never record real credentials. Fail unexpected provider routes instead of returning generic success.
 4. Route outbound backend requests to the fixed Compose fixture origin only with an explicit E2E flag and exact sentinel credentials. Cover every outbound path used by these journeys, including direct dispatch/correlation/check-run calls. Ordinary production origins remain unchanged; no user-supplied GitHub origin is introduced. Jira retains its system-owned base URL.
 5. Keep credential resolution in Identity public facades, discovery in Management and dispatch/results/delivery in Execution. Follow the credential-custody and job-plan dispatch contracts. Do not move unrelated legacy operations or put new recovery behavior into the catch-all service.
@@ -60,6 +60,7 @@ The recovery operation belongs in a dedicated Execution slice with explicit requ
 
 | Journey | UI actions | Required outcomes |
 | --- | --- | --- |
+| Issue-content fetching | Enter the dedicated issue key and trigger the existing Jira-backed content-fetch flow through UI | Returned summary, description and configured acceptance criteria match the dedicated issue; fetched content appears in the intended UI fields; no comment or attachment is created by fetching; invalid/missing issue and rejected credentials show useful errors |
 | Evidence delivery | Open Post to JIRA, inspect preview, choose owned ticket and post; reload | Correct ticket and acting user's sentinel PAT; Server v2 string/wiki body contains frozen case/ref, status, step outcomes, notes, tables/doc strings and artifact references; uploaded names, MIME types and bytes match source files; item-level and step-level files stay associated correctly; persisted comment ID/ticket/time match provider |
 | Edited text and cancel | Edit preview; cancel once; reopen, edit and post | Cancel sends no writes; edited content reaches provider according to the formatter contract; UI and saved delivery link remain correct |
 | Partial attachment delivery | Reject one of multiple uploads; post; reload; recover missing file through UI | Comment exists with successful evidence; warning survives reload and identifies missing file; recovery uploads only the missing bytes, updates the original comment and clears warning; successful attachments are not uploaded twice |
@@ -82,7 +83,16 @@ Separate opt-in command/configuration, excluded from ordinary local/CI runs. Rea
 
 GitHub: use the existing disposable workflow to dispatch through Testsaurus UI, run a tiny deterministic mixed-result suite, ingest via a narrowly scoped test-owned API key, verify linkage/results and perform one native failed-jobs rerun. Confirm the runner can reach the Testsaurus callback URL before execution. If it cannot, document the connectivity prerequisite; fixture success does not establish real callback reachability.
 
-Jira: post one marked comment and small owned attachment to the dedicated test issue, verify them by read-back and download. Cleanup targets only IDs created by this test; document any missing delete permissions and retained IDs without deleting pre-existing content.
+Jira: reuse one dedicated existing issue for both content-fetch and evidence-delivery smoke tests. Fetch through the existing Jira-backed UI and assert its content against a read-only API baseline. Post a uniquely marked comment and small owned attachment through Testsaurus UI, then verify the comment by read-back and attachment by exact-byte download. Leave the issue and its original content in place.
+
+### Jira cleanup hook
+
+- Register a Playwright `afterEach` hook (or equivalent fixture teardown in `finally`) before creating provider data. Run it after passing and failed tests, including partial attachment delivery or comment rejection. Exercise this same cleanup contract against the fake Jira server.
+- Record every returned comment and attachment ID immediately in a test-owned resource ledger, including uploads accepted before a later failure. Use a unique invocation/attempt marker in comment text and attachment filenames. Capture baseline IDs on the dedicated issue before the test; serialize live tests using that issue.
+- Delete each recorded test-created comment and attachment directly through the Jira API during teardown. Cleanup is harness behavior, not a new production delete feature. Attempt all deletions even if one fails; an already absent resource is a successful cleanup outcome.
+- Read back after cleanup to confirm those IDs are gone and baseline comments/attachments still exist. Never delete all comments or all attachments on the issue, and never delete the issue itself.
+- If a response is lost, discover candidates by exact invocation marker on the allowlisted issue and verify test ownership before deletion; do not infer ownership solely from being newer than the baseline. Keep an ignored, credential-free ledger for recovery after an interrupted worker/process, because ordinary hooks cannot run after a hard kill.
+- Missing create/read/delete permissions are a real-smoke preflight failure. Cleanup failures fail the smoke run and report remaining owned IDs for targeted recovery; do not silently leave residue or mask the original test failure. Use bounded cleanup retries for transient provider errors.
 
 Outstanding setup details: repository URL, workflow path, branch, Jira base URL/version/test issue, runner-to-Testsaurus connectivity and sandbox cleanup permissions. No secrets should be shared in chat. Optional live smoke results are reported separately from fixture gate results; lack of sandbox connectivity does not imply fixture coverage is live-provider validation.
 
