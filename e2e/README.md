@@ -203,3 +203,13 @@ then deletes only what it created (recorded by ID or matched by marker) and conf
 issue's original comments and attachments remain. `e2e/.smoke-ledger.json` (gitignored,
 credential-free) lists created IDs for recovery if the process is killed. The backend runs
 in Docker and must be able to reach the Jira host. A live GitHub smoke is not implemented.
+
+## CI
+
+`.github/workflows/e2e.yml` runs this suite (`npm run test:ci`) on pull requests into
+`release/refactor-hexagon-arch` only. It builds the same isolated Compose stack on an
+`ubuntu-latest` runner, needs no secrets, and runs with one worker and no retries, as
+validated locally. The Playwright report and failure evidence (traces, videos,
+screenshots, startup logs) are uploaded as the `e2e-results` artifact for seven days.
+The opt-in live smoke tests are never run in CI. The workflow has not yet run on GitHub;
+check its first run for Docker build time on a cold runner.
