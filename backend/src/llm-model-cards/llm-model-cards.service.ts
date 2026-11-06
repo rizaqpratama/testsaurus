@@ -7,13 +7,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
 import { CreateLlmModelCardDto, CreatePersonalLlmModelCardDto } from './dto/create-llm-model-card.dto';
 import { UpdateLlmModelCardDto } from './dto/update-llm-model-card.dto';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
-import { LlmModelCard } from './llm-model-card.entity';
-import { LlmPlatformSettings } from './llm-platform-settings.entity';
+import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import { LlmPlatformSettings } from '../intelligence/domain/llm-platform-settings.entity';
 import type { LlmProviderId } from './llm-provider';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 

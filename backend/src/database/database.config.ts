@@ -16,27 +16,27 @@ import { AddGithubDispatchAttempt1793300000000 } from './migrations/179330000000
 import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
 
 // entities
-import { AiChatContextFile } from '../ai-chat/ai-chat-context-file.entity';
-import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
-import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { AiChatContextFile } from '../intelligence/domain/ai-chat-context-file.entity';
+import { AiChatFeedback } from '../intelligence/domain/ai-chat-feedback.entity';
+import { AiChatMessage } from '../intelligence/domain/ai-chat-message.entity';
+import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { TestRunArchivalPolicyEntity } from '../test-execution/domain/test-run-archival-policy.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationFailureRateSnapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../test-execution/domain/project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings } from '../test-execution/domain/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
-import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { ApiKey } from '../identity/domain/api-key.entity';
 import { ProjectMember } from '../identity/domain/project-member.entity';
 import { Role } from '../identity/domain/role.entity';
 import { User } from '../identity/domain/user.entity';
-import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
-import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
-import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
+import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import { LlmPlatformSettings } from '../intelligence/domain/llm-platform-settings.entity';
+import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
 import { ProjectBackup } from '../project-backups/project-backup.entity';
-import { PromptBlock } from '../prompt-templates/prompt-block.entity';
-import { PromptVersion } from '../prompt-templates/prompt-version.entity';
+import { PromptBlock } from '../intelligence/domain/prompt-block.entity';
+import { PromptVersion } from '../intelligence/domain/prompt-version.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { CucumberMigrationSkip } from '../test-management/domain/cucumber-migration-skip.entity';

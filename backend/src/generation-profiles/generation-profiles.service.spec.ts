@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { GenerationProfilesService } from '../../src/generation-profiles/generation-profiles.service';
-import { GenerationProfile } from '../../src/generation-profiles/generation-profile.entity';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 
 describe('GenerationProfilesService', () => {
   let service: GenerationProfilesService;

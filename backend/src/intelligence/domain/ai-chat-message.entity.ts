@@ -6,7 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
+import { LlmModelCard } from './llm-model-card.entity';
 import { AiChatSession } from './ai-chat-session.entity';
 
 export interface MessageReference {

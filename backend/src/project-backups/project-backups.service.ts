@@ -9,9 +9,9 @@ import type {
 import { createHash, randomUUID } from 'crypto';
 import { extname } from 'path';
 import { DataSource, In, Repository } from 'typeorm';
-import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
-import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { AiChatFeedback } from '../intelligence/domain/ai-chat-feedback.entity';
+import { AiChatMessage } from '../intelligence/domain/ai-chat-message.entity';
+import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationReportingSettings } from '../test-execution/domain/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
@@ -19,10 +19,10 @@ import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { WidgetRegistry } from '../dashboards/widget.registry';
 import { EmbeddingService } from '../embedding/embedding.service';
-import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
+import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { StorageService } from '../storage/storage.service';
 import { CatalogBackupFacade } from '../test-management/public/catalog-backup.facade';

@@ -17,7 +17,7 @@ import { StorageService } from '../storage/storage.service';
 import { ConfluenceHtmlParser } from './confluence-html-parser';
 import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
 import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
-import { KnowledgeDocument } from './knowledge-document.entity';
+import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
 // pdf-parse v1 exports its function as module.exports directly
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');

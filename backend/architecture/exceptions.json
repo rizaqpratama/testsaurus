@@ -1,16 +1,16 @@
 {
   "exceptions": [
     {
-      "from": "src/ai-chat/ai-chat-session.entity.ts",
-      "import": "../test-management/domain/project.entity",
+      "from": "src/intelligence/domain/ai-chat-session.entity.ts",
+      "import": "../../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/ai-chat/ai-chat-session.entity.ts",
-      "import": "../identity/domain/user.entity",
+      "from": "src/intelligence/domain/ai-chat-session.entity.ts",
+      "import": "../../identity/domain/user.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
@@ -128,7 +128,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../ai-chat/ai-chat-context-file.entity",
+      "import": "../intelligence/domain/ai-chat-context-file.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -136,7 +136,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../ai-chat/ai-chat-feedback.entity",
+      "import": "../intelligence/domain/ai-chat-feedback.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -144,7 +144,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../ai-chat/ai-chat-message.entity",
+      "import": "../intelligence/domain/ai-chat-message.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -152,7 +152,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../ai-chat/ai-chat-session.entity",
+      "import": "../intelligence/domain/ai-chat-session.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -224,7 +224,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../generation-profiles/generation-profile.entity",
+      "import": "../intelligence/domain/generation-profile.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -232,7 +232,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../llm-model-cards/llm-model-card.entity",
+      "import": "../intelligence/domain/llm-model-card.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -240,7 +240,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../llm-model-cards/llm-platform-settings.entity",
+      "import": "../intelligence/domain/llm-platform-settings.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -248,7 +248,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../product-knowledge/knowledge-document.entity",
+      "import": "../intelligence/domain/knowledge-document.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -264,7 +264,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../prompt-templates/prompt-block.entity",
+      "import": "../intelligence/domain/prompt-block.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -272,7 +272,7 @@
     },
     {
       "from": "src/database/database.config.ts",
-      "import": "../prompt-templates/prompt-version.entity",
+      "import": "../intelligence/domain/prompt-version.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
@@ -431,24 +431,24 @@
       "kind": "metadata"
     },
     {
-      "from": "src/generation-profiles/generation-profile.entity.ts",
-      "import": "../test-management/domain/project.entity",
+      "from": "src/intelligence/domain/generation-profile.entity.ts",
+      "import": "../../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/llm-model-cards/llm-model-card.entity.ts",
-      "import": "../identity/domain/user.entity",
+      "from": "src/intelligence/domain/llm-model-card.entity.ts",
+      "import": "../../identity/domain/user.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/product-knowledge/knowledge-document.entity.ts",
-      "import": "../test-management/domain/project.entity",
+      "from": "src/intelligence/domain/knowledge-document.entity.ts",
+      "import": "../../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract.",
@@ -853,28 +853,28 @@
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../product-knowledge/knowledge-document.entity",
+      "import": "../intelligence/domain/knowledge-document.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../ai-chat/ai-chat-session.entity",
+      "import": "../intelligence/domain/ai-chat-session.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../ai-chat/ai-chat-message.entity",
+      "import": "../intelligence/domain/ai-chat-message.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../ai-chat/ai-chat-feedback.entity",
+      "import": "../intelligence/domain/ai-chat-feedback.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -888,7 +888,7 @@
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../generation-profiles/generation-profile.entity",
+      "import": "../intelligence/domain/generation-profile.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -993,28 +993,28 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../product-knowledge/knowledge-document.entity",
+      "import": "../intelligence/domain/knowledge-document.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../ai-chat/ai-chat-session.entity",
+      "import": "../intelligence/domain/ai-chat-session.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../ai-chat/ai-chat-message.entity",
+      "import": "../intelligence/domain/ai-chat-message.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../ai-chat/ai-chat-feedback.entity",
+      "import": "../intelligence/domain/ai-chat-feedback.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1028,7 +1028,7 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../generation-profiles/generation-profile.entity",
+      "import": "../intelligence/domain/generation-profile.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."

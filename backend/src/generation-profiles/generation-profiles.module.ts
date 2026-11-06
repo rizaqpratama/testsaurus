@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { GenerationProfile } from './generation-profile.entity';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { GenerationProfilesService } from './generation-profiles.service';
 import { GenerationProfilesController } from './generation-profiles.controller';
 

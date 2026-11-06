@@ -3,8 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { PromptTemplatesService } from './prompt-templates.service';
-import { PromptVersion } from './prompt-version.entity';
-import { PromptBlock } from './prompt-block.entity';
+import { PromptVersion } from '../intelligence/domain/prompt-version.entity';
+import { PromptBlock } from '../intelligence/domain/prompt-block.entity';
 import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../ai-chat/prompt-skills';
 
 const makeVersion = (overrides: Partial<PromptVersion> = {}): PromptVersion =>

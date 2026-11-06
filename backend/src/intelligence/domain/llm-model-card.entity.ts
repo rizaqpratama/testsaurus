@@ -7,8 +7,8 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { User } from '../identity/domain/user.entity';
-import type { LlmModelCardKind, LlmProviderId } from './llm-provider';
+import { User } from '../../identity/domain/user.entity';
+import type { LlmModelCardKind, LlmProviderId } from '../../llm-model-cards/llm-provider';
 
 @Entity('llm_model_cards')
 export class LlmModelCard {

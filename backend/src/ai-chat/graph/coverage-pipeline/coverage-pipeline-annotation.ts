@@ -1,5 +1,5 @@
 import { Annotation } from '@langchain/langgraph';
-import type { MessageReference } from '../../ai-chat-message.entity';
+import type { MessageReference } from '../../../intelligence/domain/ai-chat-message.entity';
 
 export interface CoverageAnalysisTotals {
   active: number;

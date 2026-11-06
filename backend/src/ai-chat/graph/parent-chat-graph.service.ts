@@ -13,7 +13,7 @@ import { ProductKnowledgeService } from '../../product-knowledge/product-knowled
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { CoverageFacade } from '../../test-management/public/coverage.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
-import { AiChatSession } from '../ai-chat-session.entity';
+import { AiChatSession } from '../../intelligence/domain/ai-chat-session.entity';
 import { IntentControllerService, IntentSessionState } from '../intent-controller.service';
 import { buildChatAgentGraph } from './chat-agent/chat-agent-graph';
 import { ChatToolConfigurable, makeChatTools } from './chat-tools';

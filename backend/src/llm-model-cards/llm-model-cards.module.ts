@@ -4,10 +4,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdentityModule } from '../identity/identity.module';
 import { AdminLlmModelCardsController } from './admin-llm-model-cards.controller';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
-import { LlmModelCard } from './llm-model-card.entity';
+import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
 import { LlmModelCardsCatalogController } from './llm-model-cards-catalog.controller';
 import { LlmModelCardsService } from './llm-model-cards.service';
-import { LlmPlatformSettings } from './llm-platform-settings.entity';
+import { LlmPlatformSettings } from '../intelligence/domain/llm-platform-settings.entity';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 import { UserLlmModelCardsController } from './user-llm-model-cards.controller';
 

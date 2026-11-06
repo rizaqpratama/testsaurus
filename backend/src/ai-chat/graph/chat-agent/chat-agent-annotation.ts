@@ -1,6 +1,6 @@
 import { Annotation, messagesStateReducer } from '@langchain/langgraph';
 import { BaseMessage } from '@langchain/core/messages';
-import type { MessageReference, KnowledgeReference } from '../../ai-chat-message.entity';
+import type { MessageReference, KnowledgeReference } from '../../../intelligence/domain/ai-chat-message.entity';
 import type {
   PendingProposalsPayload,
   FolderOption,

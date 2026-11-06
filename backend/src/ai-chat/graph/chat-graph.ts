@@ -6,7 +6,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Logger } from '@nestjs/common';
 import { ChatAnnotation, ChatState } from './chat-state';
 import { INTERRUPT_MARKER, ToolSideEffects } from './chat-tools';
-import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
+import { MessageReference, KnowledgeReference } from '../../intelligence/domain/ai-chat-message.entity';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import {
   FolderOption,

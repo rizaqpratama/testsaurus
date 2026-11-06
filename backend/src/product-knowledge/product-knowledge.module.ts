@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
-import { KnowledgeDocument } from './knowledge-document.entity';
+import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
 import { ProductKnowledgeService } from './product-knowledge.service';
 import { ProductKnowledgeController } from './product-knowledge.controller';
 import { EmbeddingModule } from '../embedding/embedding.module';

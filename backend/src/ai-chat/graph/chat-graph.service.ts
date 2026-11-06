@@ -15,8 +15,8 @@ import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
-import { AiChatMessage } from '../ai-chat-message.entity';
-import { AiChatSession } from '../ai-chat-session.entity';
+import { AiChatMessage } from '../../intelligence/domain/ai-chat-message.entity';
+import { AiChatSession } from '../../intelligence/domain/ai-chat-session.entity';
 import { PendingJiraQualityPayload, PendingProposalsPayload, SendMessageResult, StreamEvent } from '../ai-chat.service';
 import { buildChatGraph } from './chat-graph';
 import { ChatToolConfigurable, makeChatTools } from './chat-tools';

@@ -1,7 +1,7 @@
 import { StateGraph, START, END, BaseCheckpointSaver } from '@langchain/langgraph';
 import { ParentChatAnnotation } from './parent-chat-annotation';
 import type { ParentChatState } from './parent-chat-annotation';
-import type { AiChatSession } from '../ai-chat-session.entity';
+import type { AiChatSession } from '../../intelligence/domain/ai-chat-session.entity';
 
 export interface ParentChatGraphDeps {
   checkpointer: BaseCheckpointSaver;

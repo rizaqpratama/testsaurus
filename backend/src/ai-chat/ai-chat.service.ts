@@ -13,9 +13,9 @@ import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../test-management/public/folder-catalog.types';
-import { AiChatFeedback } from './ai-chat-feedback.entity';
-import { AiChatMessage, KnowledgeReference, MessageReference } from './ai-chat-message.entity';
-import { AiChatSession } from './ai-chat-session.entity';
+import { AiChatFeedback } from '../intelligence/domain/ai-chat-feedback.entity';
+import { AiChatMessage, KnowledgeReference, MessageReference } from '../intelligence/domain/ai-chat-message.entity';
+import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { AppManualService } from './app-manual.service';
 import { ChatGraphService } from './graph/chat-graph.service';
 import { PromptComposerService } from './prompt-composer.service';
@@ -25,11 +25,11 @@ const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-par
 
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
 import { StorageService } from '../storage/storage.service';
-import { AiChatContextFile } from './ai-chat-context-file.entity';
+import { AiChatContextFile } from '../intelligence/domain/ai-chat-context-file.entity';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { IntentSessionState } from './intent-controller.service';
 
-import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { AiResponseGuardrailService } from '../intelligence/domain/ai-response-guardrail.service';
 import { ParentChatGraphService, ParentChatRouteDecision } from './graph/parent-chat-graph.service';
 
 export interface ChatSessionDto {

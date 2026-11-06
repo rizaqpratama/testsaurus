@@ -1,7 +1,7 @@
 import { Annotation } from '@langchain/langgraph';
 import type { JiraQualityResult } from '@testsaurus/shared';
 import type { ProposedTestCase } from '../../../ai-generation/ai-generation.service';
-import type { MessageReference } from '../../ai-chat-message.entity';
+import type { MessageReference } from '../../../intelligence/domain/ai-chat-message.entity';
 
 export interface JiraTicketParent {
   id: string;

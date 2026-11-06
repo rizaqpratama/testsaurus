@@ -11,7 +11,7 @@ import { ProductKnowledgeService } from '../../product-knowledge/product-knowled
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../../test-management/public/folder-catalog.types';
-import { KnowledgeReference, MessageReference } from '../ai-chat-message.entity';
+import { KnowledgeReference, MessageReference } from '../../intelligence/domain/ai-chat-message.entity';
 import {
   FolderOption,
   PendingJiraQualityPayload,

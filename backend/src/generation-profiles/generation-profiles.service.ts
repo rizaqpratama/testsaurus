@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { GenerationProfile } from './generation-profile.entity';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { CreateGenerationProfileDto, UpdateGenerationProfileDto } from './dto/create-generation-profile.dto';
 
 @Injectable()

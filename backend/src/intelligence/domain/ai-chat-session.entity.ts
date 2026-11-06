@@ -8,9 +8,9 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { User } from '../identity/domain/user.entity';
-import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
-import { Project } from '../test-management/domain/project.entity';
+import { User } from '../../identity/domain/user.entity';
+import { LlmModelCard } from './llm-model-card.entity';
+import { Project } from '../../test-management/domain/project.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
 
 @Entity('ai_chat_sessions')
