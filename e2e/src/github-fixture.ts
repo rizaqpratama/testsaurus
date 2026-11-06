@@ -1,0 +1,86 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { data } from './catalog-fixture';
+
+// fake-github is published on the host; the backend reaches it as fake-github:3905
+// only when it presents this exact sentinel token (see github-api-base.ts).
+export const FAKE_GITHUB_URL = 'http://127.0.0.1:3905';
+export const FAKE_GITHUB_TOKEN = 'e2e-fixture-github-token';
+export const FAKE_WORKFLOW_FILE = 'testsaurus.yml';
+
+type Actor = { apiURL: string; headers: Record<string, string>; user: { id: number } };
+type RecordWithId = { id: number; name: string };
+export type FakeRule = { op: 'dispatch' | 'runs' | 'cancel' | 'rerun' | 'check-run'; status?: number; message?: string; times?: number };
+export type FakeRequest = { method: string; path: string; query: Record<string, string>; authorized: boolean; body?: any; rejected?: number | string };
+export type FakeRun = { id: number; status: string; conclusion: string | null; run_attempt: number; head_branch: string; display_title: string; inputs: Record<string, string> };
+
+/** Scoped control client for one owned fake repository; every call is isolated by owner/repo. */
+export function fakeGithubRepo(request: APIRequestContext, owner: string, repo: string) {
+  const scope = `owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`;
+  const control = (path: string) => `${FAKE_GITHUB_URL}/__control${path}`;
+  const post = async (path: string, body: unknown) => expect((await request.post(control(path), { data: body })).ok()).toBeTruthy();
+  const requests = async () => (await (await request.get(control(`/requests?${scope}`))).json()) as FakeRequest[];
+  return {
+    owner,
+    repo,
+    requests,
+    runs: async () => (await request.get(control(`/runs?${scope}`))).json() as Promise<FakeRun[]>,
+    addRule: (rule: FakeRule) => post(`/rules?${scope}`, rule),
+    clearRules: async () => { await request.delete(control(`/rules?${scope}`)); },
+    addUnrelatedRun: (displayTitle: string, branch?: string) => post(`/unrelated-run?${scope}`, { displayTitle, branch, workflowPath: `.github/workflows/${FAKE_WORKFLOW_FILE}` }),
+    setRunState: (runId: number, state: { status?: string; conclusion?: string | null }) => post(`/runs/${runId}/state?${scope}`, state),
+    /** Non-GET calls, to prove an unauthorized actor never caused a provider write. */
+    writes: async () => (await requests()).filter(entry => entry.method !== 'GET'),
+    remove: async () => { await request.delete(control(`/repos?${scope}`)); },
+  };
+}
+
+export type FakeGithubRepo = ReturnType<typeof fakeGithubRepo>;
+
+/** Register a uniquely named fake repository so parallel journeys never share provider state. */
+export async function registerFakeGithubRepo(request: APIRequestContext, options: { branches?: string[] } = {}) {
+  const owner = `e2e-${randomUUID().slice(0, 8)}`;
+  const repo = 'checkout-tests';
+  const registered = await request.post(`${FAKE_GITHUB_URL}/__control/repos`, {
+    data: { owner, repo, defaultBranch: 'main', branches: options.branches ?? ['main'], workflows: [`.github/workflows/${FAKE_WORKFLOW_FILE}`] },
+  });
+  expect(registered.ok(), await registered.text()).toBeTruthy();
+  return fakeGithubRepo(request, owner, repo);
+}
+
+/** Store the sentinel PAT through the product's own integration-settings endpoint. */
+export async function saveFakeGithubToken(request: APIRequestContext, actor: Actor) {
+  const response = await request.patch(`${actor.apiURL}/users/me/github-settings`, { headers: actor.headers, data: { githubToken: FAKE_GITHUB_TOKEN } });
+  expect(response.ok(), `${response.status()} github-settings`).toBeTruthy();
+}
+
+/**
+ * Point a project at the fake repo and create an automated run that can be
+ * dispatched from the browser: project owner, suite workflow, then a run bound to
+ * both with a one-job plan covering `testCaseIds`.
+ */
+export async function prepareDispatchableRun(
+  request: APIRequestContext,
+  options: { admin: Actor; dispatcher: Actor; projectId: number; repo: FakeGithubRepo; testCaseIds: number[]; name: string },
+) {
+  const { admin, dispatcher, projectId, repo, testCaseIds, name } = options;
+  await saveFakeGithubToken(request, dispatcher);
+  await data(await request.patch(`${admin.apiURL}/projects/${projectId}`, { headers: admin.headers, data: { githubRepoOwner: repo.owner } }));
+  const suites = await data<RecordWithId[]>(await request.get(`${admin.apiURL}/projects/${projectId}/test-suites`, { headers: admin.headers }));
+  const workflow = await data<RecordWithId>(await request.post(`${admin.apiURL}/projects/${projectId}/test-suites/${suites[0].id}/workflows`, {
+    headers: admin.headers,
+    data: { name: 'Fixture workflow', workflowFile: FAKE_WORKFLOW_FILE, githubRepoName: repo.repo, defaultBranch: 'main', isDefault: true },
+  }));
+  const run = await data<{ id: number; currentExecution: { id: number } }>(await request.post(`${dispatcher.apiURL}/projects/${projectId}/test-runs`, {
+    headers: dispatcher.headers,
+    data: {
+      name, executionMode: 'automated', testCaseIds, testSuiteId: suites[0].id, testSuiteWorkflowId: workflow.id, branch: 'main',
+      executionLayout: {
+        planKey: 'fixture-plan',
+        planEnv: [{ key: 'NV_QA_AUTOMATION_MODE', value: 'api' }],
+        jobs: [{ name: 'Fixture job', phase: 'P0', env: [{ key: 'NV_SYSTEM_ID', value: 'fixture' }, { key: 'NV_QA_TEST_DATA', value: 'fixture.yaml' }], assignments: testCaseIds.map(testCaseId => ({ testCaseId })) }],
+      },
+    },
+  }));
+  return { run, suiteId: suites[0].id, workflowId: workflow.id };
+}

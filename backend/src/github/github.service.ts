@@ -1,6 +1,11 @@
 import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { githubApiBase } from './github-api-base';
 @Injectable()
 export class GithubService {
+  apiBase(token: string): string {
+    return githubApiBase(token);
+  }
+
   headers(token: string): Record<string, string> {
     return {
       Authorization: `Bearer ${token}`,
@@ -24,7 +29,7 @@ export class GithubService {
   ): Promise<{ status: string; conclusion: string | null }> {
     const res = await this.ghFetch(
       token,
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}`,
+      `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}`,
     );
     const data = (await res.json()) as { status?: string; conclusion?: string | null };
     return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
@@ -39,7 +44,7 @@ export class GithubService {
   ): Promise<{ runStartedAt: Date | null }> {
     const res = await this.ghFetch(
       token,
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/attempts/${encodeURIComponent(String(attempt))}`,
+      `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/attempts/${encodeURIComponent(String(attempt))}`,
     );
     const data = (await res.json()) as { run_started_at?: string | null };
     const runStartedAt = data.run_started_at ? new Date(data.run_started_at) : null;
@@ -56,7 +61,7 @@ export class GithubService {
     githubRunId: string,
   ): Promise<'accepted' | 'conflict'> {
     const res = await fetch(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/cancel`,
+      `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/cancel`,
       { method: 'POST', headers: this.headers(token) },
     );
     if (res.status === 202) return 'accepted';
@@ -75,7 +80,7 @@ export class GithubService {
     githubRunId: string,
   ): Promise<void> {
     const res = await fetch(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/rerun-failed-jobs`,
+      `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}/rerun-failed-jobs`,
       { method: 'POST', headers: this.headers(token) },
     );
     if (!res.ok) {
