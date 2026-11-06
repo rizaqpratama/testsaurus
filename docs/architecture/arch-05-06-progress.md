@@ -68,7 +68,7 @@ and compares routes, OpenAPI, auth, schema and restart behavior. Run the relevan
 | PR | Scope | Status |
 | --- | --- | --- |
 | Phase 0 | `dev` merge, Jira rendering split, ownership map, baseline | done |
-| A1 | Entities to `test-execution/domain`, remove `forwardRef` | not started |
+| A1 | Entities to `test-execution/domain`, remove `forwardRef` | done (`5bf7602`): 19 entities moved, both `forwardRef`s removed; startup comparison against `d33874e` passed with exact route/OpenAPI/schema parity |
 | A2 | Archival, automation reporting, notification settings, reports, dashboard reader | not started |
 | A3 | CI, issue-tracker and artifact adapters; Platform scheduling contract | not started |
 | A4 | Read operations: run lists/details, executions | not started |
