@@ -44,7 +44,8 @@ describe('ExecutionHistoryPanel', () => {
   it('omits the selected build counts when the page already shows them', async () => {
     mockListExecutions.mockResolvedValue({ data: [
       makeExecution({ id: 101, executionIndex: 2, summary: { total: 3, executed: 1, byExecutionStatus: { passed: 1, not_executed: 2 } } }),
-    ], meta: { page: 1, limit: 5, total: 1, pages: 1 } });
+      makeExecution(),
+    ], meta: { page: 1, limit: 5, total: 2, pages: 1 } });
     render(<ExecutionHistoryPanel runId={1} currentExecutionId={101} selectedExecutionId={101} onSelect={() => {}} hideSelectedSummary />);
     await screen.findByRole('tab', { name: /Execution #2/ });
     expect(screen.queryByText('1/3 executed · 1 passed · 2 not executed')).toBeNull();
