@@ -118,7 +118,8 @@ services:
       S3_REGION: us-east-1
       GOOGLE_API_KEY: e2e-fixture-key
       E2E_LLM_FIXTURE: "true"
-      JIRA_BASE_URL: http://fake-jira:3901
+      # Ordinary runs use the fixture; the opt-in live smoke config overrides this.
+      JIRA_BASE_URL: ${E2E_JIRA_BASE_URL:-http://fake-jira:3901}
       JIRA_USER_EMAIL: e2e@example.com
       JIRA_API_TOKEN: e2e-placeholder
       CONFLUENCE_BASE_URL: http://fake-jira:3901

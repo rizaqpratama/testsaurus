@@ -27,6 +27,8 @@ export default async function globalSetup() {
     environment = await new DockerComposeEnvironment(composeDir, path.basename(composeFile))
       .withProjectName(composeName)
       .withBuild()
+      // Empty keeps the compose default (the Jira fixture).
+      .withEnvironment({ E2E_JIRA_BASE_URL: process.env.E2E_JIRA_BASE_URL ?? '' })
       .withStartupTimeout(180_000)
       .withWaitStrategy("backend-1", Wait.forHealthCheck())
       .withWaitStrategy("frontend-1", Wait.forHealthCheck())
