@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { DataSource } from 'typeorm';
-import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
+import type { ReviewCase, ReviewInvalidGherkinCase, ReviewInvalidGherkinResponse, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
 import type { AuditActor } from '../audit-log/audit-log.service';
+import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
 import { ReviewQueryDto } from './dto/review-query.dto';
@@ -80,6 +81,35 @@ export class ReviewService {
         measuredRunCount = measured.total;
       }
       return { data: cases, meta: { page, limit, total: count.total, pages: Math.ceil(count.total / limit), timestamp: new Date().toISOString() }, run, measuredRunCount };
+    });
+  }
+
+  /**
+   * Source cases that would make the run's next execution fail Gherkin validation.
+   * Membership mirrors the start gate (saved configured cases for automated runs,
+   * current execution items for manual runs) and ignores automation coverage.
+   */
+  async listInvalidGherkin(projectId: number, runId: number, query: ReviewQueryDto): Promise<ReviewInvalidGherkinResponse> {
+    return this.db.transaction('REPEATABLE READ', async (em) => {
+      const [run] = await em.query('SELECT id, name, "executionMode" FROM test_runs WHERE id = $1 AND "projectId" = $2', [runId, projectId]);
+      if (!run) throw new NotFoundException('Test run not found in this project');
+      const membership = run.executionMode === 'automated' ? AUTOMATED_REVIEW_MEMBERSHIP : MANUAL_REVIEW_MEMBERSHIP;
+      const rows: { id: number; refId: string | null; title: string; content: string | null }[] = await em.query(
+        `SELECT tc.id, tc."refId", tc.title, tc.content FROM test_cases tc
+         WHERE tc."projectId" = $1 AND EXISTS (SELECT 1 ${membership} AND run.id = $2)
+         ORDER BY lower(tc.title), tc.id`, [projectId, runId]);
+      const invalid: ReviewInvalidGherkinCase[] = [];
+      for (const row of rows) {
+        const reason = getTestCaseGherkinValidationMessage(row.content ?? '');
+        if (reason) invalid.push({ id: row.id, refId: row.refId, title: row.title, reason });
+      }
+      const page = query.page ?? 1;
+      const limit = query.limit ?? 100;
+      return {
+        data: invalid.slice((page - 1) * limit, page * limit),
+        meta: { page, limit, total: invalid.length, pages: Math.ceil(invalid.length / limit), timestamp: new Date().toISOString() },
+        run: { id: run.id, name: run.name, executionMode: run.executionMode },
+      };
     });
   }
 
