@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateTestRunArchivalPolicyDto } from './dto/create-test-run-archival-policy.dto';
+import { CreateTestRunArchivalPolicyDto } from './create-test-run-archival-policy.dto';
 
 describe('CreateTestRunArchivalPolicyDto', () => {
   it('rejects invalid regex patterns', async () => {

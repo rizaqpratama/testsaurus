@@ -1,6 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Global, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { IdentityModule } from '../src/identity/identity.module';
@@ -18,6 +18,8 @@ const repository = {
   create: vi.fn((value) => value),
   createQueryBuilder: vi.fn(() => ({
     where: vi.fn().mockReturnThis(), orWhere: vi.fn().mockReturnThis(),
+    update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(),
+    execute: vi.fn().mockResolvedValue({ affected: 0 }),
     getCount: vi.fn().mockResolvedValue(0),
   })),
 };
@@ -36,7 +38,7 @@ class InfrastructureFixtureModule {}
 describe('Identity context composition', () => {
   it('initializes auth and all owner resolvers without duplicate registration or a context module cycle', async () => {
     const module = await Test.createTestingModule({
-      imports: [InfrastructureFixtureModule, IdentityModule, TestManagementModule, TestExecutionModule, IntelligenceModule],
+      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), InfrastructureFixtureModule, IdentityModule, TestManagementModule, TestExecutionModule, IntelligenceModule],
     }).overrideProvider(ConfigService).useValue({
       get: (key: string) => ({ AUTH0_DOMAIN: 'auth.example.test', AUTH0_AUDIENCE: 'testsaurus' })[key],
     }).compile();

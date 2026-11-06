@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Min, ValidateIf } from 'class-validator';
 import { TEST_RUN_STATUSES, type ArchivalNameMode, type ArchivalStatusMode, type TestRunExecutionMode, type TestRunStatus } from '@testsaurus/shared';
-import { IsValidRegex } from '../validators/is-valid-regex.validator';
+import { IsValidRegex } from './is-valid-regex.validator';
 
 export class CreateTestRunArchivalPolicyDto {
   @IsString()

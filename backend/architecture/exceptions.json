@@ -45,47 +45,12 @@
       "removalCondition": "Remove when this legacy composition module migrates to its owning context."
     },
     {
-      "from": "src/archival/archival.module.ts",
-      "import": "../scheduler/entities/schedule-execution.entity",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/archival/archival.module.ts",
-      "import": "../scheduler/scheduler.module",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-execution/domain/test-run-archival-policy.entity.ts",
       "import": "../../scheduler/entities/schedule.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract.",
       "kind": "metadata"
-    },
-    {
-      "from": "src/archival/test-run-archival.executor.ts",
-      "import": "../scheduler/task-executor.interface",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/archival/test-run-archival.service.ts",
-      "import": "../scheduler/entities/schedule-execution.entity",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/archival/test-run-archival.service.ts",
-      "import": "../scheduler/scheduler.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
     {
       "from": "src/test-management/adapters/automation-health-check-schedule-bootstrap.service.ts",
@@ -1585,6 +1550,76 @@
       "reason": "D-03 application composition registers the audit-owned plain activity reader with Management; no audit repositories or SQL cross the boundary.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when the audit gate is assigned to its final business context and the public provider moves there."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-archival-policies.ts",
+      "import": "../../scheduler/entities/schedule-execution.entity",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-archival-policies.ts",
+      "import": "../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/create-test-run-archival-policy/create-test-run-archival-policy.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/delete-test-run-archival-policy/delete-test-run-archival-policy.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/list-test-run-archival-executions/list-test-run-archival-executions.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/run-test-run-archival/run-test-run-archival.executor.ts",
+      "import": "../../../scheduler/task-executor.interface",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/trigger-test-run-archival-policy/trigger-test-run-archival-policy.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run-archival-policy/update-test-run-archival-policy.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../scheduler/scheduler.module",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../scheduler/entities/schedule-execution.entity",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
     }
   ]
 }

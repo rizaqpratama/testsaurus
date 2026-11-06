@@ -2,17 +2,16 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { TestRunArchivalExecutionResult } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunsService } from '../test-runs/test-runs.service';
-import { TestRunArchivalPolicyEntity } from '../test-execution/domain/test-run-archival-policy.entity';
+import { TestRunsService } from '../../../test-runs/test-runs.service';
+import { TestRunArchivalPolicyEntity } from '../../domain/test-run-archival-policy.entity';
+import { TestRun } from '../../domain/test-run.entity';
 
 const DELETE_BATCH_SIZE = 100;
 
+/** Deletes the runs matching an archival policy in bounded batches. */
 @Injectable()
-export class TestRunArchivalExecutor implements TaskExecutor {
-  readonly type = 'test-run-archival';
-  private readonly logger = new Logger(TestRunArchivalExecutor.name);
+export class RunTestRunArchivalUseCase {
+  private readonly logger = new Logger(RunTestRunArchivalUseCase.name);
 
   constructor(
     @InjectRepository(TestRunArchivalPolicyEntity)
@@ -22,8 +21,8 @@ export class TestRunArchivalExecutor implements TaskExecutor {
     private readonly testRunsService: TestRunsService,
   ) {}
 
-  async execute(payload: unknown, context: ExecutionContext): Promise<TestRunArchivalExecutionResult> {
-    const { policyId, projectId } = payload as { policyId?: string; projectId?: number };
+  async execute(input: { payload: unknown; executionId: string }): Promise<TestRunArchivalExecutionResult> {
+    const { policyId, projectId } = input.payload as { policyId?: string; projectId?: number };
     if (!policyId || typeof policyId !== 'string') {
       throw new Error('Test run archival payload must include a policyId');
     }
@@ -36,7 +35,7 @@ export class TestRunArchivalExecutor implements TaskExecutor {
       throw new Error(`Test run archival policy ${policyId} not found for project ${projectId}`);
     }
 
-    this.logger.log(`[${context.executionId}] Running archival policy ${policyId} for project ${projectId}`);
+    this.logger.log(`[${input.executionId}] Running archival policy ${policyId} for project ${projectId}`);
 
     let matchedCount = 0;
     let deletedCount = 0;

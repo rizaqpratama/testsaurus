@@ -4,7 +4,6 @@ import { ConfigModule } from '@nestjs/config';
 import { AiChatModule } from './ai-chat/ai-chat.module';
 import { AiGenerationModule } from './ai-generation/ai-generation.module';
 import { AppController } from './app.controller';
-import { ArchivalModule } from './archival/archival.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
@@ -59,7 +58,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     EmbeddingModule,
     JiraModule,
     SchedulerModule,
-    ArchivalModule,
     AutomationReportingModule,
     AutomationHealthCheckModule,
     CoverageReportingModule,
