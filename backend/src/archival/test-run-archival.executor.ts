@@ -3,9 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { TestRunArchivalExecutionResult } from '@testsaurus/shared';
 import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
-import { TestRun } from '../test-runs/test-run.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 import { TestRunsService } from '../test-runs/test-runs.service';
-import { TestRunArchivalPolicyEntity } from './test-run-archival-policy.entity';
+import { TestRunArchivalPolicyEntity } from '../test-execution/domain/test-run-archival-policy.entity';
 
 const DELETE_BATCH_SIZE = 100;
 

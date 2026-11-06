@@ -7,7 +7,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../test-management/domain/project.entity';
+import { Project } from '../../test-management/domain/project.entity';
 
 @Entity('project_google_chat_notification_settings')
 export class ProjectGoogleChatNotificationSettings {

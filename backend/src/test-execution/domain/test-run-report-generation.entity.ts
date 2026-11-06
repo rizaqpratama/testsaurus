@@ -9,7 +9,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type { TestRunReportGenerationStatus } from '@testsaurus/shared';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunReportSource } from './test-run-report-source.entity';
 
 @Entity('test_run_report_generations')

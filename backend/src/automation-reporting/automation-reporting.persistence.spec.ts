@@ -3,16 +3,16 @@ import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fi
 import { ErrorRateMetric } from '../dashboards/metrics/error-rate.metric';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { AutomationReportingService } from './automation-reporting.service';
 import { BuildExclusionsService } from './build-exclusions.service';
-import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
-import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
-import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';
-import { ProjectDashboardAutomationTestRun as Selection } from './project-dashboard-automation-test-run.entity';
+import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource as Source } from '../test-execution/domain/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings as Settings } from '../test-execution/domain/project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun as Selection } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
 
 /** Disposable dashboard fixture database only; run persistence files sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL calculation', () => {

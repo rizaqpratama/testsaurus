@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { parseStepStatuses } from '@testsaurus/shared';
-import type { TestRunItem } from '../../../test-runs/test-run-item.entity';
+import type { TestRunItem } from '../../domain/test-run-item.entity';
 
 interface StepWithTable {
   text: string;

@@ -1,6 +1,6 @@
 import { CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
-import { Project } from '../test-management/domain/project.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { Project } from '../../test-management/domain/project.entity';
+import { TestRun } from './test-run.entity';
 
 @Entity('project_dashboard_automation_test_runs')
 export class ProjectDashboardAutomationTestRun {

@@ -5,10 +5,10 @@ import { DataSource } from 'typeorm';
 import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
-import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
+import { ProjectGoogleChatNotificationSettings } from '../test-execution/domain/project-google-chat-notification-settings.entity';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
-import { TestRunNotificationConfig } from './test-run-notification-config.entity';
-import { TestRun } from './test-run.entity';
+import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 
 const VALID_WEBHOOK =
   'https://chat.googleapis.com/v1/spaces/AAAAIGq4m5c/messages?key=abc123&token=xyz789';

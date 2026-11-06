@@ -10,7 +10,7 @@ import type {
 } from '@testsaurus/shared';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { SchedulerService } from '../scheduler/scheduler.service';
-import { TestRunArchivalPolicyEntity } from './test-run-archival-policy.entity';
+import { TestRunArchivalPolicyEntity } from '../test-execution/domain/test-run-archival-policy.entity';
 
 @Injectable()
 export class TestRunArchivalService {

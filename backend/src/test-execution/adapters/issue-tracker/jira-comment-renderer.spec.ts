@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TestRunItem } from '../../../test-runs/test-run-item.entity';
+import type { TestRunItem } from '../../domain/test-run-item.entity';
 import { JiraCommentRenderer } from './jira-comment-renderer';
 
 const content = [

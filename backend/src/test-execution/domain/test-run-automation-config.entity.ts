@@ -10,7 +10,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
+import { TestSuiteWorkflow } from '../../test-management/domain/test-suite-workflow.entity';
 import { TestRun } from './test-run.entity';
 
 export interface StoredOutlineSelection {

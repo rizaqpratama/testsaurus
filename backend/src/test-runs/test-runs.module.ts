@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { GithubModule } from '../github/github.module';
@@ -16,19 +16,19 @@ import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.execut
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
-import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
+import { ProjectGoogleChatNotificationSettings } from '../test-execution/domain/project-google-chat-notification-settings.entity';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
-import { TestRunArtifact } from './test-run-artifact.entity';
-import { TestRunAutomationConfig } from './test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
-import { TestRunExecution } from './test-run-execution.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestRunItem } from './test-run-item.entity';
-import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
+import { TestRunAutomationConfig } from '../test-execution/domain/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-execution/domain/test-run-configured-test-case.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
+import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
+import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
 import { TestRunNotificationService } from './test-run-notification.service';
-import { TestRunSnapshot } from './test-run-snapshot.entity';
-import { TestRun } from './test-run.entity';
+import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 import { TestRunsController } from './test-runs.controller';
 import { TestRunsService } from './test-runs.service';
 
@@ -55,7 +55,7 @@ import { TestRunsService } from './test-runs.service';
     IdentityModule,
     GithubModule,
     SchedulerModule,
-    forwardRef(() => TestRunReportsModule),
+    TestRunReportsModule,
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [

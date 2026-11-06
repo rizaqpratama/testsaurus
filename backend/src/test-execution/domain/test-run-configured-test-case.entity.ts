@@ -1,5 +1,5 @@
 import { CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
-import { TestCase } from '../test-management/domain/test-case.entity';
+import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestRun } from './test-run.entity';
 
 @Entity('test_run_configured_test_cases')

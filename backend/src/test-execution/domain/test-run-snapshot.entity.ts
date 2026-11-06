@@ -6,7 +6,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { TestCase } from '../test-management/domain/test-case.entity';
+import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRun } from './test-run.entity';
 

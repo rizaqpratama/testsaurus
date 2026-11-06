@@ -17,7 +17,7 @@ import {
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { SchedulerService } from '../scheduler/scheduler.service';
-import { TestRun } from './test-run.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 
 type StoredPayload = {
   projectId: number;

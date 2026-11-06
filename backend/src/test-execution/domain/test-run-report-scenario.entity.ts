@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import type { TestRunReportScenarioMappingState } from '@testsaurus/shared';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRunItem } from './test-run-item.entity';
 import { TestRunReportGeneration } from './test-run-report-generation.entity';
 
 @Entity('test_run_report_scenarios')

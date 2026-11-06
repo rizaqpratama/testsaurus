@@ -12,7 +12,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
-import { TestCase } from '../test-management/domain/test-case.entity';
+import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunSnapshot } from './test-run-snapshot.entity';

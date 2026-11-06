@@ -7,9 +7,9 @@ import {
   parseStepsWithTables,
   ScenarioOutlineExpansionError,
 } from '../test-management/public/gherkin';
-import type { TestRunItem } from './test-run-item.entity';
+import type { TestRunItem } from '../test-execution/domain/test-run-item.entity';
 import { buildRowTcRefId, normalizeSourceRefId } from './test-run-reference';
-import type { TestRunSnapshot } from './test-run-snapshot.entity';
+import type { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
 
 export interface TestRunItemBlueprint {
   parent: DeepPartial<TestRunItem>;

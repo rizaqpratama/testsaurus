@@ -2,10 +2,10 @@ import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestRun } from './test-run.entity';
-import { TestRunExecution } from './test-run-execution.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
+import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
 import {
   GoogleChatIngestNotificationContext,
   GoogleChatNotificationService,

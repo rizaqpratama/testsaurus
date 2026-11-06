@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { TestRun } from './test-run.entity';
-import { TestRunExecution } from './test-run-execution.entity';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
+import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { TestRunNotificationService } from './test-run-notification.service';

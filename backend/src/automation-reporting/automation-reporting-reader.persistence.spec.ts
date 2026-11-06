@@ -1,11 +1,11 @@
 import { DataSource, EntitySchema } from 'typeorm';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 import { AutomationReportingReader } from './automation-reporting-reader.service';
-import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
-import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
-import { ProjectAutomationReportingSettings as Settings } from './project-automation-reporting-settings.entity';
+import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource as Source } from '../test-execution/domain/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings as Settings } from '../test-execution/domain/project-automation-reporting-settings.entity';
 /** Isolated fixture DB only, same disposable database as Part 1; run suites sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
   'Saved Error Rate PostgreSQL reads',

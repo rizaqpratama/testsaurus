@@ -13,12 +13,12 @@ import {
   type ErrorRateContributors,
   type ErrorRateRuns,
 } from '@testsaurus/shared';
-import { ProjectAutomationFailureRateSnapshot as Snapshot } from './project-automation-failure-rate-snapshot.entity';
-import { ProjectAutomationFailureRateSnapshotSource as Source } from './project-automation-failure-rate-source.entity';
-import { ProjectAutomationReportingSettings } from './project-automation-reporting-settings.entity';
+import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource as Source } from '../test-execution/domain/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings } from '../test-execution/domain/project-automation-reporting-settings.entity';
 import { AutomationReportingService } from './automation-reporting.service';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
 export function savedSnapshot(row: Snapshot): ErrorRateSnapshot {
   return {
     snapshotId: row.id,

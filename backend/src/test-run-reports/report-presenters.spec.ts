@@ -6,7 +6,7 @@ import {
   isAttachmentPreviewable,
   serializeStepTree,
 } from './report-presenters';
-import type { TestRunReportScenario } from './test-run-report-scenario.entity';
+import type { TestRunReportScenario } from '../test-execution/domain/test-run-report-scenario.entity';
 
 describe('report tree', () => {
   it('nests suites and keeps parameterized scenarios separate', () => {

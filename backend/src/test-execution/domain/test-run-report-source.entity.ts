@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
 
 @Entity('test_run_report_sources')
 @Index(['testRunExecutionId', 'sourceDigest'], { unique: true })

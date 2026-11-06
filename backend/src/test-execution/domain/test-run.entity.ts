@@ -10,9 +10,9 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../test-management/domain/project.entity';
-import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
-import { TestSuite } from '../test-management/domain/test-suite.entity';
+import { Project } from '../../test-management/domain/project.entity';
+import { TestSuiteWorkflow } from '../../test-management/domain/test-suite-workflow.entity';
+import { TestSuite } from '../../test-management/domain/test-suite.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { TestRunExecution } from './test-run-execution.entity';

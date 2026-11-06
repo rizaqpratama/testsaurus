@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional, BadRequestException, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
 import type { Readable } from 'stream';
@@ -16,15 +16,15 @@ import {
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { StorageService } from '../storage/storage.service';
 import { StorageModule } from '../storage/storage.module';
-import { TestRun } from '../test-runs/test-run.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
+import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
 import { parseAllureZip, type ParsedAllureContainer, type ParsedAllureScenario, type ParsedAllureStep } from './allure-zip-parser';
-import { TestRunReportAttachment } from './test-run-report-attachment.entity';
-import { TestRunReportGeneration } from './test-run-report-generation.entity';
-import { TestRunReportScenario } from './test-run-report-scenario.entity';
-import { TestRunReportSource } from './test-run-report-source.entity';
+import { TestRunReportAttachment } from '../test-execution/domain/test-run-report-attachment.entity';
+import { TestRunReportGeneration } from '../test-execution/domain/test-run-report-generation.entity';
+import { TestRunReportScenario } from '../test-execution/domain/test-run-report-scenario.entity';
+import { TestRunReportSource } from '../test-execution/domain/test-run-report-source.entity';
 import {
   attachmentIndexKeys,
   buildOverviewGroups,

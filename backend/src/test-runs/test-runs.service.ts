@@ -8,7 +8,6 @@ import {
   Logger,
   NotFoundException,
   Optional,
-  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DEFAULT_GITHUB_BRANCH, ExecutionPlanSummary, ExecutionStatus, JOB_PLAN_TESTSAURUS_REFS_KEY, JobPlanDocument, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
@@ -41,18 +40,18 @@ import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-a
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { notificationDurationMs } from './notification-duration';
-import { TestRunArtifact } from './test-run-artifact.entity';
-import { TestRunAutomationConfig } from './test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
-import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
+import { TestRunAutomationConfig } from '../test-execution/domain/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-execution/domain/test-run-configured-test-case.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
 import {
   collectDuplicateTcRefIds,
   collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
 } from './test-run-ingest-match';
-import { TestRunIngest } from './test-run-ingest.entity';
-import { TestRunItem } from './test-run-item.entity';
+import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
+import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import { TestRunNotificationService } from './test-run-notification.service';
 import {
@@ -63,8 +62,8 @@ import {
   parseOutlineRowRef,
   parseTcRefId,
 } from './test-run-reference';
-import { TestRunSnapshot } from './test-run-snapshot.entity';
-import { TestRun } from './test-run.entity';
+import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 
 type NormalizedIngestResult = {
   tcRefId?: string;
@@ -350,7 +349,7 @@ export class TestRunsService {
     @Optional() private readonly jiraComments?: JiraCommentRenderer,
     @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
-    @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
+    @Optional() private readonly testRunReports?: TestRunReportsService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 

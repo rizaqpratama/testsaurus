@@ -11,7 +11,7 @@ import {
   type TestRunReportTreeView,
 } from '@testsaurus/shared';
 import type { ParsedAllureStep } from './allure-zip-parser';
-import type { TestRunReportScenario } from './test-run-report-scenario.entity';
+import type { TestRunReportScenario } from '../test-execution/domain/test-run-report-scenario.entity';
 
 export function emptyStatusCounts(): TestRunReportStatusCounts {
   return { passed: 0, failed: 0, skipped: 0, error: 0, total: 0 };
