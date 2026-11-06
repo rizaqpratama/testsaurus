@@ -554,6 +554,7 @@ interface TestRunBase {
   testSuiteWorkflow?: TestSuiteWorkflow | null;
   currentExecutionId?: number | null;
   currentExecution?: TestRunExecution | null;
+  summary?: TestRunExecutionSummary;
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
   branch?: string | null;
