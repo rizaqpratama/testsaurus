@@ -1,7 +1,14 @@
 # GitHub execution and Jira delivery E2E plan
 
 Date: 2026-11-06
-Status: Planned; sandbox connection details pending. No new tests implemented or validated.
+Status: Implemented and validated Nov 6, 2026 (full suite 52/52). Scope changes made during implementation:
+
+- Not built, by decision: the J21 provider-rejection/recovery and permissions/isolation journeys, and all of Batch 3 (Jira partial-delivery recovery). That is a product feature, not test coverage. No schema, migration or Execution slice was added.
+- No stop confirmation dialog exists, and sync is automatic polling (3s while stopping, 30s otherwise), so the stop/sync journey drives provider state and waits for the page to follow.
+- Dispatch pins no commit. The commit comes from the run configuration or the runner callback's `commitSha`, so the rerun precondition is met by the first ingest.
+- Known product gap, deliberately not asserted as expected behavior: a Jira attachment upload failure is silent (the comment still posts and nothing records or shows the missing file).
+- Implemented: `fake-github` and extended `fake-jira` fixtures, gated GitHub routing (`E2E_GITHUB_FIXTURE` plus the exact sentinel token), `githubRun`/`jiraIssue` fixtures with owned-resource cleanup, journeys `github-dispatch`, `github-stop-sync`, `github-settings`, `jira-delivery`, `jira-fetch`, and an opt-in live Jira smoke (`npm run test:smoke:jira`, passing against the sandbox issue).
+- The live GitHub smoke test is not written (owner/repo/workflow/callback details were not provided).
 
 ## Agreed scope
 

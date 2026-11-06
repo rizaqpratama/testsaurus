@@ -146,7 +146,7 @@ All ten requested migration journeys (J14–J20 and J22–J24) now exercise thei
 lifecycle through UI. Independent authorization, invalid-write, replay and stale
 revision checks remain HTTP tests. Backend build/typecheck and architecture checks
 passed, together with 216 relevant backend tests. GitHub dispatch and Jira comment
-delivery remain deferred; personal-card metadata editing has no UI control and is
+delivery were completed in a later follow-up (below); personal-card metadata editing has no UI control and is
 not claimed as browser coverage.
 
 The November 6 follow-up adds J32 browser evidence lifecycle (notes, assignee,
@@ -161,4 +161,45 @@ The final expanded suite passed 47/47 with no skips in 2.5 minutes. E2E/frontend
 typechecks passed; relevant frontend suites passed 177 tests with seven existing
 skips. Earlier integrated runs exposed drag geometry and report/chat persistence
 timing issues; the detailed follow-up plan records their fixes. No blanket retries
-or business-assertion removals were added. GitHub/Jira journeys remain deferred.
+or business-assertion removals were added. GitHub/Jira journeys were added afterwards (see below).
+
+## GitHub and Jira journeys (Nov 6, 2026)
+
+The stack adds a stateful `fake-github` (`e2e/fixtures/fake-github.cjs`) and an extended
+`fake-jira` (`e2e/fixtures/fake-jira.cjs`, E2E-123 unchanged). Both expose test-only
+`/__control/*` endpoints scoped per owned repository or issue (reset, rejection rules,
+sanitized request log) and answer unimplemented routes with a loud 404.
+
+GitHub calls are redirected to the fixture only when the backend runs with
+`E2E_GITHUB_FIXTURE=true` **and** the request carries the exact sentinel token
+`e2e-fixture-github-token`; the flag alone never redirects a real token. Jira keeps its
+system-owned `JIRA_BASE_URL`, which `compose.e2e.yml` resolves to the fixture unless
+`E2E_JIRA_BASE_URL` is set. The fixtures do not execute workflows: the runner callback
+is driven explicitly through the production ingestion endpoint.
+
+Fixtures: `githubRun()` (`src/github-fixture.ts`) registers an owned fake repo and
+prepares token, project owner, suite workflow and automated run; `jiraIssue()`
+(`src/jira-fixture.ts`) registers an owned issue and, on teardown, deletes every
+comment/attachment the test created through the Jira API and reads back that they are gone.
+
+Journeys: `github-dispatch` (dispatch, correlation despite an unrelated run, ingest,
+native failed-jobs rerun on the same run/execution, fresh-build history),
+`github-stop-sync` (one cancellation, slot held until provider confirmation),
+`github-settings` (PAT connect/disconnect in Settings → Integrations),
+`jira-delivery` (exact comment/attachment bytes, missing ticket, rejected comment,
+re-post is a new delivery) and `jira-fetch` (personal PAT, missing ticket, outage and
+retry). The full suite passed 52/52. Known gap, not asserted as expected behavior: a
+Jira attachment upload failure is silent. Partial-delivery recovery is a product
+feature and is not built.
+
+### Live Jira smoke (opt-in)
+
+`npm run test:smoke:jira` runs `smoke/jira-live.smoke.spec.ts` against a real Jira
+Server/Data Center issue. It is excluded from `npm test`. Fill the gitignored
+`e2e/.env.smoke` (`SMOKE_JIRA_BASE_URL`, `SMOKE_JIRA_PAT`, `SMOKE_JIRA_ISSUE`); never
+commit or paste credentials. The test preflights permissions, fetches the issue through
+the UI, posts one uniquely marked comment and attachment, verifies them by read-back,
+then deletes only what it created (recorded by ID or matched by marker) and confirms the
+issue's original comments and attachments remain. `e2e/.smoke-ledger.json` (gitignored,
+credential-free) lists created IDs for recovery if the process is killed. The backend runs
+in Docker and must be able to reach the Jira host. A live GitHub smoke is not implemented.

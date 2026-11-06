@@ -99,11 +99,11 @@ Passing status applies to the listed assertions, not every possible module featu
 | J18 | P1 / D-02 | Authorized backup/restore actor exports representative project → restores → views restored resources | Catalog relationships, memberships, execution references and stored files usable; IDs do not reference source project. Injected restore rollback belongs in backend persistence tests | Passing (Nov 5, 2026) |
 | J19 | P1 / D-03 | Member makes business change → authorized audit reader inspects event; outsider attempts read | Correct actor/project/action; forbidden project access denied. Reuse a real change from its owning journey when practical; transactional audit guarantees stay in persistence tests | Passing (Nov 5, 2026) |
 | J20 | P1 / Management | Admin/Member manages suite and folder tree → moves/reorders cases → reloads | Hierarchy, order and scope stay correct; project settings persist. Keep moves involving unauthorized target projects independently testable | Passing (Nov 5, 2026) |
-| J21 | P2 / Management + Execution + Identity | Authorized actor configures workflow and dispatches → fixture receives payload → results ingested → failed-only rerun | Correct ref/selection/job-plan payload; separate build history; passing evidence retained on rerun. Add deterministic GitHub fixture first; provider failure is a separate negative journey | Planned: [GitHub/Jira plan](2026-11-06-e2e-github-jira-delivery.md); not yet implemented |
+| J21 | P2 / Management + Execution + Identity | Authorized actor configures workflow and dispatches → fixture receives payload → results ingested → failed-only rerun | Correct ref/selection/job-plan payload; separate build history; passing evidence retained on rerun. Add deterministic GitHub fixture first; provider failure is a separate negative journey | Passing, Nov 6: `github-dispatch` (dispatch→ingest→failed-jobs rerun→fresh build), `github-stop-sync` and `github-settings` against the stateful GitHub fixture. Provider-rejection and permissions journeys were intentionally not built. [Plan](2026-11-06-e2e-github-jira-delivery.md) |
 | J22 | P2 / Intelligence + Identity | Authorized user selects model/profile → generates → reviews → saves cases | Deterministic generated content is saved in correct project and accessible to permitted readers. Model-list/provider/credential fixtures required; no live paid calls | Passing (Nov 5, 2026) |
 | J23 | P2 / Intelligence | Knowledge editor uploads document → retrieval-ready state → permitted user chats against it → document deleted | Correct project retrieval, streaming completion and persistence; outsider denied; deleted knowledge follows current retrieval contract. Separate provider timeout/error recovery cases | Passing (Nov 5, 2026) |
 | J24 | P2 / Platform + business owners | Authorized actor configures scheduled workflow → deterministic trigger → inspects history → deletes owner resource | Expected execution/history; overlap handled; deleted owner prevents future work. Trigger without waiting for cron; concurrency semantics remain backend checks | Passing (Nov 5, 2026) |
-| J25 | P2 / Execution + Identity | Authorized user posts execution evidence/comment to Jira through a deterministic provider fixture | Correct ticket, comment and attachment content; authorization and provider failure behavior; no real Jira message during ordinary local runs | Planned: [GitHub/Jira plan](2026-11-06-e2e-github-jira-delivery.md), Server/Data Center with partial-delivery recovery; not yet implemented |
+| J25 | P2 / Execution + Identity | Authorized user posts execution evidence/comment to Jira through a deterministic provider fixture | Correct ticket, comment and attachment content; authorization and provider failure behavior; no real Jira message during ordinary local runs | Passing, Nov 6: `jira-delivery` and `jira-fetch` against the stateful Jira fixture, plus an opt-in live Server/Data Center smoke test. Partial-delivery recovery is a product feature and was intentionally not built or tested. [Plan](2026-11-06-e2e-github-jira-delivery.md) |
 
 ## Consolidation record
 
@@ -148,7 +148,7 @@ establish complete browser or failure-path coverage for these journeys.
 | J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Passing focused UI run, Nov 6 |
 | J28 model cards | Personal sentinel BYOK: create/select/chat/cancel-confirm deletion in UI; redact secrets and deny foreign ownership/unknown models. Admin system card: create disabled, enable and set default in UI; disabled card excluded/refused; default cannot be disabled/deleted; fresh browser chat persists its default-model attribution. Personal metadata editing has no UI control. | Passing complete 47/47 run, Nov 6 |
 
-J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
+J21 GitHub dispatch and J25 Jira delivery are covered by the fixture journeys recorded in their rows (52/52 full run, Nov 6).
 
 ### Priority QA browser journeys
 
@@ -201,7 +201,7 @@ test use the UI; database cleanup never selects the model being tested.
 - All ten requested remaining journeys (J14–J20, J22–J24) have passing UI lifecycles.
   Independent security/replay/invalid-write checks continue to use HTTP directly.
 - Additional review/anomaly, archival and personal/system model-card UI journeys passed.
-- GitHub dispatch/reruns (J21) and Jira delivery (J25) remain explicitly deferred.
+- GitHub dispatch/reruns (J21) and Jira delivery (J25) now have fixture journeys; see their rows.
 
 Provider fixtures fake only remote dependencies. No paid LLM calls, GitHub dispatch,
 real Jira messages, generated credentials or browser evidence are committed.
@@ -225,8 +225,8 @@ passed 177 tests with seven pre-existing skips.
 | J34 partial import | One-shot second-write failure leaves first case visible after reload; failed-only UI retry creates only the missing case | Passing complete 47/47 run, Nov 6 |
 
 These complete the three approved follow-up areas, represented by extensions and
-independent negative journeys. Only J21 GitHub dispatch/reruns and J25 Jira delivery
-remain deferred in the agreed backlog. AI failure recovery,
+independent negative journeys. J21 and J25 were completed afterwards (see their rows).
+AI failure recovery,
 additional dashboard widgets and interactive authentication are explicitly excluded
 by the user. Catalog duplicate/export/bulk suggestions are outside this follow-up.
 

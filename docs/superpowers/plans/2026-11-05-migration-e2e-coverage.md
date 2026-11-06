@@ -96,7 +96,7 @@ test stays. After fixing test selectors and view-loading waits, focused J09 and
 the complete local suite pass: **21/21 tests, no skips, 2.0 minutes**, including
 cached stack setup/teardown; E2E typecheck passes. The remaining planned local
 journeys J14–J20 and J22–J24 are also implemented and pass in the full 33/33 suite.
-J21 and J25 remain deferred as recorded in the user's scope.
+J21 and J25 were implemented afterwards; the complete suite is now 52/52 (see the J21/J25 plan).
 
 ### Remaining planned migration journeys — validated November 5
 
@@ -314,8 +314,8 @@ Validation: 44/44 E2E tests; E2E/backend typechecks; production backend build;
 216 relevant backend tests; architecture ESLint/dependency graph. Graphify refreshed.
 The schedule form now honors its Enabled checkbox when creating a schedule.
 Cucumber fixture routing uses Identity's credential facade and rejects non-fixture
-credentials at the local boundary. J21/J25 remain deferred; no live integrations
-or paid model calls were made. Local evidence/reports and credentials are excluded.
+credentials at the local boundary. J21/J25 were deferred at this point and added later; no live integrations
+or paid model calls were made in this batch. Local evidence/reports and credentials are excluded.
 
 ### Approved QA follow-up — validated November 6, 2026
 
@@ -331,6 +331,6 @@ frontend typechecks passed; affected frontend suites passed 177 tests with seven
 pre-existing skips. Production containers built/started; Graphify refreshed.
 Preliminary full-run failures and corrections for live drag geometry, async report
 registration and streamed-message persistence are recorded in the follow-up plan.
-All original business assertions remain; local retries remain zero. Only J21/J25
-remain deferred in the agreed backlog. The excluded AI recovery, dashboard breadth
+All original business assertions remain; local retries remain zero. J21/J25 were the only
+deferred items at this point and were completed afterwards. The excluded AI recovery, dashboard breadth
 and interactive-auth scenarios were not added.
