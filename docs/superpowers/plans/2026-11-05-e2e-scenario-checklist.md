@@ -207,3 +207,24 @@ Provider fixtures fake only remote dependencies. No paid LLM calls, GitHub dispa
 real Jira messages, generated credentials or browser evidence are committed.
 Latch exploration was unavailable in this environment (bridge access denied/EPERM);
 all automated validation used the owned disposable Playwright stack.
+
+## Approved next QA extensions — planned November 6, 2026
+
+Detailed implementation and acceptance plan:
+[Execution evidence, filters and import errors](2026-11-06-e2e-qa-evidence-filters-import-errors.md).
+No additional tests have been implemented or validated for this follow-up yet;
+the passing baseline remains 44/44.
+
+| ID / owning journey | Planned assertions | Status |
+| --- | --- | --- |
+| J32 manual evidence | UI notes edit/clear, assign/reassign/clear, item/step attachments, preview/exact-byte browser download/delete; reload/persistence, control-item and verdict isolation | Planned |
+| J08 filter extension | Each outcome filters actual rows; multi-status union/toggle; search no-results/reset; counts and saved outcomes remain unchanged | Planned |
+| J29 duplicate-upload extension | Repeat local feature upload creates fresh cases under current contract, exact per-upload count and unchanged originals | Planned |
+| J33 malformed import | Unusable file and invalid outline show errors without saved cases; corrected same-filename retry creates exactly one case | Planned |
+| J34 partial import | One-shot second-write failure leaves first case visible after reload; failed-only UI retry creates only the missing case | Planned |
+
+These are the three approved follow-up areas, represented by extensions and
+independent negative journeys. After completion, only J21 GitHub dispatch/reruns
+and J25 Jira delivery remain deferred in the agreed backlog. AI failure recovery,
+additional dashboard widgets and interactive authentication are explicitly excluded
+by the user. Catalog duplicate/export/bulk suggestions are outside this follow-up.
