@@ -37,6 +37,7 @@ import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunMeasurement from './TestRunMeasurement';
 import TestRunPageTabs from './TestRunPageTabs';
+import TestRunGherkinErrorMessage from './TestRunGherkinErrorMessage';
 import TestCaseRefTitle, { formatTestCaseRefTitle } from '@/components/test-cases/TestCaseRefTitle';
 import {
   AutomatedBuildStatus,
@@ -1233,6 +1234,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
+  /** Persistent inline error for a blocked start/build action; cleared by dismissal, a new attempt or success. */
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // ─── Result filters ─────────────────────────────────────────────────────────
   // Empty set = no status filter (show everything), so a fresh run is unfiltered.
@@ -1259,7 +1262,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const showErrorToast = (message: string) => {
     setToastError(message);
-    setTimeout(() => setToastError(null), 3000);
+    setTimeout(() => setToastError(null), 8000);
+  };
+
+  const showActionError = (message: string) => {
+    setActionError(message);
+    showErrorToast(message);
   };
 
   // ─── Execution build selection (?build=<executionIndex>) ────────────────────
@@ -1398,6 +1406,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleStartExecutionConfirm = async () => {
+    setActionError(null);
     setStartingExecution(true);
     try {
       const res = await testRunsApi.startExecution(run.id);
@@ -1405,7 +1414,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setToastMessage(`Started Execution #${res.data.currentExecution?.executionIndex ?? ''} — previous results are kept in the build history.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to start a new execution');
+      showActionError(e.message || 'Failed to start a new execution');
     } finally {
       setStartingExecution(false);
       setStartExecConfirmOpen(false);
@@ -1507,6 +1516,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleDispatchGithub = async () => {
     if (dispatchLock.current) return;
     dispatchLock.current = true;
+    setActionError(null);
     setDispatchingGithub(true);
     try {
       // The dispatch opens a new execution — previous builds stay in history.
@@ -1515,7 +1525,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setToastMessage(`Dispatched Execution #${res.data.currentExecution?.executionIndex ?? ''} to GitHub — previous results are kept in the build history.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+      showActionError(e.message || 'Failed to dispatch GitHub workflow');
       await pollAutomatedRun();
     } finally {
       dispatchLock.current = false;
@@ -1526,6 +1536,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleStopGithub = async () => {
     if (stopLock.current) return;
     stopLock.current = true;
+    setActionError(null);
     setStoppingGithub(true);
     try {
       const res = await testRunsApi.stopGithub(run.id);
@@ -1540,13 +1551,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     } catch (e: any) {
       stopLock.current = false;
       setStoppingGithub(false);
-      showErrorToast(e.message || 'Failed to stop the GitHub build');
+      showActionError(e.message || 'Failed to stop the GitHub build');
     }
   };
 
   const handleRerunGithubConfirm = async () => {
     if (rerunLock.current) return;
     rerunLock.current = true;
+    setActionError(null);
     setRerunningGithub(true);
     const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
@@ -1567,7 +1579,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
       setGithubRerunConfirmOpen(false);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+      showActionError(e.message || 'Failed to re-run GitHub workflow');
       await pollAutomatedRun();
     } finally {
       rerunLock.current = false;
@@ -1860,6 +1872,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </section>
         )}
 
+        {actionError && (
+          <div className="flex items-start gap-2 rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2">
+            <TestRunGherkinErrorMessage projectId={run.projectId} runId={run.id} announce={false} message={actionError} className="min-w-0 flex-1 break-words text-sm text-[var(--destructive)]" />
+            <button type="button" aria-label="Dismiss error" className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={() => setActionError(null)}>×</button>
+          </div>
+        )}
+
         {isResultsRoute && (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -2100,15 +2119,23 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         onCancel={() => setStartExecConfirmOpen(false)}
       />
 
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
-          {toastMessage}
-        </div>
-      )}
-
-      {toastError && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)] shadow-lg">
-          {toastError}
+      {(toastMessage || toastError) && (
+        // Sits above the floating Ask Tessa launcher (bottom-4 + ~40px button) instead of under it.
+        <div
+          className="pointer-events-none fixed right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col items-end gap-2"
+          style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {toastMessage && (
+            <div role="status" className="pointer-events-auto max-h-[40vh] w-full overflow-y-auto break-words rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
+              {toastMessage}
+            </div>
+          )}
+          {toastError && (
+            <div className="pointer-events-auto flex max-h-[40vh] w-full items-start gap-2 overflow-y-auto break-words rounded-md border border-[var(--destructive)]/40 bg-[var(--card)] px-3 py-2 text-xs shadow-lg">
+              <TestRunGherkinErrorMessage projectId={run.projectId} runId={run.id} message={toastError} className="min-w-0 flex-1 text-xs text-[var(--destructive)]" />
+              <button type="button" aria-label="Dismiss notification" className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={() => setToastError(null)}>×</button>
+            </div>
+          )}
         </div>
       )}
 
