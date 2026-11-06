@@ -10,7 +10,6 @@ import {
   ArrowRight,
   AlertTriangle,
   MoreHorizontal,
-  ChevronDown,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
 import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
@@ -28,7 +27,6 @@ import {
   type DisplayEntry,
 } from '@/lib/test-run-items';
 import Button from '@/components/ui/Button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
@@ -1885,29 +1883,26 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         {isResultsRoute && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    className="border-[var(--border-medium)]"
-                    disabled={syncingSnapshots}
-                    data-testid="sync-snapshots-menu"
-                  >
-                    {syncingSnapshots ? 'Syncing...' : 'Sync snapshots'}
-                    <ChevronDown size={12} aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => handleSyncSnapshots('not_executed_only')}>
-                    Not executed only
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => handleSyncSnapshots('all')} className="text-[var(--destructive)]">
-                    All cases (resets results)
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                className="border-[var(--border-medium)]"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('all')}
+              >
+                {syncingSnapshots ? 'Syncing...' : 'Sync All'}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                className="border-[var(--border-medium)]"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('not_executed_only')}
+              >
+                Sync Not Executed Only
+              </Button>
               {run.executionMode === 'manual' && (
                 <Button
                   type="button"

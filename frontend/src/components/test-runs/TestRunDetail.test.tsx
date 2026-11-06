@@ -690,21 +690,16 @@ describe('TestRunDetail', () => {
     await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, [301], 100));
   });
 
-  async function chooseSyncOption(name: RegExp) {
-    fireEvent.keyDown(screen.getByTestId('sync-snapshots-menu'), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitem', { name }));
-  }
-
   it('sync snapshots opens confirm and executes', async () => {
     render(<TestRunDetail run={makeRun()} />);
-    await chooseSyncOption(/All cases/);
+    fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('confirm'));
     await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'all', 100));
   });
 
   it('sync not executed only opens confirm and executes', async () => {
     render(<TestRunDetail run={makeRun()} />);
-    await chooseSyncOption(/Not executed only/);
+    fireEvent.click(screen.getByText('Sync Not Executed Only'));
     fireEvent.click(await screen.findByText('confirm'));
     await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'not_executed_only', 100));
   });
@@ -1213,7 +1208,7 @@ describe('TestRunDetail', () => {
 
   it('does not sync snapshots when confirmation is cancelled', async () => {
     render(<TestRunDetail run={makeRun()} />);
-    await chooseSyncOption(/All cases/);
+    fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('cancel'));
     expect(mockSyncSnapshots).not.toHaveBeenCalled();
   });
