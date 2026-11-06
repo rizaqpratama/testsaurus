@@ -1,0 +1,31 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AuditActor } from '../../../audit-log/audit-log.service';
+import { UpdateTestRunItemDto } from '../../../test-runs/dto/update-test-run-item.dto';
+import { TestRunItem } from '../../domain/test-run-item.entity';
+import { ItemUpdateAuthContext, JWT_ITEM_UPDATE_CONTEXT } from '../../domain/test-run-support';
+import { TestRunReader } from '../../domain/test-run-reader';
+import { ManualExecutionState } from '../../domain/manual-execution-state';
+
+@Injectable()
+export class UpdateTestRunItemUseCase {
+  constructor(
+    @InjectRepository(TestRunItem)
+    private readonly itemRepo: Repository<TestRunItem>,
+    private readonly reader: TestRunReader,
+    private readonly manualState: ManualExecutionState,
+  ) {}
+
+  async execute(input: { id: number; dto: UpdateTestRunItemDto; actor?: AuditActor; auth?: ItemUpdateAuthContext }): Promise<TestRunItem> {
+    const { id, dto, actor = { id: null, sub: null }, auth = JWT_ITEM_UPDATE_CONTEXT } = input;
+    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
+      where: { id },
+      relations: ['artifacts'],
+    }), 0);
+    if (!item) throw new NotFoundException(`Test run item #${id} not found`);
+
+    const result = await this.manualState.applyItemUpdate(item, dto, actor, auth);
+    return result.item;
+  }
+}

@@ -1,41 +1,59 @@
-import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
-import { GithubDispatchPlanner } from '../test-execution/domain/github-dispatch-planner';
-import { GithubBuilds } from '../test-execution/domain/github-builds';
-import { ExecutionPlanning } from '../test-execution/domain/execution-planning';
-import { ManualExecutionState } from '../test-execution/domain/manual-execution-state';
-import { IngestResultParsers } from '../test-execution/domain/ingest-result-parsers';
-import { UploadTestRunArtifactUseCase } from '../test-execution/features/upload-test-run-artifact/upload-test-run-artifact.use-case';
-import { ListTestRunAutomationBranchesUseCase } from '../test-execution/features/list-test-run-automation-branches/list-test-run-automation-branches.use-case';
-import { ListTestRunsByTestCaseUseCase } from '../test-execution/features/list-test-runs-by-test-case/list-test-runs-by-test-case.use-case';
-import { ListTestRunsByProjectUseCase } from '../test-execution/features/list-test-runs-by-project/list-test-runs-by-project.use-case';
+import { TestRunRemoval } from '../src/test-execution/domain/test-run-removal';
+import { GithubResultsIngestion } from '../src/test-execution/domain/github-results-ingestion';
+import { ExecutionStarter } from '../src/test-execution/domain/execution-starter';
+import { StopGithubBuildUseCase } from '../src/test-execution/features/stop-github-build/stop-github-build.use-case';
+import { RerunGithubBuildUseCase } from '../src/test-execution/features/rerun-github-build/rerun-github-build.use-case';
+import { DispatchTestRunToGithubUseCase } from '../src/test-execution/features/dispatch-test-run-to-github/dispatch-test-run-to-github.use-case';
+import { UpdateTestRunAutomationConfigurationUseCase } from '../src/test-execution/features/update-test-run-automation-configuration/update-test-run-automation-configuration.use-case';
+import { RemoveOutlineExecutionItemUseCase } from '../src/test-execution/features/remove-outline-execution-item/remove-outline-execution-item.use-case';
+import { AddOutlineExecutionItemUseCase } from '../src/test-execution/features/add-outline-execution-item/add-outline-execution-item.use-case';
+import { GetTestRunExecutionUseCase } from '../src/test-execution/features/get-test-run-execution/get-test-run-execution.use-case';
+import { ListTestRunExecutionsUseCase } from '../src/test-execution/features/list-test-run-executions/list-test-run-executions.use-case';
+import { RemoveTestRunUseCase } from '../src/test-execution/features/remove-test-run/remove-test-run.use-case';
+import { CreateTestRunUseCase } from '../src/test-execution/features/create-test-run/create-test-run.use-case';
+import { RemoveTestRunItemUseCase } from '../src/test-execution/features/remove-test-run-item/remove-test-run-item.use-case';
+import { AddTestRunItemsUseCase } from '../src/test-execution/features/add-test-run-items/add-test-run-items.use-case';
+import { UpdateTestRunItemByTcRefIdUseCase } from '../src/test-execution/features/update-test-run-item-by-tc-ref-id/update-test-run-item-by-tc-ref-id.use-case';
+import { UpdateTestRunItemInRunUseCase } from '../src/test-execution/features/update-test-run-item-in-run/update-test-run-item-in-run.use-case';
+import { UpdateTestRunItemUseCase } from '../src/test-execution/features/update-test-run-item/update-test-run-item.use-case';
+import { AutomatedIngest } from '../src/test-execution/domain/automated-ingest';
+import { GithubDispatchPlanner } from '../src/test-execution/domain/github-dispatch-planner';
+import { GithubBuilds } from '../src/test-execution/domain/github-builds';
+import { ExecutionPlanning } from '../src/test-execution/domain/execution-planning';
+import { ManualExecutionState } from '../src/test-execution/domain/manual-execution-state';
+import { IngestResultParsers } from '../src/test-execution/domain/ingest-result-parsers';
+import { UploadTestRunArtifactUseCase } from '../src/test-execution/features/upload-test-run-artifact/upload-test-run-artifact.use-case';
+import { ListTestRunAutomationBranchesUseCase } from '../src/test-execution/features/list-test-run-automation-branches/list-test-run-automation-branches.use-case';
+import { ListTestRunsByTestCaseUseCase } from '../src/test-execution/features/list-test-runs-by-test-case/list-test-runs-by-test-case.use-case';
+import { ListTestRunsByProjectUseCase } from '../src/test-execution/features/list-test-runs-by-project/list-test-runs-by-project.use-case';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import JSZip from 'jszip';
 import { DataSource } from 'typeorm';
-import { executionCatalogFixture } from '../../test/fixtures/execution-catalog.fixture';
-import { AuditLogService } from '../audit-log/audit-log.service';
-import { GithubService } from '../github/github.service';
-import { IdentityFacade } from '../identity/public/identity.facade';
-import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
-import { StorageService } from '../storage/storage.service';
-import { Project } from '../test-management/domain/project.entity';
-import { TestCase } from '../test-management/domain/test-case.entity';
-import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';
-import { TestSuite } from '../test-management/domain/test-suite.entity';
-import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
-import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
-import { serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
-import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
-import { TestRunAutomationConfig } from '../test-execution/domain/test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from '../test-execution/domain/test-run-configured-test-case.entity';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
-import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
-import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunReader } from '../test-execution/domain/test-run-reader';
-import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
+import { executionCatalogFixture } from './fixtures/execution-catalog.fixture';
+import { AuditLogService } from '../src/audit-log/audit-log.service';
+import { GithubService } from '../src/github/github.service';
+import { IdentityFacade } from '../src/identity/public/identity.facade';
+import { DATABASE_TRANSACTION_SCOPES } from '../src/platform/public/database-transaction-scopes';
+import { StorageService } from '../src/storage/storage.service';
+import { Project } from '../src/test-management/domain/project.entity';
+import { TestCase } from '../src/test-management/domain/test-case.entity';
+import { TestSuiteWorkflow } from '../src/test-management/domain/test-suite-workflow.entity';
+import { TestSuite } from '../src/test-management/domain/test-suite.entity';
+import { CatalogDiscoveryFacade } from '../src/test-management/public/catalog-discovery.facade';
+import { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
+import { serializeJobPlanDispatchYaml } from '../src/test-management/public/job-plan-format';
+import { TestRunArtifact } from '../src/test-execution/domain/test-run-artifact.entity';
+import { TestRunAutomationConfig } from '../src/test-execution/domain/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../src/test-execution/domain/test-run-configured-test-case.entity';
+import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
+import { TestRunIngest } from '../src/test-execution/domain/test-run-ingest.entity';
+import { TestRunItem } from '../src/test-execution/domain/test-run-item.entity';
+import { TestRunSnapshot } from '../src/test-execution/domain/test-run-snapshot.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
+import { TestRunReader } from '../src/test-execution/domain/test-run-reader';
+import { countExecutableScenarios, deriveOutlineParentStatus } from '../src/test-execution/domain/test-run-support';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -201,8 +219,24 @@ describe('countExecutableScenarios', () => {
 });
 
 describe('TestRunsService', () => {
-  let service: TestRunsService;
   let reader: TestRunReader;
+  let resultsIngestion: GithubResultsIngestion;
+  let starter: ExecutionStarter;
+  let stopGithubBuild: StopGithubBuildUseCase;
+  let rerunGithubBuild: RerunGithubBuildUseCase;
+  let dispatchTestRunToGithub: DispatchTestRunToGithubUseCase;
+  let updateTestRunAutomationConfiguration: UpdateTestRunAutomationConfigurationUseCase;
+  let removeOutlineExecutionItem: RemoveOutlineExecutionItemUseCase;
+  let addOutlineExecutionItem: AddOutlineExecutionItemUseCase;
+  let getTestRunExecution: GetTestRunExecutionUseCase;
+  let listTestRunExecutions: ListTestRunExecutionsUseCase;
+  let removeTestRun: RemoveTestRunUseCase;
+  let createTestRun: CreateTestRunUseCase;
+  let removeTestRunItem: RemoveTestRunItemUseCase;
+  let addTestRunItems: AddTestRunItemsUseCase;
+  let updateTestRunItemByTcRefId: UpdateTestRunItemByTcRefIdUseCase;
+  let updateTestRunItemInRun: UpdateTestRunItemInRunUseCase;
+  let updateTestRunItem: UpdateTestRunItemUseCase;
   let ingest: AutomatedIngest;
   let dispatchPlanner: GithubDispatchPlanner;
   let githubBuilds: GithubBuilds;
@@ -289,8 +323,25 @@ describe('TestRunsService', () => {
     ]), dataSource, em);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        TestRunsService,
         TestRunReader,
+        TestRunRemoval,
+        GithubResultsIngestion,
+        ExecutionStarter,
+        StopGithubBuildUseCase,
+        RerunGithubBuildUseCase,
+        DispatchTestRunToGithubUseCase,
+        UpdateTestRunAutomationConfigurationUseCase,
+        RemoveOutlineExecutionItemUseCase,
+        AddOutlineExecutionItemUseCase,
+        GetTestRunExecutionUseCase,
+        ListTestRunExecutionsUseCase,
+        RemoveTestRunUseCase,
+        CreateTestRunUseCase,
+        RemoveTestRunItemUseCase,
+        AddTestRunItemsUseCase,
+        UpdateTestRunItemByTcRefIdUseCase,
+        UpdateTestRunItemInRunUseCase,
+        UpdateTestRunItemUseCase,
         AutomatedIngest,
         GithubDispatchPlanner,
         GithubBuilds,
@@ -325,8 +376,24 @@ describe('TestRunsService', () => {
       ],
     }).compile();
 
-    service = module.get<TestRunsService>(TestRunsService);
     reader = module.get<TestRunReader>(TestRunReader);
+    resultsIngestion = module.get<GithubResultsIngestion>(GithubResultsIngestion);
+    starter = module.get<ExecutionStarter>(ExecutionStarter);
+    stopGithubBuild = module.get<StopGithubBuildUseCase>(StopGithubBuildUseCase);
+    rerunGithubBuild = module.get<RerunGithubBuildUseCase>(RerunGithubBuildUseCase);
+    dispatchTestRunToGithub = module.get<DispatchTestRunToGithubUseCase>(DispatchTestRunToGithubUseCase);
+    updateTestRunAutomationConfiguration = module.get<UpdateTestRunAutomationConfigurationUseCase>(UpdateTestRunAutomationConfigurationUseCase);
+    removeOutlineExecutionItem = module.get<RemoveOutlineExecutionItemUseCase>(RemoveOutlineExecutionItemUseCase);
+    addOutlineExecutionItem = module.get<AddOutlineExecutionItemUseCase>(AddOutlineExecutionItemUseCase);
+    getTestRunExecution = module.get<GetTestRunExecutionUseCase>(GetTestRunExecutionUseCase);
+    listTestRunExecutions = module.get<ListTestRunExecutionsUseCase>(ListTestRunExecutionsUseCase);
+    removeTestRun = module.get<RemoveTestRunUseCase>(RemoveTestRunUseCase);
+    createTestRun = module.get<CreateTestRunUseCase>(CreateTestRunUseCase);
+    removeTestRunItem = module.get<RemoveTestRunItemUseCase>(RemoveTestRunItemUseCase);
+    addTestRunItems = module.get<AddTestRunItemsUseCase>(AddTestRunItemsUseCase);
+    updateTestRunItemByTcRefId = module.get<UpdateTestRunItemByTcRefIdUseCase>(UpdateTestRunItemByTcRefIdUseCase);
+    updateTestRunItemInRun = module.get<UpdateTestRunItemInRunUseCase>(UpdateTestRunItemInRunUseCase);
+    updateTestRunItem = module.get<UpdateTestRunItemUseCase>(UpdateTestRunItemUseCase);
     ingest = module.get<AutomatedIngest>(AutomatedIngest);
     dispatchPlanner = module.get<GithubDispatchPlanner>(GithubDispatchPlanner);
     githubBuilds = module.get<GithubBuilds>(GithubBuilds);
@@ -356,7 +423,7 @@ describe('TestRunsService', () => {
       labels: [{ name: 'testsaurus.ref', value: '@REF-5' }],
       steps: [{ name: 'Given I submit the form', status: 'passed' }],
     }));
-    await service.ingestGithubJunitFile({
+    await resultsIngestion.ingestGithubJunitFile({
       runId: 1, executionId: 100, githubRunAttempt: 2, githubRunId: '555',
     }, {
       originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }),
@@ -498,13 +565,13 @@ describe('TestRunsService', () => {
 
   describe('create()', () => {
     it('throws BadRequestException when testCaseIds is empty', async () => {
-      await expect(service.create(10, { name: 'Run', testCaseIds: [] } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      await expect(createTestRun.execute({ projectId: 10, dto: { name: 'Run', testCaseIds: [] } as any, actor: { id: null, sub: null } })).rejects.toThrow(BadRequestException);
     });
 
     it('throws NotFoundException when any testCaseId is invalid', async () => {
       testCaseRepo.find.mockResolvedValue([{ id: 1 }]);
 
-      await expect(service.create(10, { name: 'Run', testCaseIds: [1, 999] } as any, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+      await expect(createTestRun.execute({ projectId: 10, dto: { name: 'Run', testCaseIds: [1, 999] } as any, actor: { id: null, sub: null } })).rejects.toThrow(NotFoundException);
     });
 
     it('creates run with items in not_executed status', async () => {
@@ -526,7 +593,7 @@ describe('TestRunsService', () => {
       });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem(), mockItem({ id: 2 })] }));
 
-      const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
+      const result = await createTestRun.execute({ projectId: 10, dto: { name: 'Run', testCaseIds: [1, 2] } as any, actor: { id: null, sub: null } });
 
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(result.items).toBeDefined();
@@ -547,11 +614,11 @@ describe('TestRunsService', () => {
         folderId: 10,
       }]);
 
-      await expect(service.create(10, {
+      await expect(createTestRun.execute({ projectId: 10, dto: {
         name: 'Run',
         testCaseIds: [1],
         outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
-      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      } as any, actor: { id: null, sub: null } })).rejects.toThrow(BadRequestException);
 
       expect(dataSource.transaction).not.toHaveBeenCalled();
     });
@@ -559,11 +626,11 @@ describe('TestRunsService', () => {
     it('requires execution layout for automated runs', async () => {
       testCaseRepo.find.mockResolvedValue([{ id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 }]);
 
-      await expect(service.create(10, {
+      await expect(createTestRun.execute({ projectId: 10, dto: {
         name: 'Automated run',
         testCaseIds: [1],
         executionMode: 'automated',
-      } as any, { id: null, sub: null })).rejects.toThrow('Execution layout is required');
+      } as any, actor: { id: null, sub: null } })).rejects.toThrow('Execution layout is required');
     });
 
     it('creates only the selected Scenario Outline children', async () => {
@@ -584,7 +651,7 @@ describe('TestRunsService', () => {
       });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [] }));
 
-      await service.create(10, {
+      await createTestRun.execute({ projectId: 10, dto: {
         name: 'Outline subset',
         testCaseIds: [1],
         executionMode: 'automated',
@@ -606,7 +673,7 @@ describe('TestRunsService', () => {
             assignments: [{ testCaseId: 1, rowIndexes: [0, 2] }],
           }],
         },
-      } as any, { id: null, sub: null });
+      } as any, actor: { id: null, sub: null } });
 
       const childSave = em.save.mock.calls.find(([value]) => Array.isArray(value) && value.some((item: any) => item.tcRefId));
       expect(childSave?.[0]).toHaveLength(2);
@@ -645,7 +712,7 @@ describe('TestRunsService', () => {
       ]);
 
       await expect(
-        service.create(10, { name: 'Run', testCaseIds: [1, 2, 3] } as any, { id: null, sub: null }),
+        createTestRun.execute({ projectId: 10, dto: { name: 'Run', testCaseIds: [1, 2, 3] } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(/2 selected test cases have invalid Gherkin/);
     });
 
@@ -657,11 +724,11 @@ describe('TestRunsService', () => {
         content: `Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |`,
       }]);
 
-      await expect(service.create(10, {
+      await expect(createTestRun.execute({ projectId: 10, dto: {
         name: 'Invalid outline subset',
         testCaseIds: [1],
         outlineSelections: [{ testCaseId: 1, rowIndexes: [4] }],
-      } as any, { id: null, sub: null })).rejects.toThrow('Examples rows not found');
+      } as any, actor: { id: null, sub: null } })).rejects.toThrow('Examples rows not found');
     });
 
     it('returns BadRequestException when outline expansion fails during selection validation', async () => {
@@ -680,11 +747,11 @@ describe('TestRunsService', () => {
         folderId: 10,
       }]);
 
-      await expect(service.create(10, {
+      await expect(createTestRun.execute({ projectId: 10, dto: {
         name: 'Broken outline',
         testCaseIds: [1],
         outlineSelections: [{ testCaseId: 1, rowIndexes: [0] }],
-      } as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      } as any, actor: { id: null, sub: null } })).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -695,7 +762,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
       itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
-      const result = await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
+      const result = await updateTestRunItem.execute({ id: 1, dto: { executionStatus: 'failed' } as any, actor: { id: null, sub: null } });
 
       expect(itemRepo.save).toHaveBeenCalled();
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
@@ -706,10 +773,10 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
 
       await expect(
-        service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null }),
+        updateTestRunItem.execute({ id: 1, dto: { executionStatus: 'passed' } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(ForbiddenException);
       await expect(
-        service.updateItem(1, { stepStatuses: [{ index: 0, status: 'passed' }] } as any, { id: null, sub: null }),
+        updateTestRunItem.execute({ id: 1, dto: { stepStatuses: [{ index: 0, status: 'passed' }] } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(ForbiddenException);
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
@@ -728,12 +795,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
 
-      const result = await service.updateItem(
-        11,
-        { executionStatus: 'passed', stepStatuses: [{ index: 0, status: 'passed' }] },
-        { id: 7, sub: null },
-        { isApiKey: true },
-      );
+      const result = await updateTestRunItem.execute({ id: 11, dto: { executionStatus: 'passed', stepStatuses: [{ index: 0, status: 'passed' }] }, actor: { id: 7, sub: null }, auth: { isApiKey: true } });
 
       expect(result.executionStatus).toBe('passed');
       expect(result.stepStatuses).toEqual([{ index: 0, status: 'passed' }]);
@@ -747,11 +809,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
 
-      const result = await service.updateItem(
-        item.id,
-        { stepStatuses: JSON.stringify([{ index: 0, status: 'passed' }]) },
-        { id: null, sub: null },
-      );
+      const result = await updateTestRunItem.execute({ id: item.id, dto: { stepStatuses: JSON.stringify([{ index: 0, status: 'passed' }]) }, actor: { id: null, sub: null } });
 
       expect(result.stepStatuses).toEqual([{ index: 0, status: 'passed' }]);
       expect(itemRepo.save).toHaveBeenCalledWith(expect.objectContaining({
@@ -769,12 +827,7 @@ describe('TestRunsService', () => {
       }));
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
 
-      await expect(service.updateItem(
-        10,
-        { executionStatus: 'passed' },
-        { id: 7, sub: null },
-        { isApiKey: true },
-      )).rejects.toThrow('only allowed for selected outline child items');
+      await expect(updateTestRunItem.execute({ id: 10, dto: { executionStatus: 'passed' }, actor: { id: 7, sub: null }, auth: { isApiKey: true } })).rejects.toThrow('only allowed for selected outline child items');
 
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
@@ -785,11 +838,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
       itemRepo.find.mockResolvedValue([mockItem()]);
 
-      const result = await service.updateItem(
-        1,
-        { notes: 'flaky on staging', assignedTo: 'qa@example.com' } as any,
-        { id: null, sub: null },
-      );
+      const result = await updateTestRunItem.execute({ id: 1, dto: { notes: 'flaky on staging', assignedTo: 'qa@example.com' } as any, actor: { id: null, sub: null } });
 
       expect(result.notes).toBe('flaky on staging');
       expect(result.assignedTo).toBe('qa@example.com');
@@ -800,7 +849,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', currentExecutionId: 100 } as any));
 
       await expect(
-        service.updateItemInRun(1, 1, { executionStatus: 'passed' } as any, { id: null, sub: null }),
+        updateTestRunItemInRun.execute({ testRunId: 1, itemId: 1, dto: { executionStatus: 'passed' } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -818,14 +867,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
 
-      await service.updateItemByTcRefId(
-        1,
-        100,
-        '@LOGIN#2',
-        { executionStatus: 'passed' },
-        { id: 7, sub: null },
-        { isApiKey: true },
-      );
+      await updateTestRunItemByTcRefId.execute({ testRunId: 1, executionId: 100, tcRefId: '@LOGIN#2', dto: { executionStatus: 'passed' }, actor: { id: 7, sub: null }, auth: { isApiKey: true } });
 
       expect(itemRepo.findOne).toHaveBeenNthCalledWith(1, expect.objectContaining({
         where: { testRunId: 1, testRunExecutionId: 100, tcRefId: 'LOGIN#2' },
@@ -835,7 +877,7 @@ describe('TestRunsService', () => {
     it('throws NotFoundException when item not found', async () => {
       itemRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.updateItem(999, { executionStatus: 'passed' } as any, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+      await expect(updateTestRunItem.execute({ id: 999, dto: { executionStatus: 'passed' } as any, actor: { id: null, sub: null } })).rejects.toThrow(NotFoundException);
     });
 
     it('logs audit entry when changes are made', async () => {
@@ -844,7 +886,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
       itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
-      await service.updateItem(1, { executionStatus: 'failed' } as any, { id: 5, sub: null });
+      await updateTestRunItem.execute({ id: 1, dto: { executionStatus: 'failed' } as any, actor: { id: 5, sub: null } });
 
       expect(auditLog.log).toHaveBeenCalled();
     });
@@ -858,7 +900,7 @@ describe('TestRunsService', () => {
         mockItem({ id: 2, executionStatus: 'not_executed' }),
       ]);
 
-      await service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null });
+      await updateTestRunItem.execute({ id: 1, dto: { executionStatus: 'passed' } as any, actor: { id: null, sub: null } });
 
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'in_progress' }));
     });
@@ -872,7 +914,7 @@ describe('TestRunsService', () => {
         mockItem({ id: 2, executionStatus: 'failed' }),
       ]);
 
-      await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
+      await updateTestRunItem.execute({ id: 1, dto: { executionStatus: 'failed' } as any, actor: { id: null, sub: null } });
 
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
@@ -885,7 +927,7 @@ describe('TestRunsService', () => {
         mockItem({ id: 1, executionStatus: 'passed' }),
       ]);
 
-      await service.updateItem(1, { notes: 'updated' } as any, { id: null, sub: null });
+      await updateTestRunItem.execute({ id: 1, dto: { notes: 'updated' } as any, actor: { id: null, sub: null } });
 
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
@@ -894,7 +936,7 @@ describe('TestRunsService', () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
 
       await expect(
-        service.updateItem(1, { stepStatuses: '{invalid' } as any, { id: null, sub: null }),
+        updateTestRunItem.execute({ id: 1, dto: { stepStatuses: '{invalid' } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(BadRequestException);
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
@@ -903,7 +945,7 @@ describe('TestRunsService', () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
 
       await expect(
-        service.updateItem(1, { stepStatuses: JSON.stringify([{ index: '0', status: 'passed' }]) } as any, { id: null, sub: null }),
+        updateTestRunItem.execute({ id: 1, dto: { stepStatuses: JSON.stringify([{ index: '0', status: 'passed' }]) } as any, actor: { id: null, sub: null } }),
       ).rejects.toThrow(BadRequestException);
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
@@ -926,7 +968,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual' }));
       executionRepo.findOne.mockResolvedValue(mockExecution());
 
-      const result = await service.updateItem(10, { executionStatus: 'failed' }, { id: null, sub: null });
+      const result = await updateTestRunItem.execute({ id: 10, dto: { executionStatus: 'failed' }, actor: { id: null, sub: null } });
 
       expect(result.executionStatus).toBe('failed');
       expect(children.map((child) => child.executionStatus)).toEqual(['failed', 'failed']);
@@ -944,7 +986,7 @@ describe('TestRunsService', () => {
       itemRepo.find.mockResolvedValue([]);
 
       await expect(
-        service.updateItem(10, { executionStatus: 'passed' }, { id: null, sub: null }),
+        updateTestRunItem.execute({ id: 10, dto: { executionStatus: 'passed' }, actor: { id: null, sub: null } }),
       ).rejects.toThrow('empty Scenario Outline parent');
     });
 
@@ -974,7 +1016,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual' }));
       executionRepo.findOne.mockResolvedValue(mockExecution());
 
-      await service.updateItem(11, { executionStatus: 'passed' }, { id: null, sub: null });
+      await updateTestRunItem.execute({ id: 11, dto: { executionStatus: 'passed' }, actor: { id: null, sub: null } });
 
       expect(parent.executionStatus).toBe('in_progress');
       expect(itemRepo.save).toHaveBeenCalledWith(parent);
@@ -1036,7 +1078,7 @@ describe('TestRunsService', () => {
         { storedName: 'old-exec-key' },
       ]);
 
-      await service.remove(1, { id: null, sub: null });
+      await removeTestRun.execute({ id: 1, actor: { id: null, sub: null } });
 
       expect(storage.delete).toHaveBeenCalledWith('current-exec-key');
       expect(storage.delete).toHaveBeenCalledWith('old-exec-key');
@@ -1046,7 +1088,7 @@ describe('TestRunsService', () => {
     it('throws NotFoundException when run not found', async () => {
       runRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+      await expect(removeTestRun.execute({ id: 999, actor: { id: null, sub: null } })).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -1112,7 +1154,7 @@ describe('TestRunsService', () => {
         { id: 7, projectId: 10, isEmbedded: false, folder: { testSuiteId: 2 } },
       ]);
 
-      const result = await service.updateAutomationConfiguration(1, {
+      const result = await updateTestRunAutomationConfiguration.execute({ id: 1, dto: {
         expectedVersion: 1,
         name: ' Nightly regression ',
         description: ' Runs on release candidates ',
@@ -1125,7 +1167,7 @@ describe('TestRunsService', () => {
           { testCaseId: 6, rowIndexes: [1] },
           { testCaseId: 7 },
         ]),
-      });
+      } });
 
       expect(result).toBe(afterConfiguration);
       expect(em.update).toHaveBeenCalledWith(TestRun, 1, {
@@ -1164,7 +1206,7 @@ describe('TestRunsService', () => {
         return null;
       });
 
-      await expect(service.updateAutomationConfiguration(1, {
+      await expect(updateTestRunAutomationConfiguration.execute({ id: 1, dto: {
         expectedVersion: 1,
         name: 'Run',
         description: null,
@@ -1172,7 +1214,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         commit: null,
         testCaseIds: [5],
-      })).rejects.toThrow(ConflictException);
+      } })).rejects.toThrow(ConflictException);
 
       expect(em.update).not.toHaveBeenCalled();
       expect(em.delete).not.toHaveBeenCalled();
@@ -1348,7 +1390,7 @@ describe('TestRunsService', () => {
         ok: true,
       } as any);
 
-      await service.dispatchToGithub(1, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } });
 
       expect(global.fetch).toHaveBeenCalledWith(
         'https://api.github.com/repos/testsaurus/qa-workflows/actions/workflows/.github%2Fworkflows%2Frun-tests.yml/dispatches',
@@ -1404,7 +1446,7 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
 
-      await expect(service.dispatchToGithub(1, { id: 7, sub: null }))
+      await expect(dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } }))
         .rejects.toThrow('Execution layout is required before dispatch');
     });
 
@@ -1482,7 +1524,7 @@ describe('TestRunsService', () => {
       ]);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.dispatchToGithub(1, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } });
 
       const [, request] = (global.fetch as any).mock.calls[0];
       const inputs = JSON.parse(request.body).inputs;
@@ -1543,7 +1585,7 @@ describe('TestRunsService', () => {
       global.fetch = vi.fn();
       mockRerunBuildLock(run);
 
-      await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
+      await rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 });
 
       expect(githubService.getWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
       expect(githubService.rerunFailedJobs).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
@@ -1606,7 +1648,7 @@ describe('TestRunsService', () => {
         ok: true,
       } as any);
 
-      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(
+      await expect(dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } })).rejects.toThrow(
         'Every configured test case must have a reference ID',
       );
       expect(global.fetch).not.toHaveBeenCalled();
@@ -1650,7 +1692,7 @@ describe('TestRunsService', () => {
       );
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.dispatchToGithub(1, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } });
 
       // A new execution is claimed in a transaction rather than the current one
       // being wiped, so prior builds stay in history.
@@ -1722,7 +1764,7 @@ describe('TestRunsService', () => {
       mockDispatchFreezeTransaction(run);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.dispatchToGithub(56, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 56, actor: { id: 7, sub: null } });
 
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs.testsaurusTestCases).toBe('FEED-1#0');
@@ -1835,7 +1877,7 @@ describe('TestRunsService', () => {
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      const startSpy = vi.spyOn(service, 'startNewExecution');
+      const startSpy = vi.spyOn(starter, 'startNewExecution');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1850,7 +1892,7 @@ describe('TestRunsService', () => {
       mockDispatchFreezeTransaction(run);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.dispatchToGithub(56, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 56, actor: { id: 7, sub: null } });
 
       expect(startSpy).not.toHaveBeenCalled();
       // Nothing has run in it yet, so there are no stale results to clear.
@@ -1904,7 +1946,7 @@ describe('TestRunsService', () => {
       executionRepo.createQueryBuilder().getRawOne.mockResolvedValue({ max: '1' });
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await service.dispatchToGithub(56, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 56, actor: { id: 7, sub: null } });
 
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #2 (Run #56)');
@@ -1936,7 +1978,7 @@ describe('TestRunsService', () => {
       } as any);
       mockRerunBuildLock(run);
 
-      await service.rerunGithubBuild(56, { id: 7, sub: null }, 100);
+      await rerunGithubBuild.execute({ id: 56, actor: { id: 7, sub: null }, executionId: 100 });
 
       expect(githubService.rerunFailedJobs).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
       expect(executionRepo.save).toHaveBeenCalledWith(
@@ -1986,7 +2028,7 @@ describe('TestRunsService', () => {
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
       // Resolves despite correlation never settling.
-      await service.dispatchToGithub(1, { id: 7, sub: null });
+      await dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } });
 
       expect(correlate).toHaveBeenCalledWith(1, 101, expect.objectContaining({ repoName: 'qa-workflows' }));
       // Only the dispatch POST — no correlation lookup on the request path.
@@ -2354,7 +2396,7 @@ describe('TestRunsService', () => {
       runRepo.save.mockImplementation(async (value: any) => value);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('Only the current build');
+      await expect(rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 })).rejects.toThrow('Only the current build');
       expect(storage.delete).not.toHaveBeenCalled();
       expect(global.fetch).not.toHaveBeenCalled();
       expect(executionRepo.save).not.toHaveBeenCalled();
@@ -2386,7 +2428,7 @@ describe('TestRunsService', () => {
       githubService.rerunFailedJobs.mockRejectedValue(new BadRequestException('GitHub failed-jobs rerun failed: boom'));
       mockRerunBuildLock(run);
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/GitHub failed-jobs rerun failed/);
+      await expect(rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 })).rejects.toThrow(/GitHub failed-jobs rerun failed/);
       expect(storage.delete).not.toHaveBeenCalled();
       expect(itemRepo.save).not.toHaveBeenCalled();
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
@@ -2422,7 +2464,7 @@ describe('TestRunsService', () => {
       githubService.rerunFailedJobs.mockRejectedValue(new TypeError('network down'));
       mockRerunBuildLock(run);
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/network down/);
+      await expect(rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 })).rejects.toThrow(/network down/);
       expect(executionRepo.save).not.toHaveBeenCalled();
       expect(em.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'running' }));
     });
@@ -2465,7 +2507,7 @@ describe('TestRunsService', () => {
       } as any);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
-      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(/already active/);
+      await expect(dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } })).rejects.toThrow(/already active/);
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
@@ -2481,7 +2523,7 @@ describe('TestRunsService', () => {
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       mockDispatchFreezeTransaction(run);
-      const markFailed = vi.spyOn(service as any, 'markDispatchFailed');
+      const markFailed = vi.spyOn(dispatchTestRunToGithub as any, 'markDispatchFailed');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2494,7 +2536,7 @@ describe('TestRunsService', () => {
       } as any);
       global.fetch = vi.fn().mockRejectedValue(new TypeError('network down'));
 
-      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(/network down/);
+      await expect(dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } })).rejects.toThrow(/network down/);
       expect(markFailed).not.toHaveBeenCalled();
     });
 
@@ -2529,7 +2571,7 @@ describe('TestRunsService', () => {
         return [];
       });
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(/already active/);
+      await expect(rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 })).rejects.toThrow(/already active/);
       expect(githubService.rerunFailedJobs).not.toHaveBeenCalled();
     });
 
@@ -2551,7 +2593,7 @@ describe('TestRunsService', () => {
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
 
-      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('No failed scenarios to retry');
+      await expect(rerunGithubBuild.execute({ id: 1, actor: { id: 7, sub: null }, executionId: 100 })).rejects.toThrow('No failed scenarios to retry');
       expect(githubService.rerunFailedJobs).not.toHaveBeenCalled();
     });
 
@@ -2582,7 +2624,7 @@ describe('TestRunsService', () => {
       githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
 
-      await service.stopGithubBuild(1, { id: 7, sub: null });
+      await stopGithubBuild.execute({ id: 1, actor: { id: 7, sub: null } });
 
       expect(githubService.cancelWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
       expect(em.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'stopping' }));
@@ -2604,7 +2646,7 @@ describe('TestRunsService', () => {
       githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping', currentExecution: execution }));
 
-      await service.stopGithubBuild(1, { id: 7, sub: null });
+      await stopGithubBuild.execute({ id: 1, actor: { id: 7, sub: null } });
 
       expect(githubService.cancelWorkflowRun).not.toHaveBeenCalled();
     });
@@ -2614,7 +2656,7 @@ describe('TestRunsService', () => {
         mockExecution({ id: 100, status: 'pending', githubRunId: null, githubRepoOwner: 'testsaurus', githubRepoName: 'qa-workflows' }),
       ]);
 
-      await expect(service.stopGithubBuild(1, { id: 7, sub: null })).rejects.toThrow(/not linked/);
+      await expect(stopGithubBuild.execute({ id: 1, actor: { id: 7, sub: null } })).rejects.toThrow(/not linked/);
       expect(githubService.cancelWorkflowRun).not.toHaveBeenCalled();
     });
 
@@ -2746,7 +2788,7 @@ describe('TestRunsService', () => {
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-      const startSpy = vi.spyOn(service, 'startNewExecution');
+      const startSpy = vi.spyOn(starter, 'startNewExecution');
       mockDispatchFreezeTransaction(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -2760,7 +2802,7 @@ describe('TestRunsService', () => {
       } as any);
       global.fetch = vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
 
-      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(
+      await expect(dispatchTestRunToGithub.execute({ id: 1, actor: { id: 7, sub: null } })).rejects.toThrow(
         /GitHub workflow dispatch failed/,
       );
       expect(startSpy).not.toHaveBeenCalled();
@@ -2789,7 +2831,7 @@ describe('TestRunsService', () => {
 
     it('fails an interrupted execution while retaining one pass and two unrun selected rows', async () => {
       const { run, execution, plain, parent, row0, row1, publish } = interruptedRun();
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'a'.repeat(64), idempotencyKey: 'interrupted-555-1', workflowOutcome: 'failure',
         results: [{ tcRefId: '@MM-2209', status: 'passed' }],
@@ -2805,7 +2847,7 @@ describe('TestRunsService', () => {
 
     it('accepts a zero-result workflow failure without inventing case outcomes', async () => {
       const { execution, plain, row0, row1, publish } = interruptedRun();
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'b'.repeat(64), idempotencyKey: 'empty-555-1', workflowOutcome: 'failure', results: [],
       });
@@ -2823,7 +2865,7 @@ describe('TestRunsService', () => {
       const zip = new JSZip();
       const buffer = await zip.generateAsync({ type: 'nodebuffer' });
       const file = { originalname: 'reports.zip', mimetype: 'application/zip', buffer } as Express.Multer.File;
-      await service.ingestGithubJunitFile({
+      await resultsIngestion.ingestGithubJunitFile({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         idempotencyKey: 'empty-zip-555-1', workflowOutcome: 'failure',
       }, file);
@@ -2833,7 +2875,7 @@ describe('TestRunsService', () => {
 
     it('keeps explicit skips distinct from unrun rows in a successful final report', async () => {
       const { execution, plain, row0, row1 } = interruptedRun();
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'c'.repeat(64), idempotencyKey: 'success-555-1', workflowOutcome: 'success',
         results: [
@@ -2850,7 +2892,7 @@ describe('TestRunsService', () => {
       interruptedRun();
       ingestRepo.findOne.mockResolvedValue({ testRunId: 1, testRunExecutionId: 99,
         githubRunAttempt: 1, githubRunId: '555', sourceDigest: 'a'.repeat(64) });
-      await expect(service.ingestGithubResults({
+      await expect(resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'a'.repeat(64), idempotencyKey: 'reused-key', workflowOutcome: 'failure', results: [],
       })).rejects.toThrow('Idempotency key belongs to a different GitHub ingest');
@@ -2864,7 +2906,7 @@ describe('TestRunsService', () => {
       ingestRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
         testRunExecutionId: 100, githubRunAttempt: 1, sourceDigest: 'd'.repeat(64),
       });
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'd'.repeat(64), idempotencyKey: 'recovery-repeat', workflowOutcome: 'failure',
         results: [{ tcRefId: '@MM-2209', status: 'passed' }],
@@ -2876,7 +2918,7 @@ describe('TestRunsService', () => {
     it('rejects a stale recovery callback after a newer GitHub attempt', async () => {
       const { execution } = interruptedRun();
       execution.lastAcceptedGithubRunAttempt = 2;
-      await expect(service.ingestGithubResults({
+      await expect(resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '555', githubRunAttempt: 1,
         sourceDigest: 'e'.repeat(64), idempotencyKey: 'stale-recovery', workflowOutcome: 'failure', results: [],
       })).rejects.toThrow('Stale GitHub run attempt callback');
@@ -2899,7 +2941,7 @@ describe('TestRunsService', () => {
       executionRepo.save.mockImplementation(async (value) => value);
       vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-timeout-report',
         results: [{ title: 'Login works', status: 'passed' }],
       });
@@ -2929,7 +2971,7 @@ describe('TestRunsService', () => {
       executionRepo.save.mockImplementation(async (value) => value);
       const publish = vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-cancel-report',
         results: [{ title: 'Login works', status: 'passed' }],
       });
@@ -2947,7 +2989,7 @@ describe('TestRunsService', () => {
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       ingestRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.ingestGithubResults({
+      await expect(resultsIngestion.ingestGithubResults({
         runId: 1,
         idempotencyKey: 'no-identity',
         results: [{ title: 'Login works', status: 'passed' }],
@@ -2985,7 +3027,7 @@ describe('TestRunsService', () => {
       vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
       executionRepo.save.mockImplementation(async (value: any) => value);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'url-derive',
@@ -3050,7 +3092,7 @@ describe('TestRunsService', () => {
 </testsuites>`),
       };
 
-      const result = await (service as any).ingestGithubJunitFile(
+      const result = await (resultsIngestion as any).ingestGithubJunitFile(
         {
           runId: 1,
           idempotencyKey: 'github-xml-1',
@@ -3150,7 +3192,7 @@ describe('TestRunsService', () => {
         getObjectBuffer: vi.fn().mockResolvedValue({ buffer: zipBuffer }),
       };
 
-      const result = await (service as any).ingestGithubQaArtifact(
+      const result = await (resultsIngestion as any).ingestGithubQaArtifact(
         {
           runId: 1,
           idempotencyKey: 'github-zip-1',
@@ -3243,7 +3285,7 @@ describe('TestRunsService', () => {
       };
       artifactRepo.find.mockResolvedValueOnce([]).mockResolvedValueOnce([priorArtifact]);
 
-      await (service as any).ingestGithubQaArtifact({
+      await (resultsIngestion as any).ingestGithubQaArtifact({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'github-zip-attempt-1',
@@ -3252,7 +3294,7 @@ describe('TestRunsService', () => {
         githubRunAttempt: 1,
         sourceDigest: 'digest-a',
       });
-      await (service as any).ingestGithubQaArtifact({
+      await (resultsIngestion as any).ingestGithubQaArtifact({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'github-zip-attempt-2',
@@ -3411,10 +3453,10 @@ describe('TestRunsService', () => {
         qaReportsArtifact: 'reports/github-run.zip',
       };
 
-      await expect((service as any).ingestGithubQaArtifact(payload)).rejects.toThrow('artifact save failed');
+      await expect((resultsIngestion as any).ingestGithubQaArtifact(payload)).rejects.toThrow('artifact save failed');
       expect(ingestRepo.save).not.toHaveBeenCalled();
 
-      const result = await (service as any).ingestGithubQaArtifact(payload);
+      const result = await (resultsIngestion as any).ingestGithubQaArtifact(payload);
 
       expect(ingestRepo.save).toHaveBeenCalledTimes(1);
       expect(artifactRepo.save.mock.calls.filter(([artifact]) => artifact.originalName === 'First screenshot')).toHaveLength(1);
@@ -3514,7 +3556,7 @@ describe('TestRunsService', () => {
         }));
       }
 
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'ref-tagged-failures' },
         { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
       );
@@ -3603,7 +3645,7 @@ describe('TestRunsService', () => {
       zip.file('reports/junit.xml', '<testsuite><testcase name="test_renamed_outline"><failure message="failed" /></testcase></testsuite>');
       results.forEach((result, index) => zip.file(`allure/${index}-result.json`, JSON.stringify(result)));
       zip.file('allure/evidence.txt', 'row evidence');
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'outline-ref-results' },
         { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
       );
@@ -3688,7 +3730,7 @@ describe('TestRunsService', () => {
     const ingestJunitOnlyZip = async (junitXml: string, idempotencyKey: string) => {
       const zip = new JSZip();
       zip.file('reports/junit.xml', junitXml);
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey },
         { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
       );
@@ -3839,7 +3881,7 @@ describe('TestRunsService', () => {
     it('keeps conflicting identity-less legacy claims unattributed instead of synthesizing a skip', async () => {
       const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
       stubOutlineIngest([plain]);
-      await service.ingestGithubResults({runId: 1, executionId: 100, idempotencyKey: 'legacy-conflict', results: [
+      await resultsIngestion.ingestGithubResults({runId: 1, executionId: 100, idempotencyKey: 'legacy-conflict', results: [
         {testCaseId: 5, title: 'Plain scenario', status: 'failed'},
         {testCaseId: 5, title: 'Plain scenario', status: 'passed'},
       ]});
@@ -4098,7 +4140,7 @@ describe('TestRunsService', () => {
       const { items, child0, child1, child2 } = outlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'nameless-ref' },
         {
           originalname: 'junit.xml',
@@ -4121,7 +4163,7 @@ describe('TestRunsService', () => {
       const { items, child0, child1, child2 } = outlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'duplicate-junit' },
         {
           originalname: 'junit.xml',
@@ -4154,7 +4196,7 @@ describe('TestRunsService', () => {
       const { items, child0, child1, child2 } = outlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'row-ref-1',
@@ -4171,7 +4213,7 @@ describe('TestRunsService', () => {
       const selected = [parent, child1, child2];
       stubOutlineIngest(selected);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'idx-mismatch',
@@ -4187,7 +4229,7 @@ describe('TestRunsService', () => {
       const { items, child1 } = outlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'malformed-ref',
@@ -4226,7 +4268,7 @@ describe('TestRunsService', () => {
       const { items, child1 } = subsetOutlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'subset-row-1',
@@ -4241,7 +4283,7 @@ describe('TestRunsService', () => {
       const { child1, items } = subsetOutlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'subset-unselected',
@@ -4257,7 +4299,7 @@ describe('TestRunsService', () => {
       const { child1, items } = subsetOutlineItems();
       stubOutlineIngest(items);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'subset-unreported',
@@ -4290,7 +4332,7 @@ describe('TestRunsService', () => {
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
 
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'duplicate-allure' },
         {
           originalname: 'reports.zip',
@@ -4338,7 +4380,7 @@ describe('TestRunsService', () => {
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
 
-      await service.ingestGithubJunitFile(
+      await resultsIngestion.ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'zip-row-1' },
         {
           originalname: 'reports.zip',
@@ -4366,7 +4408,7 @@ describe('TestRunsService', () => {
       const selected = [parent, child0, child1];
       stubOutlineIngest(selected);
 
-      await service.ingestGithubResults({
+      await resultsIngestion.ingestGithubResults({
         runId: 1,
         executionId: 100,
         idempotencyKey: 'unselected-row',
@@ -4381,7 +4423,7 @@ describe('TestRunsService', () => {
 
     it('rejects invalid GitHub JUnit XML uploads', async () => {
 
-      await expect((service as any).ingestGithubJunitFile(
+      await expect((resultsIngestion as any).ingestGithubJunitFile(
         { runId: 1, executionId: 100, idempotencyKey: 'bad-github-xml' },
         {
           originalname: 'junit.xml',
@@ -4437,7 +4479,7 @@ describe('TestRunsService', () => {
           tcRefId: 'LOGIN#1',
         }));
 
-      const result = await service.addOutlineExecutionItem(1, 100, '@LOGIN#1');
+      const result = await addOutlineExecutionItem.execute({ runId: 1, executionId: 100, rowRef: '@LOGIN#1' });
 
       expect(result).toEqual({ itemId: 11 });
       expect(em.create).toHaveBeenNthCalledWith(1, TestRunItem, expect.objectContaining({
@@ -4457,7 +4499,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
         .mockResolvedValueOnce(mockExecution({ status: 'pending', startedAt: FIXED_DATE }));
 
-      await expect(service.addOutlineExecutionItem(1, 100, 'LOGIN#0'))
+      await expect(addOutlineExecutionItem.execute({ runId: 1, executionId: 100, rowRef: 'LOGIN#0' }))
         .rejects.toThrow('membership is frozen after dispatch');
 
       expect(em.find).not.toHaveBeenCalled();
@@ -4469,7 +4511,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
         .mockResolvedValueOnce(mockExecution({ status: 'completed', startedAt: FIXED_DATE }));
 
-      await expect(service.removeOutlineExecutionItem(1, 100, 11))
+      await expect(removeOutlineExecutionItem.execute({ runId: 1, executionId: 100, itemId: 11 }))
         .rejects.toThrow('membership is frozen after dispatch');
 
       expect(em.delete).not.toHaveBeenCalled();
@@ -4482,7 +4524,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(mockExecution())
         .mockResolvedValueOnce(child);
 
-      await service.removeOutlineExecutionItem(1, 100, 11);
+      await removeOutlineExecutionItem.execute({ runId: 1, executionId: 100, itemId: 11 });
 
       expect(em.findOne).toHaveBeenNthCalledWith(3, TestRunItem, {
         where: { id: 11, testRunId: 1, testRunExecutionId: 100 },
@@ -4495,7 +4537,7 @@ describe('TestRunsService', () => {
     it('rejects direct membership changes for automated execution history', async () => {
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
 
-      await expect(service.addItems(1, [6], { id: 1, sub: 'auth0|1' })).rejects.toThrow(
+      await expect(addTestRunItems.execute({ testRunId: 1, testCaseIds: [6], actor: { id: 1, sub: 'auth0|1' } })).rejects.toThrow(
         'configured for the next execution',
       );
 
@@ -4516,14 +4558,14 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce([existingItem, newItem])
         .mockResolvedValueOnce([newItem]);
 
-      const added = await service.addItems(1, [5, 6] as any, { id: null, sub: null });
+      const added = await addTestRunItems.execute({ testRunId: 1, testCaseIds: [5, 6] as any, actor: { id: null, sub: null } });
 
       expect(added).toHaveLength(1);
       expect(added[0].testCaseId).toBe(6);
     });
 
     it('throws BadRequestException when no items provided', async () => {
-      await expect(service.addItems(1, [] as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      await expect(addTestRunItems.execute({ testRunId: 1, testCaseIds: [] as any, actor: { id: null, sub: null } })).rejects.toThrow(BadRequestException);
     });
 
     it('reconciles manual run status after adding items', async () => {
@@ -4542,7 +4584,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce([mockItem({ id: 1, executionStatus: 'not_executed' })])
         .mockResolvedValueOnce([mockItem({ id: 2, testCaseId: 6, executionStatus: 'not_executed', testCase: { id: 6 } as any })]);
 
-      await service.addItems(1, [6] as any, { id: null, sub: null });
+      await addTestRunItems.execute({ testRunId: 1, testCaseIds: [6] as any, actor: { id: null, sub: null } });
 
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'not_started' }));
     });
@@ -4553,7 +4595,7 @@ describe('TestRunsService', () => {
       const run = mockRun({ executionMode: 'automated' });
       itemRepo.findOne.mockResolvedValue(mockItem({ testRun: run, artifacts: [] } as any));
 
-      await expect(service.removeItem(1, { id: 1, sub: 'auth0|1' })).rejects.toThrow(
+      await expect(removeTestRunItem.execute({ itemId: 1, actor: { id: 1, sub: 'auth0|1' } })).rejects.toThrow(
         'execution history cannot be changed',
       );
 
@@ -4572,7 +4614,7 @@ describe('TestRunsService', () => {
       const run = mockRun({ executionMode: 'manual' });
       itemRepo.findOne.mockResolvedValue({ ...outlineItem, testRun: run, artifacts: [] });
 
-      await expect(service.removeItem(outlineItem.id)).rejects.toThrow(
+      await expect(removeTestRunItem.execute({ itemId: outlineItem.id })).rejects.toThrow(
         'cannot be removed individually',
       );
 
@@ -4587,7 +4629,7 @@ describe('TestRunsService', () => {
       itemRepo.remove.mockResolvedValue(undefined);
       itemRepo.find.mockResolvedValue([]);
 
-      await service.removeItem(9, { id: null, sub: null });
+      await removeTestRunItem.execute({ itemId: 9, actor: { id: null, sub: null } });
 
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'not_started' }));
     });
@@ -4607,7 +4649,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ currentExecutionId: 101 }));
       executionRepo.findOne.mockResolvedValue(mockExecution({ id: 101, executionIndex: 2 }));
 
-      const result = await service.startNewExecution(1, { id: 7, sub: null });
+      const result = await starter.startNewExecution(1, { id: 7, sub: null });
 
       // New execution claimed as MAX(index)+1 inside the transaction.
       expect(em.create).toHaveBeenCalledWith(TestRunExecution, expect.objectContaining({
@@ -4656,7 +4698,7 @@ describe('TestRunsService', () => {
         return [];
       });
 
-      await expect(service.startNewExecution(1, { id: 7, sub: null }, { trigger: 'github' })).rejects.toThrow(/already active/);
+      await expect(starter.startNewExecution(1, { id: 7, sub: null }, { trigger: 'github' })).rejects.toThrow(/already active/);
       expect(em.save).not.toHaveBeenCalled();
     });
 
@@ -4676,14 +4718,14 @@ describe('TestRunsService', () => {
         return [];
       });
 
-      await expect(service.startNewExecution(1, { id: 7, sub: null }, { trigger: 'scheduled' })).rejects.toThrow(/already active/);
+      await expect(starter.startNewExecution(1, { id: 7, sub: null }, { trigger: 'scheduled' })).rejects.toThrow(/already active/);
       expect(em.save).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when the run does not exist', async () => {
       em.findOne.mockResolvedValue(null);
 
-      await expect(service.startNewExecution(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+      await expect(starter.startNewExecution(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -4697,7 +4739,7 @@ describe('TestRunsService', () => {
         {id: 2, testRunExecutionId: 100, diagnostics: historical},
         {id: 1, testRunExecutionId: 90, diagnostics: historical},
       ]);
-      const response = await service.listExecutions(1);
+      const response = await listTestRunExecutions.execute({ runId: 1 });
       expect(response.data[0].ingestDiagnostics).toEqual({driftedRefs: [], unattributedResults: []});
       expect(response.data[1].ingestDiagnostics).toEqual(historical);
     });
@@ -4727,7 +4769,7 @@ describe('TestRunsService', () => {
       ]);
       itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'passed' })]);
 
-      const result = await service.listExecutions(1, {});
+      const result = await listTestRunExecutions.execute({ runId: 1, query: {} });
 
       expect(executionRepo.findAndCount).toHaveBeenCalledWith(expect.objectContaining({
         where: { testRunId: 1 },
@@ -4744,7 +4786,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun());
       executionRepo.findAndCount.mockResolvedValue([[mockExecution({ id: 90, executionIndex: 3 })], 1]);
 
-      await service.listExecutions(1, { index: 3 });
+      await listTestRunExecutions.execute({ runId: 1, query: { index: 3 } });
 
       expect(executionRepo.findAndCount).toHaveBeenCalledWith(expect.objectContaining({
         where: { testRunId: 1, executionIndex: 3 },
@@ -4757,12 +4799,12 @@ describe('TestRunsService', () => {
       itemRepo.find.mockResolvedValue([mockItem({ testRunExecutionId: 90 })]);
       vi.spyOn(reader as any, 'attachExecutionPlan').mockResolvedValue(undefined);
 
-      const execution = await service.findExecution(1, 90);
+      const execution = await getTestRunExecution.execute({ runId: 1, executionId: 90 });
       expect(execution.items).toHaveLength(1);
       expect(execution.summary).toBeDefined();
 
       executionRepo.findOne.mockResolvedValueOnce(null);
-      await expect(service.findExecution(1, 999)).rejects.toThrow(NotFoundException);
+      await expect(getTestRunExecution.execute({ runId: 1, executionId: 999 })).rejects.toThrow(NotFoundException);
     });
 
     it('findExecution attaches executionPlan from snapshotted job plan YAML', async () => {
@@ -4802,7 +4844,7 @@ branches:
         ],
       });
 
-      const execution = await service.findExecution(1, 90);
+      const execution = await getTestRunExecution.execute({ runId: 1, executionId: 90 });
 
       expect(execution.executionPlan?.phased).toBe(true);
       expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
@@ -4918,7 +4960,7 @@ branches:
       executionRepo.findOne.mockResolvedValue(mockExecution({ id: 90, executionIndex: 1, status: 'completed' }));
       itemRepo.find.mockResolvedValue([mockItem({ id: 9, testRunExecutionId: 90, executionStatus: 'passed' })]);
 
-      const result = await service.updateItemInRun(1, 9, { executionStatus: 'passed' } as any, { id: null, sub: null });
+      const result = await updateTestRunItemInRun.execute({ testRunId: 1, itemId: 9, dto: { executionStatus: 'passed' } as any, actor: { id: null, sub: null } });
 
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90 }));
       expect(runRepo.update).not.toHaveBeenCalled();

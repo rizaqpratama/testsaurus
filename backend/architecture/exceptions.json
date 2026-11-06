@@ -476,13 +476,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
-      "from": "src/test-runs/github-test-run-dispatch.executor.ts",
-      "import": "../scheduler/task-executor.interface",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-execution/domain/project-google-chat-notification-settings.entity.ts",
       "import": "../../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
@@ -554,13 +547,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/test-runs/test-runs.controller.spec.ts",
-      "import": "../storage/storage.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-runs/test-runs.module.ts",
       "import": "../scheduler/entities/schedule-execution.entity",
       "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
@@ -594,55 +580,6 @@
       "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when this legacy composition module migrates to its owning context."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../test-management/domain/project.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../storage/storage.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../test-management/domain/test-case.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../test-management/domain/test-suite-workflow.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../test-management/domain/test-suite.entity",
-      "reason": "Pre-existing test-execution legacy code imports test-management implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../storage/storage.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../storage/storage.tokens",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
     {
       "from": "src/test-runs/hung-build-cleanup-schedule-bootstrap.service.ts",
@@ -1195,34 +1132,6 @@
       "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../github/github.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../github/github.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/llm-model-cards/llm-model-cards.module.ts",
       "import": "../identity/identity.module",
       "ownerIssue": "ARCH-03/06",
@@ -1704,6 +1613,195 @@
       "reason": "Execution dispatch uses the shared GitHub transport until it has its own CI adapter.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when the GitHub transport is split into context-owned adapters (ARCH-05)."
+    },
+    {
+      "from": "src/test-execution/features/dispatch-test-run-to-github/dispatch-test-run-to-github.executor.ts",
+      "import": "../../../scheduler/task-executor.interface",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/github-results-ingestion.ts",
+      "import": "../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/remove-test-run-item/remove-test-run-item.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/sync-test-run-snapshots/sync-test-run-snapshots.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/execution-starter.ts",
+      "import": "../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/add-outline-execution-item/add-outline-execution-item.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/add-test-run-items/add-test-run-items.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/create-test-run/create-test-run.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/dispatch-test-run-to-github/dispatch-test-run-to-github.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/remove-outline-execution-item/remove-outline-execution-item.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/remove-test-run-item/remove-test-run-item.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/remove-test-run/remove-test-run.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/rerun-github-build/rerun-github-build.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/start-test-run-execution/start-test-run-execution.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/stop-github-build/stop-github-build.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/sync-test-run-snapshots/sync-test-run-snapshots.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run-automation-configuration/update-test-run-automation-configuration.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run-item-by-tc-ref-id/update-test-run-item-by-tc-ref-id.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run-item-in-run/update-test-run-item-in-run.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run-item/update-test-run-item.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/update-test-run/update-test-run.use-case.ts",
+      "import": "../../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
+    },
+    {
+      "from": "src/test-execution/features/dispatch-test-run-to-github/dispatch-test-run-to-github.use-case.ts",
+      "import": "../../../github/github.service",
+      "reason": "Execution dispatch uses the shared GitHub transport until it has its own CI adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the GitHub transport is split into context-owned adapters (ARCH-05)."
+    },
+    {
+      "from": "src/test-execution/features/rerun-github-build/rerun-github-build.use-case.ts",
+      "import": "../../../github/github.service",
+      "reason": "Execution dispatch uses the shared GitHub transport until it has its own CI adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the GitHub transport is split into context-owned adapters (ARCH-05)."
+    },
+    {
+      "from": "src/test-execution/features/stop-github-build/stop-github-build.use-case.ts",
+      "import": "../../../github/github.service",
+      "reason": "Execution dispatch uses the shared GitHub transport until it has its own CI adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the GitHub transport is split into context-owned adapters (ARCH-05)."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../github/github.module",
+      "reason": "Execution dispatch uses the shared GitHub transport until it has its own CI adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the GitHub transport is split into context-owned adapters (ARCH-05)."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-removal.ts",
+      "import": "../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-removal.ts",
+      "import": "../../audit-log/audit-log.service",
+      "reason": "Execution business audit entries use the legacy audit log until the D-03 sink contract is agreed.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 closes D-03 and Execution writes audit events through the agreed contract."
     }
   ]
 }

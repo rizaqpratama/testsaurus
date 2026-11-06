@@ -16,7 +16,7 @@ function makeQueryBuilder() {
 describe('RunTestRunArchivalUseCase', () => {
   let policyRepo: { findOne: ReturnType<typeof vi.fn> };
   let runRepo: { createQueryBuilder: ReturnType<typeof vi.fn> };
-  let testRunsService: { remove: ReturnType<typeof vi.fn> };
+  let removal: { remove: ReturnType<typeof vi.fn> };
   let useCase: RunTestRunArchivalUseCase;
   let qb: ReturnType<typeof makeQueryBuilder>;
 
@@ -28,11 +28,11 @@ describe('RunTestRunArchivalUseCase', () => {
     runRepo = {
       createQueryBuilder: vi.fn(() => qb),
     };
-    testRunsService = {
+    removal = {
       remove: vi.fn(),
     };
 
-    useCase = new RunTestRunArchivalUseCase(policyRepo as never, runRepo as never, testRunsService as never);
+    useCase = new RunTestRunArchivalUseCase(policyRepo as never, runRepo as never, removal as never);
   });
 
   it('builds the expected AND filter set and records execution counts', async () => {
@@ -57,8 +57,8 @@ describe('RunTestRunArchivalUseCase', () => {
     expect(qb.andWhere).toHaveBeenCalledWith('run.status IN (:...statuses)', { statuses: ['completed', 'failed'] });
     expect(qb.andWhere).toHaveBeenCalledWith('run.name ~* :namePattern', { namePattern: 'nightly' });
     expect(qb.andWhere).toHaveBeenCalledWith('run.executionMode = :executionMode', { executionMode: 'manual' });
-    expect(testRunsService.remove).toHaveBeenNthCalledWith(1, 10);
-    expect(testRunsService.remove).toHaveBeenNthCalledWith(2, 11);
+    expect(removal.remove).toHaveBeenNthCalledWith(1, 10);
+    expect(removal.remove).toHaveBeenNthCalledWith(2, 11);
     expect(result).toEqual({
       matchedCount: 2,
       deletedCount: 2,
@@ -101,7 +101,7 @@ describe('RunTestRunArchivalUseCase', () => {
     qb.getRawMany
       .mockResolvedValueOnce([{ run_id: 10 }, { run_id: 11 }])
       .mockResolvedValueOnce([]);
-    testRunsService.remove.mockRejectedValueOnce(new NotFoundException('gone')).mockResolvedValueOnce(undefined);
+    removal.remove.mockRejectedValueOnce(new NotFoundException('gone')).mockResolvedValueOnce(undefined);
 
     const result = await useCase.execute({ payload: { policyId: 'policy-3', projectId: 5 }, executionId: 'execution-3' });
 

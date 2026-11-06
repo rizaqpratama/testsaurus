@@ -136,6 +136,49 @@ import { GetTestRunAutomationConfigurationController } from './features/get-test
 import { GetTestRunAutomationConfigurationUseCase } from './features/get-test-run-automation-configuration/get-test-run-automation-configuration.use-case';
 import { SyncGithubBuildController } from './features/sync-github-build/sync-github-build.controller';
 import { SyncGithubBuildUseCase } from './features/sync-github-build/sync-github-build.use-case';
+import { UpdateTestRunItemController } from './features/update-test-run-item/update-test-run-item.controller';
+import { UpdateTestRunItemInRunController } from './features/update-test-run-item-in-run/update-test-run-item-in-run.controller';
+import { UpdateTestRunItemByTcRefIdController } from './features/update-test-run-item-by-tc-ref-id/update-test-run-item-by-tc-ref-id.controller';
+import { AddTestRunItemsController } from './features/add-test-run-items/add-test-run-items.controller';
+import { RemoveTestRunItemController } from './features/remove-test-run-item/remove-test-run-item.controller';
+import { CreateTestRunController } from './features/create-test-run/create-test-run.controller';
+import { UpdateTestRunController } from './features/update-test-run/update-test-run.controller';
+import { RemoveTestRunController } from './features/remove-test-run/remove-test-run.controller';
+import { SyncTestRunSnapshotsController } from './features/sync-test-run-snapshots/sync-test-run-snapshots.controller';
+import { ListTestRunExecutionsController } from './features/list-test-run-executions/list-test-run-executions.controller';
+import { GetTestRunExecutionController } from './features/get-test-run-execution/get-test-run-execution.controller';
+import { AddOutlineExecutionItemController } from './features/add-outline-execution-item/add-outline-execution-item.controller';
+import { RemoveOutlineExecutionItemController } from './features/remove-outline-execution-item/remove-outline-execution-item.controller';
+import { UpdateTestRunAutomationConfigurationController } from './features/update-test-run-automation-configuration/update-test-run-automation-configuration.controller';
+import { DispatchTestRunToGithubController } from './features/dispatch-test-run-to-github/dispatch-test-run-to-github.controller';
+import { RerunGithubBuildController } from './features/rerun-github-build/rerun-github-build.controller';
+import { StopGithubBuildController } from './features/stop-github-build/stop-github-build.controller';
+import { UpdateTestRunItemUseCase } from './features/update-test-run-item/update-test-run-item.use-case';
+import { UpdateTestRunItemInRunUseCase } from './features/update-test-run-item-in-run/update-test-run-item-in-run.use-case';
+import { UpdateTestRunItemByTcRefIdUseCase } from './features/update-test-run-item-by-tc-ref-id/update-test-run-item-by-tc-ref-id.use-case';
+import { AddTestRunItemsUseCase } from './features/add-test-run-items/add-test-run-items.use-case';
+import { RemoveTestRunItemUseCase } from './features/remove-test-run-item/remove-test-run-item.use-case';
+import { CreateTestRunUseCase } from './features/create-test-run/create-test-run.use-case';
+import { UpdateTestRunUseCase } from './features/update-test-run/update-test-run.use-case';
+import { RemoveTestRunUseCase } from './features/remove-test-run/remove-test-run.use-case';
+import { SyncTestRunSnapshotsUseCase } from './features/sync-test-run-snapshots/sync-test-run-snapshots.use-case';
+import { ListTestRunExecutionsUseCase } from './features/list-test-run-executions/list-test-run-executions.use-case';
+import { GetTestRunExecutionUseCase } from './features/get-test-run-execution/get-test-run-execution.use-case';
+import { AddOutlineExecutionItemUseCase } from './features/add-outline-execution-item/add-outline-execution-item.use-case';
+import { RemoveOutlineExecutionItemUseCase } from './features/remove-outline-execution-item/remove-outline-execution-item.use-case';
+import { UpdateTestRunAutomationConfigurationUseCase } from './features/update-test-run-automation-configuration/update-test-run-automation-configuration.use-case';
+import { DispatchTestRunToGithubUseCase } from './features/dispatch-test-run-to-github/dispatch-test-run-to-github.use-case';
+import { RerunGithubBuildUseCase } from './features/rerun-github-build/rerun-github-build.use-case';
+import { StopGithubBuildUseCase } from './features/stop-github-build/stop-github-build.use-case';
+import { TestRunAutomationConfig } from './domain/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './domain/test-run-configured-test-case.entity';
+import { TestRunSnapshot } from './domain/test-run-snapshot.entity';
+import { StartTestRunExecutionController } from './features/start-test-run-execution/start-test-run-execution.controller';
+import { StartTestRunExecutionUseCase } from './features/start-test-run-execution/start-test-run-execution.use-case';
+import { IngestGithubTestRunResultsController } from './features/ingest-github-test-run-results/ingest-github-test-run-results.controller';
+import { IngestGithubTestRunResultsUseCase } from './features/ingest-github-test-run-results/ingest-github-test-run-results.use-case';
+import { GithubTestRunDispatchExecutor } from './features/dispatch-test-run-to-github/dispatch-test-run-to-github.executor';
+import { GithubModule } from '../github/github.module';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -144,11 +187,14 @@ import { GetProjectExecutionOverviewUseCase } from './features/get-project-execu
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 
 @Module({
-  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule, JiraModule,
+  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule, JiraModule, GithubModule,
     TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunExecution, TestRunIngest, TestRunArchivalPolicyEntity, ScheduleExecution,
       TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
-      ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact, ProjectGoogleChatNotificationSettings])],
+      ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact, ProjectGoogleChatNotificationSettings, TestRunAutomationConfig, TestRunConfiguredTestCase, TestRunSnapshot])],
   controllers: [
+    IngestGithubTestRunResultsController,
+    StartTestRunExecutionController,
+    UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
     SyncGithubBuildController,
     GetTestRunAutomationConfigurationController,
     GetProjectGoogleChatNotificationsController, UpsertProjectGoogleChatWebhookController, ReplaceProjectGoogleChatTestRunsController, ClearProjectGoogleChatWebhookController, SendProjectGoogleChatTestMessageController,
@@ -164,6 +210,10 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    GithubTestRunDispatchExecutor,
+    IngestGithubTestRunResultsUseCase,
+    StartTestRunExecutionUseCase,
+    UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
     SyncGithubBuildUseCase,
     GetTestRunAutomationConfigurationUseCase,
     GetProjectGoogleChatNotificationsUseCase, UpsertProjectGoogleChatWebhookUseCase, ReplaceProjectGoogleChatTestRunsUseCase, ClearProjectGoogleChatWebhookUseCase, SendProjectGoogleChatTestMessageUseCase,

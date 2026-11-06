@@ -2,11 +2,11 @@ import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ACTIVE_GITHUB_BUILD_STATUSES, parseGithubTestRunDispatchPayload, type GithubTestRunDispatchExecutionResult } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunsService } from './test-runs.service';
-import { IdentityFacade } from '../identity/public/identity.facade';
+import { TaskExecutor, type ExecutionContext } from '../../../scheduler/task-executor.interface';
+import { TestRunExecution } from '../../domain/test-run-execution.entity';
+import { TestRun } from '../../domain/test-run.entity';
+import { DispatchTestRunToGithubUseCase } from './dispatch-test-run-to-github.use-case';
+import { IdentityFacade } from '../../../identity/public/identity.facade';
 
 @Injectable()
 export class GithubTestRunDispatchExecutor implements TaskExecutor {
@@ -18,7 +18,7 @@ export class GithubTestRunDispatchExecutor implements TaskExecutor {
     private readonly runRepo: Repository<TestRun>,
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
-    private readonly testRunsService: TestRunsService,
+    private readonly dispatch: DispatchTestRunToGithubUseCase,
     private readonly usersService: IdentityFacade,
   ) {}
 
@@ -59,9 +59,9 @@ export class GithubTestRunDispatchExecutor implements TaskExecutor {
     this.logger.log(
       `[${context.executionId}] Dispatching GitHub CI for test run #${testRunId} as user #${actorUserId}`,
     );
-    let updated: Awaited<ReturnType<TestRunsService['dispatchToGithub']>>;
+    let updated: Awaited<ReturnType<DispatchTestRunToGithubUseCase['execute']>>;
     try {
-      updated = await this.testRunsService.dispatchToGithub(testRunId, actor, { trigger: 'scheduled' });
+      updated = await this.dispatch.execute({ id: testRunId, actor, opts: { trigger: 'scheduled' } });
     } catch (error) {
       if (error instanceof ConflictException) {
         this.logger.log(

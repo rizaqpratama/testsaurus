@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { TestRunArchivalExecutionResult } from '@testsaurus/shared';
-import { TestRunsService } from '../../../test-runs/test-runs.service';
+import { TestRunRemoval } from '../../domain/test-run-removal';
 import { TestRunArchivalPolicyEntity } from '../../domain/test-run-archival-policy.entity';
 import { TestRun } from '../../domain/test-run.entity';
 
@@ -18,7 +18,7 @@ export class RunTestRunArchivalUseCase {
     private readonly policyRepo: Repository<TestRunArchivalPolicyEntity>,
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
-    private readonly testRunsService: TestRunsService,
+    private readonly removal: TestRunRemoval,
   ) {}
 
   async execute(input: { payload: unknown; executionId: string }): Promise<TestRunArchivalExecutionResult> {
@@ -51,7 +51,7 @@ export class RunTestRunArchivalUseCase {
 
       for (const runId of runIds) {
         try {
-          await this.testRunsService.remove(runId);
+          await this.removal.remove(runId);
           deletedCount += 1;
         } catch (error) {
           if (error instanceof NotFoundException) {

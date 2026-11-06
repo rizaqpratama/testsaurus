@@ -15,7 +15,6 @@ import { TestRunReportAttachment } from '../test-execution/domain/test-run-repor
 import { TestRunReportGeneration } from '../test-execution/domain/test-run-report-generation.entity';
 import { TestRunReportSource } from '../test-execution/domain/test-run-report-source.entity';
 import { TestManagementModule } from '../test-management/test-management.module';
-import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
@@ -30,8 +29,6 @@ import { TestRunNotificationConfig } from '../test-execution/domain/test-run-not
 import { TestRunNotificationService } from './test-run-notification.service';
 import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
 import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunsController } from './test-runs.controller';
-import { TestRunsService } from './test-runs.service';
 
 import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatch-schedules';
 
@@ -48,6 +45,12 @@ import { GithubBuilds } from '../test-execution/domain/github-builds';
 import { GithubDispatchPlanner } from '../test-execution/domain/github-dispatch-planner';
 
 import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
+
+import { ExecutionStarter } from '../test-execution/domain/execution-starter';
+
+import { GithubResultsIngestion } from '../test-execution/domain/github-results-ingestion';
+
+import { TestRunRemoval } from '../test-execution/domain/test-run-removal';
 
 @Module({
   imports: [
@@ -76,8 +79,10 @@ import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
     GithubModule,
     SchedulerModule,
   ],
-  controllers: [TestRunsController],
   providers: [
+    TestRunRemoval,
+    GithubResultsIngestion,
+    ExecutionStarter,
     AutomatedIngest,
     GithubDispatchPlanner,
     GithubBuilds,
@@ -86,16 +91,14 @@ import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
     IngestResultParsers,
     ProjectGoogleChatNotifications,
     GithubDispatchSchedules,
-    TestRunsService,
     TestRunReader,
     TestRunReportLifecycle,
     JiraCommentRenderer,
-    GithubTestRunDispatchExecutor,
     HungBuildCleanupExecutor,
     HungBuildCleanupScheduleBootstrapService,
     TestRunNotificationService,
     GoogleChatNotificationService,
   ],
-  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules, ProjectGoogleChatNotifications, GoogleChatNotificationService, IngestResultParsers, ManualExecutionState, ExecutionPlanning, GithubBuilds, GithubDispatchPlanner, AutomatedIngest],
+  exports: [TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules, ProjectGoogleChatNotifications, GoogleChatNotificationService, IngestResultParsers, ManualExecutionState, ExecutionPlanning, GithubBuilds, GithubDispatchPlanner, AutomatedIngest, ExecutionStarter, GithubResultsIngestion, TestRunRemoval],
 })
 export class TestRunsModule {}
