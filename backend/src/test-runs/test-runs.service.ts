@@ -1563,6 +1563,10 @@ export class TestRunsService {
     }
   }
 
+  private isAllureSubReportXml(filename: string): boolean {
+    return /(?:^|\/)allure[-_]results\//i.test(filename);
+  }
+
   private async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
     const zip = await JSZip.loadAsync(buffer);
     const junitResults: NormalizedIngestResult[] = [];
@@ -1573,7 +1577,7 @@ export class TestRunsService {
         zipByBasename.set(filename.split('/').pop()!, file);
       }
       if (file.dir) continue;
-      if (filename.endsWith('.xml')) {
+      if (filename.endsWith('.xml') && !this.isAllureSubReportXml(filename)) {
         try {
           junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
         } catch {
@@ -1607,7 +1611,7 @@ export class TestRunsService {
       return ref != null && parseTcRefId(ref).outlineIdx == null &&
         Object.keys(result.outlineParameterValues ?? {}).length > 0;
     });
-    if (!parsed.junitResults.length && !allureOutlineResults.length) {
+    if (!parsed.junitResults.length && !allureOutlineResults.length && dto.workflowOutcome !== 'failure') {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
@@ -1759,6 +1763,7 @@ export class TestRunsService {
       githubRunAttempt?: number;
       sourceDigest?: string;
       rawArtifactKey?: string;
+      workflowOutcome?: 'success' | 'failure';
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -1769,6 +1774,13 @@ export class TestRunsService {
 
     const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
     if (existingIngest) {
+      if (existingIngest.testRunId !== params.runId ||
+          (params.executionId != null && existingIngest.testRunExecutionId !== undefined && existingIngest.testRunExecutionId !== params.executionId) ||
+          (params.githubRunId && existingIngest.githubRunId !== undefined && existingIngest.githubRunId !== params.githubRunId) ||
+          (params.githubRunAttempt != null && existingIngest.githubRunAttempt !== undefined && existingIngest.githubRunAttempt !== params.githubRunAttempt) ||
+          (params.sourceDigest && existingIngest.sourceDigest !== undefined && existingIngest.sourceDigest !== params.sourceDigest)) {
+        throw new ConflictException('Idempotency key belongs to a different GitHub ingest');
+      }
       return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
     }
 
@@ -1896,6 +1908,9 @@ export class TestRunsService {
     const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
       if (item.executionStatus !== 'not_executed') continue;
+      // Final workflow callbacks carry the selected population separately from
+      // reported results. Absence is not an explicit pytest skip.
+      if (params.workflowOutcome) continue;
       // A selected item only becomes a synthetic skip when the report contains no evidence
       // at all for its identity. When the report carries row-indexed results under the same
       // ref but none could be attributed (contract drift), the evidence clearly exists —
@@ -2072,11 +2087,20 @@ export class TestRunsService {
     }
   }
 
-  async findOne(id: number, executionId?: number): Promise<TestRun> {
-    return this.readCatalogSnapshot(() => this.findOneFromSnapshot(id, executionId));
+  async findOne(
+    id: number,
+    executionId?: number,
+    options?: { includeItems?: boolean },
+  ): Promise<TestRun> {
+    return this.readCatalogSnapshot(() => this.findOneFromSnapshot(id, executionId, options));
   }
 
-  private async findOneFromSnapshot(id: number, executionId?: number): Promise<TestRun> {
+  private async findOneFromSnapshot(
+    id: number,
+    executionId?: number,
+    options?: { includeItems?: boolean },
+  ): Promise<TestRun> {
+    const includeItems = options?.includeItems !== false;
     const run = await this.runRepo.findOne({
       where: { id },
     });
@@ -2086,17 +2110,19 @@ export class TestRunsService {
       : await this.catalog.workflow(run.testSuiteWorkflowId, undefined, this.transactions.current()) });
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
-      run.items = await this.loadExecutionItems(execution.id);
+      run.items = includeItems ? await this.loadExecutionItems(execution.id) : [];
       await this.attachIngestDiagnostics([execution]);
       await this.attachIngestHistory([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = await this.withLiveCatalogItems(() => this.itemRepo.find({
-        where: { testRunId: id },
-        relations: ['artifacts'],
-        order: { id: 'ASC' },
-      }), 2);
+      run.items = includeItems
+        ? await this.withLiveCatalogItems(() => this.itemRepo.find({
+            where: { testRunId: id },
+            relations: ['artifacts'],
+            order: { id: 'ASC' },
+          }), 2)
+        : [];
       run.currentExecution = null;
     }
     return run;
@@ -3983,7 +4009,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[] },
     idempotencyKeyHeader?: string,
   ): Promise<FinalizedAutomatedIngest> {
-    if (!dto.results?.length) {
+    if (!dto.results?.length && dto.workflowOutcome !== 'failure') {
       throw new BadRequestException('At least one GitHub ingest result is required');
     }
     const prepared = await this.prepareAutomatedIngest({
@@ -3997,6 +4023,7 @@ export class TestRunsService {
       githubRunAttempt: dto.githubRunAttempt,
       sourceDigest: dto.sourceDigest,
       rawArtifactKey: (dto as { rawArtifactKey?: string }).rawArtifactKey ?? dto.qaReportsArtifact,
+      workflowOutcome: dto.workflowOutcome,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
@@ -4011,7 +4038,8 @@ export class TestRunsService {
       // must keep the execution and its GitHub check red while the summary stays honest.
       + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
-    const failed = failCount > 0 || prepared.unresolvedDrift;
+    const failed = failCount > 0 || prepared.unresolvedDrift || dto.workflowOutcome === 'failure' ||
+      (dto.workflowOutcome === 'success' && (summary.byExecutionStatus.not_executed ?? 0) > 0);
     const keepCancelled = execution.status === 'cancelled';
     if (!keepCancelled) {
       execution.status = failed ? 'failed' : 'completed';
@@ -4355,7 +4383,7 @@ export class TestRunsService {
         completedAt: new Date().toISOString(),
         detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
-        outputSummary: [`Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
+        outputSummary: [`Selected: ${summary.total}. Executed: ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}, Not executed: ${summary.byExecutionStatus.not_executed ?? 0}. Execution: ${conclusion}.`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
       },
       execution.githubCheckRunId ?? undefined,
     );

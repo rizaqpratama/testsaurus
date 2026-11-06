@@ -83,7 +83,11 @@ function assertEnvValuesNonEmpty(
   }
 }
 
-const OPTIONAL_PLAN_ENV_KEYS = new Set<string>(JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS);
+const OPTIONAL_PLAN_ENV_KEYS = new Set<string>([
+  ...JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS,
+  // Older managed plans may contain this unused setting, including a blank value.
+  'NV_QA_PRIORITY',
+]);
 
 function assertEnvEntries(
   entries: JobPlanEnvEntry[],

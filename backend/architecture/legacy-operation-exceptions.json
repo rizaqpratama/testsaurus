@@ -705,6 +705,14 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
+      "from": "src/review/review.controller.ts",
+      "controller": "ReviewController",
+      "method": "runInvalidGherkin",
+      "ownerIssue": "ARCH-07",
+      "reason": "Route added on dev (GET test-runs/:runId/review/invalid-gherkin) beside the other D-01 review routes; kept on the legacy controller so one coordinator migrates together. Catalog reads already use Management public capabilities.",
+      "removalCondition": "Remove this entry when the review coordinator migrates to its context feature slices under D-01."
+    },
+    {
       "from": "src/test-run-reports/test-run-reports.controller.ts",
       "controller": "TestRunReportsController",
       "method": "overview",

@@ -1,5 +1,5 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
-export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
+export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewInvalidGherkinCase, ReviewInvalidGherkinResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
 export { toReportOutcome } from './test-run-reports';
 export type {
   AllureReportOutcome,
