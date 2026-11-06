@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { parseStepStatuses } from '@testsaurus/shared';
+import type { IssueTrackerAttachment } from '../../domain/issue-tracker';
 import type { TestRunItem } from '../../domain/test-run-item.entity';
 
 interface StepWithTable {
@@ -12,19 +13,10 @@ interface StepWithTable {
   };
 }
 
-export interface JiraCommentAttachment {
-  id: string;
-  filename: string;
-  url: string;
-  mimeType: string;
-  stepIndex: number | null;
-  thumbnailUrl?: string | null;
-}
-
 /** Formats an executed run item as the Jira comment body Execution posts. */
 @Injectable()
 export class JiraCommentRenderer {
-  buildTextComment(item: TestRunItem, jiraAttachments: JiraCommentAttachment[] = [], override?: string): string {
+  buildTextComment(item: TestRunItem, jiraAttachments: IssueTrackerAttachment[] = [], override?: string): string {
     if (override) return override;
 
     const tc = (item as any).testCase;
@@ -104,7 +96,7 @@ export class JiraCommentRenderer {
     return lines.join('\n');
   }
 
-  buildAdfComment(item: TestRunItem, jiraAttachments: JiraCommentAttachment[] = [], override?: string): object {
+  buildAdfComment(item: TestRunItem, jiraAttachments: IssueTrackerAttachment[] = [], override?: string): object {
     if (override) {
       return { version: 1, type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: override }] }] };
     }

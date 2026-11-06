@@ -86,6 +86,29 @@ import { TestRunIngest } from './domain/test-run-ingest.entity';
 import { StorageModule } from '../storage/storage.module';
 import { GetTestRunController } from './features/get-test-run/get-test-run.controller';
 import { GetTestRunUseCase } from './features/get-test-run/get-test-run.use-case';
+import { ListTestRunsByProjectController } from './features/list-test-runs-by-project/list-test-runs-by-project.controller';
+import { ListTestRunsByTestCaseController } from './features/list-test-runs-by-test-case/list-test-runs-by-test-case.controller';
+import { GetTestRunCaseListController } from './features/get-test-run-case-list/get-test-run-case-list.controller';
+import { ListTestRunAutomationBranchesController } from './features/list-test-run-automation-branches/list-test-run-automation-branches.controller';
+import { UploadTestRunArtifactController } from './features/upload-test-run-artifact/upload-test-run-artifact.controller';
+import { PostTestRunItemJiraCommentController } from './features/post-test-run-item-jira-comment/post-test-run-item-jira-comment.controller';
+import { DeleteTestRunArtifactController } from './features/delete-test-run-artifact/delete-test-run-artifact.controller';
+import { BackfillSnapshotStepsListController } from './features/backfill-snapshot-steps-list/backfill-snapshot-steps-list.controller';
+import { ServeTestRunArtifactController } from './features/serve-test-run-artifact/serve-test-run-artifact.controller';
+import { ListTestRunsByProjectUseCase } from './features/list-test-runs-by-project/list-test-runs-by-project.use-case';
+import { ListTestRunsByTestCaseUseCase } from './features/list-test-runs-by-test-case/list-test-runs-by-test-case.use-case';
+import { GetTestRunCaseListUseCase } from './features/get-test-run-case-list/get-test-run-case-list.use-case';
+import { ListTestRunAutomationBranchesUseCase } from './features/list-test-run-automation-branches/list-test-run-automation-branches.use-case';
+import { UploadTestRunArtifactUseCase } from './features/upload-test-run-artifact/upload-test-run-artifact.use-case';
+import { PostTestRunItemJiraCommentUseCase } from './features/post-test-run-item-jira-comment/post-test-run-item-jira-comment.use-case';
+import { DeleteTestRunArtifactUseCase } from './features/delete-test-run-artifact/delete-test-run-artifact.use-case';
+import { BackfillSnapshotStepsListUseCase } from './features/backfill-snapshot-steps-list/backfill-snapshot-steps-list.use-case';
+import { ServeTestRunArtifactUseCase } from './features/serve-test-run-artifact/serve-test-run-artifact.use-case';
+import { TestRunArtifact } from './domain/test-run-artifact.entity';
+import { JiraIssueTrackerAdapter } from './adapters/issue-tracker/jira-issue-tracker.adapter';
+import { JiraCommentRenderer } from './adapters/issue-tracker/jira-comment-renderer';
+import { ISSUE_TRACKER } from './domain/issue-tracker';
+import { JiraModule } from '../jira/jira.module';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -94,11 +117,12 @@ import { GetProjectExecutionOverviewUseCase } from './features/get-project-execu
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 
 @Module({
-  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule,
+  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule, JiraModule,
     TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunExecution, TestRunIngest, TestRunArchivalPolicyEntity, ScheduleExecution,
       TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
-      ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource])],
+      ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact])],
   controllers: [
+    ListTestRunsByProjectController, ListTestRunsByTestCaseController, GetTestRunCaseListController, ListTestRunAutomationBranchesController, UploadTestRunArtifactController, PostTestRunItemJiraCommentController, DeleteTestRunArtifactController, BackfillSnapshotStepsListController, ServeTestRunArtifactController,
     GetTestRunController,
     ListTestRunArchivalPoliciesController, CreateTestRunArchivalPolicyController, UpdateTestRunArchivalPolicyController,
     DeleteTestRunArchivalPolicyController, TriggerTestRunArchivalPolicyController, ListTestRunArchivalExecutionsController,
@@ -109,6 +133,8 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
+    ListTestRunsByProjectUseCase, ListTestRunsByTestCaseUseCase, GetTestRunCaseListUseCase, ListTestRunAutomationBranchesUseCase, UploadTestRunArtifactUseCase, PostTestRunItemJiraCommentUseCase, DeleteTestRunArtifactUseCase, BackfillSnapshotStepsListUseCase, ServeTestRunArtifactUseCase,
     GetTestRunUseCase,
     AutomationBuildExclusions, AutomationFailureRateQuality, DashboardAutomationSelections, AutomationErrorRateFacade,
     ListProjectBuildExclusionsUseCase, ListTestRunBuildExclusionsUseCase, UpdateBuildExclusionUseCase,

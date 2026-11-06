@@ -48,7 +48,7 @@ import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraService } from '../jira/jira.service';
-import { JiraCommentAttachment, JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
+import { JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
@@ -64,12 +64,8 @@ import {
 } from '../test-management/public/gherkin';
 import { serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
-import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
-import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
@@ -153,12 +149,9 @@ export class TestRunsService {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly storage: StorageService,
     private readonly githubService: GithubService,
-    private readonly catalogDiscovery: CatalogDiscoveryFacade,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     @Optional() private readonly auditLog?: AuditLogService,
-    @Optional() private readonly jira?: JiraService,
-    @Optional() private readonly jiraComments?: JiraCommentRenderer,
     @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() private readonly testRunReports?: TestRunReportLifecycle,
@@ -1652,107 +1645,6 @@ export class TestRunsService {
     };
   }
 
-  async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
-    return this.reader.readCatalogSnapshot(() => this.findByProjectFromSnapshot(projectId, query));
-  }
-
-  private async findByProjectFromSnapshot(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
-    const measuredOnly = query?.membership === 'measured';
-    const page = measuredOnly ? 1 : (query?.page ?? 1);
-    const limit = measuredOnly ? 50 : (query?.limit ?? 20);
-    const skip = (page - 1) * limit;
-
-    const qb = this.runRepo
-      .createQueryBuilder('run')
-      .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
-      .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
-      .andWhere('run.projectId = :projectId', { projectId });
-
-    if (query?.q) {
-      qb.andWhere('run.name ILIKE :q', { q: `%${query.q}%` });
-    }
-    if (query?.testSuiteId) {
-      qb.andWhere('run.testSuiteId = :testSuiteId', { testSuiteId: query.testSuiteId });
-    }
-    if (query?.status) {
-      qb.andWhere('run.status = :status', { status: query.status });
-    }
-    if (query?.executionMode) {
-      qb.andWhere('run.executionMode = :executionMode', { executionMode: query.executionMode });
-    }
-    if (query?.branch) {
-      qb.andWhere('run.branch ILIKE :branch', { branch: `%${query.branch}%` });
-    }
-    if (query?.from) {
-      const fromDate = new Date(query.from);
-      if (!isNaN(fromDate.getTime())) {
-        qb.andWhere('run.createdAt >= :fromDate', { fromDate });
-      }
-    }
-    if (query?.to) {
-      const toDate = new Date(query.to);
-      if (!isNaN(toDate.getTime())) {
-        qb.andWhere('run.createdAt <= :toDate', { toDate });
-      }
-    }
-    if (query?.membership === 'measured' || query?.membership === 'other') {
-      const membership = query.membership === 'measured' ? 'EXISTS' : 'NOT EXISTS';
-      qb.andWhere(`${membership} (
-        SELECT 1 FROM project_dashboard_automation_test_runs measured
-        WHERE measured."testRunId" = run.id AND measured."projectId" = run."projectId"
-      )`);
-    }
-
-    qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
-    const [data, total] = await qb.getManyAndCount();
-    const workflows = await this.catalog.workflowDefinitions([...new Set(data.map(run => run.testSuiteWorkflowId).filter((id): id is number => id != null))], this.transactions.current());
-    const workflowsById = new Map(workflows.map(workflow => [workflow.id, workflow]));
-    for (const run of data) {
-      Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null : workflowsById.get(run.testSuiteWorkflowId) ?? null });
-      const current = run.executions?.[0] ?? null;
-      run.currentExecution = current;
-    }
-    return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
-  }
-
-  async findByTestCase(
-    testCaseId: number,
-    limit = 6,
-  ): Promise<{ id: number; name: string; status: string; executionStatus: string; createdAt: Date }[]> {
-    const items = await this.itemRepo
-      .createQueryBuilder('item')
-      .innerJoinAndSelect('item.testRun', 'testRun')
-      .where('item.testCaseId = :testCaseId', { testCaseId })
-      .andWhere('item.testRunExecutionId = testRun.currentExecutionId')
-      // A flattened Scenario Outline has a structural parent plus one child
-      // per Examples row. History is one entry per run, so select the parent
-      // (or normal item), never the resolved children.
-      .andWhere('item.parentOutlineId IS NULL')
-      .orderBy('testRun.createdAt', 'DESC')
-      .take(limit)
-      .getMany();
-    return items.map((item) => ({
-      id: item.testRun.id,
-      name: item.testRun.name,
-      status: item.testRun.status,
-      executionStatus: item.executionStatus,
-      createdAt: item.testRun.createdAt,
-    }));
-  }
-
-  async findTestCaseList(id: number): Promise<string[]> {
-    const run = await this.runRepo.findOne({ where: { id } });
-    if (!run) throw new NotFoundException(`Test run #${id} not found`);
-    const items = await this.itemRepo.find({
-      where: run.currentExecutionId
-        ? { testRunExecutionId: run.currentExecutionId }
-        : { testRunId: id },
-      select: ['snapshotTitle'],
-      order: { id: 'ASC' },
-    });
-    return items.map((i) => i.snapshotTitle);
-  }
-
   async create(projectId: number, dto: CreateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     if (!dto.testCaseIds?.length) {
       throw new BadRequestException('At least one test case must be selected');
@@ -1975,24 +1867,6 @@ export class TestRunsService {
       }, 0),
       updatedAt: config.updatedAt,
     };
-  }
-
-  async listAutomationConfigurationBranches(
-    id: number,
-    workflowId: number,
-    userId: number | null,
-  ) {
-    const run = await this.runRepo.findOne({ where: { id } });
-    if (!run) throw new NotFoundException(`Test run #${id} not found`);
-    if (run.executionMode !== 'automated' || !run.testSuiteId) {
-      throw new BadRequestException('Branch discovery is only available for configured automated test runs');
-    }
-    const workflow = await this.catalog.workflow(workflowId, run.testSuiteId);
-    if (!workflow) throw new NotFoundException(`Workflow #${workflowId} not found for this test run`);
-    const repoName = workflow.githubRepoName?.trim();
-    if (!repoName) throw new BadRequestException('Workflow GitHub repository is not configured');
-    if (!userId) throw new BadRequestException('Authenticated user is required to list GitHub branches');
-    return this.catalogDiscovery.listBranches(run.projectId, repoName, userId);
   }
 
   async updateAutomationConfiguration(
@@ -4115,107 +3989,6 @@ export class TestRunsService {
     return null;
   }
 
-  async uploadArtifact(
-    itemId: number,
-    file: Express.Multer.File,
-    key: string,
-    stepIndex: number | null = null,
-  ): Promise<TestRunArtifact> {
-    assertAllowedArtifactUpload(file);
-    const item = await this.itemRepo.findOne({ where: { id: itemId } });
-    if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
-
-    // Record the MIME type our own policy assigns to this extension, not the
-    // one the client declared — so the stored row matches what the serve route
-    // will actually send.
-    const mimeType = canonicalArtifactMimeType(file.originalname) ?? 'application/octet-stream';
-    this.logger.log(
-      `Uploading artifact itemId=${itemId} key="${key}" originalName="${file.originalname}" size=${file.size} declaredMimeType="${file.mimetype}" storedMimeType="${mimeType}" stepIndex=${stepIndex ?? 'null'}`,
-    );
-    await this.storage.upload(file.buffer, key, mimeType);
-
-    const artifact = this.artifactRepo.create({
-      testRunItemId: itemId,
-      testRunIngestId: null,
-      originalName: file.originalname,
-      storedName: key,
-      mimeType,
-      size: file.size,
-      stepIndex,
-    });
-    const saved = await this.artifactRepo.save(artifact);
-    this.logger.log(
-      `Saved artifact row artifactId=${saved.id} itemId=${itemId} key="${saved.storedName}"`,
-    );
-    return saved;
-  }
-
-  async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
-    const jiraCreds = await this.usersService?.resolveJiraCredentials(actorId);
-    if (!jiraCreds?.token) {
-      throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
-    }
-
-    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
-      where: { id: itemId },
-      relations: ['testRun', 'artifacts'],
-    }), 0);
-    if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
-
-    const creds = { token: jiraCreds.token, userEmail: jiraCreds.userEmail };
-
-    // Upload artifacts to Jira and collect links
-    const jiraAttachments: JiraCommentAttachment[] = [];
-    for (const artifact of item.artifacts ?? []) {
-      try {
-        const { buffer, contentType } = await this.storage.getObjectBuffer(artifact.storedName);
-        const uploaded = await this.jira!.uploadAttachment(dto.ticketId, artifact.originalName, buffer, contentType, creds);
-        jiraAttachments.push({
-          id: uploaded.id,
-          filename: uploaded.filename,
-          url: uploaded.url,
-          mimeType: artifact.mimeType || contentType,
-          stepIndex: artifact.stepIndex,
-          thumbnailUrl: uploaded.thumbnailUrl ?? null,
-        });
-      } catch (err: any) {
-        // Log but don't block comment posting if an attachment upload fails
-        console.warn(`Failed to upload artifact "${artifact.originalName}" to Jira: ${err.message}`);
-      }
-    }
-
-    const isCloud = (this.jira?.systemBaseUrl ?? '').includes('.atlassian.net');
-    const commentBody = isCloud
-      ? this.jiraComments!.buildAdfComment(item, jiraAttachments, dto.commentBody)
-      : this.jiraComments!.buildTextComment(item, jiraAttachments, dto.commentBody);
-
-    const { commentId } = await this.jira!.postComment(dto.ticketId, commentBody, creds);
-
-    item.jiraTicketId = dto.ticketId;
-    item.jiraCommentId = commentId;
-    item.jiraPostedAt = new Date();
-
-    return this.itemRepo.save(item);
-  }
-
-  /**
-   * The filename offered to the browser when an artifact is downloaded. Falls
-   * back to the stored key for objects with no artifact row (the bucket also
-   * holds files written by other flows).
-   */
-  async resolveArtifactDownloadName(storedKey: string): Promise<string> {
-    const canonical = canonicalArtifactStorageKey(storedKey);
-    const artifact = await this.artifactRepo.findOne({ where: { storedName: canonical } });
-    return artifact?.originalName || storedKey.split('/').pop() || 'download';
-  }
-
-  async deleteArtifact(id: number): Promise<void> {
-    const artifact = await this.artifactRepo.findOne({ where: { id } });
-    if (!artifact) throw new NotFoundException(`Artifact #${id} not found`);
-    await this.storage.delete(artifact.storedName);
-    await this.artifactRepo.remove(artifact);
-  }
-
   async addItems(
     testRunId: number,
     testCaseIds: number[],
@@ -4341,32 +4114,4 @@ export class TestRunsService {
     });
   }
 
-  async backfillSnapshotStepsList(): Promise<{ processed: number; skipped: number }> {
-    const items = await this.itemRepo.find({
-      where: { snapshotStepsList: null },
-    });
-
-    let processed = 0;
-    let skipped = 0;
-
-    for (const item of items) {
-      const rawContent = extractRawContent(item.snapshotSteps);
-      if (!rawContent) {
-        skipped++;
-        continue;
-      }
-
-      const steps = parseStepsWithTables(rawContent);
-      if (steps.length === 0) {
-        skipped++;
-        continue;
-      }
-
-      item.snapshotStepsList = steps;
-      await this.itemRepo.save(item);
-      processed++;
-    }
-
-    return { processed, skipped };
-  }
 }

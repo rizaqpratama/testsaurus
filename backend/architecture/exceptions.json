@@ -582,13 +582,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
     },
     {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "import": "../storage/storage.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-runs/test-runs.module.ts",
       "import": "../scheduler/entities/schedule-execution.entity",
       "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
@@ -1578,6 +1571,55 @@
       "reason": "Execution report generation and artifacts use the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/delete-test-run-artifact/delete-test-run-artifact.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/post-test-run-item-jira-comment/post-test-run-item-jira-comment.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/serve-test-run-artifact/serve-test-run-artifact.controller.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/serve-test-run-artifact/serve-test-run-artifact.spec.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/upload-test-run-artifact/upload-test-run-artifact.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/adapters/issue-tracker/jira-issue-tracker.adapter.ts",
+      "import": "../../../jira/jira.service",
+      "reason": "The Jira adapter wraps the shared Jira transport until each owning context has its own adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the Jira transport is split into context-owned adapters (ARCH-05/06)."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../jira/jira.module",
+      "reason": "Execution composes the shared Jira module for its issue-tracker adapter until each owning context has its own adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the Jira transport is split into context-owned adapters (ARCH-05/06)."
     }
   ]
 }

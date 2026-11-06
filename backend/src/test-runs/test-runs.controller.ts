@@ -13,10 +13,8 @@ import {
   Put,
   Query,
   Req,
-  Res,
   UploadedFile,
-  UseGuards,
-  UseInterceptors
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -25,36 +23,18 @@ import {
   ApiCreatedResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import { Response } from 'express';
 import { memoryStorage } from 'multer';
-import { extname } from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import { API_KEY_AUTH_FLAG } from '../identity/public/api-key.guard';
 import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../identity/public/scopes';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { StorageService } from '../storage/storage.service';
-import {
-  assertAllowedArtifactUpload,
-  contentDispositionHeader,
-  MAX_ARTIFACT_UPLOAD_BYTES,
-  MAX_INGEST_UPLOAD_BYTES,
-  resolveServedFile,
-} from './artifact-file-types';
-import { canonicalArtifactStorageKey } from './artifact-storage-key';
+import { MAX_INGEST_UPLOAD_BYTES } from './artifact-file-types';
 import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
-import {
-  UpdateGithubDispatchScheduleDto,
-  UpsertGithubDispatchScheduleDto,
-} from './dto/github-dispatch-schedule.dto';
+import { UpdateGithubDispatchScheduleDto, UpsertGithubDispatchScheduleDto } from './dto/github-dispatch-schedule.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
-import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
@@ -74,25 +54,9 @@ type AuthenticatedRequest = {
 export class TestRunsController {
   constructor(
     private readonly service: TestRunsService,
-    private readonly storage: StorageService,
     private readonly githubDispatchScheduleService: GithubDispatchScheduleService,
     private readonly reader: TestRunReader,
   ) {}
-
-  @Get('projects/:projectId/test-runs')
-  @RequireScope(Scope.READ_TEST_RUNS)
-  findByProject(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Query() query: QueryTestRunDto,
-  ) {
-    return this.service.findByProject(projectId, query);
-  }
-
-  @Get('test-cases/:id/test-runs')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestCase')
-  findByTestCase(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findByTestCase(id);
-  }
 
   @Post('projects/:projectId/test-runs')
   @RequireScope(Scope.WRITE_TEST_RUNS)
@@ -157,12 +121,6 @@ export class TestRunsController {
     });
   }
 
-  @Get('test-runs/:id/test-case-list')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  findTestCaseList(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findTestCaseList(id);
-  }
-
   @Patch('test-runs/:id')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   update(
@@ -177,16 +135,6 @@ export class TestRunsController {
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
   getAutomationConfiguration(@Param('id', ParseIntPipe) id: number) {
     return this.service.getAutomationConfiguration(id);
-  }
-
-  @Get('test-runs/:id/automation-configuration/branches')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  listAutomationConfigurationBranches(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: ListTestRunConfigurationBranchesDto,
-    @Req() req: { user?: User },
-  ) {
-    return this.service.listAutomationConfigurationBranches(id, query.workflowId, req.user?.id ?? null);
   }
 
   @Patch('test-runs/:id/automation-configuration')
@@ -426,72 +374,4 @@ export class TestRunsController {
     return this.service.removeItem(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
-  @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(
-    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ARTIFACT_UPLOAD_BYTES, files: 1 } }),
-  )
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
-  uploadArtifact(
-    @Param('id', ParseIntPipe) id: number,
-    @UploadedFile() file: Express.Multer.File,
-    @Body('stepIndex') stepIndex?: string,
-  ) {
-    assertAllowedArtifactUpload(file);
-    // The extension is validated above, so it is safe to carry into the key —
-    // and the serve route reads the served content type back out of it.
-    const key = `${uuidv4()}${extname(file.originalname).toLowerCase()}`;
-    return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
-  }
-
-  @Post('test-run-items/:id/jira-comment')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
-  postJiraComment(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: PostJiraCommentDto,
-    @Req() req: { user: User },
-  ) {
-    return this.service.postJiraComment(id, dto, req.user.id);
-  }
-
-  @Delete('test-run-artifacts/:id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunArtifact')
-  deleteArtifact(@Param('id', ParseIntPipe) id: number) {
-    return this.service.deleteArtifact(id);
-  }
-
-  @Post('test-runs/debug/backfill-snapshot-steps-list')
-  @UseGuards(SuperAdminGuard)
-  backfillSnapshotStepsList() {
-    return this.service.backfillSnapshotStepsList();
-  }
-
-  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts.
-  // Issue #96: the guard resolves the owning project from the storage key, which
-  // also confines this route to test-run artifacts — the bucket it reads from
-  // holds backup archives and AI chat uploads too, and a key that belongs to no
-  // artifact resolves to no project and is refused.
-  @Get('uploads/*key')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRunArtifact')
-  async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
-    const objectKey = canonicalArtifactStorageKey(Array.isArray(key) ? key.join('/') : key);
-    const { body, contentLength } = await this.storage.getObjectStream(objectKey);
-
-    // Content-Type comes from the stored key's extension, never from the
-    // Content-Type the uploader declared — that header is attacker-controlled
-    // and echoing it back would let an attachment execute as a page on this
-    // origin. Anything unrecognised is served as an opaque download.
-    const { contentType, inline } = resolveServedFile(objectKey);
-    const downloadName = await this.service.resolveArtifactDownloadName(objectKey);
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', contentDispositionHeader(inline, downloadName));
-    // Stops browsers from second-guessing the type we just pinned down.
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    // Backstop: if anything ever renders here, it can load nothing and run nothing.
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    if (contentLength) res.setHeader('Content-Length', contentLength);
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    body.pipe(res);
-  }
 }

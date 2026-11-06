@@ -1,3 +1,7 @@
+import { UploadTestRunArtifactUseCase } from '../test-execution/features/upload-test-run-artifact/upload-test-run-artifact.use-case';
+import { ListTestRunAutomationBranchesUseCase } from '../test-execution/features/list-test-run-automation-branches/list-test-run-automation-branches.use-case';
+import { ListTestRunsByTestCaseUseCase } from '../test-execution/features/list-test-runs-by-test-case/list-test-runs-by-test-case.use-case';
+import { ListTestRunsByProjectUseCase } from '../test-execution/features/list-test-runs-by-project/list-test-runs-by-project.use-case';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -193,6 +197,10 @@ describe('countExecutableScenarios', () => {
 describe('TestRunsService', () => {
   let service: TestRunsService;
   let reader: TestRunReader;
+  let uploadTestRunArtifact: UploadTestRunArtifactUseCase;
+  let listTestRunAutomationBranches: ListTestRunAutomationBranchesUseCase;
+  let listTestRunsByTestCase: ListTestRunsByTestCaseUseCase;
+  let listTestRunsByProject: ListTestRunsByProjectUseCase;
   let runRepo: ReturnType<typeof makeRepo>;
   let itemRepo: ReturnType<typeof makeRepo>;
   let artifactRepo: ReturnType<typeof makeRepo>;
@@ -271,6 +279,10 @@ describe('TestRunsService', () => {
       providers: [
         TestRunsService,
         TestRunReader,
+        UploadTestRunArtifactUseCase,
+        ListTestRunAutomationBranchesUseCase,
+        ListTestRunsByTestCaseUseCase,
+        ListTestRunsByProjectUseCase,
         { provide: ExecutionCatalogFacade, useValue: catalog },
         { provide: DATABASE_TRANSACTION_SCOPES, useValue: transactions },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
@@ -297,6 +309,10 @@ describe('TestRunsService', () => {
 
     service = module.get<TestRunsService>(TestRunsService);
     reader = module.get<TestRunReader>(TestRunReader);
+    uploadTestRunArtifact = module.get<UploadTestRunArtifactUseCase>(UploadTestRunArtifactUseCase);
+    listTestRunAutomationBranches = module.get<ListTestRunAutomationBranchesUseCase>(ListTestRunAutomationBranchesUseCase);
+    listTestRunsByTestCase = module.get<ListTestRunsByTestCaseUseCase>(ListTestRunsByTestCaseUseCase);
+    listTestRunsByProject = module.get<ListTestRunsByProjectUseCase>(ListTestRunsByProjectUseCase);
   });
 
   it('keeps embedded-step statuses and attachments when accepting a cumulative ZIP ingest', async () => {
@@ -329,7 +345,7 @@ describe('TestRunsService', () => {
       const qb = runRepo.createQueryBuilder();
       qb.getManyAndCount.mockResolvedValue([[mockRun()], 1]);
 
-      const result = await service.findByProject(10);
+      const result = await listTestRunsByProject.execute({ projectId: 10 });
 
       expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
       expect(result.data).toHaveLength(1);
@@ -343,7 +359,7 @@ describe('TestRunsService', () => {
       const qb = runRepo.createQueryBuilder();
       qb.getManyAndCount.mockResolvedValue([[mockRun({ id: 4, name: 'Old measured' })], 1]);
 
-      await service.findByProject(10, { membership: 'measured', page: 3, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' });
+      await listTestRunsByProject.execute({ projectId: 10, query: { membership: 'measured', page: 3, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' } });
 
       expect(qb.andWhere).toHaveBeenCalledWith('run.name ILIKE :q', { q: '%old%' });
       expect(qb.andWhere).toHaveBeenCalledWith('run.status = :status', { status: 'failed' });
@@ -355,7 +371,7 @@ describe('TestRunsService', () => {
       qb.andWhere.mockClear();
       qb.skip.mockClear();
       qb.take.mockClear();
-      await service.findByProject(10, { membership: 'other', page: 2, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' });
+      await listTestRunsByProject.execute({ projectId: 10, query: { membership: 'other', page: 2, limit: 20, q: 'old', status: 'failed', executionMode: 'automated' } });
       expect(qb.andWhere).toHaveBeenCalledWith('run.name ILIKE :q', { q: '%old%' });
       expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('NOT EXISTS'));
       expect(qb.skip).toHaveBeenCalledWith(20);
@@ -377,7 +393,7 @@ describe('TestRunsService', () => {
         }),
       ]);
 
-      const result = await service.findByTestCase(31029);
+      const result = await listTestRunsByTestCase.execute({ testCaseId: 31029 });
 
       expect(qb.andWhere).toHaveBeenCalledWith('item.parentOutlineId IS NULL');
       expect(result).toEqual([expect.objectContaining({ id: 56, executionStatus: 'completed' })]);
@@ -1144,7 +1160,7 @@ describe('TestRunsService', () => {
       workflowRepo.findOne.mockResolvedValue({ id: 4, suiteId: 2, githubRepoName: 'automation' });
       githubService.listBranches.mockResolvedValue([{ name: 'main' }, { name: 'release/next' }]);
 
-      const result = await service.listAutomationConfigurationBranches(1, 4, 99);
+      const result = await listTestRunAutomationBranches.execute({ id: 1, workflowId: 4, userId: 99 });
 
       expect(githubService.listBranches).toHaveBeenCalledWith(10, 'automation', 99);
       expect(result).toEqual([{ name: 'main' }, { name: 'release/next' }]);
@@ -1167,7 +1183,7 @@ describe('TestRunsService', () => {
       itemRepo.findOne.mockResolvedValue(mockItem());
       const file = makeFile({ originalname: 'poc.html', mimetype: 'text/html' });
 
-      await expect(service.uploadArtifact(1, file, 'some-key.html')).rejects.toThrow(BadRequestException);
+      await expect(uploadTestRunArtifact.execute({ itemId: 1, file, key: 'some-key.html' })).rejects.toThrow(BadRequestException);
 
       expect(storage.upload).not.toHaveBeenCalled();
       expect(artifactRepo.save).not.toHaveBeenCalled();
@@ -1178,7 +1194,7 @@ describe('TestRunsService', () => {
       artifactRepo.save.mockImplementation(async (a: any) => ({ id: 1, ...a }));
       const file = makeFile();
 
-      const result = await service.uploadArtifact(1, file, 'some-key.png');
+      const result = await uploadTestRunArtifact.execute({ itemId: 1, file, key: 'some-key.png' });
 
       expect(storage.upload).toHaveBeenCalledWith(file.buffer, 'some-key.png', 'image/png');
       expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'image/png' }));
