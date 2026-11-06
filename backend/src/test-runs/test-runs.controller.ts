@@ -61,6 +61,7 @@ import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-a
 import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
+import { TestRunReader } from '../test-execution/domain/test-run-reader';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { TestRunsService } from './test-runs.service';
 
@@ -75,6 +76,7 @@ export class TestRunsController {
     private readonly service: TestRunsService,
     private readonly storage: StorageService,
     private readonly githubDispatchScheduleService: GithubDispatchScheduleService,
+    private readonly reader: TestRunReader,
   ) {}
 
   @Get('projects/:projectId/test-runs')
@@ -100,24 +102,6 @@ export class TestRunsController {
     @Req() req: { user?: User },
   ) {
     return this.service.create(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Get('test-runs/:id')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  findOne(
-    @Param('id', ParseIntPipe) id: number,
-    @Query('executionId') executionId?: string,
-    @Query('includeItems') includeItems?: string,
-  ) {
-    const parsed = executionId != null ? Number(executionId) : undefined;
-    const resolvedExecutionId = Number.isFinite(parsed) ? parsed : undefined;
-    const shouldIncludeItems = includeItems == null
-      ? true
-      : !['false', '0'].includes(String(includeItems).trim().toLowerCase());
-    if (shouldIncludeItems) {
-      return this.service.findOne(id, resolvedExecutionId);
-    }
-    return this.service.findOne(id, resolvedExecutionId, { includeItems: false });
   }
 
   @Get('test-runs/:id/executions')
@@ -223,7 +207,7 @@ export class TestRunsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
   async remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    const run = await this.service.findOne(id);
+    const run = await this.reader.findOne(id);
     await this.githubDispatchScheduleService.removeForTestRun(id, run.projectId);
     return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }

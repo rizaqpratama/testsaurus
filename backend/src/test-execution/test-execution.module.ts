@@ -84,6 +84,8 @@ import { TestRunReportScenario } from './domain/test-run-report-scenario.entity'
 import { TestRunReportSource } from './domain/test-run-report-source.entity';
 import { TestRunIngest } from './domain/test-run-ingest.entity';
 import { StorageModule } from '../storage/storage.module';
+import { GetTestRunController } from './features/get-test-run/get-test-run.controller';
+import { GetTestRunUseCase } from './features/get-test-run/get-test-run.use-case';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -97,6 +99,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
       ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource])],
   controllers: [
+    GetTestRunController,
     ListTestRunArchivalPoliciesController, CreateTestRunArchivalPolicyController, UpdateTestRunArchivalPolicyController,
     DeleteTestRunArchivalPolicyController, TriggerTestRunArchivalPolicyController, ListTestRunArchivalExecutionsController,
     ListProjectBuildExclusionsController, ListTestRunBuildExclusionsController, UpdateBuildExclusionController,
@@ -106,6 +109,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    GetTestRunUseCase,
     AutomationBuildExclusions, AutomationFailureRateQuality, DashboardAutomationSelections, AutomationErrorRateFacade,
     ListProjectBuildExclusionsUseCase, ListTestRunBuildExclusionsUseCase, UpdateBuildExclusionUseCase,
     ListDashboardAutomationTestRunsUseCase, ReplaceDashboardAutomationTestRunsUseCase, UpdateDashboardAutomationTestRunsUseCase,

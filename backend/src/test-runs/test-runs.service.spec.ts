@@ -24,6 +24,7 @@ import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
 import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
 import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
 import { TestRun } from '../test-execution/domain/test-run.entity';
+import { TestRunReader } from '../test-execution/domain/test-run-reader';
 import { countExecutableScenarios, deriveOutlineParentStatus, TestRunsService } from './test-runs.service';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
@@ -191,6 +192,7 @@ describe('countExecutableScenarios', () => {
 
 describe('TestRunsService', () => {
   let service: TestRunsService;
+  let reader: TestRunReader;
   let runRepo: ReturnType<typeof makeRepo>;
   let itemRepo: ReturnType<typeof makeRepo>;
   let artifactRepo: ReturnType<typeof makeRepo>;
@@ -268,6 +270,7 @@ describe('TestRunsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TestRunsService,
+        TestRunReader,
         { provide: ExecutionCatalogFacade, useValue: catalog },
         { provide: DATABASE_TRANSACTION_SCOPES, useValue: transactions },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
@@ -293,12 +296,13 @@ describe('TestRunsService', () => {
     }).compile();
 
     service = module.get<TestRunsService>(TestRunsService);
+    reader = module.get<TestRunReader>(TestRunReader);
   });
 
   it('keeps embedded-step statuses and attachments when accepting a cumulative ZIP ingest', async () => {
     const item = mockItem({ snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }] } as any);
     const run = mockRun({ executionMode: 'automated', items: [item] });
-    vi.spyOn(service, 'findOne').mockResolvedValue(run);
+    vi.spyOn(reader, 'findOne').mockResolvedValue(run);
     vi.spyOn(service as any, 'finalizeGithubResults').mockResolvedValue({
       run,
       prepared: { idempotencyKey: 'zip-ingest', execution: retryExecution(), existingRun: undefined },
@@ -385,7 +389,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun());
       itemRepo.find.mockResolvedValue([mockItem()]);
 
-      const result = await service.findOne(1);
+      const result = await reader.findOne(1);
 
       expect(result.items).toEqual([expect.objectContaining(mockItem())]);
       expect(result.currentExecution?.id).toBe(100);
@@ -399,7 +403,7 @@ describe('TestRunsService', () => {
       executionRepo.findOne.mockResolvedValue(mockExecution({ id: 90, executionIndex: 1, status: 'failed' }));
       itemRepo.find.mockResolvedValue([mockItem({ id: 7, testRunExecutionId: 90 })]);
 
-      const result = await service.findOne(1, 90);
+      const result = await reader.findOne(1, 90);
 
       expect(executionRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({
         where: { id: 90, testRunId: 1 },
@@ -411,7 +415,7 @@ describe('TestRunsService', () => {
     it('skips loading execution items when includeItems is false', async () => {
       runRepo.findOne.mockResolvedValue(mockRun());
 
-      const result = await service.findOne(1, undefined, { includeItems: false });
+      const result = await reader.findOne(1, undefined, { includeItems: false });
 
       expect(result.items).toEqual([]);
       expect(result.currentExecution?.id).toBe(100);
@@ -421,7 +425,7 @@ describe('TestRunsService', () => {
     it('throws NotFoundException when not found', async () => {
       runRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+      await expect(reader.findOne(999)).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -954,7 +958,7 @@ describe('TestRunsService', () => {
         mockItem({ id: 13, parentOutlineId: null, outlineIdx: null, tcRefId: 'LOGIN', executionStatus: 'passed' }),
       ];
 
-      const summary = (service as any).computeExecutionSummary(items);
+      const summary = (reader as any).computeExecutionSummary(items);
 
       expect(summary.total).toBe(3);
       expect(summary.executed).toBe(3);
@@ -962,7 +966,7 @@ describe('TestRunsService', () => {
     });
 
     it('counts an empty retained outline parent as zero', () => {
-      const summary = (service as any).computeExecutionSummary([
+      const summary = (reader as any).computeExecutionSummary([
         mockItem({
           parentOutlineId: null,
           outlineIdx: null,
@@ -976,7 +980,7 @@ describe('TestRunsService', () => {
 
     it('still treats a regular scenario as a single entry', () => {
       const items = [mockItem({ tcRefId: 'LOGIN', executionStatus: 'passed' })];
-      const summary = (service as any).computeExecutionSummary(items);
+      const summary = (reader as any).computeExecutionSummary(items);
       expect(summary.total).toBe(1);
       expect(summary.byExecutionStatus).toEqual({ passed: 1 });
     });
@@ -1279,7 +1283,7 @@ describe('TestRunsService', () => {
           branch: 'feature/dispatch',
         }),
       } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun)
@@ -1348,7 +1352,7 @@ describe('TestRunsService', () => {
       });
       configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 1, testCaseId: 5 }]);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'TC-101' }]);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1413,7 +1417,7 @@ describe('TestRunsService', () => {
         currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
       } as any);
       const updatedRun = mockRun({ ...dispatchedRun, status: 'pending', startedAt: FIXED_DATE } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun)
@@ -1483,7 +1487,7 @@ describe('TestRunsService', () => {
           jobs: [],
         },
       });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1538,7 +1542,7 @@ describe('TestRunsService', () => {
         currentExecutionId: 101,
         currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
       } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun);
@@ -1583,7 +1587,7 @@ describe('TestRunsService', () => {
         currentExecutionId: 101,
         currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
       } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(dispatchedRun)
@@ -1662,7 +1666,7 @@ describe('TestRunsService', () => {
       });
       configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 56, testCaseId: 5 }]);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1789,7 +1793,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       const startSpy = vi.spyOn(service, 'startNewExecution');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
@@ -1835,7 +1839,7 @@ describe('TestRunsService', () => {
         currentExecutionId: 101,
         currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
       } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(dispatchedRun)
@@ -1879,7 +1883,7 @@ describe('TestRunsService', () => {
         currentExecution: retryExecution(),
         items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1915,7 +1919,7 @@ describe('TestRunsService', () => {
         currentExecutionId: 101,
         currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
       } as any);
-      vi.spyOn(service, 'findOne')
+      vi.spyOn(reader, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(dispatchedRun)
@@ -2295,7 +2299,7 @@ describe('TestRunsService', () => {
         currentExecution: targetExecution,
         items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -2328,7 +2332,7 @@ describe('TestRunsService', () => {
         currentExecution: retryExecution(),
         items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2364,7 +2368,7 @@ describe('TestRunsService', () => {
         currentExecution: retryExecution(),
         items: [mockItem({ id: 10, testCaseId: 5, executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2393,7 +2397,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       mockDispatchFreezeTransaction(run);
       em.find.mockImplementation(async (entity: any) => {
         if (entity === TestRunItem) return run.items ?? [];
@@ -2435,7 +2439,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       mockDispatchFreezeTransaction(run);
       const markFailed = vi.spyOn(service as any, 'markDispatchFailed');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
@@ -2466,7 +2470,7 @@ describe('TestRunsService', () => {
         currentExecution: retryExecution(),
         items: [mockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', executionStatus: 'failed', testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2505,7 +2509,7 @@ describe('TestRunsService', () => {
           mockItem({ id: 2, parentOutlineId: 1, tcRefId: 'TC-101#0', executionStatus: 'passed' }),
         ],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
 
       await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow('No failed scenarios to retry');
       expect(githubService.rerunFailedJobs).not.toHaveBeenCalled();
@@ -2536,7 +2540,7 @@ describe('TestRunsService', () => {
       });
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
 
       await service.stopGithubBuild(1, { id: 7, sub: null });
 
@@ -2558,7 +2562,7 @@ describe('TestRunsService', () => {
       executionRepo.find.mockResolvedValue([execution]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'in_progress', conclusion: null });
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping', currentExecution: execution }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping', currentExecution: execution }));
 
       await service.stopGithubBuild(1, { id: 7, sub: null });
 
@@ -2590,7 +2594,7 @@ describe('TestRunsService', () => {
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
 
       await service.syncGithubBuild(1, { id: null, sub: null });
 
@@ -2626,7 +2630,7 @@ describe('TestRunsService', () => {
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
 
       await service.syncGithubBuild(1, { id: 7, sub: 'viewer' });
 
@@ -2652,7 +2656,7 @@ describe('TestRunsService', () => {
       executionRepo.find.mockResolvedValue([execution]);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'success' });
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping' }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping' }));
 
       await service.syncGithubBuild(1, { id: 7, sub: null });
 
@@ -2676,7 +2680,7 @@ describe('TestRunsService', () => {
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'cancelled' });
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
       global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 91 }) } as any);
 
       await service.syncGithubBuild(1, { id: null, sub: null });
@@ -2701,7 +2705,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       const startSpy = vi.spyOn(service, 'startNewExecution');
       mockDispatchFreezeTransaction(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
@@ -2733,7 +2737,7 @@ describe('TestRunsService', () => {
       const row1 = mockItem({ id: 13, tcRefId: 'MM-2118#1', testCaseId: 6, parentOutlineId: 11, outlineIdx: 1 });
       const items = [plain, parent, row0, row1];
       const run = mockRun({ executionMode: 'automated', status: 'running', currentExecution: execution, items });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       executionRepo.findOne.mockResolvedValue(execution);
       ingestRepo.findOne.mockResolvedValue(null);
       ingestRepo.save.mockResolvedValue({ id: 1 });
@@ -2846,7 +2850,7 @@ describe('TestRunsService', () => {
         status: currentExecutionId === 100 ? 'timed_out' : 'running',
         items: [mockItem({ snapshotTitle: 'Login works' } as any)],
       });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       executionRepo.findOne.mockResolvedValue(execution);
       ingestRepo.findOne.mockResolvedValue(null);
       ingestRepo.save.mockResolvedValue({ id: 1 });
@@ -2876,7 +2880,7 @@ describe('TestRunsService', () => {
         status: 'cancelled',
         items: [mockItem({ snapshotTitle: 'Login works' } as any)],
       });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       executionRepo.findOne.mockResolvedValue(execution);
       ingestRepo.findOne.mockResolvedValue(null);
       ingestRepo.save.mockResolvedValue({ id: 1 });
@@ -2900,7 +2904,7 @@ describe('TestRunsService', () => {
         currentExecution: mockExecution({ status: 'running' }),
         items: [mockItem({ snapshotTitle: 'Login works' } as any)],
       });
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       ingestRepo.findOne.mockResolvedValue(null);
 
       await expect(service.ingestGithubResults({
@@ -2928,7 +2932,7 @@ describe('TestRunsService', () => {
           mockItem({ id: 10, snapshotTitle: 'Login works', executionStatus: 'not_executed' } as any),
         ],
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       ingestRepo.findOne.mockResolvedValue(null);
       executionRepo.findOne.mockImplementation(async ({ where }: any = {}) => {
         if (where?.githubRunId === '999') return execution;
@@ -3429,7 +3433,7 @@ describe('TestRunsService', () => {
         status: 'pending',
         items,
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       executionRepo.findOne.mockImplementation(async (options: any) => {
         const where = options?.where ?? {};
         if (where.id != null && where.id !== run.currentExecution?.id) return null;
@@ -4449,7 +4453,7 @@ describe('TestRunsService', () => {
 
   describe('addItems()', () => {
     it('rejects direct membership changes for automated execution history', async () => {
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
 
       await expect(service.addItems(1, [6], { id: 1, sub: 'auth0|1' })).rejects.toThrow(
         'configured for the next execution',
@@ -4460,7 +4464,7 @@ describe('TestRunsService', () => {
 
     it('skips test cases already in the run', async () => {
       const existingItem = mockItem({ testCaseId: 5 });
-      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ executionMode: 'manual', items: [existingItem] }));
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ executionMode: 'manual', items: [existingItem] }));
       testCaseRepo.find.mockResolvedValue([
         { id: 5, projectId: 10, refId: 'REF-5', content: 'Scenario: five', tags: [] },
         { id: 6, projectId: 10, refId: 'REF-6', content: 'Scenario: six', tags: [] },
@@ -4488,7 +4492,7 @@ describe('TestRunsService', () => {
         status: 'completed',
         currentExecution: mockExecution({ status: 'completed' }),
       } as any);
-      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(reader, 'findOne').mockResolvedValue(run);
       runRepo.findOne.mockResolvedValue(run);
       executionRepo.findOne.mockResolvedValue(mockExecution({ status: 'completed' }));
       testCaseRepo.find.mockResolvedValue([{ id: 6, projectId: 10, refId: 'REF-6', content: 'Scenario: six', tags: [] }]);
@@ -4663,14 +4667,14 @@ describe('TestRunsService', () => {
       const current = {driftedRefs: ['REF#0: index_mismatch'], unattributedResults: [{tcRefId: 'REF#0', title: null, status: 'failed' as const, reason: 'index_mismatch'}]};
       executionRepo.findOne.mockResolvedValue(mockExecution({status: 'failed', ingestDiagnostics: current}));
       ingestRepo.find.mockResolvedValue([{testRunExecutionId: 100, diagnostics: {driftedRefs: [], unattributedResults: []}}]);
-      const response = await service.findOne(1);
+      const response = await reader.findOne(1);
       expect(response.currentExecution.ingestDiagnostics).toEqual(current);
     });
 
     it('returns persisted drift through run detail and supports older ingest rows', async () => {
       runRepo.findOne.mockResolvedValue(mockRun());
       ingestRepo.find.mockResolvedValue([{testRunExecutionId: 100, driftedRefs: ['REF#0 -> REF: contract drift']}]);
-      const response = await service.findOne(1);
+      const response = await reader.findOne(1);
       expect(response.currentExecution.ingestDiagnostics).toEqual({driftedRefs: ['REF#0 -> REF: contract drift'], unattributedResults: []});
       expect(ingestRepo.find).toHaveBeenCalledWith(expect.objectContaining({order: {createdAt: 'DESC', id: 'DESC'}}));
     });
@@ -4711,7 +4715,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
       executionRepo.findOne.mockResolvedValueOnce(mockExecution({ id: 90 }));
       itemRepo.find.mockResolvedValue([mockItem({ testRunExecutionId: 90 })]);
-      vi.spyOn(service as any, 'attachExecutionPlan').mockResolvedValue(undefined);
+      vi.spyOn(reader as any, 'attachExecutionPlan').mockResolvedValue(undefined);
 
       const execution = await service.findExecution(1, 90);
       expect(execution.items).toHaveLength(1);
@@ -4747,7 +4751,7 @@ branches:
         jobPlanYaml: snapshottedYaml,
       }));
       itemRepo.find.mockResolvedValue([]);
-      vi.spyOn(service as any, 'enrichExecutionPlan').mockResolvedValue({
+      vi.spyOn(reader as any, 'enrichExecutionPlan').mockResolvedValue({
         planKey: 'TESTSAURUS-PLAN-POC',
         branchName: 'master',
         requestedBranch: 'master',

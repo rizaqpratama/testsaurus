@@ -4,6 +4,7 @@ import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../identity/public/require-s
 import { Scope } from '../identity/public/scopes';
 import { IS_PUBLIC_KEY } from '../identity/public/skip-auth.decorator';
 import type { StorageService } from '../storage/storage.service';
+import type { TestRunReader } from '../test-execution/domain/test-run-reader';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { TestRunsController } from './test-runs.controller';
 import type { TestRunsService } from './test-runs.service';
@@ -26,6 +27,7 @@ describe('TestRunsController item update authentication context', () => {
       service as unknown as TestRunsService,
       {} as StorageService,
       {} as GithubDispatchScheduleService,
+      {} as TestRunReader,
     );
   });
 
@@ -102,6 +104,7 @@ describe('TestRunsController.serveFile', () => {
       service as unknown as TestRunsService,
       storage as unknown as import('../storage/storage.service').StorageService,
       {} as unknown as GithubDispatchScheduleService,
+      {} as unknown as TestRunReader,
     );
   });
 
@@ -161,33 +164,5 @@ describe('TestRunsController.serveFile authorization', () => {
     // The entity type is what tells the guard to resolve the project from the
     // storage key; without it the key resolves to nothing and every request 403s.
     expect(meta?.entityType).toBe('TestRunArtifact');
-  });
-});
-
-describe('TestRunsController.findOne', () => {
-  let controller: TestRunsController;
-  let service: { findOne: ReturnType<typeof vi.fn> };
-
-  beforeEach(() => {
-    service = { findOne: vi.fn() };
-    controller = new TestRunsController(
-      service as unknown as TestRunsService,
-      {} as StorageService,
-      {} as GithubDispatchScheduleService,
-    );
-  });
-
-  it('includes items by default when includeItems query param is omitted', () => {
-    controller.findOne(375, '806');
-
-    expect(service.findOne).toHaveBeenCalledWith(375, 806);
-  });
-
-  it('forwards includeItems: false when includeItems=false or includeItems=0', () => {
-    controller.findOne(375, undefined, 'false');
-    controller.findOne(375, '806', '0');
-
-    expect(service.findOne).toHaveBeenNthCalledWith(1, 375, undefined, { includeItems: false });
-    expect(service.findOne).toHaveBeenNthCalledWith(2, 375, 806, { includeItems: false });
   });
 });

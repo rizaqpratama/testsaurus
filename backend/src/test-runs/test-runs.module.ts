@@ -9,6 +9,7 @@ import { Schedule } from '../scheduler/entities/schedule.entity';
 import { SchedulerModule } from '../scheduler/scheduler.module';
 import { StorageModule } from '../storage/storage.module';
 import { JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
+import { TestRunReader } from '../test-execution/domain/test-run-reader';
 import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
 import { TestRunReportAttachment } from '../test-execution/domain/test-run-report-attachment.entity';
 import { TestRunReportGeneration } from '../test-execution/domain/test-run-report-generation.entity';
@@ -65,6 +66,7 @@ import { TestRunsService } from './test-runs.service';
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
+    TestRunReader,
     TestRunReportLifecycle,
     JiraCommentRenderer,
     GithubDispatchScheduleService,
@@ -75,6 +77,6 @@ import { TestRunsService } from './test-runs.service';
     TestRunNotificationService,
     GoogleChatNotificationService,
   ],
-  exports: [TestRunsService, TestRunReportLifecycle],
+  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle],
 })
 export class TestRunsModule {}

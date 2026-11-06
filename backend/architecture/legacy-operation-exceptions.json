@@ -651,14 +651,6 @@
     {
       "from": "src/test-runs/test-runs.controller.ts",
       "controller": "TestRunsController",
-      "method": "findOne",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
       "method": "listExecutions",
       "ownerIssue": "ARCH-05",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",

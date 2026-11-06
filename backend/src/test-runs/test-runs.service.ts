@@ -12,13 +12,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   DEFAULT_GITHUB_BRANCH,
-  ExecutionPlanSummary,
-  JOB_PLAN_TESTSAURUS_REFS_KEY,
-  JobPlanDocument,
   TestRunAutomationConfiguration,
   TestRunExecutionTrigger,
   applyCompiledRefsToDocument,
-  buildExecutionPlanSummary,
   buildStepEvidenceKey,
   compileLayoutRefsForJob,
   executionLayoutToJobPlanDocument,
@@ -66,7 +62,7 @@ import {
   parseStepsWithTables,
   validateTestCaseGherkinContent,
 } from '../test-management/public/gherkin';
-import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
+import { serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
@@ -128,6 +124,7 @@ import {
   isStepStatusRecord,
   RESULT_FIELDS,
 } from '../test-execution/domain/test-run-support';
+import { TestRunReader } from '../test-execution/domain/test-run-reader';
 
 export { countExecutableScenarios, deriveOutlineParentStatus } from '../test-execution/domain/test-run-support';
 
@@ -158,6 +155,7 @@ export class TestRunsService {
     private readonly githubService: GithubService,
     private readonly catalogDiscovery: CatalogDiscoveryFacade,
     private readonly dataSource: DataSource,
+    private readonly reader: TestRunReader,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly jiraComments?: JiraCommentRenderer,
@@ -166,108 +164,6 @@ export class TestRunsService {
     @Optional() private readonly testRunReports?: TestRunReportLifecycle,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
-
-  /** Owner projections share the original row read's MVCC snapshot. */
-  private async readCatalogSnapshot<T>(read: () => Promise<T>): Promise<T> {
-    const scope = this.transactions.current();
-    if (scope) return this.transactions.within(scope, read);
-    return this.dataSource.transaction('REPEATABLE READ', () => {
-      const scope = this.transactions.current();
-      if (!scope) throw new Error('Catalog projection read requires an active transaction scope');
-      return this.transactions.within(scope, read);
-    });
-  }
-
-  private async withLiveCatalogItems<T extends TestRunItem | TestRunItem[] | null>(load: () => Promise<T>, parentDepth: 0 | 2): Promise<T> {
-    return this.readCatalogSnapshot(async () => {
-      const result = await load();
-      const items = Array.isArray(result) ? result : result ? [result] : [];
-      if (!items.length) return result;
-      const rows = await this.catalog.liveDefinitions([...new Set(items.map(item => item.testCaseId))], parentDepth, this.transactions.current());
-      const byId = new Map(rows.map(row => [row.id, row]));
-      for (const item of items) Object.assign(item, { testCase: byId.get(item.testCaseId) ?? null });
-      return result;
-    });
-  }
-
-  /**
-   * Resolves the execution a call targets: the given one (validated to belong
-   * to the run) or the run's current execution.
-   */
-  private async getExecutionOrCurrent(run: TestRun, executionId?: number): Promise<TestRunExecution> {
-    const targetId = executionId ?? run.currentExecutionId;
-    if (!targetId) {
-      throw new NotFoundException(`Test run #${run.id} has no executions`);
-    }
-    const execution = await this.executionRepo.findOne({
-      where: { id: targetId, testRunId: run.id },
-    });
-    if (!execution) {
-      throw new NotFoundException(`Execution #${targetId} not found for test run #${run.id}`);
-    }
-    await this.attachExecutionPlan(execution, run.projectId);
-    return execution;
-  }
-
-
-  private isDispatchJobPlanYaml(yaml: string): boolean {
-    return /NV_QA_TESTSAURUS_PLAN:\s*["']?1["']?/.test(yaml);
-  }
-
-  private buildExecutionPlanFromSnapshot(
-    yaml: string | null,
-    key: string | null,
-    branch: string | null,
-    storedDocument?: JobPlanDocument | null,
-    tagNameById?: Record<number, string>,
-  ): ExecutionPlanSummary | null {
-    if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
-    try {
-      const parsedYaml = this.isDispatchJobPlanYaml(yaml) ? parseJobPlanDispatchYaml(yaml, key) : parseJobPlanYaml(yaml, key);
-      const document = storedDocument ?? parsedYaml;
-      const compiledRefsByJobName: Record<string, string> = {};
-      const branchEntry = resolveJobPlanBranch(parsedYaml, branch);
-      if (branchEntry) {
-        for (const job of branchEntry.jobs) {
-          const refs = job.env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_REFS_KEY)?.value ?? null;
-          if (refs != null) compiledRefsByJobName[job.name.trim()] = refs;
-        }
-      }
-      return buildExecutionPlanSummary({
-        document,
-        planKey: key,
-        branch,
-        phased: this.isDispatchJobPlanYaml(yaml),
-        tagNameById,
-        compiledRefsByJobName,
-      });
-    } catch {
-      return null;
-    }
-  }
-
-  private async enrichExecutionPlan(
-    execution: TestRunExecution,
-    projectId: number,
-  ): Promise<ExecutionPlanSummary | null> {
-    if (!execution.jobPlanYaml?.trim() || !execution.jobPlanKey?.trim() || !execution.branch?.trim()) {
-      return null;
-    }
-
-    const tags = await this.catalog.tagsForExecutionPlan(projectId);
-    const tagNameById = Object.fromEntries(tags.map((tag) => [tag.id, tag.name]));
-    return this.buildExecutionPlanFromSnapshot(
-      execution.jobPlanYaml,
-      execution.jobPlanKey,
-      execution.branch,
-      undefined,
-      tagNameById,
-    );
-  }
-
-  private async attachExecutionPlan(execution: TestRunExecution, projectId: number): Promise<void> {
-    execution.executionPlan = await this.enrichExecutionPlan(execution, projectId);
-  }
 
   private snapshotTagIds(item: TestRunItem): number[] {
     if (!Array.isArray(item.snapshotTags)) return [];
@@ -413,24 +309,6 @@ export class TestRunsService {
       finishedAt: run.finishedAt,
     });
     return true;
-  }
-
-  private async loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
-    const items = await this.withLiveCatalogItems(() => this.itemRepo.find({
-      where: { testRunExecutionId: executionId },
-      relations: ['artifacts'],
-      order: { id: 'ASC' },
-    }), 2);
-    const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
-    const acceptedIngestId = execution?.acceptedIngestId ?? null;
-    for (const item of items) {
-      item.artifacts = (item.artifacts ?? []).filter((artifact) =>
-        acceptedIngestId == null
-          ? artifact.testRunIngestId == null
-          : artifact.testRunIngestId === acceptedIngestId || artifact.testRunIngestId == null,
-      );
-    }
-    return items;
   }
 
   private assertDraftExecution(execution: TestRunExecution): void {
@@ -1264,29 +1142,6 @@ export class TestRunsService {
     return saved.id;
   }
 
-  private async attachIngestHistory(executions: TestRunExecution[]): Promise<void> {
-    const ids = executions.map((execution) => execution.id);
-    if (!ids.length) return;
-    const ingests = (await this.ingestRepo.find({
-      where: { testRunExecutionId: In(ids) },
-      order: { githubRunAttempt: 'ASC', createdAt: 'ASC', id: 'ASC' },
-    })) ?? [];
-    for (const execution of executions) {
-      execution.ingestHistory = ingests
-        .filter((ingest) => ingest.testRunExecutionId === execution.id)
-        .map((ingest) => ({
-          id: ingest.id,
-          githubRunAttempt: ingest.githubRunAttempt,
-          sourceDigest: ingest.sourceDigest,
-          githubRunId: ingest.githubRunId,
-          createdAt: ingest.createdAt,
-        }));
-      execution.hasAllureSource = ingests.some(
-        (ingest) => ingest.testRunExecutionId === execution.id && !!ingest.rawArtifactKey,
-      );
-    }
-  }
-
   private async attachAllureArtifactsToRun(
     run: TestRun,
     tasks: AllureAttachmentTask[],
@@ -1475,7 +1330,7 @@ export class TestRunsService {
       });
     }
     await this.dispatchIngestNotification(finalized);
-    return this.findOne(finalized.run.id);
+    return this.reader.findOne(finalized.run.id);
   }
 
   private async ingestQaArtifact(
@@ -1596,10 +1451,10 @@ export class TestRunsService {
           (params.sourceDigest && existingIngest.sourceDigest !== undefined && existingIngest.sourceDigest !== params.sourceDigest)) {
         throw new ConflictException('Idempotency key belongs to a different GitHub ingest');
       }
-      return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
+      return { existingRun: await this.reader.findOne(existingIngest.testRunId), idempotencyKey };
     }
 
-    const run = await this.findOne(params.runId);
+    const run = await this.reader.findOne(params.runId);
     if (run.executionMode !== 'automated') {
       throw new BadRequestException('Ingest is only supported for automated runs');
     }
@@ -1611,10 +1466,10 @@ export class TestRunsService {
       githubRunId: params.githubRunId,
     });
     if (provenanceMode === 'replay') {
-      return { existingRun: await this.findOne(run.id, execution.id), idempotencyKey };
+      return { existingRun: await this.reader.findOne(run.id, execution.id), idempotencyKey };
     }
     if (execution.id !== run.currentExecutionId) {
-      run.items = await this.loadExecutionItems(execution.id);
+      run.items = await this.reader.loadExecutionItems(execution.id);
       run.currentExecution = execution;
     }
 
@@ -1764,7 +1619,7 @@ export class TestRunsService {
     if (outlineParents.length) await this.itemRepo.save(outlineParents);
 
     const allItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
-    const summary = this.computeExecutionSummary(allItems);
+    const summary = this.reader.computeExecutionSummary(allItems);
     const unmatchedTitles = Array.from(
       new Set([
         ...(params.unmatchedTitles ?? []),
@@ -1798,7 +1653,7 @@ export class TestRunsService {
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
-    return this.readCatalogSnapshot(() => this.findByProjectFromSnapshot(projectId, query));
+    return this.reader.readCatalogSnapshot(() => this.findByProjectFromSnapshot(projectId, query));
   }
 
   private async findByProjectFromSnapshot(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -1883,64 +1738,6 @@ export class TestRunsService {
       executionStatus: item.executionStatus,
       createdAt: item.testRun.createdAt,
     }));
-  }
-
-  private async attachIngestDiagnostics(executions: TestRunExecution[]): Promise<void> {
-    const legacyExecutions = executions.filter((execution) => execution.ingestDiagnostics == null);
-    if (!legacyExecutions.length) return;
-    const ingests = await this.ingestRepo.find({
-      where: { testRunExecutionId: In(legacyExecutions.map((execution) => execution.id)) },
-      order: { createdAt: 'DESC', id: 'DESC' },
-    });
-    for (const execution of executions) {
-      // Modern outcomes persist their diagnostics with execution.status. Do not
-      // replace them with an older ingest while attachment persistence is pending.
-      if (execution.ingestDiagnostics != null) continue;
-      const latest = (ingests ?? []).find((ingest) => ingest.testRunExecutionId === execution.id);
-      execution.ingestDiagnostics = latest?.diagnostics ?? (latest?.driftedRefs?.length
-        ? { driftedRefs: latest.driftedRefs, unattributedResults: [] } : null);
-    }
-  }
-
-  async findOne(
-    id: number,
-    executionId?: number,
-    options?: { includeItems?: boolean },
-  ): Promise<TestRun> {
-    return this.readCatalogSnapshot(() => this.findOneFromSnapshot(id, executionId, options));
-  }
-
-  private async findOneFromSnapshot(
-    id: number,
-    executionId?: number,
-    options?: { includeItems?: boolean },
-  ): Promise<TestRun> {
-    const includeItems = options?.includeItems !== false;
-    const run = await this.runRepo.findOne({
-      where: { id },
-    });
-    if (!run) throw new NotFoundException(`Test run #${id} not found`);
-
-    Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null
-      : await this.catalog.workflow(run.testSuiteWorkflowId, undefined, this.transactions.current()) });
-    if (run.currentExecutionId) {
-      const execution = await this.getExecutionOrCurrent(run, executionId);
-      run.items = includeItems ? await this.loadExecutionItems(execution.id) : [];
-      await this.attachIngestDiagnostics([execution]);
-      await this.attachIngestHistory([execution]);
-      run.currentExecution = execution;
-    } else {
-      // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = includeItems
-        ? await this.withLiveCatalogItems(() => this.itemRepo.find({
-            where: { testRunId: id },
-            relations: ['artifacts'],
-            order: { id: 'ASC' },
-          }), 2)
-        : [];
-      run.currentExecution = null;
-    }
-    return run;
   }
 
   async findTestCaseList(id: number): Promise<string[]> {
@@ -2090,7 +1887,7 @@ export class TestRunsService {
       return savedRun.id;
     });
 
-    const result = await this.findOne(savedRunId);
+    const result = await this.reader.findOne(savedRunId);
     this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
       after: snapshotTestRun(result),
       testCaseIds: selectedTestCaseIds,
@@ -2099,7 +1896,7 @@ export class TestRunsService {
   }
 
   async update(id: number, dto: UpdateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
-    const run = await this.findOne(id);
+    const run = await this.reader.findOne(id);
     const before = snapshotTestRun(run);
 
     if (dto.status && run.executionMode === 'automated') {
@@ -2119,7 +1916,7 @@ export class TestRunsService {
     if (dto.status && run.currentExecutionId) {
       await this.executionRepo.update({ id: run.currentExecutionId }, { status: dto.status });
     }
-    const updated = await this.findOne(id);
+    const updated = await this.reader.findOne(id);
     const after = snapshotTestRun(updated);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
@@ -2129,7 +1926,7 @@ export class TestRunsService {
   }
 
   async getAutomationConfiguration(id: number): Promise<TestRunAutomationConfiguration> {
-    return this.readCatalogSnapshot(() => this.getAutomationConfigurationFromSnapshot(id));
+    return this.reader.readCatalogSnapshot(() => this.getAutomationConfigurationFromSnapshot(id));
   }
 
   private async getAutomationConfigurationFromSnapshot(id: number): Promise<TestRunAutomationConfiguration> {
@@ -2309,7 +2106,7 @@ export class TestRunsService {
   }
 
   async remove(id: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
-    const run = await this.findOne(id);
+    const run = await this.reader.findOne(id);
     const before = snapshotTestRun(run);
     const { id: runId, projectId } = run;
     // Artifacts span every execution of the run, not just the current one.
@@ -2332,7 +2129,7 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     executionId?: number,
   ): Promise<TestRun> {
-    const run = await this.findOne(id, executionId);
+    const run = await this.reader.findOne(id, executionId);
     const execution = run.currentExecution ?? null;
     const before = snapshotTestRun(run);
 
@@ -2462,7 +2259,7 @@ export class TestRunsService {
       await this.persistCurrentExecutionMirror(run, execution);
     }
 
-    const updated = await this.findOne(id, executionId);
+    const updated = await this.reader.findOne(id, executionId);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'sync_snapshots',
@@ -2638,7 +2435,7 @@ export class TestRunsService {
       return execution.id;
     });
 
-    const result = await this.findOne(runId);
+    const result = await this.reader.findOne(runId);
     this.auditLog?.log('TestRun', runId, result.projectId, 'updated', actor, {
       action: 'execution_started',
       executionId: execId,
@@ -2669,9 +2466,9 @@ export class TestRunsService {
     });
     for (const execution of data) {
       const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
-      execution.summary = this.computeExecutionSummary(items);
+      execution.summary = this.reader.computeExecutionSummary(items);
     }
-    await this.attachIngestDiagnostics(data);
+    await this.reader.attachIngestDiagnostics(data);
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -2684,11 +2481,11 @@ export class TestRunsService {
     if (!execution) {
       throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
     }
-    execution.items = await this.loadExecutionItems(execution.id);
-    execution.summary = this.computeExecutionSummary(execution.items);
-    await this.attachIngestDiagnostics([execution]);
-    await this.attachIngestHistory([execution]);
-    await this.attachExecutionPlan(execution, run.projectId);
+    execution.items = await this.reader.loadExecutionItems(execution.id);
+    execution.summary = this.reader.computeExecutionSummary(execution.items);
+    await this.reader.attachIngestDiagnostics([execution]);
+    await this.reader.attachIngestHistory([execution]);
+    await this.reader.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
 
@@ -2886,7 +2683,7 @@ export class TestRunsService {
     captured?: GithubDispatchContext,
     outlineSelections?: Map<number, Set<number>>,
   ): Promise<void> {
-    const run = await this.findOne(runId);
+    const run = await this.reader.findOne(runId);
     const execution = run.currentExecution;
     if (run.executionMode !== 'automated' || !execution || !this.isUntriggeredExecution(execution)) return;
 
@@ -3349,7 +3146,7 @@ export class TestRunsService {
     opts?: { trigger?: TestRunExecutionTrigger },
   ): Promise<TestRun> {
     const trigger = opts?.trigger ?? 'github';
-    let run = await this.findOne(id);
+    let run = await this.reader.findOne(id);
     let ctx = await this.resolveGithubDispatchContext(run, actor);
 
     // A run that has never been triggered already owns an empty execution #1 —
@@ -3360,7 +3157,7 @@ export class TestRunsService {
     const before = snapshotTestRun(run);
     if (reuseExisting) {
       await this.synchronizePristineAutomatedExecution(id, ctx);
-      run = await this.findOne(id);
+      run = await this.reader.findOne(id);
       ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution!);
     } else {
       run = await this.startNewExecution(id, actor, { trigger, automationContext: ctx });
@@ -3382,9 +3179,9 @@ export class TestRunsService {
       throw error;
     }
     void this.correlateGithubRun(id, execution.id, ctx);
-    const dispatchedRun = await this.findOne(id);
+    const dispatchedRun = await this.reader.findOne(id);
 
-    const updated = await this.findOne(run.id);
+    const updated = await this.reader.findOne(run.id);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'github_dispatch',
@@ -3412,7 +3209,7 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     executionId?: number,
   ): Promise<TestRun> {
-    const run = await this.findOne(id, executionId);
+    const run = await this.reader.findOne(id, executionId);
     const execution = run.currentExecution;
     if (!execution) {
       throw new BadRequestException('Test run has no execution to re-run');
@@ -3478,7 +3275,7 @@ export class TestRunsService {
     await this.executionRepo.save(execution);
     await this.persistCurrentExecutionMirror(run, execution);
 
-    const updated = await this.findOne(run.id, executionId);
+    const updated = await this.reader.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'github_rerun',
@@ -3567,7 +3364,7 @@ export class TestRunsService {
       throw error;
     }
 
-    const before = await this.findOne(id);
+    const before = await this.reader.findOne(id);
     const updated = await this.syncGithubBuild(id, actor);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'github_stop',
@@ -3603,26 +3400,26 @@ export class TestRunsService {
     const active = await this.findActiveGithubExecution(id);
     if (active && !active.githubRunId) {
       await this.recoverMissingGithubWorkflowLink(id, active, actor);
-      return this.findOne(id);
+      return this.reader.findOne(id);
     }
     if (!active?.githubRunId || !active.githubRepoOwner || !active.githubRepoName) {
-      const run = await this.findOne(id);
+      const run = await this.reader.findOne(id);
       const current = run.currentExecution;
       if (current && !current.githubRunId && current.startedAt) {
         await this.recoverMissingGithubWorkflowLink(id, current, actor);
-        return this.findOne(id);
+        return this.reader.findOne(id);
       }
       return run;
     }
     const tokenOwnerId = actor.id ?? active.githubActorUserId;
-    if (!tokenOwnerId) return this.findOne(id);
+    if (!tokenOwnerId) return this.reader.findOne(id);
     let githubToken: string | null = null;
     try {
       githubToken = await this.usersService.resolveGithubToken(tokenOwnerId);
     } catch {
-      return this.findOne(id);
+      return this.reader.findOne(id);
     }
-    if (!githubToken) return this.findOne(id);
+    if (!githubToken) return this.reader.findOne(id);
 
     let workflow: { status: string; conclusion: string | null };
     try {
@@ -3633,12 +3430,12 @@ export class TestRunsService {
         active.githubRunId,
       );
     } catch {
-      return this.findOne(id);
+      return this.reader.findOne(id);
     }
 
     const previousStatus = active.status;
     const nextStatus = this.githubWorkflowTerminalStatus(previousStatus, workflow.status, workflow.conclusion);
-    if (!nextStatus) return this.findOne(id);
+    if (!nextStatus) return this.reader.findOne(id);
 
     active.status = nextStatus;
     active.finishedAt = new Date();
@@ -3656,7 +3453,7 @@ export class TestRunsService {
     if (nextStatus === 'cancelled' && run) {
       await this.publishCancellationCheck(run, active, githubToken);
     }
-    return this.findOne(id);
+    return this.reader.findOne(id);
   }
 
   private githubWorkflowTerminalStatus(
@@ -3705,7 +3502,6 @@ export class TestRunsService {
     return this.ingestQaArtifact(dto, idempotencyKeyHeader);
   }
 
-
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
@@ -3722,7 +3518,7 @@ export class TestRunsService {
       );
     }
     await this.dispatchIngestNotification(finalized);
-    return this.findOne(finalized.run.id);
+    return this.reader.findOne(finalized.run.id);
   }
 
   private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
@@ -3890,7 +3686,7 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItem> {
-    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
+    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id },
       relations: ['artifacts'],
     }), 0);
@@ -3914,7 +3710,7 @@ export class TestRunsService {
       }
       throw error;
     }
-    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
+    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: {
         testRunId,
         testRunExecutionId: executionId,
@@ -3937,7 +3733,7 @@ export class TestRunsService {
     actor: AuditActor = { id: null, sub: null },
     auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItemUpdateResult> {
-    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
+    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId, testRunId },
       relations: ['artifacts'],
     }), 0);
@@ -4049,7 +3845,7 @@ export class TestRunsService {
       const projectId = item.testCase?.projectId ?? 0;
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
-    const summary = this.computeExecutionSummary(executionItems.length ? executionItems : [saved]);
+    const summary = this.reader.computeExecutionSummary(executionItems.length ? executionItems : [saved]);
     return {
       item: saved,
       run: {
@@ -4070,19 +3866,6 @@ export class TestRunsService {
           }
         : undefined,
     };
-  }
-
-  private computeExecutionSummary(items: TestRunItem[]): TestRunExecutionSummary {
-    const byExecutionStatus: Record<string, number> = {};
-    let total = 0;
-    for (const item of items) {
-      const isOutlineParent = item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
-      if (isOutlineParent) continue;
-      total += 1;
-      byExecutionStatus[item.executionStatus] = (byExecutionStatus[item.executionStatus] ?? 0) + 1;
-    }
-    const executed = total - (byExecutionStatus.not_executed ?? 0);
-    return { total, executed, byExecutionStatus };
   }
 
   private deriveManualRunStatus(items: TestRunItem[]): TestRun['status'] {
@@ -4373,7 +4156,7 @@ export class TestRunsService {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const item = await this.withLiveCatalogItems(() => this.itemRepo.findOne({
+    const item = await this.reader.withLiveCatalogItems(() => this.itemRepo.findOne({
       where: { id: itemId },
       relations: ['testRun', 'artifacts'],
     }), 0);
@@ -4442,7 +4225,7 @@ export class TestRunsService {
     if (!testCaseIds || testCaseIds.length === 0) {
       throw new BadRequestException('At least one test case must be provided');
     }
-    const run = await this.findOne(testRunId, executionId);
+    const run = await this.reader.findOne(testRunId, executionId);
     const execution = run.currentExecution ?? null;
     if (run.executionMode === 'automated') {
       throw new BadRequestException('Automated test-case membership is configured for the next execution and cannot modify execution history');
@@ -4510,7 +4293,7 @@ export class TestRunsService {
     });
 
     const refreshedItemIds = savedItems.map((i) => i.id);
-    const refreshedItems = await this.withLiveCatalogItems(() => this.itemRepo.find({
+    const refreshedItems = await this.reader.withLiveCatalogItems(() => this.itemRepo.find({
       where: { id: In(refreshedItemIds) },
       relations: ['artifacts'],
     }), 2);
