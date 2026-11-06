@@ -585,46 +585,6 @@
       "removalCondition": "Remove this entry when the review coordinator migrates to its context feature slices under D-01."
     },
     {
-      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
-      "controller": "ProjectGoogleChatNotificationsController",
-      "method": "get",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
-      "controller": "ProjectGoogleChatNotificationsController",
-      "method": "upsertWebhook",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
-      "controller": "ProjectGoogleChatNotificationsController",
-      "method": "replaceEnabledTestRuns",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
-      "controller": "ProjectGoogleChatNotificationsController",
-      "method": "clearWebhook",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/project-google-chat-notifications.controller.ts",
-      "controller": "ProjectGoogleChatNotificationsController",
-      "method": "sendTest",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/test-runs/test-runs.controller.ts",
       "controller": "TestRunsController",
       "method": "create",

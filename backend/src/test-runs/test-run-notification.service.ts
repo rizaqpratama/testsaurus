@@ -10,7 +10,7 @@ import {
   GoogleChatIngestNotificationContext,
   GoogleChatNotificationService,
 } from './google-chat-notification.service';
-import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
+import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
 
 @Injectable()
 export class TestRunNotificationService {
@@ -25,7 +25,7 @@ export class TestRunNotificationService {
     private readonly executionRepo: Repository<TestRunExecution>,
     @InjectRepository(TestRunIngest)
     private readonly ingestRepo: Repository<TestRunIngest>,
-    private readonly projectNotifications: ProjectGoogleChatNotificationService,
+    private readonly projectNotifications: ProjectGoogleChatNotifications,
     private readonly googleChat: GoogleChatNotificationService,
   ) {}
 

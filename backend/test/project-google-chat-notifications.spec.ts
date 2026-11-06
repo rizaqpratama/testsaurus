@@ -2,19 +2,24 @@ import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { GoogleChatCredentialsFacade } from '../identity/public/google-chat-credentials.facade';
-import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
-import { GoogleChatNotificationService } from './google-chat-notification.service';
-import { ProjectGoogleChatNotificationSettings } from '../test-execution/domain/project-google-chat-notification-settings.entity';
-import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
-import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
+import { GoogleChatCredentialsFacade } from '../src/identity/public/google-chat-credentials.facade';
+import { ExecutionCatalogFacade } from '../src/test-management/public/execution-catalog.facade';
+import { GoogleChatNotificationService } from '../src/test-runs/google-chat-notification.service';
+import { ProjectGoogleChatNotificationSettings } from '../src/test-execution/domain/project-google-chat-notification-settings.entity';
+import { ProjectGoogleChatNotifications } from '../src/test-execution/domain/project-google-chat-notifications';
+import { ReplaceProjectGoogleChatTestRunsUseCase } from '../src/test-execution/features/replace-project-google-chat-test-runs/replace-project-google-chat-test-runs.use-case';
+import { SendProjectGoogleChatTestMessageUseCase } from '../src/test-execution/features/send-project-google-chat-test-message/send-project-google-chat-test-message.use-case';
+import { UpsertProjectGoogleChatWebhookUseCase } from '../src/test-execution/features/upsert-project-google-chat-webhook/upsert-project-google-chat-webhook.use-case';
+import { TestRunNotificationConfig } from '../src/test-execution/domain/test-run-notification-config.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
 
 const VALID_WEBHOOK =
   'https://chat.googleapis.com/v1/spaces/AAAAIGq4m5c/messages?key=abc123&token=xyz789';
 
-describe('ProjectGoogleChatNotificationService', () => {
-  let service: ProjectGoogleChatNotificationService;
+describe('Project Google Chat notification settings', () => {
+  let upsertWebhook: UpsertProjectGoogleChatWebhookUseCase;
+  let sendTest: SendProjectGoogleChatTestMessageUseCase;
+  let replaceTestRuns: ReplaceProjectGoogleChatTestRunsUseCase;
   let settingsQb: {
     where: ReturnType<typeof vi.fn>;
     addSelect: ReturnType<typeof vi.fn>;
@@ -94,7 +99,10 @@ describe('ProjectGoogleChatNotificationService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        ProjectGoogleChatNotificationService,
+        ProjectGoogleChatNotifications,
+        UpsertProjectGoogleChatWebhookUseCase,
+        SendProjectGoogleChatTestMessageUseCase,
+        ReplaceProjectGoogleChatTestRunsUseCase,
         { provide: getRepositoryToken(ProjectGoogleChatNotificationSettings), useValue: settingsRepo },
         { provide: getRepositoryToken(TestRunNotificationConfig), useValue: { createQueryBuilder: vi.fn() } },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
@@ -105,14 +113,16 @@ describe('ProjectGoogleChatNotificationService', () => {
       ],
     }).compile();
 
-    service = module.get(ProjectGoogleChatNotificationService);
+    upsertWebhook = module.get(UpsertProjectGoogleChatWebhookUseCase);
+    sendTest = module.get(SendProjectGoogleChatTestMessageUseCase);
+    replaceTestRuns = module.get(ReplaceProjectGoogleChatTestRunsUseCase);
   });
 
   it('saves a webhook and never returns the raw URL', async () => {
     settingsQb.getOne.mockResolvedValue(null);
     runQb.getMany.mockResolvedValue([]);
 
-    const result = await service.upsertWebhook(10, VALID_WEBHOOK);
+    const result = await upsertWebhook.execute({ projectId: 10, webhookUrl: VALID_WEBHOOK });
 
     expect(integrationCrypto.encrypt).toHaveBeenCalledWith('google_chat', VALID_WEBHOOK);
     expect(result.webhookConfigured).toBe(true);
@@ -121,13 +131,13 @@ describe('ProjectGoogleChatNotificationService', () => {
   });
 
   it('rejects invalid webhook URLs', async () => {
-    await expect(service.upsertWebhook(10, 'https://example.com/not-chat'))
+    await expect(upsertWebhook.execute({ projectId: 10, webhookUrl: 'https://example.com/not-chat' }))
       .rejects.toThrow('Google Chat');
   });
 
   it('requires a configured webhook before sending a test message', async () => {
     settingsQb.getOne.mockResolvedValue(null);
-    await expect(service.sendTest(10)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(sendTest.execute({ projectId: 10 })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects selecting runs from another project', async () => {
@@ -142,6 +152,6 @@ describe('ProjectGoogleChatNotificationService', () => {
       },
     }));
 
-    await expect(service.replaceEnabledTestRuns(10, [1])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(replaceTestRuns.execute({ projectId: 10, testRunIds: [1] })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

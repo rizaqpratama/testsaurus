@@ -5,7 +5,7 @@ import { TestRunExecution } from '../test-execution/domain/test-run-execution.en
 import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
 import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
-import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
+import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
 import { TestRunNotificationService } from './test-run-notification.service';
 
 const VALID_WEBHOOK =
@@ -53,7 +53,7 @@ describe('TestRunNotificationService', () => {
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
         { provide: getRepositoryToken(TestRunIngest), useValue: ingestRepo },
-        { provide: ProjectGoogleChatNotificationService, useValue: projectNotifications },
+        { provide: ProjectGoogleChatNotifications, useValue: projectNotifications },
         { provide: GoogleChatNotificationService, useValue: googleChat },
       ],
     }).compile();

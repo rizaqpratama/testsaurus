@@ -20,8 +20,6 @@ import { GoogleChatNotificationService } from './google-chat-notification.servic
 import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
 import { ProjectGoogleChatNotificationSettings } from '../test-execution/domain/project-google-chat-notification-settings.entity';
-import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
-import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
 import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
 import { TestRunAutomationConfig } from '../test-execution/domain/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../test-execution/domain/test-run-configured-test-case.entity';
@@ -36,6 +34,8 @@ import { TestRunsController } from './test-runs.controller';
 import { TestRunsService } from './test-runs.service';
 
 import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatch-schedules';
+
+import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
 
 @Module({
   imports: [
@@ -64,8 +64,9 @@ import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatc
     GithubModule,
     SchedulerModule,
   ],
-  controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
+  controllers: [TestRunsController],
   providers: [
+    ProjectGoogleChatNotifications,
     GithubDispatchSchedules,
     TestRunsService,
     TestRunReader,
@@ -74,10 +75,9 @@ import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatc
     GithubTestRunDispatchExecutor,
     HungBuildCleanupExecutor,
     HungBuildCleanupScheduleBootstrapService,
-    ProjectGoogleChatNotificationService,
     TestRunNotificationService,
     GoogleChatNotificationService,
   ],
-  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules],
+  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules, ProjectGoogleChatNotifications, GoogleChatNotificationService],
 })
 export class TestRunsModule {}
