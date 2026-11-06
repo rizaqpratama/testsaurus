@@ -29,6 +29,11 @@ const server = http.createServer(async (req, res) => {
     res.end('ok');
     return;
   }
+  if (req.method === 'GET' && (req.url || '').startsWith('/v1beta/models')) {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ models: [{ name: 'models/gemini-3.6-flash', displayName: 'E2E deterministic Gemini', supportedGenerationMethods: ['generateContent'] }] }));
+    return;
+  }
   if (req.method !== 'POST' || !(req.url || '').startsWith('/v1beta/models/')) {
     res.writeHead(404);
     res.end(JSON.stringify({ error: 'No deterministic model fixture for this route' }));

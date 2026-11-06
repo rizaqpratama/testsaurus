@@ -301,4 +301,18 @@ editing and backup restore to API preparation plus browser actions. Added review
 queue and archival policy UI journeys. Focused runs passed, including restored
 attachment bytes and frozen resolved reusable steps after catalog edits. New
 execution snapshots resolve reusable calls via the public catalog facade; malformed
-backup ZIP validation now returns 400. Full expanded-suite validation follows.
+backup ZIP validation now returns 400. The final expanded suite passed 44/44 tests
+with no skips in 1.9 minutes on November 6, 2026.
+
+Completed the remaining browser conversions for membership role transitions,
+audit history, suite/folder management and drag ordering, Cucumber Studio import,
+and deterministic backup scheduling including owner deletion. Automated run creation
+now selects a single outline row through UI. Added personal BYOK and system-model
+enablement/default browser journeys, with exact model attribution in saved chat.
+
+Validation: 44/44 E2E tests; E2E/backend typechecks; production backend build;
+216 relevant backend tests; architecture ESLint/dependency graph. Graphify refreshed.
+The schedule form now honors its Enabled checkbox when creating a schedule.
+Cucumber fixture routing uses Identity's credential facade and rejects non-fixture
+credentials at the local boundary. J21/J25 remain deferred; no live integrations
+or paid model calls were made. Local evidence/reports and credentials are excluded.

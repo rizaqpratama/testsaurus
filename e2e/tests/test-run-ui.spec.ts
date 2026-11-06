@@ -92,6 +92,9 @@ test('J31: QA automated run: create a phased job plan in UI and edit next-execut
   test.setTimeout(120_000);
   const suites = await data<Array<{ id: number }>>(await request.get(`${member.apiURL}/projects/${catalog.project.id}/test-suites`, { headers: member.headers }));
   await data(await request.post(`${admin.apiURL}/projects/${catalog.project.id}/test-suites/${suites[0].id}/workflows`, { headers: admin.headers, data: { name: 'QA fixture workflow', workflowFile: 'e2e-fixture.yml', githubRepoName: 'fixture-owner/fixture-repo', defaultBranch: 'main', isDefault: true } }));
+  const outlined = await data<{ id: number }>(await request.post(`${member.apiURL}/folders/${catalog.folder.id}/test-cases`, { headers: member.headers, data: {
+    title: 'Automated payment examples', content: 'Scenario Outline: checkout <method>\n Given a cart\n When I pay with <method>\n Then checkout succeeds\n Examples:\n | method |\n | card |\n | wallet |',
+  } }));
   await authenticate(page, request, baseURL!, member.sub);
   let run: { id: number; currentExecution: { id: number; branch: string } };
   await test.step('Create the automated run through details, case selection and job assignment screens', async () => {
@@ -106,7 +109,8 @@ test('J31: QA automated run: create a phased job plan in UI and edit next-execut
     await page.getByTestId('test-run-form-next').click();
     const folderToggle = page.getByTestId(`testcase-selector-folder-${catalog.folder.id}-toggle`);
     if (await folderToggle.getAttribute('aria-label') === 'Expand folder') await folderToggle.click();
-    await page.getByTestId(`testcase-selector-tc-${catalog.testCase.id}`).check();
+    await page.getByTestId(`testcase-selector-outline-${outlined.id}-toggle`).click();
+    await page.getByTestId(`testcase-selector-row-${outlined.id}-1`).check();
     await page.getByTestId('test-run-form-next-layout').click();
     await page.getByRole('textbox', { name: 'Job 1: NV_SYSTEM_ID', exact: true }).fill('qa-fixture');
     await page.getByRole('button', { name: 'Enter manually', exact: true }).click();
@@ -119,6 +123,9 @@ test('J31: QA automated run: create a phased job plan in UI and edit next-execut
     await page.getByTestId('test-run-form-submit').click();
     run = await data(await created);
     await page.waitForURL(`**/test-runs/${run.id}`);
+    const execution = await data<{ items: Array<{ testCaseId: number; parentOutlineId: number | null; outlineIdx: number | null; snapshotTitle: string }> }>(await request.get(`${member.apiURL}/test-runs/${run.id}`, { headers: member.headers }));
+    const rows = execution.items.filter(item => item.parentOutlineId !== null);
+    expect(rows).toEqual([expect.objectContaining({ testCaseId: outlined.id, outlineIdx: 1, snapshotTitle: 'checkout wallet' })]);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'QA automated checkout', exact: true })).toBeVisible();
   });

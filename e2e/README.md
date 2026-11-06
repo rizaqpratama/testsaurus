@@ -93,10 +93,11 @@ not turn this harness into a development-server runner. No real login/session is
 copied into the tests. Title, Tags, search, editor, and metadata selectors were
 checked in the signed-in tab without saving a case there.
 
-Validation on November 5, 2026: E2E typecheck passed and the complete suite passed
-**37/37 tests with no skips in 2.4 minutes**, including stack setup/teardown with
+Validation on November 6, 2026: E2E typecheck passed and the complete suite passed
+**44/44 tests with no skips in 1.9 minutes**, including stack setup/teardown with
 cached images and the serial builder. This is one successful run of this revision,
-not a flakiness benchmark. The earlier baseline was 33/33 in 1.8 minutes.
+not a flakiness benchmark. Earlier baselines were 37/37 in 2.4 minutes and 33/33
+in 1.8 minutes.
 
 On Docker engines with limited memory, use a dedicated serial builder:
 
@@ -129,6 +130,21 @@ API calls seed prerequisites and verify persisted results for these journeys.
 November 6 focused browser runs additionally passed AI proposal review/edit/save,
 knowledge file upload/chat/delete with cross-project isolation, dashboard widget
 filter/layout editing, backup restore with exact attachment bytes, reusable-step
-snapshot preservation, review queues and archival policy lifecycle. Full-suite
-validation of these extensions is pending. Archival ages only owned fixture runs
+snapshot preservation, review queues and archival policy lifecycle. These extensions
+passed in the complete 44/44 run. Archival ages only owned fixture runs
 in the disposable database using `src/lifecycle-fixture.ts`.
+
+The Cucumber browser journey uses the local `fake-cucumber` provider through the
+real backend adapter, previews two scenarios and chooses a custom destination.
+The personal model-card journey creates a sentinel BYOK card and selects it in
+browser chat. A separate admin journey checks disabled system-card selection,
+enablement, platform default and persisted chat attribution. Its guarded database
+cleanup restores a null initial default, which the public settings API cannot do;
+all actions under test use UI and ordinary deletion then uses the API.
+
+All ten requested migration journeys (J14–J20 and J22–J24) now exercise their main
+lifecycle through UI. Independent authorization, invalid-write, replay and stale
+revision checks remain HTTP tests. Backend build/typecheck and architecture checks
+passed, together with 216 relevant backend tests. GitHub dispatch and Jira comment
+delivery remain deferred; personal-card metadata editing has no UI control and is
+not claimed as browser coverage.

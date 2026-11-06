@@ -1,57 +1,89 @@
-import { randomUUID } from 'node:crypto';
 import { test, expect, data } from '../src/catalog-fixture';
+import { authenticate } from '../src/auth-fixture';
 
 type Suite = { id: number; name: string };
 type Folder = { id: number; name: string; children?: Folder[] };
 type Case = { id: number; title: string; folderId: number; sequence?: number };
 const flatten = (folders: Folder[]): Folder[] => folders.flatMap(folder => [folder, ...flatten(folder.children ?? [])]);
 
-test('J20: suite and folder hierarchy edits, case moves and ordering survive reload', async ({ request, catalog, member }) => {
+test('J20: create and rename suite/folder hierarchy, move cases and persist drag ordering through UI', async ({ page, request, baseURL, catalog, member }) => {
   const base = `${member.apiURL}/projects/${catalog.project.id}`;
-  const suite = await data<Suite>(await request.post(`${base}/test-suites`, {
-    headers: member.headers, data: { name: `E2E suite ${randomUUID().slice(0, 8)}`, position: 2 },
-  }));
-  const parent = await data<Folder>(await request.post(`${base}/folders`, {
-    headers: member.headers, data: { name: 'Migration root', testSuiteId: suite.id },
-  }));
-  const nested = await data<Folder>(await request.post(`${base}/folders`, {
-    headers: member.headers, data: { name: 'Migration nested', testSuiteId: suite.id, parentId: parent.id },
-  }));
-  const destination = await data<Folder>(await request.post(`${base}/folders`, {
-    headers: member.headers, data: { name: 'Migration ordered', testSuiteId: suite.id, parentId: parent.id },
-  }));
-  const created = await Promise.all(['Alpha', 'Beta', 'Gamma'].map(async title =>
-    data<Case>(await request.post(`${member.apiURL}/folders/${nested.id}/test-cases`, {
-      headers: member.headers, data: { title: `J20 ${title}`, content: `Scenario: ${title}` },
-    })),
-  ));
-
-  await test.step('Member renames suite/folder and moves cases into the target folder', async () => {
-    const renamedSuite = await data<Suite>(await request.patch(`${base}/test-suites/${suite.id}`, {
-      headers: member.headers, data: { name: `${suite.name} reviewed` },
-    }));
-    expect(renamedSuite.name).toBe(`${suite.name} reviewed`);
-    const renamedFolder = await data<Folder>(await request.patch(`${base}/folders/${parent.id}`, {
-      headers: member.headers, data: { name: 'Migration reviewed' },
-    }));
-    expect(renamedFolder.name).toBe('Migration reviewed');
+  await authenticate(page, request, baseURL!, member.sub);
+  let suite: Suite;
+  let parent: Folder;
+  let nested!: Folder;
+  let destination: Folder;
+  const createFolder = async (name: string, parentFolder?: Folder): Promise<Folder> => {
+    if (parentFolder) {
+      await page.goto(`/projects/${catalog.project.id}/folders/${parentFolder.id}?suiteId=${suite.id}`);
+      await page.getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('button', { name: 'Add Folder', exact: true }).click();
+    } else await page.getByRole('button', { name: 'Add Root Directory', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder('e.g. Authentication').fill(name);
+    const created = page.waitForResponse(response => new URL(response.url()).pathname === new URL(`${base}/folders`).pathname && response.request().method() === 'POST');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    const folder = await data<Folder>(await created);
+    await expect(dialog).not.toBeVisible();
+    return folder;
+  };
+  await test.step('Create a suite and nested folder tree through browser forms', async () => {
+    await page.goto(`/projects/${catalog.project.id}/test-cases`);
+    await page.getByRole('button', { name: 'New test suite', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder('e.g. Mobile App').fill('QA migration suite');
+    const created = page.waitForResponse(response => new URL(response.url()).pathname === new URL(`${base}/test-suites`).pathname && response.request().method() === 'POST');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    suite = await data<Suite>(await created);
+    await expect(dialog).not.toBeVisible();
+    await page.goto(`/projects/${catalog.project.id}/test-cases?suiteId=${suite.id}`);
+    await expect(page.getByRole('combobox').filter({ has: page.getByRole('option', { name: suite.name, exact: true }) })).toHaveValue(String(suite.id));
+    parent = await createFolder('Migration root');
+    nested = await createFolder('Migration nested', parent);
+    destination = await createFolder('Migration ordered', parent);
+  });
+  const created: Case[] = [];
+  for (const title of ['Alpha', 'Beta', 'Gamma']) created.push(await data<Case>(await request.post(`${member.apiURL}/folders/${nested.id}/test-cases`, { headers: member.headers, data: { title: `J20 ${title}`, content: `Scenario: ${title}` } })));
+  await test.step('Rename suite and parent folder in UI, then move every case to the chosen destination', async () => {
+    await page.goto(`/projects/${catalog.project.id}/folders/${parent.id}?suiteId=${suite.id}`);
+    await page.getByRole('button', { name: 'Edit test suite', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder('e.g. Mobile App').fill('QA migration suite reviewed');
+    const renamed = page.waitForResponse(response => new URL(response.url()).pathname === new URL(`${base}/test-suites/${suite.id}`).pathname && response.request().method() === 'PATCH');
+    await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+    expect((await renamed).ok()).toBeTruthy();
+    await expect(dialog).not.toBeVisible();
+    await page.getByRole('button', { name: 'Edit folder name', exact: true }).click();
+    await dialog.getByPlaceholder('e.g. Authentication').fill('Migration reviewed');
+    const folderRenamed = page.waitForResponse(response => new URL(response.url()).pathname === new URL(`${base}/folders/${parent.id}`).pathname && response.request().method() === 'PATCH');
+    await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+    expect((await folderRenamed).ok()).toBeTruthy();
     for (const item of created) {
-      const moved = await request.patch(`${member.apiURL}/test-cases/${item.id}`, { headers: member.headers, data: { folderId: destination.id } });
-      expect(moved.ok()).toBeTruthy();
+      await page.goto(`/projects/${catalog.project.id}/test-cases/${item.id}`);
+      await page.getByRole('button', { name: 'Move', exact: true }).click();
+      await dialog.getByRole('button', { name: destination.name, exact: true }).click();
+      const moved = page.waitForResponse(response => response.url().endsWith(`/test-cases/${item.id}`) && response.request().method() === 'PATCH');
+      await dialog.getByRole('button', { name: 'Move here', exact: true }).click();
+      expect((await moved).ok()).toBeTruthy();
+      await expect(dialog).not.toBeVisible();
     }
     expect(await data<Case[]>(await request.get(`${member.apiURL}/folders/${nested.id}/test-cases`, { headers: member.headers }))).toHaveLength(0);
-    expect(await data<Case[]>(await request.get(`${member.apiURL}/folders/${destination.id}/test-cases`, { headers: member.headers }))).toHaveLength(3);
   });
-
-  await test.step('Complete reorder persists and project hierarchy reload retains its suite scope', async () => {
-    const ordered = created.map(item => item.id).reverse();
-    expect(await data<{ reordered: number }>(await request.put(`${member.apiURL}/folders/${destination.id}/test-cases/order`, {
-      headers: member.headers, data: { orderedIds: ordered },
-    }))).toMatchObject({ reordered: 3 });
+  await test.step('Drag cases into reverse order, reload and verify persisted order and suite scope', async () => {
+    await page.goto(`/projects/${catalog.project.id}/folders/${destination.id}?suiteId=${suite.id}`);
+    await page.getByRole('combobox', { name: 'Sort test cases by', exact: true }).click();
+    await page.getByRole('option', { name: 'Manual', exact: true }).click();
+    const row = (title: string) => page.getByRole('main').locator('[draggable=true]').filter({ has: page.getByText(title, { exact: true }) });
+    for (const title of ['J20 Gamma', 'J20 Beta']) {
+      const reordered = page.waitForResponse(response => response.url().endsWith(`/folders/${destination.id}/test-cases/order`) && response.request().method() === 'PUT');
+      await row(title).dragTo(row('J20 Alpha'), { targetPosition: { x: 30, y: 2 } });
+      expect((await reordered).ok()).toBeTruthy();
+    }
+    await page.reload();
     const afterReload = await data<Case[]>(await request.get(`${member.apiURL}/folders/${destination.id}/test-cases`, { headers: member.headers }));
-    expect(afterReload.map(item => item.id)).toEqual(ordered);
-    const suites = await data<Suite[]>(await request.get(`${base}/test-suites`, { headers: member.headers }));
-    expect(suites.find(item => item.id === suite.id)?.name).toBe(`${suite.name} reviewed`);
+    expect(afterReload.map(item => item.id)).toEqual(created.map(item => item.id).reverse());
+    await expect(page.getByRole('main').locator('[draggable=true]')).toHaveText([/J20 Gamma/, /J20 Beta/, /J20 Alpha/]);
+    expect(await data<Suite[]>(await request.get(`${base}/test-suites`, { headers: member.headers }))).toEqual(expect.arrayContaining([expect.objectContaining({ id: suite.id, name: 'QA migration suite reviewed' })]));
     const hierarchy = flatten(await data<Folder[]>(await request.get(`${base}/folders?testSuiteId=${suite.id}`, { headers: member.headers })));
     expect(hierarchy.map(folder => folder.name)).toEqual(expect.arrayContaining(['Migration reviewed', 'Migration nested', 'Migration ordered']));
   });

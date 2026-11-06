@@ -19,6 +19,9 @@ test('J15: author reusable scenario, execute an outline row and preserve its res
   const outlined = await data<{ id: number }>(await request.post(`${member.apiURL}/folders/${catalog.folder.id}/test-cases`, { headers: member.headers, data: {
     title: 'Checkout by payment method', content: 'Scenario Outline: checkout with <method>\n  Given a checkout basket\n  When call("Authenticate buyer")\n  And I pay with <method>\n  Then checkout is <result>\n  Examples:\n    | method | result   |\n    | card   | accepted |\n    | wallet | accepted |',
   } }));
+  const missing = await data<{ id: number }>(await request.post(`${member.apiURL}/folders/${catalog.folder.id}/test-cases`, { headers: member.headers, data: {
+    title: 'Missing reusable reference remains explicit', content: 'Scenario: missing reference\n Given a checkout basket\n When call("Unavailable reusable fixture")\n Then inspect the unresolved call',
+  } }));
   let run: { id: number; items: Item[] };
   let row: Item;
   await test.step('Create a manual run in UI and expand the outline into both executable examples', async () => {
@@ -28,6 +31,7 @@ test('J15: author reusable scenario, execute an outline row and preserve its res
     const toggle = page.getByTestId(`testcase-selector-folder-${catalog.folder.id}-toggle`);
     if (await toggle.getAttribute('aria-label') === 'Expand folder') await toggle.click();
     await page.getByTestId(`testcase-selector-tc-${outlined.id}`).check();
+    await page.getByTestId(`testcase-selector-tc-${missing.id}`).check();
     const created = page.waitForResponse(response => response.url().endsWith(`/projects/${catalog.project.id}/test-runs`) && response.request().method() === 'POST');
     await page.getByTestId('test-run-form-submit').click();
     run = await data(await created);
@@ -36,6 +40,14 @@ test('J15: author reusable scenario, execute an outline row and preserve its res
     expect(rows).toHaveLength(2);
     row = rows.find(item => item.outlineIdx === 1)!;
     expect(row).toMatchObject({ outlineIdx: 1, snapshotTitle: 'checkout with wallet' });
+  });
+  await test.step('Missing reusable references stay visible as unresolved call steps instead of silently disappearing', async () => {
+    const item = run.items.find(item => item.testCaseId === missing.id)!;
+    await page.goto(`/projects/${catalog.project.id}/test-runs/${run.id}/test-cases/${missing.id}?item=${item.id}`);
+    await expect(page.getByText('When call("Unavailable reusable fixture")', { exact: true })).toBeVisible();
+    await expect(page.getByTestId(`step-status-${item.id}-1-passed`)).toBeVisible();
+    await expect(page.getByTestId(`step-progress-${item.id}`)).toHaveText('3 steps');
+    expect(item.snapshotStepsList).toEqual(expect.arrayContaining([expect.objectContaining({ text: 'When call("Unavailable reusable fixture")' })]));
   });
   const itemURL = () => `/projects/${catalog.project.id}/test-runs/${run.id}/test-cases/${outlined.id}?item=${row.id}`;
   await test.step('Browser execution resolves the reusable steps and selected example values', async () => {

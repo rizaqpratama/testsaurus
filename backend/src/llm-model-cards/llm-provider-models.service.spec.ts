@@ -34,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -287,4 +288,18 @@ describe('LlmProviderModelsService — credential resolution', () => {
     const { service } = makeService({ env: {} });
     await expect(service.resolveApiKey('gemini', { userId: 1 })).rejects.toThrow(/GOOGLE_API_KEY/);
   });
+});
+
+it('uses the local Gemini model list only with the fixture switch and exact sentinel key', async () => {
+  vi.stubEnv('E2E_LLM_FIXTURE', 'true');
+  fetchStub.mockResolvedValue(jsonResponse({ models: [] }));
+  await makeService().service.listForRequest('gemini', { apiKey: 'e2e-fixture-key', userId: 1 });
+  expect(String(fetchStub.mock.calls[0][0])).toContain('http://fake-llm:3904/v1beta/models');
+  fetchStub.mockClear();
+  await makeService().service.listForRequest('gemini', { apiKey: 'personal-key', userId: 1 });
+  expect(String(fetchStub.mock.calls[0][0])).toContain('https://generativelanguage.googleapis.com/v1beta/models');
+  vi.stubEnv('E2E_LLM_FIXTURE', 'false');
+  fetchStub.mockClear();
+  await makeService().service.listForRequest('gemini', { apiKey: 'e2e-fixture-key', userId: 1 });
+  expect(String(fetchStub.mock.calls[0][0])).toContain('https://generativelanguage.googleapis.com/v1beta/models');
 });

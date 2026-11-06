@@ -130,7 +130,7 @@ export default function ProjectScheduleSettings({ projectId }: { projectId: numb
           payload: { projectId },
           cronExpression: formCron.trim(),
           timezone: formTimezone,
-          isEnabled: true,
+          isEnabled: formEnabled,
         });
         setSuccess('Schedule created successfully.');
       }

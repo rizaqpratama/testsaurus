@@ -26,10 +26,11 @@ on port 3300. Latch on the signed-in port-3000 app is for selector exploration.
 
 ## Implemented inventory
 
-Validated November 5, 2026: **37/37 executable tests passed, no skips, 2.4 minutes**
+Validated November 6, 2026: **44/44 executable tests passed, no skips, 1.9 minutes**
 including isolated stack setup/teardown with cached images and the serial builder.
 E2E typecheck also passed. J09 adds one complete report lifecycle and replaces five
-unseeded route-load checks; J14–J20 and J22–J24 now have complete journey coverage.
+unseeded route-load checks. J14–J20 and J22–J24 now exercise their planned UI
+lifecycles; J26–J31 add review, archival, model-card and priority QA extensions.
 
 Paths are relative to `e2e/tests/`. J01–J10 IDs are also in the test titles.
 
@@ -85,9 +86,9 @@ dispatch, OAuth, Jira delivery or failed-only rerun integration behavior.
 
 ## Later migration coverage
 
-These rows define the intended journeys now. Expand fixtures and exact assertions
-before the owning migration changes their behavior. They are not implemented E2E
-coverage, even where backend contract tests already exist.
+These rows record the migration journeys and their implemented boundaries. Extend
+the fixtures and exact assertions before their owning migrations change behavior.
+Passing status applies to the listed assertions, not every possible module feature.
 
 | ID | Priority / owner | Journey, actors and prerequisites | Expected outcomes / consolidation boundary | Status |
 | --- | --- | --- | --- | --- |
@@ -119,9 +120,8 @@ coverage, even where backend contract tests already exist.
   links, downloads, replay and history checks. It replaces J10's five unseeded
   route-load tests; J10's anonymous refusal test remains independent.
 
-Next: P1 membership-role transitions and import journeys, selected alongside their
-owning migration workstreams. GitHub dispatch/reruns and Jira comment delivery
-remain deferred. Locking/concurrent-write guarantees remain backend persistence
+Maintain these journeys alongside their owning migration workstreams. GitHub
+dispatch/reruns and Jira comment delivery remain deferred. Locking/concurrent-write guarantees remain backend persistence
 checks, not claims established by these browser journeys.
 
 ## Coverage extensions requested after the initial 33-test baseline
@@ -137,16 +137,16 @@ establish complete browser or failure-path coverage for these journeys.
 
 | Journey | Additional scenarios and expected outcomes | Status |
 | --- | --- | --- |
-| J24 isolation | Actor authorized only in A cannot trigger, edit, delete or read history of B's schedule through A's URL. Payload/project reassignment is refused. Foreign schedule/history/backups remain unchanged. Deleting the owning project prevents future scheduled work. | Isolation API regression passing; owner-deletion extension planned |
+| J24 isolation | Actor authorized only in A cannot trigger, edit, delete or read history of B's schedule through A's URL. Payload/project reassignment is refused. Foreign schedule/history/backups remain unchanged. Deleting the owning project prevents future scheduled work. | UI schedule create/edit/trigger/delete and owner-deletion focused run passing Nov 6; isolation regression retained |
 | J22 review | Real provider proposal reaches browser review. Edit/select, dismiss/reject, regenerate and save through the UI. Save the returned edited content once, reload it, preserve its project/folder, deny outsiders. | Passing focused UI run, Nov 6 |
 | J18 integrity | Representative backup includes execution evidence and stored file bytes. Restore remaps IDs and storage keys, preserves target slug/prefix, leaves source unchanged, and permits protected downloads. Invalid ZIP leaves target unchanged. Exercise restore UI. | Passing focused UI run, Nov 6 |
 | J23 isolation | Regular editor uploads local file; project A retrieval excludes a distinguishable B document. Outsider cannot read chat session. Fresh-session retrieval after deletion has no deleted or foreign reference. | Passing focused UI run, Nov 6 |
-| J15 resolution | Assert executable referenced steps, selected outline substitutions and frozen snapshots after reusable edits. Missing references follow explicit product behavior. | Resolved snapshot UI regression passing Nov 6; missing-reference check pending |
+| J15 resolution | Assert executable referenced steps, selected outline substitutions and frozen snapshots after reusable edits. Missing references follow explicit product behavior. | Passing focused UI run Nov 6, including explicit unresolved-call display and frozen evidence |
 | J17 browser | Configure widget/filter/layout through dashboard UI, reload and assert rendered values match seeded evidence. Existing stale-revision check stays independent. | Passing focused UI run, Nov 6 |
-| J16 browser | Select import source/destination, preview fixture scenarios, import and reload catalog through UI; retain API replay and invalid-destination checks. | Planned |
+| J16 browser | Select import source/destination, preview fixture scenarios, import and reload catalog through UI; retain API replay and invalid-destination checks. | Passing focused UI run Nov 6 |
 | J26 review/anomaly | Seed stale case with qualifying automated membership and duplicate measured-run membership; inspect queues and linked runs. Reader cannot promote; Member promotion persists coverage/audit, repeat promotion is skipped, foreign IDs remain unchanged. | Passing focused UI run, Nov 6 |
 | J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Passing focused UI run, Nov 6 |
-| J28 model cards | Deterministic provider lists models; create personal card with sentinel BYOK, select/use it, update and delete. Responses never disclose key; another user cannot read/use/edit/delete it; unknown model rejected; system default/disabled selection follows contract. | Planned |
+| J28 model cards | Personal sentinel BYOK: create/select/chat/cancel-confirm deletion in UI; redact secrets and deny foreign ownership/unknown models. Admin system card: create disabled, enable and set default in UI; disabled card excluded/refused; default cannot be disabled/deleted; fresh browser chat persists its default-model attribution. Personal metadata editing has no UI control. | Passing complete 44/44 run, Nov 6 |
 
 J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
 
@@ -154,17 +154,17 @@ J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
 
 | ID | Action performed through UI | API role | Test mapping | Validation |
 | --- | --- | --- | --- | --- |
-| J01 extension | Create/read/edit/delete case; search; tag and metadata filter; no-results and clear/reset, against an unrelated control case | Seed membership, tag and control case; read persisted data; cleanup | smoke.spec.ts | Passing in complete 37/37 run (2.4 minutes) |
-| J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 37/37 run (2.4 minutes) |
-| J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 37/37 run (2.4 minutes) |
-| J31 | Create automated run through details/cases/job assignment; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 37/37 run (2.4 minutes) |
+| J01 extension | Create/read/edit/delete case; search; tag and metadata filter; no-results and clear/reset, against an unrelated control case | Seed membership, tag and control case; read persisted data; cleanup | smoke.spec.ts | Passing in complete 44/44 run (1.9 minutes) |
+| J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 44/44 run (1.9 minutes) |
+| J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 44/44 run (1.9 minutes) |
+| J31 | Create automated run through details/cases/job assignment; select one outline example; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 44/44 run (1.9 minutes) |
 
 ### November 6 browser extensions
 
 Focused isolated-stack runs passed AI review/save and knowledge upload/chat/delete,
 dashboard configuration plus stale revision, backup restore plus malformed ZIP,
-reusable execution snapshots, review/anomaly queues, and archival. The 37-test
-full-suite result above remains the published baseline until the expanded suite runs.
+reusable execution snapshots, review/anomaly queues, and archival. The expanded
+full suite passed 44/44 on November 6 in 1.9 minutes.
 
 J18 now checks restored execution verdict/notes, remapped attachment keys and exact
 protected bytes. Malformed archives return 400 instead of an internal error. J15
@@ -173,3 +173,37 @@ capture resolved reusable steps through the existing public catalog contract. It
 five passed steps and verdict survive editing the reusable definition and reload.
 J27 uses a guarded disposable-database clock fixture only to age owned runs; policy
 creation/editing, triggers, history inspection and cancellation/deletion use UI.
+
+Focused follow-up runs also passed Cucumber Studio browse/review/import, manual
+schedule creation/editing/trigger/deletion and owner deletion, audit history in the
+reader UI, automated single-example selection and suite/folder creation, renaming,
+case moves and drag ordering. J14 now uses separate admin/member browser contexts;
+its independent browser contexts passed the full-suite run. Cucumber provider reads remain local,
+while browser import uses the real backend adapter and persistence path. Model
+picker fixture routing requires the explicit switch and exact sentinel key; its
+negative credential-routing contracts are covered by backend tests.
+
+Model-card UI boundaries: personal metadata editing is not exposed in the current
+settings page; no nonexistent edit control is claimed. System-card updates cover
+enablement and platform default. The system-card journey restores its prior
+platform default in `finally` before normal API deletion. Only the null-default
+cleanup requires guarded disposable-database access because the public settings
+API cannot clear a default back to null. All model selection/default actions under
+test use the UI; database cleanup never selects the model being tested.
+
+### Final integrated validation — November 6, 2026
+
+- **44/44 tests passed**, no skips, **1.9 minutes**, including disposable stack setup/teardown.
+- E2E and backend typechecks passed; production backend build passed.
+- Relevant backend suites passed **216 tests** across snapshot/run behavior,
+  Cucumber import/client and provider model-list contracts.
+- Architecture ESLint and dependency graph checks passed; Graphify AST update completed.
+- All ten requested remaining journeys (J14–J20, J22–J24) have passing UI lifecycles.
+  Independent security/replay/invalid-write checks continue to use HTTP directly.
+- Additional review/anomaly, archival and personal/system model-card UI journeys passed.
+- GitHub dispatch/reruns (J21) and Jira delivery (J25) remain explicitly deferred.
+
+Provider fixtures fake only remote dependencies. No paid LLM calls, GitHub dispatch,
+real Jira messages, generated credentials or browser evidence are committed.
+Latch exploration was unavailable in this environment (bridge access denied/EPERM);
+all automated validation used the owned disposable Playwright stack.
