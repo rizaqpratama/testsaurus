@@ -1991,7 +1991,6 @@ export class TestRunsService {
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
-      .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
 
     if (query?.q) {
@@ -2032,9 +2031,82 @@ export class TestRunsService {
     qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
     for (const run of data) {
-      const current = run.executions?.[0] ?? null;
+      const current = run.executions?.[0] ?? run.currentExecution ?? null;
       run.currentExecution = current;
+      run.items = [];
     }
+
+    const executionIds = data
+      .map((run) => run.currentExecutionId ?? run.currentExecution?.id)
+      .filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
+
+    if (executionIds.length > 0) {
+      const items = await this.itemRepo.find({
+        where: { testRunExecutionId: In(executionIds) },
+        select: ['id', 'testRunExecutionId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByExecution = new Map<number, TestRunExecutionSummary>();
+      for (const id of executionIds) {
+        summaryByExecution.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        if (!item.testRunExecutionId) continue;
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByExecution.get(item.testRunExecutionId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByExecution.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of data) {
+        const currentId = run.currentExecutionId ?? run.currentExecution?.id;
+        if (currentId) {
+          const summary = summaryByExecution.get(currentId);
+          if (summary) {
+            if (run.currentExecution) {
+              run.currentExecution.summary = summary;
+            }
+            run.summary = summary;
+          }
+        }
+      }
+    }
+
+    const runsWithoutExecution = data.filter((run) => !run.currentExecutionId);
+    if (runsWithoutExecution.length > 0) {
+      const runIds = runsWithoutExecution.map((run) => run.id);
+      const items = await this.itemRepo.find({
+        where: { testRunId: In(runIds) },
+        select: ['id', 'testRunId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByRun = new Map<number, TestRunExecutionSummary>();
+      for (const id of runIds) {
+        summaryByRun.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByRun.get(item.testRunId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByRun.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of runsWithoutExecution) {
+        const summary = summaryByRun.get(run.id);
+        if (summary) {
+          run.summary = summary;
+        }
+      }
+    }
+
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 

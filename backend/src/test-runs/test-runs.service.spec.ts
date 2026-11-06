@@ -310,14 +310,32 @@ describe('TestRunsService', () => {
   });
 
   describe('findByProject()', () => {
-    it('returns runs ordered by createdAt DESC with items', async () => {
+    it('returns runs ordered by createdAt DESC with execution summary and without item blobs', async () => {
       const qb = runRepo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[mockRun()], 1]);
+      const run = mockRun({ currentExecutionId: 100 });
+      qb.getManyAndCount.mockResolvedValue([[run], 1]);
+      itemRepo.find.mockResolvedValue([
+        mockItem({ testRunExecutionId: 100, executionStatus: 'passed', parentOutlineId: null, tcRefId: 'REF-1' }),
+        mockItem({ testRunExecutionId: 100, executionStatus: 'failed', parentOutlineId: null, tcRefId: 'REF-2' }),
+        // Outline parent should be excluded from counts
+        mockItem({ testRunExecutionId: 100, executionStatus: 'in_progress', parentOutlineId: null, tcRefId: null }),
+      ]);
 
       const result = await service.findByProject(10);
 
       expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
       expect(result.data).toHaveLength(1);
+      expect(result.data[0].items).toEqual([]);
+      expect(result.data[0].currentExecution?.summary).toEqual({
+        total: 2,
+        executed: 2,
+        byExecutionStatus: { passed: 1, failed: 1 },
+      });
+      expect(result.data[0].summary).toEqual({
+        total: 2,
+        executed: 2,
+        byExecutionStatus: { passed: 1, failed: 1 },
+      });
       expect(result.meta.total).toBe(1);
       expect(qb.andWhere.mock.calls.some((call: unknown[]) => String(call[0]).includes('project_dashboard_automation_test_runs'))).toBe(false);
       expect(qb.orderBy).toHaveBeenCalledWith('run.createdAt', 'DESC');

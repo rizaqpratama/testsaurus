@@ -48,15 +48,30 @@ const EXEC_COLORS: Record<ExecutionStatus, string> = {
   completed: 'bg-emerald-500',
 };
 
-function RunProgress({ items }: { items: TestRun['items'] }) {
-  if (items.length === 0) return <span className="text-xs text-[var(--muted-foreground)]">No test cases</span>;
+function resolveRunSummary(run: TestRun): { total: number; executed: number; counts: Record<string, number> } {
+  const summary = run.currentExecution?.summary ?? run.summary;
+  if (summary) {
+    return {
+      total: summary.total,
+      executed: summary.executed,
+      counts: (summary.byExecutionStatus ?? {}) as Record<string, number>,
+    };
+  }
+  const items = run.items ?? [];
+  if (items.length > 0) {
+    const expanded = summarizeItemsExpanded(items as unknown as Parameters<typeof summarizeItemsExpanded>[0]);
+    return {
+      total: expanded.total,
+      executed: expanded.executed,
+      counts: expanded.counts,
+    };
+  }
+  return { total: 0, executed: 0, counts: {} };
+}
 
-  // Count each Examples row of a Scenario Outline as its own scenario so a
-  // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
-  // as 3, not 2. Mirrors `summarizeItemsExpanded` used by TestRunDetail.
-  const { total, executed, counts } = summarizeItemsExpanded(
-    items as unknown as Parameters<typeof summarizeItemsExpanded>[0],
-  );
+function RunProgress({ run }: { run: TestRun }) {
+  const { total, executed, counts } = resolveRunSummary(run);
+  if (total === 0) return <span className="text-xs text-[var(--muted-foreground)]">No test cases</span>;
 
   return (
     <div className="space-y-1">
@@ -206,10 +221,10 @@ export default function TestRunList({ runs, projectId, onDelete, onMeasurementSa
               {run.description && (
                 <p className="text-sm text-[var(--muted-foreground)] mb-2 truncate">{run.description}</p>
               )}
-              <RunProgress items={run.items} />
+              <RunProgress run={run} />
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <Badge variant="outline" className="text-xs">{summarizeItemsExpanded(run.items).total} TCs</Badge>
+              <Badge variant="outline" className="text-xs">{resolveRunSummary(run).total} TCs</Badge>
               <Button
                 variant="ghost"
                 size="icon-sm"
