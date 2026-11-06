@@ -86,11 +86,12 @@ refers to issues, not developer assignments. Physical moves belong to those issu
 | `cucumber-import/` | Test Management | ARCH-04 owns import operations/adapter and catalog writes; Identity supplies credentials; Intelligence supplies AI enrichment through public contracts if needed |
 | `test-runs/`, `archival/` | Test Execution | ARCH-05: runs, manual/automated execution, ingestion, artifacts, snapshots, archival policy and jobs |
 | `automation-reporting/` | Test Execution | ARCH-05: execution-derived reporting, reporting selection/settings, scheduled reporting workflows |
+| `test-run-reports/` | Test Execution | ARCH-05: native Allure report generation, storage association and report endpoints for test runs; its `forwardRef` cycle with `test-runs/` is removed by that migration |
 | `coverage-reporting/` | Test Management | ARCH-04: catalog coverage policies/snapshots and its scheduled workflow; scheduler mechanisms remain Platform |
 | `automation-health-check/` | Test Management | ARCH-04: test-definition health/reclassification policies and its scheduled workflow |
 | `ai-chat/`, `ai-generation/`, `product-knowledge/`, `embedding/` | Intelligence | ARCH-06: tools, LangGraph orchestration, retrieval, embedding and knowledge adapters |
 | `generation-profiles/`, `prompt-templates/`, `llm-model-cards/` | Intelligence | ARCH-06 owns profiles/prompts/model configuration and providers; ARCH-03 owns credential custody; ARCH-07 owns crypto mechanics |
-| `github/`, `jira/` | Split by business capability | ARCH-04 catalog configuration/discovery, ARCH-05 dispatch/results/issue comments, ARCH-06 knowledge retrieval; each owns adapters it uses, Identity owns credentials |
+| `github/`, `jira/` | Split by business capability | ARCH-04 catalog configuration/discovery, ARCH-05 dispatch/results/issue comments, ARCH-06 knowledge retrieval; each owns adapters it uses, Identity owns credentials. Run-item comment rendering already lives in `test-execution/adapters/issue-tracker`; `jira/` is now a plain ticket and comment transport shared by Execution and Intelligence until each context owns its adapter |
 | `database/`, `storage/` | Platform | ARCH-07: generic persistence/storage mechanics, including the QA-report storage client; artifact and backup policy stays with business owners |
 | `scheduler/` | Platform mechanisms | ARCH-07: task registration, discovery, scheduling and running; business job payload/policy/executor belongs to its context |
 | `common/crypto/`, model-card crypto mechanics | Platform | ARCH-07 with ARCH-03/06: mechanics only; credential access decisions remain Identity |
