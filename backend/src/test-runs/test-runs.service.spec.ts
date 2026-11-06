@@ -1,3 +1,9 @@
+import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
+import { GithubDispatchPlanner } from '../test-execution/domain/github-dispatch-planner';
+import { GithubBuilds } from '../test-execution/domain/github-builds';
+import { ExecutionPlanning } from '../test-execution/domain/execution-planning';
+import { ManualExecutionState } from '../test-execution/domain/manual-execution-state';
+import { IngestResultParsers } from '../test-execution/domain/ingest-result-parsers';
 import { UploadTestRunArtifactUseCase } from '../test-execution/features/upload-test-run-artifact/upload-test-run-artifact.use-case';
 import { ListTestRunAutomationBranchesUseCase } from '../test-execution/features/list-test-run-automation-branches/list-test-run-automation-branches.use-case';
 import { ListTestRunsByTestCaseUseCase } from '../test-execution/features/list-test-runs-by-test-case/list-test-runs-by-test-case.use-case';
@@ -197,6 +203,12 @@ describe('countExecutableScenarios', () => {
 describe('TestRunsService', () => {
   let service: TestRunsService;
   let reader: TestRunReader;
+  let ingest: AutomatedIngest;
+  let dispatchPlanner: GithubDispatchPlanner;
+  let githubBuilds: GithubBuilds;
+  let planning: ExecutionPlanning;
+  let manualState: ManualExecutionState;
+  let parsers: IngestResultParsers;
   let uploadTestRunArtifact: UploadTestRunArtifactUseCase;
   let listTestRunAutomationBranches: ListTestRunAutomationBranchesUseCase;
   let listTestRunsByTestCase: ListTestRunsByTestCaseUseCase;
@@ -279,6 +291,12 @@ describe('TestRunsService', () => {
       providers: [
         TestRunsService,
         TestRunReader,
+        AutomatedIngest,
+        GithubDispatchPlanner,
+        GithubBuilds,
+        ExecutionPlanning,
+        ManualExecutionState,
+        IngestResultParsers,
         UploadTestRunArtifactUseCase,
         ListTestRunAutomationBranchesUseCase,
         ListTestRunsByTestCaseUseCase,
@@ -309,6 +327,12 @@ describe('TestRunsService', () => {
 
     service = module.get<TestRunsService>(TestRunsService);
     reader = module.get<TestRunReader>(TestRunReader);
+    ingest = module.get<AutomatedIngest>(AutomatedIngest);
+    dispatchPlanner = module.get<GithubDispatchPlanner>(GithubDispatchPlanner);
+    githubBuilds = module.get<GithubBuilds>(GithubBuilds);
+    planning = module.get<ExecutionPlanning>(ExecutionPlanning);
+    manualState = module.get<ManualExecutionState>(ManualExecutionState);
+    parsers = module.get<IngestResultParsers>(IngestResultParsers);
     uploadTestRunArtifact = module.get<UploadTestRunArtifactUseCase>(UploadTestRunArtifactUseCase);
     listTestRunAutomationBranches = module.get<ListTestRunAutomationBranchesUseCase>(ListTestRunAutomationBranchesUseCase);
     listTestRunsByTestCase = module.get<ListTestRunsByTestCaseUseCase>(ListTestRunsByTestCaseUseCase);
@@ -319,12 +343,12 @@ describe('TestRunsService', () => {
     const item = mockItem({ snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }] } as any);
     const run = mockRun({ executionMode: 'automated', items: [item] });
     vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-    vi.spyOn(service as any, 'finalizeGithubResults').mockResolvedValue({
+    vi.spyOn(ingest as any, 'finalizeGithubResults').mockResolvedValue({
       run,
       prepared: { idempotencyKey: 'zip-ingest', execution: retryExecution(), existingRun: undefined },
     });
     testCaseRepo.find.mockResolvedValue([{ title: 'Save form', content: 'Scenario: Save form\n  Given I submit the form' }]);
-    const attach = vi.spyOn(service as any, 'attachAllureArtifactsToRun').mockResolvedValue(undefined);
+    const attach = vi.spyOn(ingest as any, 'attachAllureArtifactsToRun').mockResolvedValue(undefined);
     ingestRepo.save.mockImplementation(async (value: any) => ({ id: 42, ...value }));
     const zip = new JSZip();
     zip.file('junit.xml', '<testsuite><testcase name="Embedded" tcRefId="@REF-5"/></testsuite>');
@@ -450,7 +474,7 @@ describe('TestRunsService', () => {
       const child = mockItem({ parentOutlineId: 10, outlineIdx: 2, tcRefId: 'POC-10#2' });
       itemRepo.findOne.mockResolvedValue(child);
 
-      const result = await service.resolveExecutableItemByTcRefId(1, 100, '@POC-10#2');
+      const result = await manualState.resolveExecutableItemByTcRefId(1, 100, '@POC-10#2');
 
       expect(result).toBe(child);
       expect(itemRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({
@@ -461,12 +485,12 @@ describe('TestRunsService', () => {
     it('returns 404 instead of falling back to currentExecution or testCaseId', async () => {
       itemRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.resolveExecutableItemByTcRefId(1, 101, 'POC-10#2'))
+      await expect(manualState.resolveExecutableItemByTcRefId(1, 101, 'POC-10#2'))
         .rejects.toThrow(NotFoundException);
     });
 
     it('rejects malformed row references before querying', async () => {
-      await expect(service.resolveExecutableItemByTcRefId(1, 100, 'POC-10#bad'))
+      await expect(manualState.resolveExecutableItemByTcRefId(1, 100, 'POC-10#bad'))
         .rejects.toThrow(BadRequestException);
       expect(itemRepo.findOne).not.toHaveBeenCalled();
     });
@@ -1058,10 +1082,10 @@ describe('TestRunsService', () => {
         testCaseCount: 2,
       };
       runRepo.findOne.mockResolvedValue(run);
-      vi.spyOn(service, 'getAutomationConfiguration')
+      vi.spyOn(planning, 'getAutomationConfiguration')
         .mockResolvedValueOnce(beforeConfiguration)
         .mockResolvedValueOnce(afterConfiguration);
-      vi.spyOn(service as any, 'synchronizePristineAutomatedExecution').mockResolvedValue(undefined);
+      vi.spyOn(ingest as any, 'synchronizePristineAutomatedExecution').mockResolvedValue(undefined);
       em.findOne.mockImplementation(async (entity: any) => {
         if (entity === TestRun) return run;
         if (entity === TestRunAutomationConfig) {
@@ -1119,7 +1143,7 @@ describe('TestRunsService', () => {
         { testRunId: 1, testCaseId: 6 },
         { testRunId: 1, testCaseId: 7 },
       ]);
-      expect((service as any).synchronizePristineAutomatedExecution).not.toHaveBeenCalled();
+      expect((ingest as any).synchronizePristineAutomatedExecution).not.toHaveBeenCalled();
       expect(auditLog.log).toHaveBeenCalledWith(
         'TestRun',
         1,
@@ -1133,7 +1157,7 @@ describe('TestRunsService', () => {
     it('rejects a stale configuration version without writing', async () => {
       const run = mockRun({ executionMode: 'automated', testSuiteId: 2 });
       runRepo.findOne.mockResolvedValue(run);
-      vi.spyOn(service, 'getAutomationConfiguration').mockResolvedValue(beforeConfiguration);
+      vi.spyOn(planning, 'getAutomationConfiguration').mockResolvedValue(beforeConfiguration);
       em.findOne.mockImplementation(async (entity: any) => {
         if (entity === TestRun) return run;
         if (entity === TestRunAutomationConfig) return { testRunId: 1, version: 2 };
@@ -1304,7 +1328,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun)
         .mockResolvedValue(updatedRun);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       mockDispatchFreezeTransaction(dispatchedRun);
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
@@ -1438,7 +1462,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun)
         .mockResolvedValue(updatedRun);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       mockDispatchFreezeTransaction(dispatchedRun);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1504,7 +1528,7 @@ describe('TestRunsService', () => {
         },
       });
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1562,7 +1586,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
@@ -1608,7 +1632,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValue(dispatchedRun);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1683,7 +1707,7 @@ describe('TestRunsService', () => {
       configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 56, testCaseId: 5 }]);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1746,7 +1770,7 @@ describe('TestRunsService', () => {
       } as any);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
 
-      const context = await (service as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
+      const context = await (dispatchPlanner as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
 
       expect(context.testCaseRefs).toEqual(['FEED-1#0', 'FEED-1#1']);
     });
@@ -1791,7 +1815,7 @@ describe('TestRunsService', () => {
       } as any);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'LM-321', content: outlineContent }]);
 
-      const context = await (service as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
+      const context = await (dispatchPlanner as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
 
       expect(context.testCaseRefs).toEqual(['LM-321#0']);
     });
@@ -1810,7 +1834,7 @@ describe('TestRunsService', () => {
         items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       const startSpy = vi.spyOn(service, 'startNewExecution');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1860,7 +1884,7 @@ describe('TestRunsService', () => {
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValue(dispatchedRun);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1942,7 +1966,7 @@ describe('TestRunsService', () => {
         .mockResolvedValue(dispatchedRun);
       // Correlation is deliberately slow — the dispatch must not await it.
       const correlate = vi
-        .spyOn(service as any, 'correlateGithubRun')
+        .spyOn(githubBuilds as any, 'correlateGithubRun')
         .mockImplementation(() => new Promise(() => {}));
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1985,12 +2009,12 @@ describe('TestRunsService', () => {
       executionRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run', currentExecutionId: 999 } as any));
       const find = vi
-        .spyOn(service as any, 'findMatchingGithubRun')
+        .spyOn(githubBuilds as any, 'findMatchingGithubRun')
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 424242, html_url: 'https://github.com/run/424242' });
-      const wait = vi.spyOn(service as any, 'wait').mockResolvedValue(undefined);
+      const wait = vi.spyOn(githubBuilds as any, 'wait').mockResolvedValue(undefined);
 
-      await (service as any).correlateGithubRun(1, 101, {
+      await (githubBuilds as any).correlateGithubRun(1, 101, {
         suiteId: 2,
         githubToken: 'pat',
         repoOwner: 'testsaurus',
@@ -2028,9 +2052,9 @@ describe('TestRunsService', () => {
       executionRepo.findOne.mockResolvedValue(
         mockExecution({ id: 101, status: 'completed', githubRunId: null }),
       );
-      const find = vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue({ id: 7, html_url: 'u' });
+      const find = vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue({ id: 7, html_url: 'u' });
 
-      await (service as any).correlateGithubRun(1, 101, {
+      await (githubBuilds as any).correlateGithubRun(1, 101, {
         suiteId: 2,
         githubToken: 'pat',
         repoOwner: 'testsaurus',
@@ -2057,12 +2081,12 @@ describe('TestRunsService', () => {
       executionRepo.find.mockResolvedValue([]);
       executionRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run', currentExecutionId: 101 } as any));
-      const find = vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue({
+      const find = vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue({
         id: 77,
         html_url: 'https://github.com/example/actions/runs/77',
       });
 
-      await (service as any).correlateGithubRun(1, 101, {
+      await (githubBuilds as any).correlateGithubRun(1, 101, {
         suiteId: 2,
         githubToken: 'pat',
         repoOwner: 'testsaurus',
@@ -2101,10 +2125,10 @@ describe('TestRunsService', () => {
         }));
       executionRepo.find.mockResolvedValue([]);
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run' }));
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue({ id: 1, html_url: 'https://github.com/example/actions/runs/1' });
-      vi.spyOn(service as any, 'wait').mockResolvedValue(undefined);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue({ id: 1, html_url: 'https://github.com/example/actions/runs/1' });
+      vi.spyOn(githubBuilds as any, 'wait').mockResolvedValue(undefined);
 
-      await (service as any).correlateGithubRun(1, 101, {
+      await (githubBuilds as any).correlateGithubRun(1, 101, {
         suiteId: 2,
         githubToken: 'pat',
         repoOwner: 'testsaurus',
@@ -2128,10 +2152,10 @@ describe('TestRunsService', () => {
       executionRepo.find.mockResolvedValue([]);
       executionRepo.save.mockImplementation(async (value: any) => value);
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, name: 'Run' }));
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
-      vi.spyOn(service as any, 'wait').mockResolvedValue(undefined);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'wait').mockResolvedValue(undefined);
 
-      await (service as any).correlateGithubRun(1, 101, {
+      await (githubBuilds as any).correlateGithubRun(1, 101, {
         suiteId: 2,
         githubToken: 'pat',
         repoOwner: 'testsaurus',
@@ -2186,7 +2210,7 @@ describe('TestRunsService', () => {
           },
         ]);
 
-        const matched = await (service as any).findMatchingGithubRun(
+        const matched = await (githubBuilds as any).findMatchingGithubRun(
           dispatchCtx.owner,
           dispatchCtx.repo,
           dispatchCtx.workflowPath,
@@ -2211,7 +2235,7 @@ describe('TestRunsService', () => {
           },
         ]);
 
-        const matched = await (service as any).findMatchingGithubRun(
+        const matched = await (githubBuilds as any).findMatchingGithubRun(
           dispatchCtx.owner,
           dispatchCtx.repo,
           dispatchCtx.workflowPath,
@@ -2232,7 +2256,7 @@ describe('TestRunsService', () => {
           },
         ]);
 
-        const matched = await (service as any).findMatchingGithubRun(
+        const matched = await (githubBuilds as any).findMatchingGithubRun(
           dispatchCtx.owner,
           dispatchCtx.repo,
           dispatchCtx.workflowPath,
@@ -2265,7 +2289,7 @@ describe('TestRunsService', () => {
           return { ok: true, json: async () => ({ workflow_runs }) };
         });
 
-        const matched = await (service as any).findMatchingGithubRun(
+        const matched = await (githubBuilds as any).findMatchingGithubRun(
           dispatchCtx.owner,
           dispatchCtx.repo,
           dispatchCtx.workflowPath,
@@ -2288,7 +2312,7 @@ describe('TestRunsService', () => {
           },
         ]);
 
-        const matched = await (service as any).findMatchingGithubRun(
+        const matched = await (githubBuilds as any).findMatchingGithubRun(
           dispatchCtx.owner,
           dispatchCtx.repo,
           dispatchCtx.workflowPath,
@@ -2316,7 +2340,7 @@ describe('TestRunsService', () => {
         items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(reader, 'findOne').mockResolvedValue(run);
-      vi.spyOn(service as any, 'findMatchingGithubRun').mockResolvedValue(null);
+      vi.spyOn(githubBuilds as any, 'findMatchingGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -2612,7 +2636,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
 
-      await service.syncGithubBuild(1, { id: null, sub: null });
+      await githubBuilds.syncGithubBuild(1, { id: null, sub: null });
 
       expect(githubService.getWorkflowRun).toHaveBeenCalledWith('testsaurus', 'qa-workflows', 'github-pat', '555');
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
@@ -2648,7 +2672,7 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
 
-      await service.syncGithubBuild(1, { id: 7, sub: 'viewer' });
+      await githubBuilds.syncGithubBuild(1, { id: 7, sub: 'viewer' });
 
       expect(auditLog.log).toHaveBeenCalledWith(
         'TestRun',
@@ -2674,7 +2698,7 @@ describe('TestRunsService', () => {
       githubService.getWorkflowRun.mockResolvedValue({ status: 'completed', conclusion: 'success' });
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'stopping' }));
 
-      await service.syncGithubBuild(1, { id: 7, sub: null });
+      await githubBuilds.syncGithubBuild(1, { id: 7, sub: null });
 
       expect(executionRepo.save).not.toHaveBeenCalled();
       expect(execution.status).toBe('stopping');
@@ -2699,7 +2723,7 @@ describe('TestRunsService', () => {
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ id: 1, status: 'cancelled' }));
       global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 91 }) } as any);
 
-      await service.syncGithubBuild(1, { id: null, sub: null });
+      await githubBuilds.syncGithubBuild(1, { id: null, sub: null });
 
       expect(global.fetch).toHaveBeenCalledWith(
         'https://api.github.com/repos/testsaurus/qa-workflows/check-runs',
@@ -2759,7 +2783,7 @@ describe('TestRunsService', () => {
       ingestRepo.save.mockResolvedValue({ id: 1 });
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(items);
-      const publish = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      const publish = vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
       return { run, execution, plain, parent, row0, row1, publish };
     };
 
@@ -2873,7 +2897,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(run.items);
       executionRepo.save.mockImplementation(async (value) => value);
-      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       await service.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-timeout-report',
@@ -2903,7 +2927,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(run.items);
       executionRepo.save.mockImplementation(async (value) => value);
-      const publish = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      const publish = vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       await service.ingestGithubResults({
         runId: 1, executionId: 100, githubRunId: '999', idempotencyKey: 'late-cancel-report',
@@ -2958,7 +2982,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(run.items);
       ingestRepo.save.mockResolvedValue({ id: 1 });
-      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
       executionRepo.save.mockImplementation(async (value: any) => value);
 
       await service.ingestGithubResults({
@@ -3010,7 +3034,7 @@ describe('TestRunsService', () => {
         mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
       ]);
       ingestRepo.save.mockResolvedValue({ id: 1 });
-      const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      const publishGithubCheckSpy = vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const file = {
         originalname: 'junit.xml',
@@ -3099,7 +3123,7 @@ describe('TestRunsService', () => {
       ingestRepo.save.mockResolvedValue({ id: 1 });
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
-      const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      const publishGithubCheckSpy = vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const zip = new JSZip();
       zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -3122,7 +3146,7 @@ describe('TestRunsService', () => {
         ],
       }));
       const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
-      (service as any).qaReportsStorage = {
+      (ingest as any).qaReportsStorage = {
         getObjectBuffer: vi.fn().mockResolvedValue({ buffer: zipBuffer }),
       };
 
@@ -3201,8 +3225,8 @@ describe('TestRunsService', () => {
       artifactRepo.findOne.mockResolvedValue(null);
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
-      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
-      (service as any).qaReportsStorage = {
+      vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      (ingest as any).qaReportsStorage = {
         getObjectBuffer: vi.fn()
           .mockResolvedValueOnce({ buffer: await makeZip('First screenshot', 'first.png') })
           .mockResolvedValueOnce({ buffer: await makeZip('Second screenshot', 'second.png') }),
@@ -3284,12 +3308,12 @@ describe('TestRunsService', () => {
           attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
         }],
       }));
-      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      const parsed = await (parsers as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
       artifactRepo.findOne.mockResolvedValue(null);
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
 
-      await (service as any).attachAllureArtifactsToRun(
+      await (ingest as any).attachAllureArtifactsToRun(
         mockRun({ id: 1, items: [child0, child1] }),
         parsed.allureTasks,
         parsed.zipByBasename,
@@ -3334,7 +3358,7 @@ describe('TestRunsService', () => {
           snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
         } as any),
       ]);
-      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const zip = new JSZip();
       zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -3354,7 +3378,7 @@ describe('TestRunsService', () => {
         ],
       }));
       const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
-      (service as any).qaReportsStorage = {
+      (ingest as any).qaReportsStorage = {
         getObjectBuffer: vi.fn().mockResolvedValue({ buffer: zipBuffer }),
       };
 
@@ -3459,7 +3483,7 @@ describe('TestRunsService', () => {
       itemRepo.save.mockImplementation(async (rows) => rows);
       itemRepo.find.mockResolvedValue(items);
       ingestRepo.save.mockResolvedValue({ id: 1 });
-      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      vi.spyOn(ingest as any, 'publishGithubCheck').mockResolvedValue(undefined);
       return run;
     };
 
@@ -3503,7 +3527,7 @@ describe('TestRunsService', () => {
     });
 
     it('preserves JUnit outcomes for refs already reported and adds only missing Allure refs', () => {
-      const results = (service as any).mergeAllureStepEvidence([
+      const results = (parsers as any).mergeAllureStepEvidence([
         { tcRefId: '@CASE-1', title: 'Old title', status: 'failed', errorLog: 'JUnit failure' },
       ], [
         { tcRefId: 'CASE-1', title: 'New title', status: 'passed', allureSteps: [] },
@@ -3518,7 +3542,7 @@ describe('TestRunsService', () => {
     });
 
     it('carries an Allure ref onto a legacy JUnit match without replacing the JUnit outcome', () => {
-      const results = (service as any).mergeAllureStepEvidence([
+      const results = (parsers as any).mergeAllureStepEvidence([
         { title: 'Legacy title', status: 'failed' },
       ], [{ tcRefId: '@CASE-1', title: 'Legacy title', status: 'passed' }]);
 
@@ -3537,7 +3561,7 @@ describe('TestRunsService', () => {
         parameters: [{ name: 'fruit', value: 'apple' }],
       }));
 
-      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      const parsed = await (parsers as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
       expect(parsed.junitResults).toEqual([]);
     });
 
@@ -3566,7 +3590,7 @@ describe('TestRunsService', () => {
   </testsuite>
 </testsuites>`);
 
-      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      const parsed = await (parsers as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
       expect(parsed.junitResults).toHaveLength(1);
       expect(parsed.junitResults[0]).toEqual(expect.objectContaining({
         tcRefId: '@MART-826',
@@ -3826,7 +3850,7 @@ describe('TestRunsService', () => {
     it('contract: mixed failed error drift counts both unattributed results once', async () => {
       const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
       stubOutlineIngest([plain]);
-      const prepared = await (service as any).prepareAutomatedIngest({runId: 1, executionId: 100, idempotencyKey: 'review-count', results: [{tcRefId: 'POC-7#0', status: 'failed'}, {tcRefId: 'POC-7#1', status: 'error'}, {tcRefId: 'POC-7#2', status: 'passed'}]});
+      const prepared = await (ingest as any).prepareAutomatedIngest({runId: 1, executionId: 100, idempotencyKey: 'review-count', results: [{tcRefId: 'POC-7#0', status: 'failed'}, {tcRefId: 'POC-7#1', status: 'error'}, {tcRefId: 'POC-7#2', status: 'passed'}]});
       expect(prepared.driftedFailureCount).toBe(2);
       expect(prepared.summary.byExecutionStatus).toEqual({not_executed: 1});
     });
@@ -3857,7 +3881,7 @@ describe('TestRunsService', () => {
     it.each(['123', null])('contract: real mixed-status GitHub summary preserves counts with check id %s', async (githubCheckRunId) => {
       const items = ['A', 'B', 'C', 'D'].map((ref, index) => mockItem({id: index + 1, tcRefId: ref}));
       const run = stubOutlineIngest(items);
-      (service as any).publishGithubCheck.mockRestore();
+      (ingest as any).publishGithubCheck.mockRestore();
       run.currentExecution = mockExecution({commit: 'abc', githubActorUserId: 1, githubRepoOwner: 'owner', githubRepoName: 'repo', githubCheckRunId});
       executionRepo.findOne.mockResolvedValue(run.currentExecution);
       usersService.resolveGithubToken.mockResolvedValue('fake-token');
@@ -3876,7 +3900,7 @@ describe('TestRunsService', () => {
     it('contract: failed drift must be visible in actual GitHub summary', async () => {
       const plain = mockItem({id: 20, testCaseId: 5, tcRefId: 'POC-7', snapshotTitle: 'Plain scenario', executionStatus: 'not_executed'});
       const run = stubOutlineIngest([plain]);
-      (service as any).publishGithubCheck.mockRestore();
+      (ingest as any).publishGithubCheck.mockRestore();
       run.currentExecution = mockExecution({commit: 'abc', githubActorUserId: 1, githubRepoOwner: 'owner', githubRepoName: 'repo', githubCheckRunId: '123'});
       executionRepo.findOne.mockResolvedValue(run.currentExecution);
       usersService.resolveGithubToken.mockResolvedValue('fake-token');
@@ -3912,7 +3936,7 @@ describe('TestRunsService', () => {
         { name: 'unmapped embedded detail', status: 'passed', path: ['When I call embedded case', 'unmapped embedded detail'] },
       ];
 
-      const mapped = (service as any).mapAllureStepEvidence(item, evidence);
+      const mapped = (parsers as any).mapAllureStepEvidence(item, evidence);
 
       expect(mapped.statuses.map((step: any) => [step.index, step.status])).toEqual([
         [0, 'passed'],
@@ -3941,7 +3965,7 @@ describe('TestRunsService', () => {
         } as any,
       } as any);
 
-      const mapped = (service as any).mapAllureStepEvidence(item, [
+      const mapped = (parsers as any).mapAllureStepEvidence(item, [
         { name: 'Given frozen background', status: 'passed', path: ['Given frozen background'] },
         { name: 'Given the saved step', status: 'failed', path: ['Given the saved step'] },
       ]);
@@ -3957,7 +3981,7 @@ describe('TestRunsService', () => {
       const item = mockItem({
         snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }],
       } as any);
-      const mapped = (service as any).mapAllureStepEvidence(
+      const mapped = (parsers as any).mapAllureStepEvidence(
         item,
         [{ name: 'Given I submit the form', status: 'passed', path: ['When call("Save form")', 'Given I submit the form'] }],
         new Map([['save form', ['Given I submit the form']]]),
@@ -3970,14 +3994,14 @@ describe('TestRunsService', () => {
     });
 
     it('reads a unique test-case reference tag from an Allure result without treating ordinary tags as identity', () => {
-      expect((service as any).extractAllureIdentity({
+      expect((parsers as any).extractAllureIdentity({
         labels: [
           { name: 'tag', value: 'TC-31201' },
           { name: 'tag', value: 'web' },
           { name: 'tag', value: 'previous_cases' },
         ],
       })).toEqual({ tcRefId: 'TC-31201', testCaseId: undefined });
-      expect((service as any).extractAllureIdentity({
+      expect((parsers as any).extractAllureIdentity({
         labels: [{ name: 'tag', value: 'P0' }, { name: 'tag', value: 'web' }],
       })).toEqual({ tcRefId: undefined, testCaseId: undefined });
     });
@@ -3992,7 +4016,7 @@ describe('TestRunsService', () => {
         { tcRefId: 'TC-1642', title: 'Verify field types have correct operators', outlineParameters: ['Case Number', 'numeric', '2'], allureSteps: [{ name: 'step case number', status: 'failed', path: ['step case number'] }] },
       ];
 
-      expect((service as any).mergeAllureStepEvidence(junit, allure).map((row: any) => row.allureSteps?.[0]?.name)).toEqual([
+      expect((parsers as any).mergeAllureStepEvidence(junit, allure).map((row: any) => row.allureSteps?.[0]?.name)).toEqual([
         'step case number',
         'step subject',
       ]);
@@ -4010,7 +4034,7 @@ describe('TestRunsService', () => {
         allureSteps: [{ name: 'step subject', status: 'passed', path: ['step subject'] }],
       }];
 
-      expect((service as any).mergeAllureStepEvidence(junit, allure).every((row: any) => !row.allureSteps)).toBe(true);
+      expect((parsers as any).mergeAllureStepEvidence(junit, allure).every((row: any) => !row.allureSteps)).toBe(true);
     });
 
     it('does not match outline parameter values by substring', () => {
@@ -4024,11 +4048,11 @@ describe('TestRunsService', () => {
         allureSteps: [{ name: 'must remain unmatched', status: 'passed', path: ['must remain unmatched'] }],
       }];
 
-      expect((service as any).mergeAllureStepEvidence(junit, allure)[0].allureSteps).toBeUndefined();
+      expect((parsers as any).mergeAllureStepEvidence(junit, allure)[0].allureSteps).toBeUndefined();
     });
 
     it('parses JUnit tcRefId from the testcase attribute', () => {
-      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+      const results = (parsers as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
   <testsuite name="suite">
     <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
@@ -4043,7 +4067,7 @@ describe('TestRunsService', () => {
     });
 
     it('keeps duplicate well-formed tcRefId rows instead of merging them', () => {
-      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+      const results = (parsers as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
   <testsuite name="suite">
     <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
@@ -4056,7 +4080,7 @@ describe('TestRunsService', () => {
     });
 
     it('keeps a nameless testcase when tcRefId is present', () => {
-      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+      const results = (parsers as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
   <testsuite name="suite">
     <testcase tcRefId="@POC-3#0" time="0.2" />
@@ -4791,11 +4815,11 @@ branches:
 
     beforeEach(() => {
       notifyAfterIngest = vi.fn().mockResolvedValue(undefined);
-      (service as any).testRunNotificationService = { notifyAfterIngest };
+      (ingest as any).testRunNotificationService = { notifyAfterIngest };
     });
 
     afterEach(() => {
-      (service as any).testRunNotificationService = undefined;
+      (ingest as any).testRunNotificationService = undefined;
     });
 
     function notifiedExecution(overrides: Partial<TestRunExecution> = {}) {
@@ -4813,7 +4837,7 @@ branches:
     }
 
     it('uses the dispatch span for attempt 1 and does not call GitHub', async () => {
-      await (service as any).dispatchIngestNotification({
+      await (ingest as any).dispatchIngestNotification({
         run: mockRun({ id: 1 }),
         prepared: { execution: notifiedExecution(), summary, githubRunAttempt: 1 },
       });
@@ -4835,7 +4859,7 @@ branches:
         runStartedAt: new Date('2026-01-02T09:50:00Z'),
       });
 
-      await (service as any).dispatchIngestNotification({
+      await (ingest as any).dispatchIngestNotification({
         run: mockRun({ id: 1 }),
         prepared: {
           execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),
@@ -4865,7 +4889,7 @@ branches:
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       githubService.getWorkflowRunAttempt.mockRejectedValue(new Error('github down'));
 
-      await (service as any).dispatchIngestNotification({
+      await (ingest as any).dispatchIngestNotification({
         run: mockRun({ id: 1 }),
         prepared: {
           execution: notifiedExecution({ finishedAt: new Date('2026-01-02T10:05:00Z') }),

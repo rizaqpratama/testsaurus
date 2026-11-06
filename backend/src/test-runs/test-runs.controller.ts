@@ -128,12 +128,6 @@ export class TestRunsController {
     return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
-  @Get('test-runs/:id/automation-configuration')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  getAutomationConfiguration(@Param('id', ParseIntPipe) id: number) {
-    return this.service.getAutomationConfiguration(id);
-  }
-
   @Patch('test-runs/:id/automation-configuration')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   updateAutomationConfiguration(
@@ -170,15 +164,6 @@ export class TestRunsController {
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   stopGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
     return this.service.stopGithubBuild(id, {
-      id: req.user?.id ?? null,
-      sub: req.user?.auth0Sub ?? null,
-    });
-  }
-
-  @Post('test-runs/:id/github/sync')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  syncGithubBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.syncGithubBuild(id, {
       id: req.user?.id ?? null,
       sub: req.user?.auth0Sub ?? null,
     });

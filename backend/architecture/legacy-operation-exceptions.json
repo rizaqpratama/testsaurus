@@ -643,14 +643,6 @@
     {
       "from": "src/test-runs/test-runs.controller.ts",
       "controller": "TestRunsController",
-      "method": "getAutomationConfiguration",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
       "method": "updateAutomationConfiguration",
       "ownerIssue": "ARCH-05",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
@@ -676,14 +668,6 @@
       "from": "src/test-runs/test-runs.controller.ts",
       "controller": "TestRunsController",
       "method": "stopGithubBuild",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "syncGithubBuild",
       "ownerIssue": "ARCH-05",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."

@@ -37,6 +37,18 @@ import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatc
 
 import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
 
+import { IngestResultParsers } from '../test-execution/domain/ingest-result-parsers';
+
+import { ManualExecutionState } from '../test-execution/domain/manual-execution-state';
+
+import { ExecutionPlanning } from '../test-execution/domain/execution-planning';
+
+import { GithubBuilds } from '../test-execution/domain/github-builds';
+
+import { GithubDispatchPlanner } from '../test-execution/domain/github-dispatch-planner';
+
+import { AutomatedIngest } from '../test-execution/domain/automated-ingest';
+
 @Module({
   imports: [
     TestManagementModule,
@@ -66,6 +78,12 @@ import { ProjectGoogleChatNotifications } from '../test-execution/domain/project
   ],
   controllers: [TestRunsController],
   providers: [
+    AutomatedIngest,
+    GithubDispatchPlanner,
+    GithubBuilds,
+    ExecutionPlanning,
+    ManualExecutionState,
+    IngestResultParsers,
     ProjectGoogleChatNotifications,
     GithubDispatchSchedules,
     TestRunsService,
@@ -78,6 +96,6 @@ import { ProjectGoogleChatNotifications } from '../test-execution/domain/project
     TestRunNotificationService,
     GoogleChatNotificationService,
   ],
-  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules, ProjectGoogleChatNotifications, GoogleChatNotificationService],
+  exports: [TestRunsService, TestRunReader, TestRunReportLifecycle, GithubDispatchSchedules, ProjectGoogleChatNotifications, GoogleChatNotificationService, IngestResultParsers, ManualExecutionState, ExecutionPlanning, GithubBuilds, GithubDispatchPlanner, AutomatedIngest],
 })
 export class TestRunsModule {}

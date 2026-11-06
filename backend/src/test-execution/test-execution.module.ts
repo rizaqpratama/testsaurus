@@ -132,6 +132,10 @@ import { ReplaceProjectGoogleChatTestRunsUseCase } from './features/replace-proj
 import { ClearProjectGoogleChatWebhookUseCase } from './features/clear-project-google-chat-webhook/clear-project-google-chat-webhook.use-case';
 import { SendProjectGoogleChatTestMessageUseCase } from './features/send-project-google-chat-test-message/send-project-google-chat-test-message.use-case';
 import { ProjectGoogleChatNotificationSettings } from './domain/project-google-chat-notification-settings.entity';
+import { GetTestRunAutomationConfigurationController } from './features/get-test-run-automation-configuration/get-test-run-automation-configuration.controller';
+import { GetTestRunAutomationConfigurationUseCase } from './features/get-test-run-automation-configuration/get-test-run-automation-configuration.use-case';
+import { SyncGithubBuildController } from './features/sync-github-build/sync-github-build.controller';
+import { SyncGithubBuildUseCase } from './features/sync-github-build/sync-github-build.use-case';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -145,6 +149,8 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
       ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact, ProjectGoogleChatNotificationSettings])],
   controllers: [
+    SyncGithubBuildController,
+    GetTestRunAutomationConfigurationController,
     GetProjectGoogleChatNotificationsController, UpsertProjectGoogleChatWebhookController, ReplaceProjectGoogleChatTestRunsController, ClearProjectGoogleChatWebhookController, SendProjectGoogleChatTestMessageController,
     GetGithubDispatchScheduleController, UpsertGithubDispatchScheduleController, UpdateGithubDispatchScheduleController, DeleteGithubDispatchScheduleController, TriggerGithubDispatchScheduleController, ListGithubDispatchScheduleExecutionsController,
     ListTestRunsByProjectController, ListTestRunsByTestCaseController, GetTestRunCaseListController, ListTestRunAutomationBranchesController, UploadTestRunArtifactController, PostTestRunItemJiraCommentController, DeleteTestRunArtifactController, BackfillSnapshotStepsListController, ServeTestRunArtifactController,
@@ -158,6 +164,8 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    SyncGithubBuildUseCase,
+    GetTestRunAutomationConfigurationUseCase,
     GetProjectGoogleChatNotificationsUseCase, UpsertProjectGoogleChatWebhookUseCase, ReplaceProjectGoogleChatTestRunsUseCase, ClearProjectGoogleChatWebhookUseCase, SendProjectGoogleChatTestMessageUseCase,
     GetGithubDispatchScheduleUseCase, UpsertGithubDispatchScheduleUseCase, UpdateGithubDispatchScheduleUseCase, DeleteGithubDispatchScheduleUseCase, TriggerGithubDispatchScheduleUseCase, ListGithubDispatchScheduleExecutionsUseCase,
     JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
