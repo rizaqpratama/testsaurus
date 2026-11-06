@@ -13,11 +13,11 @@ import {
 } from '@testsaurus/shared';
 import { createHash } from 'crypto';
 import { DataSource } from 'typeorm';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
-import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
-import { CatalogHealthSource } from '../../test-management/public/catalog-review.types';
-import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../test-management/public/gherkin';
-import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../../test-management/public/catalog-review.facade';
+import { CatalogHealthSource } from '../../../test-management/public/catalog-review.types';
+import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../../test-management/public/gherkin';
+import { buildRowTcRefId, normalizeSourceRefId } from '../../../test-runs/test-run-reference';
 import { TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 
 type SourceCase = CatalogHealthSource;

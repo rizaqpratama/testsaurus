@@ -2,19 +2,11 @@ import { validateWidgetStructure } from './widget-validation';
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { DashboardWidget } from '@testsaurus/shared';
-export interface DashboardBackup {
-  name: string;
-  schemaVersion: number;
-  widgets: DashboardWidget[];
-}
+import { DashboardBackup, DashboardRestoreMaps } from '../public/execution-dashboard-backup.types';
 /** Preserve unknown metrics/versions for recovery. Reference maps are explicit; never invent replacement IDs. */
 export function restoreDashboardBackup(
   input: DashboardBackup | null,
-  maps: {
-    folders: Map<number, number>;
-    tags: Map<number, number>;
-    runs: Map<number, number>;
-  },
+  maps: DashboardRestoreMaps,
   warnings: string[],
   starterWidgets: DashboardWidget[] = [],
 ) {

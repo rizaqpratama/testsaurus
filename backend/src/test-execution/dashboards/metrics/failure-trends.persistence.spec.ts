@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
+import { catalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
 import { FailureTrendsService } from './failure-trends.service';
 
 /** Dedicated disposable PostgreSQL fixture on port 35442; never point at app data. */

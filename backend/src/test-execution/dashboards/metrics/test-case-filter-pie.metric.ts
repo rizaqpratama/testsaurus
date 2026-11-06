@@ -7,9 +7,9 @@ import {
   type WidgetData,
 } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { Scope } from '../../identity/public/scopes';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
-import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
+import { Scope } from '../../../identity/public/scopes';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../../test-management/public/catalog-review.facade';
 import { WidgetRegistry } from '../widget.registry';
 
 function objectWithKeys(value: unknown, keys: string[]): value is Record<string, unknown> {

@@ -1,6 +1,6 @@
 import { RepairCucumberMigrationSkips1793600000000 } from './migrations/1793600000000-RepairCucumberMigrationSkips';
 import type { DataSourceOptions } from 'typeorm';
-import { Dashboard, DashboardPreference } from '../../dashboards/dashboard.entity';
+import { Dashboard, DashboardPreference } from '../../test-execution/dashboards/dashboard.entity';
 import { ProjectTestCoverageSnapshot } from '../../test-management/domain/project-test-coverage-snapshot.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { CreateTestCoverageSnapshots1761500000000 } from './migrations/1761500000000-CreateTestCoverageSnapshots';

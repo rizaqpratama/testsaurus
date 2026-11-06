@@ -110,7 +110,10 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
         clearProject: (scope: any, projectId: number) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).delete({ projectId }); }),
         exportProject: (scope: any, projectId: number) => scopes.within(scope, () => source.getRepository(models.AuditLog).find({ where: { projectId }, order: { createdAt: 'ASC' } })),
       }, knowledgeService: knowledge, embeddingService: embedding,
-      widgetRegistry: { starterWidgets: () => [] },
+      dashboards: new (load('test-execution/public/execution-dashboard-backup.facade').ExecutionDashboardBackupFacade)(
+        source, scopes, { starterWidgets: () => [] }, {
+          writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
+        }),
     });
     archive = (await service.buildZip(project.id)).buffer;
     await source.getRepository(models.Project).update(project.id, { name: `Changed ${key}` });

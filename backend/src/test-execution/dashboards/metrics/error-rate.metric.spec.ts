@@ -1,6 +1,6 @@
 import { calculationBounds } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
-import { Scope } from '../../identity/public/scopes';
+import { Scope } from '../../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
 import { ErrorRateMetric } from './error-rate.metric';

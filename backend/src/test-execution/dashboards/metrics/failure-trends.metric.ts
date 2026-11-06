@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { WidgetData } from '@testsaurus/shared';
-import { Scope } from '../../identity/public/scopes';
+import { Scope } from '../../../identity/public/scopes';
 import { WidgetRegistry } from '../widget.registry';
 import { FailureTrendsService, parseFailureTrendConfig } from './failure-trends.service';
 

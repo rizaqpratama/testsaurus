@@ -7,9 +7,9 @@ import {
 import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
 import {
   DashboardAccess,
   DashboardAccessPolicy,

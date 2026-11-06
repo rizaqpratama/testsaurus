@@ -11,8 +11,8 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { User } from '../identity/domain/user.entity';
-import { Project } from '../test-management/domain/project.entity';
+import { User } from '../../identity/domain/user.entity';
+import { Project } from '../../test-management/domain/project.entity';
 
 @Entity('dashboards')
 @Index('dashboard_default_unique', ['projectId'], {

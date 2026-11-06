@@ -4,8 +4,8 @@ import {
   type CalculationPeriod,
   type WidgetData,
 } from '@testsaurus/shared';
-import { Scope } from '../../identity/public/scopes';
-import { CoverageFacade } from '../../test-management/public/coverage.facade';
+import { Scope } from '../../../identity/public/scopes';
+import { CoverageFacade } from '../../../test-management/public/coverage.facade';
 import { WidgetRegistry } from '../widget.registry';
 
 @Injectable()

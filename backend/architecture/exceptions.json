@@ -650,121 +650,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/automation-reporting/automation-reporting.persistence.spec.ts",
-      "import": "../dashboards/metrics/error-rate.metric",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboard-backup-integration.spec.ts",
-      "import": "../project-backups/project-backups.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboard-backup-integration.spec.ts",
-      "import": "../automation-reporting/project-dashboard-automation-test-run.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboard.entity.ts",
-      "import": "../test-management/domain/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition.",
-      "kind": "metadata"
-    },
-    {
-      "from": "src/dashboards/dashboard.entity.ts",
-      "import": "../identity/domain/user.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition.",
-      "kind": "metadata"
-    },
-    {
-      "from": "src/dashboards/dashboards.module.ts",
-      "import": "../automation-reporting/automation-reporting.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.module.ts",
-      "import": "../identity/identity.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.persistence.spec.ts",
-      "import": "../test-management/domain/project.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.persistence.spec.ts",
-      "import": "../identity/domain/user.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.persistence.spec.ts",
-      "import": "../identity/domain/audit-log.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.persistence.spec.ts",
-      "import": "../platform/database/migrations/1761400000000-CreateDashboards",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/error-rate.metric.ts",
-      "import": "../../automation-reporting/automation-reporting-reader.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/test-case-health.persistence.spec.ts",
-      "import": "../../test-management/domain/test-case.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/test-case-health.persistence.spec.ts",
-      "import": "../../platform/database/migrations/1761600000000-IndexTestCaseHealthEvidence",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/metrics/test-case-health.service.ts",
-      "import": "../../test-runs/test-run-reference",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/platform/database/database.config.ts",
-      "import": "../../dashboards/dashboard.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition.",
-      "kind": "metadata"
-    },
-    {
       "from": "src/platform/database/database.config.ts",
       "import": "../../identity/domain/audit-log.entity",
       "ownerIssue": "ARCH-07",
@@ -794,13 +679,6 @@
       "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition.",
       "kind": "metadata"
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../dashboards/dashboards.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
@@ -906,27 +784,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../dashboards/widget.registry",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../dashboards/dashboard.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
-      "import": "../dashboards/dashboard-backup",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
@@ -1125,13 +982,6 @@
       "removalCondition": "Remove when D-01 review composition migrates under ARCH-07."
     },
     {
-      "from": "src/dashboards/dashboards.module.ts",
-      "import": "../test-management/test-management.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-01: compose the catalog public coverage history capability in place of its former private reader module.",
-      "removalCondition": "Remove when the owning D-01 dashboard composition migrates under ARCH-07."
-    },
-    {
       "from": "src/project-backups/project-backups.module.ts",
       "import": "../test-management/test-management.module",
       "reason": "Temporary Nest composition only: register Management public catalog participants; services consume public contracts and cannot import private persistence.",
@@ -1151,6 +1001,114 @@
       "reason": "D-03 application composition registers the audit-owned plain activity reader with Management; no audit repositories or SQL cross the boundary.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when the audit gate is assigned to its final business context and the public provider moves there."
+    },
+    {
+      "from": "src/platform/database/database.config.ts",
+      "import": "../../test-execution/dashboards/dashboard.entity",
+      "reason": "Central TypeORM entity registry requires an exact metadata import until registration is inverted.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
+      "kind": "metadata"
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboard.entity.ts",
+      "import": "../../identity/domain/user.entity",
+      "reason": "Existing TypeORM relation callback and type metadata for dashboard ownership.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
+      "kind": "metadata"
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboard.entity.ts",
+      "import": "../../test-management/domain/project.entity",
+      "reason": "Existing TypeORM relation callback and type metadata for dashboard project FK.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
+      "kind": "metadata"
+    },
+    {
+      "from": "src/project-backups/project-backups.module.ts",
+      "import": "../test-execution/test-execution.module",
+      "reason": "Temporary Nest composition for the D-02 backup coordinator and Execution dashboard participant.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when the D-02 participant boundary replaces direct dashboard access."
+    },
+    {
+      "from": "src/project-backups/dashboard-backup-integration.spec.ts",
+      "import": "../automation-reporting/project-dashboard-automation-test-run.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/project-backups/dashboard-backup-integration.spec.ts",
+      "import": "../test-execution/dashboards/dashboard-access.policy",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/project-backups/dashboard-backup-integration.spec.ts",
+      "import": "../test-execution/dashboards/dashboard.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/project-backups/dashboard-backup-integration.spec.ts",
+      "import": "../test-execution/dashboards/metrics/test-case-filter-pie.metric",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/project-backups/dashboard-backup-integration.spec.ts",
+      "import": "../test-execution/dashboards/widget.registry",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
+      "import": "../../identity/domain/audit-log.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
+      "import": "../../platform/database/migrations/1761400000000-CreateDashboards",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
+      "import": "../../identity/domain/user.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
+      "import": "../../test-management/domain/project.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/metrics/test-case-health.persistence.spec.ts",
+      "import": "../../../platform/database/migrations/1761600000000-IndexTestCaseHealthEvidence",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
+    },
+    {
+      "from": "src/test-execution/dashboards/metrics/test-case-health.persistence.spec.ts",
+      "import": "../../../test-management/domain/test-case.entity",
+      "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     }
   ]
 }

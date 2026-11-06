@@ -1,8 +1,8 @@
 import type { DashboardWidget } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
 import type { DataSource } from 'typeorm';
-import { createCatalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
-import { Scope } from '../../identity/public/scopes';
+import { createCatalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
+import { Scope } from '../../../identity/public/scopes';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { restoreDashboardBackup } from '../dashboard-backup';
 import { WidgetRegistry } from '../widget.registry';

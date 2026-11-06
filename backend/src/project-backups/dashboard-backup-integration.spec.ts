@@ -1,11 +1,11 @@
 import JSZip = require('jszip');
 import { randomUUID } from 'crypto';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
-import { ProjectBackupsService } from '../project-backups/project-backups.service';
-import { DashboardAccessPolicy } from './dashboard-access.policy';
-import { Dashboard } from './dashboard.entity';
-import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
-import { WidgetRegistry } from './widget.registry';
+import { ProjectBackupsService } from './project-backups.service';
+import { DashboardAccessPolicy } from '../test-execution/dashboards/dashboard-access.policy';
+import { Dashboard } from '../test-execution/dashboards/dashboard.entity';
+import { TestCaseFilterPieMetric } from '../test-execution/dashboards/metrics/test-case-filter-pie.metric';
+import { WidgetRegistry } from '../test-execution/dashboards/widget.registry';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
     const service = Object.create(ProjectBackupsService.prototype) as any;
@@ -38,6 +38,10 @@ describe('Dashboard project backup section', () => {
       feedbackRepo: emptyRepo,
       identity: { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) },
       auditLedger: { exportProject: vi.fn().mockResolvedValue([]) },
+      dashboards: { exportDefault: async () => {
+        const row = await findDefault({ where: { projectId: 1, kind: 'project_default' } });
+        return row ? { name: row.name, schemaVersion: row.schemaVersion, widgets: row.widgets } : null;
+      } },
       dataSource: {
         getRepository: (entity: any) =>
           entity === Dashboard

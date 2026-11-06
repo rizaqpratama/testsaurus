@@ -1,6 +1,6 @@
 import type { TestCaseFilter, WidgetData } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
+import { catalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
 import { DashboardAccessPolicy } from '../dashboard-access.policy';
 import { WidgetRegistry } from '../widget.registry';
 import { TestCaseFilterPieMetric } from './test-case-filter-pie.metric';

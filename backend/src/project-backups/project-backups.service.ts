@@ -15,9 +15,8 @@ import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
-import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
-import { Dashboard } from '../dashboards/dashboard.entity';
-import { WidgetRegistry } from '../dashboards/widget.registry';
+import { ExecutionDashboardBackupFacade } from '../test-execution/public/execution-dashboard-backup.facade';
+import { DashboardBackup } from '../test-execution/public/execution-dashboard-backup.types';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
 import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
@@ -78,7 +77,7 @@ export class ProjectBackupsService {
     private readonly storage: StorageService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly embeddingService: EmbeddingService,
-    private readonly widgetRegistry: WidgetRegistry,
+    private readonly dashboards: ExecutionDashboardBackupFacade,
   ) {}
 
   async list(projectId: number): Promise<ProjectBackupRecord[]> {
@@ -306,10 +305,8 @@ export class ProjectBackupsService {
           }
         }
 
-        await em.delete(Dashboard, { projectId, kind: 'project_default' });
-        const restoredDashboard = restoreDashboardBackup(bundle.projectDashboard, { folders: folderMap, tags: tagMap, runs: runMap }, warnings, this.widgetRegistry.starterWidgets());
-        const restoredDefault = await em.save(Dashboard, em.create(Dashboard, { ...restoredDashboard, projectId, ownerUserId: null, kind: 'project_default', revision: 1 }));
-        await this.auditLedger.writeTransactional(restoreScope, { entityType: 'ProjectDashboard', entityId: restoredDefault.id, projectId, action: 'created', actorId: actorUserId, actorSub: null, diff: { restoredFromBackup: true } });
+        await this.dashboards.restoreDefault(restoreScope, projectId, bundle.projectDashboard,
+          { folders: folderMap, tags: tagMap, runs: runMap }, warnings, actorUserId);
 
         const restoredSelectionIds = bundle.automationReportingTestRunIds
           .map((oldId) => runMap.get(oldId))
@@ -450,7 +447,7 @@ export class ProjectBackupsService {
         this.auditLedger.exportProject(this.transactions.current()!, projectId),
         this.identity.exportMembers(projectId, this.transactions.current()),
         this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
-        this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
+        this.dashboards.exportDefault(this.transactions.current()!, projectId),
       ]);
 
 
@@ -591,7 +588,7 @@ export class ProjectBackupsService {
       auditLogs: logs.map((item) => ({ id: item.id, entityType: item.entityType, entityId: item.entityId, action: item.action, actorEmail: item.actorId ? usersById.get(item.actorId)?.email ?? null : null, actorSub: item.actorSub, diff: item.diff })),
       members: members.map((item) => ({ id: item.id, userEmail: item.userEmail, userName: item.userName, roleNames: item.roleNames })),
       automationReportingTestRunIds: reportingSelections.map((item) => item.testRunId),
-      projectDashboard: projectDashboard ? { name: projectDashboard.name, schemaVersion: projectDashboard.schemaVersion, widgets: projectDashboard.widgets } : null,
+      projectDashboard,
       files,
     };
     this.logger.log(

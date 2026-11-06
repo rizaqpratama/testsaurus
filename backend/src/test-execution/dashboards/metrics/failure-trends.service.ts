@@ -13,8 +13,8 @@ import {
   type RecurringFailureRow,
 } from '@testsaurus/shared';
 import { DataSource, EntityManager } from 'typeorm';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
-import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../../test-management/public/catalog-review.facade';
 import { QUALIFYING_SCENARIO_OUTCOME_SQL, TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 import { TestCaseHealthService } from './test-case-health.service';
 

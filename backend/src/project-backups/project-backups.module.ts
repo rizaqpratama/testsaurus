@@ -5,7 +5,7 @@ import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
-import { DashboardsModule } from '../dashboards/dashboards.module';
+import { TestExecutionModule } from '../test-execution/test-execution.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
@@ -26,7 +26,7 @@ import { ProjectBackupsService } from './project-backups.service';
 @Module({
   imports: [
     TestManagementModule,
-    DashboardsModule,
+    TestExecutionModule,
     TypeOrmModule.forFeature([
       ProjectBackup,
       TestRun,

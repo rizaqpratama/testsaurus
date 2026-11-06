@@ -7,7 +7,6 @@ import { AppController } from './app.controller';
 import { ArchivalModule } from './archival/archival.module';
 import { IdentityAuditActivityFacade } from './identity/public/identity-audit-activity.facade';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
-import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './platform/database/database.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
@@ -52,7 +51,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     CacheModule.register({ isGlobal: true }),
     QaReportsStorageModule,
     DatabaseModule,
-    DashboardsModule,
     EmbeddingModule,
     JiraModule,
     ArchivalModule,

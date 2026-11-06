@@ -21,15 +21,15 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { Scope } from '../identity/public/scopes';
+import { Scope } from '../../../identity/public/scopes';
 import {
   DashboardAccessPolicy,
   DashboardRequest,
-} from './dashboard-access.policy';
-import { DashboardsService } from './dashboards.service';
-import { FailureTrendsService } from './metrics/failure-trends.service';
-import { TestCaseHealthService, parseHealthConfig } from './metrics/test-case-health.service';
-import { WidgetRegistry } from './widget.registry';
+} from '../../dashboards/dashboard-access.policy';
+import { DashboardsService } from '../../dashboards/dashboards.service';
+import { FailureTrendsService } from '../../dashboards/metrics/failure-trends.service';
+import { TestCaseHealthService, parseHealthConfig } from '../../dashboards/metrics/test-case-health.service';
+import { WidgetRegistry } from '../../dashboards/widget.registry';
 class CreateDashboardDto {
   @IsString() @MaxLength(80) name: string;
   @IsOptional() @IsInt() @Min(1) sourceDashboardId?: number;
