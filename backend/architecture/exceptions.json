@@ -1061,13 +1061,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/jira/jira.service.ts",
-      "import": "../test-runs/test-run-item.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/project-backups/project-backup-executor.ts",
       "import": "../scheduler/task-executor.interface",
       "ownerIssue": "ARCH-07",

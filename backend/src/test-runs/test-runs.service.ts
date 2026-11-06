@@ -20,7 +20,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
-import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
+import { JiraService } from '../jira/jira.service';
+import { JiraCommentAttachment, JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { StorageService } from '../storage/storage.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
@@ -346,6 +347,7 @@ export class TestRunsService {
     private readonly dataSource: DataSource,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
+    @Optional() private readonly jiraComments?: JiraCommentRenderer,
     @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() @Inject(forwardRef(() => TestRunReportsService)) private readonly testRunReports?: TestRunReportsService,
@@ -4588,8 +4590,8 @@ export class TestRunsService {
 
     const isCloud = (this.jira?.systemBaseUrl ?? '').includes('.atlassian.net');
     const commentBody = isCloud
-      ? this.jira!.buildAdfComment(item, jiraAttachments, dto.commentBody)
-      : this.jira!.buildTextComment(item, jiraAttachments, dto.commentBody);
+      ? this.jiraComments!.buildAdfComment(item, jiraAttachments, dto.commentBody)
+      : this.jiraComments!.buildTextComment(item, jiraAttachments, dto.commentBody);
 
     const { commentId } = await this.jira!.postComment(dto.ticketId, commentBody, creds);
 

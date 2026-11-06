@@ -8,6 +8,7 @@ import { ScheduleExecution } from '../scheduler/entities/schedule-execution.enti
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { SchedulerModule } from '../scheduler/scheduler.module';
 import { StorageModule } from '../storage/storage.module';
+import { JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
@@ -59,6 +60,7 @@ import { TestRunsService } from './test-runs.service';
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
+    JiraCommentRenderer,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
     HungBuildCleanupExecutor,
