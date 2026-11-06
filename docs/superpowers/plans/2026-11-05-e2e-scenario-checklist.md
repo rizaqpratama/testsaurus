@@ -212,13 +212,14 @@ all automated validation used the owned disposable Playwright stack.
 
 Detailed implementation and acceptance plan:
 [Execution evidence, filters and import errors](2026-11-06-e2e-qa-evidence-filters-import-errors.md).
-No additional tests have been implemented or validated for this follow-up yet;
-the passing baseline remains 44/44.
+J32 and the J08 extension passed focused UI runs on November 6; the import batch
+is in progress. The published integrated baseline remains 44/44 until the final
+expanded-suite validation.
 
 | ID / owning journey | Planned assertions | Status |
 | --- | --- | --- |
-| J32 manual evidence | UI notes edit/clear, assign/reassign/clear, item/step attachments, preview/exact-byte browser download/delete; reload/persistence, control-item and verdict isolation | Planned |
-| J08 filter extension | Each outcome filters actual rows; multi-status union/toggle; search no-results/reset; counts and saved outcomes remain unchanged | Planned |
+| J32 manual evidence | UI notes edit/clear, assign/reassign/clear, item/step attachments, preview/exact-byte browser download/delete; reload/persistence, control-item and verdict isolation | Passing focused UI run, Nov 6 |
+| J08 filter extension | Each outcome filters actual rows; multi-status union/toggle; search no-results/reset; counts and saved outcomes remain unchanged | Passing focused UI run, Nov 6 |
 | J29 duplicate-upload extension | Repeat local feature upload creates fresh cases under current contract, exact per-upload count and unchanged originals | Planned |
 | J33 malformed import | Unusable file and invalid outline show errors without saved cases; corrected same-filename retry creates exactly one case | Planned |
 | J34 partial import | One-shot second-write failure leaves first case visible after reload; failed-only UI retry creates only the missing case | Planned |

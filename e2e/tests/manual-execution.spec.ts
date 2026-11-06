@@ -109,6 +109,52 @@ test('J08: Tester records mixed manual outcomes, verifies totals and retains ori
     }
   });
 
+  await test.step('Outcome filters show only matching rows, combine as a union and reset without changing evidence', async () => {
+    const before = await readRun();
+    const visibleItems = async (expected: Item[]) => {
+      for (const item of items) {
+        const row = page.getByRole('main').getByTestId(`expand-item-${item.id}`);
+        if (expected.some(match => match.id === item.id)) await expect(row).toBeVisible();
+        else await expect(row).toHaveCount(0);
+      }
+    };
+    for (const [status, item] of [['passed', passed], ['failed', failed], ['skipped', skipped], ['not_executed', untouched]] as const) {
+      const badge = page.getByTestId(`status-filter-${status}`);
+      await badge.click();
+      await expect(badge).toHaveAttribute('aria-pressed', 'true');
+      await visibleItems([item]);
+      await expect(page.getByTestId('filter-result-count')).toHaveText('1 of 4 test cases');
+      for (const key of ['passed', 'failed', 'skipped', 'not_executed']) await expect(page.getByTestId(`status-filter-${key}`)).toContainText('1 ');
+      await page.getByTestId('clear-filters-btn').click();
+      await visibleItems(items);
+    }
+    await page.getByTestId('status-filter-failed').click();
+    await page.getByTestId('status-filter-skipped').click();
+    await visibleItems([failed, skipped]);
+    await expect(page.getByTestId('filter-result-count')).toHaveText('2 of 4 test cases');
+    await page.getByTestId('status-filter-failed').click();
+    await visibleItems([skipped]);
+    await expect(page.getByTestId('filter-result-count')).toHaveText('1 of 4 test cases');
+    await page.getByTestId('status-filter-skipped').click();
+    await visibleItems(items);
+    for (const status of ['passed', 'failed', 'skipped', 'not_executed']) await expect(page.getByTestId(`status-filter-${status}`)).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('status-filter-failed').click();
+    await page.getByTestId('result-search').fill(passed.snapshotTitle);
+    await expect(page.getByTestId('no-filter-matches')).toBeVisible();
+    await expect(page.getByTestId('filter-result-count')).toHaveText('0 of 4 test cases');
+    await visibleItems([]);
+    await page.getByTestId('result-search').fill('');
+    await visibleItems([failed]);
+    await page.getByTestId('clear-filters-btn').click();
+    await visibleItems(items);
+    await expect(page.getByTestId('no-filter-matches')).toHaveCount(0);
+    await page.reload();
+    await visibleItems(items);
+    const stable = (item: Item) => ({ id: item.id, verdict: item.executionStatus, steps: item.stepStatuses });
+    expect((await readRun()).items.map(stable)).toEqual(before.items.map(stable));
+    expect((await readExecution()).summary).toEqual(expectedSummary);
+  });
+
   await test.step('Later catalog edits preserve both executed and untouched snapshots and results', async () => {
     const before = await readRun();
     const frozen = (item: Item) => ({

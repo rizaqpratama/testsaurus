@@ -1,6 +1,7 @@
 # QA E2E extensions: execution evidence, result filters and feature import errors
 
-Status: Planned. Documentation only; implementation has not started.
+Status: In progress. Execution evidence and outcome filtering passed focused UI
+runs on November 6; import extensions are being validated.
 Baseline: November 6, 2026 — 44/44 E2E tests passed, no skips, 1.9 minutes.
 Branch: `test/e2e-migration-journeys`.
 
@@ -180,3 +181,14 @@ Named UI checkpoints and expected outcomes:
 - Refresh Graphify after code changes. Update checklist statuses only after passing
   validation, then commit/push meaningful validated batches to the existing branch.
 - Exclude generated reports, credentials, browser evidence, `.local/` and `work/`.
+
+## Batch 1 validation — November 6, 2026
+
+J32's complete evidence lifecycle passed in the disposable browser stack: exact
+notes, assign/reassign/clear, item/step attachment placement, exact-byte preview
+and browser downloads, deletion and unchanged control/results. The J08 extension
+passed each outcome, union/toggle, search no-results/reset and immutable evidence
+checks. Accessible names were added only to attachment delete and preview-close
+controls. E2E typecheck passed. Relevant frontend suites passed 177 tests with
+seven pre-existing skips. The complete expanded-suite run follows the import batch;
+the published integrated baseline remains 44/44 until that run completes.
