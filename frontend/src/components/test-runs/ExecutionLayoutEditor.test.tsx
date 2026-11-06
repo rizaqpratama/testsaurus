@@ -5,7 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import { useState } from 'react';
 import ExecutionLayoutEditor from './ExecutionLayoutEditor';
 import type { ExecutionLayout, JobPlanEnvEntry, TestCase } from '@/types';
-import { buildDefaultExecutionLayout, JOB_PLAN_PHASES } from '@/types';
+import { buildDefaultExecutionLayout, JOB_PLAN_PHASES, JOB_PLAN_AUTOMATION_MODES } from '@/types';
 
 const testCases: TestCase[] = [
   {
@@ -46,6 +46,19 @@ afterEach(() => {
 });
 
 describe('ExecutionLayoutEditor', () => {
+  it.each(JOB_PLAN_AUTOMATION_MODES)('hides priority in existing %s layouts and removes it on edit', (mode) => {
+    const onChange = vi.fn();
+    const legacyLayout = buildDefaultExecutionLayout('5', mode, 'run-plan');
+    legacyLayout.planEnv.push({ key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' });
+    render(<ExecutionLayoutEditor projectId={5} layout={legacyLayout} onChange={onChange} folders={[]} testCases={testCases} selectedTestCaseIds={[10, 20]} outlineSelections={{}} showValidation={false} />);
+    expect(screen.queryByText('NV_QA_PRIORITY')).toBeNull();
+    expect(screen.queryByDisplayValue('P0 or HighPriority')).toBeNull();
+    fireEvent.change(screen.getByDisplayValue(legacyLayout.planKey), { target: { value: 'updated-plan' } });
+    expect(onChange.mock.lastCall?.[0].planEnv.some((entry: JobPlanEnvEntry) => entry.key === 'NV_QA_PRIORITY')).toBe(false);
+    expect(onChange.mock.lastCall?.[0].jobs.map((job: ExecutionLayout['jobs'][number]) => job.assignments))
+      .toEqual(legacyLayout.jobs.map((job) => job.assignments));
+  });
+
   it('renders compact job cards without per-job case checkbox lists', () => {
     render(
       <ExecutionLayoutEditor

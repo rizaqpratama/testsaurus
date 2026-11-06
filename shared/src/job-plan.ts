@@ -47,7 +47,6 @@ export const JOB_PLAN_PLAN_ENV_SUGGESTIONS = [
   'NV_QA_BUILD_NAME',
   'NV_QA_PROJECT_ID',
   'MAX_PARALLEL',
-  'NV_QA_PRIORITY',
   'NV_QA_AUTOMATION_MODE',
   'NV_QA_MAESTRO_HTML_REPORT',
   'NV_QA_MOBILE_APP_URL',
@@ -111,17 +110,14 @@ const PLAN_ENV_KEYS_BY_MODE: Record<JobPlanAutomationMode, readonly string[]> = 
   api: [
     'NV_QA_BUILD_NAME',
     'MAX_PARALLEL',
-    'NV_QA_PRIORITY',
   ],
   web: [
     'NV_QA_BUILD_NAME',
     'MAX_PARALLEL',
-    'NV_QA_PRIORITY',
   ],
   mobile: [
     'NV_QA_BUILD_NAME',
     'MAX_PARALLEL',
-    'NV_QA_PRIORITY',
     'NV_QA_MAESTRO_HTML_REPORT',
     'NV_QA_MOBILE_APP_URL',
     'NV_QA_MOBILE_APP_KEY',
@@ -134,17 +130,14 @@ const PLAN_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanE
   api: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
     { key: 'MAX_PARALLEL', value: '1' },
-    { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
   ],
   web: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
     { key: 'MAX_PARALLEL', value: '1' },
-    { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
   ],
   mobile: [
     { key: 'NV_QA_BUILD_NAME', value: 'qa' },
     { key: 'MAX_PARALLEL', value: '1' },
-    { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
     { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
     { key: 'NV_QA_MOBILE_APP_URL', value: '' },
     { key: 'NV_QA_MOBILE_APP_KEY', value: 'driver-app' },
