@@ -1,8 +1,8 @@
 import { ExecutionStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { ExecutionTestDefinition } from '../../test-management/public/execution-catalog.types';
 import { expandScenarioOutline } from '../../test-management/public/gherkin';
-import { IngestTestResultDto } from '../../test-runs/dto/ingest-test-run-results.dto';
-import { UpdateTestRunItemDto } from '../../test-runs/dto/update-test-run-item.dto';
+import { IngestTestResultDto } from './ingest-test-run-results.dto';
+import { UpdateTestRunItemDto } from './update-test-run-item.dto';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRun } from './test-run.entity';

@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
-import type { TestCase } from '../test-management/domain/test-case.entity';
+import type { TestCase } from '../../test-management/domain/test-case.entity';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
-import type { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
+import type { TestRunSnapshot } from './test-run-snapshot.entity';
 
 function build(content: string, embedded: Array<{ title: string; content: string }> = []) {
   const testCase = { id: 7, title: 'Source', content } as TestCase;

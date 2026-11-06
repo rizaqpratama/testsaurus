@@ -10,7 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { AddOutlineExecutionItemDto } from '../../../test-runs/dto/add-outline-execution-item.dto';
+import { AddOutlineExecutionItemDto } from './add-outline-execution-item.dto';
 import { AddOutlineExecutionItemUseCase } from './add-outline-execution-item.use-case';
 
 @ApiTags('TestRuns')

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { GithubResultsIngestion } from '../../domain/github-results-ingestion';
-import { IngestTestRunResultsDto } from '../../../test-runs/dto/ingest-test-run-results.dto';
+import { IngestTestRunResultsDto } from '../../domain/ingest-test-run-results.dto';
 
 /** Routes pipeline results to the matching ingest flow: QA artifact, reports zip or JUnit upload, or inline results. */
 @Injectable()

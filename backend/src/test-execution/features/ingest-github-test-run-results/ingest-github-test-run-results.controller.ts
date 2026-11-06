@@ -17,8 +17,8 @@ import {
 import { memoryStorage } from 'multer';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { MAX_INGEST_UPLOAD_BYTES } from '../../../test-runs/artifact-file-types';
-import { IngestTestRunResultsDto } from '../../../test-runs/dto/ingest-test-run-results.dto';
+import { MAX_INGEST_UPLOAD_BYTES } from '../../domain/artifact-file-types';
+import { IngestTestRunResultsDto } from '../../domain/ingest-test-run-results.dto';
 import { IngestGithubTestRunResultsUseCase } from './ingest-github-test-run-results.use-case';
 
 @ApiTags('TestRuns')

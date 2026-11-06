@@ -10,7 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { TriggerExecutionDto } from '../../../test-runs/dto/trigger-execution.dto';
+import { TriggerExecutionDto } from './trigger-execution.dto';
 import { RerunGithubBuildUseCase } from './rerun-github-build.use-case';
 
 @ApiTags('TestRuns')

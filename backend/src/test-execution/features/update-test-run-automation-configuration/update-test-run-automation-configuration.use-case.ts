@@ -12,7 +12,7 @@ import { DataSource, Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
-import { UpdateTestRunAutomationConfigurationDto } from '../../../test-runs/dto/update-test-run-automation-configuration.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './update-test-run-automation-configuration.dto';
 import { TestRunAutomationConfig } from '../../domain/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../../domain/test-run-configured-test-case.entity';
 import { TestRun } from '../../domain/test-run.entity';

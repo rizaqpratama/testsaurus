@@ -9,7 +9,7 @@ import { DataSource, In, Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { TestRunItem } from '../../domain/test-run-item.entity';
-import { normalizeSourceRefId } from '../../../test-runs/test-run-reference';
+import { normalizeSourceRefId } from '../../domain/test-run-reference';
 import { TestRunSnapshot } from '../../domain/test-run-snapshot.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { getSnapshotBackground } from '../../domain/test-run-support';

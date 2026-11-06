@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
-import { QueryTestRunDto } from '../../../test-runs/dto/query-test-run.dto';
+import { QueryTestRunDto } from './query-test-run.dto';
 import { TestRun } from '../../domain/test-run.entity';
 import { TestRunReader } from '../../domain/test-run-reader';
 

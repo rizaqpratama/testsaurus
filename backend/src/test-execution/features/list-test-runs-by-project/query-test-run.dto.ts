@@ -1,7 +1,7 @@
 import { IsOptional, IsString, IsIn, IsInt } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TEST_RUN_MEMBERSHIPS, TEST_RUN_STATUSES, type TestRunMembership, type TestRunStatus } from '@testsaurus/shared';
-import { PaginationDto } from '../../common/dto/pagination.dto';
+import { PaginationDto } from '../../../common/dto/pagination.dto';
 
 export class QueryTestRunDto extends PaginationDto {
   @IsOptional()

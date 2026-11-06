@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString, Matches } from 'class-validator';
-import { UpdateTestRunItemDto } from './update-test-run-item.dto';
+import { UpdateTestRunItemDto } from '../../domain/update-test-run-item.dto';
 
 export class UpdateTestRunItemByTcRefIdDto extends UpdateTestRunItemDto {
   @ApiProperty({

@@ -10,10 +10,10 @@ import { type StepStatus } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../audit-log/audit-log.service';
 import { extractRawContent } from '../../test-management/public/gherkin';
-import { UpdateTestRunItemDto } from '../../test-runs/dto/update-test-run-item.dto';
+import { UpdateTestRunItemDto } from './update-test-run-item.dto';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { InvalidTestCaseReferenceError, normalizeTcRefId } from '../../test-runs/test-run-reference';
+import { InvalidTestCaseReferenceError, normalizeTcRefId } from './test-run-reference';
 import { TestRun } from './test-run.entity';
 import {
   TestRunItemUpdateResult,

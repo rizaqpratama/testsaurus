@@ -14,7 +14,7 @@ import { extname } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { assertAllowedArtifactUpload, MAX_ARTIFACT_UPLOAD_BYTES } from '../../../test-runs/artifact-file-types';
+import { assertAllowedArtifactUpload, MAX_ARTIFACT_UPLOAD_BYTES } from '../../domain/artifact-file-types';
 import { UploadTestRunArtifactUseCase } from './upload-test-run-artifact.use-case';
 
 @ApiTags('TestRuns')

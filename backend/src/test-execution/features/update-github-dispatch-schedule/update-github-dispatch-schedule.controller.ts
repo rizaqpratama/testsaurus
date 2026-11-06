@@ -11,7 +11,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { UpdateGithubDispatchScheduleDto } from '../../../test-runs/dto/github-dispatch-schedule.dto';
+import { UpdateGithubDispatchScheduleDto } from '../../domain/github-dispatch-schedule.dto';
 import { UpdateGithubDispatchScheduleUseCase } from './update-github-dispatch-schedule.use-case';
 
 @ApiTags('TestRuns')

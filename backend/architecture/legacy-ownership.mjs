@@ -9,6 +9,7 @@ const sourceRoot = path.join(backendRoot, 'src');
 const retiredRoots = new Set([
   'users', 'roles', 'projects', 'folders', 'test-cases', 'test-suites', 'tags',
   'cucumber-import', 'coverage-reporting', 'project-job-plans',
+  'test-runs', 'archival', 'automation-reporting', 'test-run-reports',
 ]);
 
 const legacyRoots = new Map([

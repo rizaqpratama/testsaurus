@@ -11,7 +11,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { API_KEY_AUTH_FLAG } from '../../../identity/public/api-key.guard';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { UpdateTestRunItemByTcRefIdDto } from '../../../test-runs/dto/update-test-run-item-by-tc-ref-id.dto';
+import { UpdateTestRunItemByTcRefIdDto } from './update-test-run-item-by-tc-ref-id.dto';
 import { UpdateTestRunItemByTcRefIdUseCase } from './update-test-run-item-by-tc-ref-id.use-case';
 
 type AuthenticatedRequest = {

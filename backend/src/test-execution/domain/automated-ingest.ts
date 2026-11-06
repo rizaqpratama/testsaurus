@@ -28,8 +28,8 @@ import { QA_REPORTS_STORAGE } from '../../storage/storage.tokens';
 import { ExecutionCatalogFacade } from '../../test-management/public/execution-catalog.facade';
 import { extractRawContent, parseStepsWithTables } from '../../test-management/public/gherkin';
 import { TestRunReportLifecycle } from './test-run-report-lifecycle';
-import { IngestTestRunResultsDto } from '../../test-runs/dto/ingest-test-run-results.dto';
-import { notificationDurationMs } from '../../test-runs/notification-duration';
+import { IngestTestRunResultsDto } from './ingest-test-run-results.dto';
+import { notificationDurationMs } from './notification-duration';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
@@ -39,12 +39,12 @@ import {
   collectRowTcRefIdCounts,
   matchIngestResult,
   tryNormalizeTcRefId,
-} from '../../test-runs/test-run-ingest-match';
+} from './test-run-ingest-match';
 import { TestRunIngest } from './test-run-ingest.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { buildTestRunItemBlueprint } from '../../test-runs/test-run-item.factory';
-import { TestRunNotificationService } from '../../test-runs/test-run-notification.service';
-import { normalizeSourceRefId, parseTcRefId } from '../../test-runs/test-run-reference';
+import { buildTestRunItemBlueprint } from './test-run-item.factory';
+import { TestRunNotificationService } from './test-run-notification.service';
+import { normalizeSourceRefId, parseTcRefId } from './test-run-reference';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRun } from './test-run.entity';
 import {

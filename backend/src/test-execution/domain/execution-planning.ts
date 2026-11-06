@@ -27,7 +27,7 @@ import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { buildTestRunItemBlueprint } from '../../test-runs/test-run-item.factory';
+import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRun } from './test-run.entity';
 import { TestRunReader } from './test-run-reader';

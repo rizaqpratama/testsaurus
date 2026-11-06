@@ -10,7 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { PostJiraCommentDto } from '../../../test-runs/dto/post-jira-comment.dto';
+import { PostJiraCommentDto } from './post-jira-comment.dto';
 import { PostTestRunItemJiraCommentUseCase } from './post-test-run-item-jira-comment.use-case';
 
 @ApiTags('TestRuns')

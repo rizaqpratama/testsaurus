@@ -15,7 +15,7 @@ import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { normalizeSourceRefId } from '../../test-runs/test-run-reference';
+import { normalizeSourceRefId } from './test-run-reference';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRun } from './test-run.entity';
 import { GithubDispatchContext, getSnapshotBackground } from './test-run-support';

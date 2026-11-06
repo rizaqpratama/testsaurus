@@ -8,12 +8,12 @@ import { DEFAULT_GITHUB_BRANCH, type ExecutionLayout } from '@testsaurus/shared'
 import { DataSource } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
-import { CreateTestRunDto } from '../../../test-runs/dto/create-test-run.dto';
+import { CreateTestRunDto } from './create-test-run.dto';
 import { TestRunAutomationConfig } from '../../domain/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../../domain/test-run-configured-test-case.entity';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
-import { normalizeSourceRefId } from '../../../test-runs/test-run-reference';
+import { normalizeSourceRefId } from '../../domain/test-run-reference';
 import { TestRunSnapshot } from '../../domain/test-run-snapshot.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { snapshotTestRun, getSnapshotBackground } from '../../domain/test-run-support';

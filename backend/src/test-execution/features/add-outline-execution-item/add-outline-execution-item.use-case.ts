@@ -10,7 +10,7 @@ import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.servic
 import { expandScenarioOutline, extractRawContent, parseStepsWithTables } from '../../../test-management/public/gherkin';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
-import { buildRowTcRefId, normalizeSourceRefId, parseOutlineRowRef } from '../../../test-runs/test-run-reference';
+import { buildRowTcRefId, normalizeSourceRefId, parseOutlineRowRef } from '../../domain/test-run-reference';
 import { TestRunSnapshot } from '../../domain/test-run-snapshot.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { ExecutionPlanning } from '../../domain/execution-planning';

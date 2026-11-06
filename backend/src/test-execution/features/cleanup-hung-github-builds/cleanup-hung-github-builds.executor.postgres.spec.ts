@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataSource, type QueryRunner } from 'typeorm';
-import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
+import { HungBuildCleanupExecutor } from './cleanup-hung-github-builds.executor';
 
 const databaseUrl = process.env.TEST_RUN_CLEANUP_DATABASE_URL;
 const describePostgres = databaseUrl ? describe : describe.skip;

@@ -6,7 +6,6 @@ import { SchedulerModule } from '../scheduler/scheduler.module';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { ProjectExecutionOverviewRegistry } from '../test-management/public/project-execution-overview.registry';
 import { TestManagementModule } from '../test-management/test-management.module';
-import { TestRunsModule } from '../test-runs/test-runs.module';
 import { IsValidRegexConstraint } from './domain/is-valid-regex.validator';
 import { TestRunArchivalPolicies } from './domain/test-run-archival-policies';
 import { TestRunArchivalPolicyEntity } from './domain/test-run-archival-policy.entity';
@@ -183,14 +182,54 @@ import { ExecutionAutomationHealthFacade } from './public/execution-automation-h
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
 import { GetProjectExecutionOverviewUseCase } from './features/get-project-execution-overview/get-project-execution-overview.use-case';
+import { Schedule } from '../scheduler/entities/schedule.entity';
+import { TestRunReader } from './domain/test-run-reader';
+import { TestRunReportLifecycle } from './domain/test-run-report-lifecycle';
+import { RUN_NOTIFIER } from './domain/run-notifier';
+import { GoogleChatNotificationService } from './adapters/notifications/google-chat-notification.service';
+import { HungBuildCleanupScheduleBootstrapService } from './adapters/hung-build-cleanup-schedule-bootstrap.service';
+import { HungBuildCleanupExecutor } from './features/cleanup-hung-github-builds/cleanup-hung-github-builds.executor';
+import { TestRunNotificationConfig } from './domain/test-run-notification-config.entity';
+import { TestRunNotificationService } from './domain/test-run-notification.service';
+import { GithubDispatchSchedules } from './domain/github-dispatch-schedules';
+import { ProjectGoogleChatNotifications } from './domain/project-google-chat-notifications';
+import { IngestResultParsers } from './domain/ingest-result-parsers';
+import { ManualExecutionState } from './domain/manual-execution-state';
+import { ExecutionPlanning } from './domain/execution-planning';
+import { GithubBuilds } from './domain/github-builds';
+import { GithubDispatchPlanner } from './domain/github-dispatch-planner';
+import { AutomatedIngest } from './domain/automated-ingest';
+import { ExecutionStarter } from './domain/execution-starter';
+import { GithubResultsIngestion } from './domain/github-results-ingestion';
+import { TestRunRemoval } from './domain/test-run-removal';
 
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 
 @Module({
-  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule, JiraModule, GithubModule,
-    TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunExecution, TestRunIngest, TestRunArchivalPolicyEntity, ScheduleExecution,
-      TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
-      ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact, ProjectGoogleChatNotificationSettings, TestRunAutomationConfig, TestRunConfiguredTestCase, TestRunSnapshot])],
+  imports: [IdentityModule, TestManagementModule, SchedulerModule, AuditLogModule, StorageModule, JiraModule, GithubModule,
+    TypeOrmModule.forFeature([
+      TestRun,
+      TestRunItem,
+      TestRunExecution,
+      TestRunIngest,
+      TestRunArchivalPolicyEntity,
+      ScheduleExecution,
+      TestRunReportSource,
+      TestRunReportGeneration,
+      TestRunReportScenario,
+      TestRunReportAttachment,
+      ProjectDashboardAutomationTestRun,
+      ProjectAutomationReportingSettings,
+      ProjectAutomationFailureRateSnapshot,
+      ProjectAutomationFailureRateSnapshotSource,
+      TestRunArtifact,
+      ProjectGoogleChatNotificationSettings,
+      TestRunAutomationConfig,
+      TestRunConfiguredTestCase,
+      TestRunSnapshot,
+      Schedule,
+      TestRunNotificationConfig,
+    ])],
   controllers: [
     IngestGithubTestRunResultsController,
     StartTestRunExecutionController,
@@ -210,6 +249,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
     GithubTestRunDispatchExecutor,
     IngestGithubTestRunResultsUseCase,
     StartTestRunExecutionUseCase,

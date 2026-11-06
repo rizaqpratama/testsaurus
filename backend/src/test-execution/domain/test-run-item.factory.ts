@@ -1,15 +1,15 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DeepPartial } from 'typeorm';
 import type { SnapshotStep } from '@testsaurus/shared';
-import type { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
+import type { ExecutionTestDefinition } from '../../test-management/public/execution-catalog.types';
 import {
   expandScenarioOutline,
   parseStepsWithTables,
   ScenarioOutlineExpansionError,
-} from '../test-management/public/gherkin';
-import type { TestRunItem } from '../test-execution/domain/test-run-item.entity';
+} from '../../test-management/public/gherkin';
+import type { TestRunItem } from './test-run-item.entity';
 import { buildRowTcRefId, normalizeSourceRefId } from './test-run-reference';
-import type { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
+import type { TestRunSnapshot } from './test-run-snapshot.entity';
 
 export interface TestRunItemBlueprint {
   parent: DeepPartial<TestRunItem>;

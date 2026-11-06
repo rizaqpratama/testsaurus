@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { UpdateTestRunDto } from '../../../test-runs/dto/update-test-run.dto';
+import { UpdateTestRunDto } from './update-test-run.dto';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { snapshotTestRun } from '../../domain/test-run-support';

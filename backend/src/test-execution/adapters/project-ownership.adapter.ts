@@ -4,7 +4,7 @@ import { ProjectOwnershipRegistry, ProjectResourceReference } from '../../identi
 import { TestRun } from '../domain/test-run.entity';
 import { TestRunItem } from '../domain/test-run-item.entity';
 import { TestRunArtifact } from '../domain/test-run-artifact.entity';
-import { canonicalArtifactStorageKey } from '../../test-runs/artifact-storage-key';
+import { canonicalArtifactStorageKey } from '../domain/artifact-storage-key';
 
 @Injectable()
 export class ExecutionProjectOwnershipAdapter implements OnModuleInit {

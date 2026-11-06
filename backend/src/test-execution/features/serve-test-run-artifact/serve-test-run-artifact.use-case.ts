@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { canonicalArtifactStorageKey } from '../../../test-runs/artifact-storage-key';
+import { canonicalArtifactStorageKey } from '../../domain/artifact-storage-key';
 import { TestRunArtifact } from '../../domain/test-run-artifact.entity';
 
 @Injectable()

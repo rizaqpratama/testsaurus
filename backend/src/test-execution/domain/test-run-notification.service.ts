@@ -1,16 +1,13 @@
 import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
-import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
-import {
-  GoogleChatIngestNotificationContext,
-  GoogleChatNotificationService,
-} from './google-chat-notification.service';
-import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
+import { TestRun } from './test-run.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { RUN_NOTIFIER, type RunIngestNotificationContext, type RunNotifier } from './run-notifier';
+import { ProjectGoogleChatNotifications } from './project-google-chat-notifications';
 
 @Injectable()
 export class TestRunNotificationService {
@@ -26,17 +23,17 @@ export class TestRunNotificationService {
     @InjectRepository(TestRunIngest)
     private readonly ingestRepo: Repository<TestRunIngest>,
     private readonly projectNotifications: ProjectGoogleChatNotifications,
-    private readonly googleChat: GoogleChatNotificationService,
+    @Inject(RUN_NOTIFIER) private readonly googleChat: RunNotifier,
   ) {}
 
   async notifyAfterIngest(
     testRunId: number,
     executionId: number,
-    summary: GoogleChatIngestNotificationContext['summary'],
+    summary: RunIngestNotificationContext['summary'],
     unmatchedTitleCount: number,
     durationMs: number | null,
     ingestDiagnostics?: TestRunIngestDiagnostics,
-    attempt?: GoogleChatIngestNotificationContext['attempt'],
+    attempt?: RunIngestNotificationContext['attempt'],
   ): Promise<void> {
     const config = await this.configRepo.findOne({ where: { testRunId } });
     if (!config?.enabled) {
@@ -58,7 +55,7 @@ export class TestRunNotificationService {
       where: { testRunExecutionId: executionId },
     });
 
-    const context: GoogleChatIngestNotificationContext = {
+    const context: RunIngestNotificationContext = {
       projectId: run.projectId,
       testRunId: run.id,
       testRunName: run.name,

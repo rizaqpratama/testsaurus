@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DEFAULT_HUNG_BUILD_MAX_AGE_HOURS, HUNG_BUILD_CLEANUP_JOB_TYPE } from '@testsaurus/shared';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerService } from '../../scheduler/scheduler.service';
 
 @Injectable()
 export class HungBuildCleanupScheduleBootstrapService implements OnModuleInit {

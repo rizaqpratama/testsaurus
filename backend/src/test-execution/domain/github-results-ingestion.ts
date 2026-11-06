@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { StorageService } from '../../storage/storage.service';
 import { TestRunReportLifecycle } from './test-run-report-lifecycle';
-import { IngestTestRunResultsDto } from '../../test-runs/dto/ingest-test-run-results.dto';
+import { IngestTestRunResultsDto } from './ingest-test-run-results.dto';
 import { TestRun } from './test-run.entity';
 import { TestRunReader } from './test-run-reader';
 import { IngestResultParsers } from './ingest-result-parsers';

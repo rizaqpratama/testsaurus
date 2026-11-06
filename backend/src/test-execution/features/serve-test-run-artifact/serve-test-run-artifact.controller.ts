@@ -9,8 +9,8 @@ import { Response } from 'express';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
 import { StorageService } from '../../../storage/storage.service';
-import { contentDispositionHeader, resolveServedFile } from '../../../test-runs/artifact-file-types';
-import { canonicalArtifactStorageKey } from '../../../test-runs/artifact-storage-key';
+import { contentDispositionHeader, resolveServedFile } from '../../domain/artifact-file-types';
+import { canonicalArtifactStorageKey } from '../../domain/artifact-storage-key';
 import { ServeTestRunArtifactUseCase } from './serve-test-run-artifact.use-case';
 
 @ApiTags('TestRuns')

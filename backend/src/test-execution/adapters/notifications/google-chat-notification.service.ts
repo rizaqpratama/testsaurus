@@ -1,29 +1,9 @@
-import type { TestRunIngestDiagnostics } from '@testsaurus/shared';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { RunExecutionSummary, RunIngestNotificationContext, RunNotifier } from '../../domain/run-notifier';
 
-export type GoogleChatExecutionSummary = {
-  total: number;
-  executed: number;
-  byExecutionStatus: Record<string, number>;
-};
-
-export type GoogleChatIngestNotificationContext = {
-  projectId: number;
-  testRunId: number;
-  testRunName: string;
-  executionId: number;
-  executionIndex: number;
-  executionStatus: 'completed' | 'failed';
-  branch: string | null;
-  githubWorkflowUrl: string | null;
-  summary: GoogleChatExecutionSummary;
-  unmatchedTitleCount: number;
-  ingestDiagnostics?: TestRunIngestDiagnostics;
-  attempt?: { number: number; selectedCount: number; passedCount: number; githubWorkflowUrl?: string | null };
-  rerunNumber: number;
-  durationMs: number | null;
-};
+export type GoogleChatExecutionSummary = RunExecutionSummary;
+export type GoogleChatIngestNotificationContext = RunIngestNotificationContext;
 
 export function formatNotificationDuration(durationMs: number | null): string {
   if (durationMs == null || durationMs < 0) {
@@ -83,7 +63,7 @@ export function formatNotificationBuild(context: GoogleChatIngestNotificationCon
 }
 
 @Injectable()
-export class GoogleChatNotificationService {
+export class GoogleChatNotificationService implements RunNotifier {
   constructor(private readonly config: ConfigService) {}
 
   async sendIngestNotification(webhookUrl: string, context: GoogleChatIngestNotificationContext): Promise<void> {

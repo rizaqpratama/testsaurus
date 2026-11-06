@@ -10,8 +10,8 @@ import {
   ValidateNested,
   ValidateIf,
 } from 'class-validator';
-import { TestCaseSelectionDto } from './test-case-selection.dto';
-import { ExecutionLayoutDto } from './execution-layout.dto';
+import { TestCaseSelectionDto } from '../../domain/test-case-selection.dto';
+import { ExecutionLayoutDto } from '../../domain/execution-layout.dto';
 
 export class UpdateTestRunAutomationConfigurationDto {
   @IsInt()

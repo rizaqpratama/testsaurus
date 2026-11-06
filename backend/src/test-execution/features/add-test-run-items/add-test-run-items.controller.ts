@@ -10,7 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { AddTestRunItemsDto } from '../../../test-runs/dto/add-test-run-items.dto';
+import { AddTestRunItemsDto } from './add-test-run-items.dto';
 import { AddTestRunItemsUseCase } from './add-test-run-items.use-case';
 
 @ApiTags('TestRuns')

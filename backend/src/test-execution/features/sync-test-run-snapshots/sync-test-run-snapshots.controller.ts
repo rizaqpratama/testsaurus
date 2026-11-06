@@ -10,7 +10,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdentityPrincipal as User } from '../../../identity/public/identity.types';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { SyncTestRunSnapshotsDto } from '../../../test-runs/dto/sync-test-run-snapshots.dto';
+import { SyncTestRunSnapshotsDto } from './sync-test-run-snapshots.dto';
 import { SyncTestRunSnapshotsUseCase } from './sync-test-run-snapshots.use-case';
 
 @ApiTags('TestRuns')

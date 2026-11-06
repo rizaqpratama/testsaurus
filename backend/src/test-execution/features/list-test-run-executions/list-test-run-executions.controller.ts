@@ -8,7 +8,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { ListTestRunExecutionsQueryDto } from '../../../test-runs/dto/list-test-run-executions.dto';
+import { ListTestRunExecutionsQueryDto } from './list-test-run-executions.dto';
 import { ListTestRunExecutionsUseCase } from './list-test-run-executions.use-case';
 
 @ApiTags('TestRuns')

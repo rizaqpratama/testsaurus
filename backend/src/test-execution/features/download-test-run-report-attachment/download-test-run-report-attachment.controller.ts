@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
 import type { Response } from 'express';
-import { contentDispositionHeader } from '../../../test-runs/artifact-file-types';
+import { contentDispositionHeader } from '../../domain/artifact-file-types';
 import { DownloadTestRunReportAttachmentUseCase } from './download-test-run-report-attachment.use-case';
 
 @ApiTags('TestRunReports')

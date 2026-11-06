@@ -1,13 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
-import { GoogleChatNotificationService } from '../../../test-runs/google-chat-notification.service';
+import { RUN_NOTIFIER, type RunNotifier } from '../../domain/run-notifier';
 import { ProjectGoogleChatNotifications } from '../../domain/project-google-chat-notifications';
 
 @Injectable()
 export class SendProjectGoogleChatTestMessageUseCase {
   constructor(
     private readonly catalog: ExecutionCatalogFacade,
-    private readonly googleChat: GoogleChatNotificationService,
+    @Inject(RUN_NOTIFIER) private readonly googleChat: RunNotifier,
     private readonly notifications: ProjectGoogleChatNotifications,
   ) {}
 

@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRunIngest } from '../test-execution/domain/test-run-ingest.entity';
-import { TestRunNotificationConfig } from '../test-execution/domain/test-run-notification-config.entity';
-import { GoogleChatNotificationService } from './google-chat-notification.service';
-import { ProjectGoogleChatNotifications } from '../test-execution/domain/project-google-chat-notifications';
+import { TestRun } from './test-run.entity';
+import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { RUN_NOTIFIER } from './run-notifier';
+import { ProjectGoogleChatNotifications } from './project-google-chat-notifications';
 import { TestRunNotificationService } from './test-run-notification.service';
 
 const VALID_WEBHOOK =
@@ -54,7 +54,7 @@ describe('TestRunNotificationService', () => {
         { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
         { provide: getRepositoryToken(TestRunIngest), useValue: ingestRepo },
         { provide: ProjectGoogleChatNotifications, useValue: projectNotifications },
-        { provide: GoogleChatNotificationService, useValue: googleChat },
+        { provide: RUN_NOTIFIER, useValue: googleChat },
       ],
     }).compile();
 

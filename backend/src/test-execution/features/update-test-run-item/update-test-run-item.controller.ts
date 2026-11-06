@@ -11,7 +11,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { API_KEY_AUTH_FLAG } from '../../../identity/public/api-key.guard';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { UpdateTestRunItemDto } from '../../../test-runs/dto/update-test-run-item.dto';
+import { UpdateTestRunItemDto } from '../../domain/update-test-run-item.dto';
 import { UpdateTestRunItemUseCase } from './update-test-run-item.use-case';
 
 type AuthenticatedRequest = {

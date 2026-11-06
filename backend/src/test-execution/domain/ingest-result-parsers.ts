@@ -2,9 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { buildStepEvidenceKey, normalizeStepEvidenceName } from '@testsaurus/shared';
 import { XMLParser } from 'fast-xml-parser';
 import { expandScenarioOutline, extractRawContent, parseStepsWithTables } from '../../test-management/public/gherkin';
-import { tryNormalizeTcRefId } from '../../test-runs/test-run-ingest-match';
+import { tryNormalizeTcRefId } from './test-run-ingest-match';
 import { TestRunItem } from './test-run-item.entity';
-import { parseTcRefId } from '../../test-runs/test-run-reference';
+import { parseTcRefId } from './test-run-reference';
 import { TestRun } from './test-run.entity';
 import {
   NormalizedIngestResult,

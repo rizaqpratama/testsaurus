@@ -63,17 +63,45 @@ The startup comparison starts both revisions against disposable PostgreSQL and S
 and compares routes, OpenAPI, auth, schema and restart behavior. Run the relevant
 `e2e/` journeys for the affected flow. Report skipped external-service tests.
 
+## ARCH-05 status (Test Execution)
+
+All 68 legacy HTTP operations owned by ARCH-05 are now vertical slices under
+`backend/src/test-execution/features/`; the `test-runs/`, `archival/`,
+`automation-reporting/` and `test-run-reports/` roots are retired and empty, and
+`TestRunsModule`, `TestRunsService` and the other legacy controllers are deleted.
+`AppModule` reaches Execution only through `TestExecutionModule`.
+
+- **Slices:** 70+ use cases, each with its controller, input type and behavior tests.
+  Controllers keep the original routes, scopes, guards, OpenAPI tags and operation ids.
+- **Domain collaborators** (shared by several slices, in `domain/`): `TestRunReader`,
+  `ManualExecutionState`, `ExecutionPlanning`, `ExecutionStarter`, `GithubBuilds`,
+  `GithubDispatchPlanner`, `GithubDispatchSchedules`, `AutomatedIngest`,
+  `GithubResultsIngestion`, `IngestResultParsers`, `TestRunRemoval`,
+  `TestRunReportLifecycle`, `ProjectGoogleChatNotifications`, archival and reporting helpers.
+- **Ports and adapters:** `IssueTracker` (Jira adapter) and `RunNotifier` (Google Chat adapter).
+  The GitHub, scheduler, storage and audit-log transports are still imported directly
+  under exact temporary exceptions (see below); they move behind ports with ARCH-07.
+- **Public contracts:** `AutomationErrorRateFacade` replaces the dashboards' direct reader use.
+- **Verification (every step):** backend typecheck, unit tests, architecture lint and
+  boundary tests, and the real-boot startup comparison against `d33874e` (exact routes,
+  OpenAPI, auth, storage, schema and restart behavior).
+
+### Left for other workstreams
+- D-02 project backups still read and restore Execution entities directly; the
+  participant contract is part of the ARCH-07 coordinator work.
+- The Execution-owned import exceptions that remain (scheduler, storage, audit log,
+  Jira and GitHub transports, metadata relations) are listed in
+  `backend/architecture/exceptions.json` with owner `ARCH-05` and a removal condition
+  tied to the Platform contract that replaces each.
+- The Playwright journeys in `e2e/` were not run for this branch.
+
 ## PR log
 
-| PR | Scope | Status |
+| Step | Scope | Status |
 | --- | --- | --- |
 | Phase 0 | `dev` merge, Jira rendering split, ownership map, baseline | done |
-| A1 | Entities to `test-execution/domain`, remove `forwardRef` | done (`5bf7602`): 19 entities moved, both `forwardRef`s removed; startup comparison against `d33874e` passed with exact route/OpenAPI/schema parity |
-| A2 | Archival, automation reporting, notification settings, reports, dashboard reader | not started |
-| A3 | CI, issue-tracker and artifact adapters; Platform scheduling contract | not started |
-| A4 | Read operations: run lists/details, executions | not started |
-| A5 | Manual flows: create/update, items, outlines, executions, snapshot sync | not started |
-| A6 | Artifacts and Jira comments | not started |
-| A7 | Pure JUnit/Allure parsers, then ingestion | not started |
-| A8 | Dispatch, rerun, stop, sync, correlation, scheduled executors | not started |
-| A9 | Remove the service and legacy modules; backup participant | not started |
+| A1 | Entities to `test-execution/domain`, remove `forwardRef` | done |
+| A2 | Archival, automation reporting, notification settings, reports, dashboard reader | done |
+| A3 | Issue-tracker and run-notifier ports with Jira and Google Chat adapters | done (CI and artifact transports remain direct, see above) |
+| A4-A8 | Reads, manual flows, artifacts, ingestion, dispatch, rerun, stop, sync, schedules | done |
+| A9 | Service, controllers and legacy modules deleted, roots retired | done (backup participant deferred to ARCH-07) |

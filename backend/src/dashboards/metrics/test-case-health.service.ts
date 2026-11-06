@@ -17,7 +17,7 @@ import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../pl
 import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
 import { CatalogHealthSource } from '../../test-management/public/catalog-review.types';
 import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../test-management/public/gherkin';
-import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
+import { buildRowTcRefId, normalizeSourceRefId } from '../../test-execution/domain/test-run-reference';
 import { TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 
 type SourceCase = CatalogHealthSource;

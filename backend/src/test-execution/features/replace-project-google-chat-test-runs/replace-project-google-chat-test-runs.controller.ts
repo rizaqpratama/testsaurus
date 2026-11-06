@@ -10,7 +10,7 @@ import { AuthGuard } from '../../../identity/public/auth.guard';
 import { ProjectScopeGuard } from '../../../identity/public/project-scope.guard';
 import { RequireScope } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { ReplaceProjectGoogleChatNotificationTestRunsDto } from '../../../test-runs/dto/project-google-chat-notification.dto';
+import { ReplaceProjectGoogleChatNotificationTestRunsDto } from '../../domain/project-google-chat-notification.dto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ReplaceProjectGoogleChatTestRunsUseCase } from './replace-project-google-chat-test-runs.use-case';
 
