@@ -1,15 +1,14 @@
-# Release-gate browser suite (Playwright + Testcontainers). Runs only for pull
-# requests into the refactor release branch. It starts its own isolated stack with
+# Release-gate browser suite (Playwright + Testcontainers). Manual only: run it from
+# the Actions tab (Run workflow) on the branch you want to check. It starts its own isolated stack with
 # fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no secrets and
 # never touches a real integration. The opt-in live smoke tests are not run here.
 name: E2E release gate
 
 on:
-  pull_request:
-    branches: [ "release/refactor-hexagon-arch" ]
+  workflow_dispatch:
 
 concurrency:
-  group: e2e-${{ github.event.pull_request.number }}
+  group: e2e-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

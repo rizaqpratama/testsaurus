@@ -231,8 +231,11 @@ in Docker and must be able to reach the Jira host. A live GitHub smoke is not im
 
 ## CI
 
-`.github/workflows/e2e.yml` runs this suite (`npm run test:ci`) on pull requests into
-`release/refactor-hexagon-arch` only. It builds the same isolated Compose stack on an
+`.github/workflows/e2e.yml` runs this suite (`npm run test:ci`) **manually only**: open
+the repository's Actions tab, choose "E2E release gate" and press Run workflow on the
+branch to check (or `gh workflow run e2e.yml --ref <branch>`). It has no push or pull
+request trigger. GitHub lists a manual workflow only once the file exists on the default
+branch, so it becomes runnable after it is merged there. It builds the same isolated Compose stack on an
 `ubuntu-latest` runner, needs no secrets, and runs with one worker and no retries, as
 validated locally. The Playwright report and failure evidence (traces, videos,
 screenshots, startup logs) are uploaded as the `e2e-results` artifact for seven days.
