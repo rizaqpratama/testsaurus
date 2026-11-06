@@ -28,7 +28,6 @@ import { AutomationHealthCheckModule } from './test-management/automation-health
 import { CoverageReportingModule } from './test-management/coverage-reporting.module';
 import { AutomationHealthEvidenceRegistry } from './test-management/public/automation-health-evidence.registry';
 import { TestManagementModule } from './test-management/test-management.module';
-import { TestRunReportsModule } from './test-run-reports/test-run-reports.module';
 import { TestRunsModule } from './test-runs/test-runs.module';
 const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
 
@@ -60,7 +59,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     AutomationHealthCheckModule,
     CoverageReportingModule,
     ReviewModule,
-    TestRunReportsModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,

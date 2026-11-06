@@ -1,8 +1,8 @@
-import { tryNormalizeTcRefId } from '../test-runs/test-run-ingest-match';
-import { parseTcRefId } from '../test-runs/test-run-reference';
+import { tryNormalizeTcRefId } from '../../test-runs/test-run-ingest-match';
+import { parseTcRefId } from '../../test-runs/test-run-reference';
 import type { ParsedAllureScenario } from './allure-zip-parser';
 import type { TestRunReportScenarioMappingState } from '@testsaurus/shared';
-import type { TestRunItem } from '../test-execution/domain/test-run-item.entity';
+import type { TestRunItem } from './test-run-item.entity';
 
 export type ScenarioMatchResult = {
   testRunItemId: number | null;

@@ -719,34 +719,6 @@
       "kind": "metadata"
     },
     {
-      "from": "src/test-run-reports/test-run-reports.module.ts",
-      "import": "../storage/storage.module",
-      "ownerIssue": "ARCH-05",
-      "reason": "Pre-existing execution-report dependency newly inventoried when assigning the report module to Test Execution.",
-      "removalCondition": "Replace with approved owner public contracts during ARCH-05/07 migration."
-    },
-    {
-      "from": "src/test-run-reports/test-run-reports.service.ts",
-      "import": "../storage/storage.tokens",
-      "ownerIssue": "ARCH-05",
-      "reason": "Pre-existing execution-report dependency newly inventoried when assigning the report module to Test Execution.",
-      "removalCondition": "Replace with approved owner public contracts during ARCH-05/07 migration."
-    },
-    {
-      "from": "src/test-run-reports/test-run-reports.service.ts",
-      "import": "../storage/storage.service",
-      "ownerIssue": "ARCH-05",
-      "reason": "Pre-existing execution-report dependency newly inventoried when assigning the report module to Test Execution.",
-      "removalCondition": "Replace with approved owner public contracts during ARCH-05/07 migration."
-    },
-    {
-      "from": "src/test-run-reports/test-run-reports.service.ts",
-      "import": "../storage/storage.module",
-      "ownerIssue": "ARCH-05",
-      "reason": "Pre-existing execution-report dependency newly inventoried when assigning the report module to Test Execution.",
-      "removalCondition": "Replace with approved owner public contracts during ARCH-05/07 migration."
-    },
-    {
       "from": "src/ai-chat/ai-chat.module.ts",
       "import": "../jira/jira.module",
       "ownerIssue": "ARCH-07",
@@ -1578,6 +1550,34 @@
       "reason": "Dashboards (D-01) compose the Execution module to consume its error-rate public facade.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when ARCH-07 relocates dashboard orchestration under the D-01 decision."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-report-lifecycle.ts",
+      "import": "../../storage/storage.tokens",
+      "reason": "Execution report generation and artifacts use the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/test-run-report-lifecycle.ts",
+      "import": "../../storage/storage.service",
+      "reason": "Execution report generation and artifacts use the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/process-test-run-report-generation/process-test-run-report-generation.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution report generation and artifacts use the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/test-execution.module.ts",
+      "import": "../storage/storage.module",
+      "reason": "Execution report generation and artifacts use the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
     }
   ]
 }

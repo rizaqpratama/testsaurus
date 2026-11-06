@@ -9,8 +9,11 @@ import { Schedule } from '../scheduler/entities/schedule.entity';
 import { SchedulerModule } from '../scheduler/scheduler.module';
 import { StorageModule } from '../storage/storage.module';
 import { JiraCommentRenderer } from '../test-execution/adapters/issue-tracker/jira-comment-renderer';
+import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
+import { TestRunReportAttachment } from '../test-execution/domain/test-run-report-attachment.entity';
+import { TestRunReportGeneration } from '../test-execution/domain/test-run-report-generation.entity';
+import { TestRunReportSource } from '../test-execution/domain/test-run-report-source.entity';
 import { TestManagementModule } from '../test-management/test-management.module';
-import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
@@ -42,6 +45,9 @@ import { TestRunsService } from './test-runs.service';
       TestRunSnapshot,
       TestRunIngest,
       TestRunExecution,
+      TestRunReportSource,
+      TestRunReportGeneration,
+      TestRunReportAttachment,
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
       Schedule,
@@ -55,11 +61,11 @@ import { TestRunsService } from './test-runs.service';
     IdentityModule,
     GithubModule,
     SchedulerModule,
-    TestRunReportsModule,
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
+    TestRunReportLifecycle,
     JiraCommentRenderer,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
@@ -69,6 +75,6 @@ import { TestRunsService } from './test-runs.service';
     TestRunNotificationService,
     GoogleChatNotificationService,
   ],
-  exports: [TestRunsService],
+  exports: [TestRunsService, TestRunReportLifecycle],
 })
 export class TestRunsModule {}

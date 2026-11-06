@@ -60,6 +60,30 @@ import { UpdateBuildExclusionUseCase } from './features/update-build-exclusion/u
 import { UpdateDashboardAutomationTestRunsController } from './features/update-dashboard-automation-test-runs/update-dashboard-automation-test-runs.controller';
 import { UpdateDashboardAutomationTestRunsUseCase } from './features/update-dashboard-automation-test-runs/update-dashboard-automation-test-runs.use-case';
 import { AutomationErrorRateFacade } from './public/automation-error-rate.facade';
+import { DownloadTestRunReportAttachmentController } from './features/download-test-run-report-attachment/download-test-run-report-attachment.controller';
+import { DownloadTestRunReportAttachmentUseCase } from './features/download-test-run-report-attachment/download-test-run-report-attachment.use-case';
+import { GetTestRunReportCategoriesController } from './features/get-test-run-report-categories/get-test-run-report-categories.controller';
+import { GetTestRunReportCategoriesUseCase } from './features/get-test-run-report-categories/get-test-run-report-categories.use-case';
+import { GetTestRunReportOverviewController } from './features/get-test-run-report-overview/get-test-run-report-overview.controller';
+import { GetTestRunReportOverviewUseCase } from './features/get-test-run-report-overview/get-test-run-report-overview.use-case';
+import { GetTestRunReportScenarioController } from './features/get-test-run-report-scenario/get-test-run-report-scenario.controller';
+import { GetTestRunReportScenarioUseCase } from './features/get-test-run-report-scenario/get-test-run-report-scenario.use-case';
+import { GetTestRunReportStatusController } from './features/get-test-run-report-status/get-test-run-report-status.controller';
+import { GetTestRunReportStatusUseCase } from './features/get-test-run-report-status/get-test-run-report-status.use-case';
+import { GetTestRunReportTimelineController } from './features/get-test-run-report-timeline/get-test-run-report-timeline.controller';
+import { GetTestRunReportTimelineUseCase } from './features/get-test-run-report-timeline/get-test-run-report-timeline.use-case';
+import { ListTestRunReportTreeController } from './features/list-test-run-report-tree/list-test-run-report-tree.controller';
+import { ListTestRunReportTreeUseCase } from './features/list-test-run-report-tree/list-test-run-report-tree.use-case';
+import { RegenerateTestRunReportController } from './features/regenerate-test-run-report/regenerate-test-run-report.controller';
+import { RegenerateTestRunReportUseCase } from './features/regenerate-test-run-report/regenerate-test-run-report.use-case';
+import { ProcessTestRunReportGenerationUseCase } from './features/process-test-run-report-generation/process-test-run-report-generation.use-case';
+import { ProcessTestRunReportGenerationWorker } from './features/process-test-run-report-generation/process-test-run-report-generation.worker';
+import { TestRunReportAttachment } from './domain/test-run-report-attachment.entity';
+import { TestRunReportGeneration } from './domain/test-run-report-generation.entity';
+import { TestRunReportScenario } from './domain/test-run-report-scenario.entity';
+import { TestRunReportSource } from './domain/test-run-report-source.entity';
+import { TestRunIngest } from './domain/test-run-ingest.entity';
+import { StorageModule } from '../storage/storage.module';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -68,8 +92,9 @@ import { GetProjectExecutionOverviewUseCase } from './features/get-project-execu
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 
 @Module({
-  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule,
-    TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunExecution, TestRunArchivalPolicyEntity, ScheduleExecution,
+  imports: [IdentityModule, TestManagementModule, SchedulerModule, TestRunsModule, AuditLogModule, StorageModule,
+    TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunExecution, TestRunIngest, TestRunArchivalPolicyEntity, ScheduleExecution,
+      TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
       ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource])],
   controllers: [
     ListTestRunArchivalPoliciesController, CreateTestRunArchivalPolicyController, UpdateTestRunArchivalPolicyController,
@@ -78,6 +103,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     ListDashboardAutomationTestRunsController, ReplaceDashboardAutomationTestRunsController, UpdateDashboardAutomationTestRunsController,
     GetAutomationFailureRateController, GetAutomationFailureRateHistoryController,
     ListAutomationFailureRateRunsController, ListAutomationFailureRateContributorsController,
+    DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
     AutomationBuildExclusions, AutomationFailureRateQuality, DashboardAutomationSelections, AutomationErrorRateFacade,
@@ -86,6 +112,8 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     GetAutomationFailureRateUseCase, GetAutomationFailureRateHistoryUseCase,
     ListAutomationFailureRateRunsUseCase, ListAutomationFailureRateContributorsUseCase,
     CalculateAutomationFailureRatesUseCase, CalculateAutomationFailureRatesExecutor, AutomationReportingScheduleBootstrapService,
+    DownloadTestRunReportAttachmentUseCase, GetTestRunReportCategoriesUseCase, GetTestRunReportOverviewUseCase, GetTestRunReportScenarioUseCase, GetTestRunReportStatusUseCase, GetTestRunReportTimelineUseCase, ListTestRunReportTreeUseCase, RegenerateTestRunReportUseCase,
+    ProcessTestRunReportGenerationUseCase, ProcessTestRunReportGenerationWorker,
     TestRunArchivalPolicies, IsValidRegexConstraint, TestRunArchivalExecutor, RunTestRunArchivalUseCase,
     ListTestRunArchivalPoliciesUseCase, CreateTestRunArchivalPolicyUseCase, UpdateTestRunArchivalPolicyUseCase,
     DeleteTestRunArchivalPolicyUseCase, TriggerTestRunArchivalPolicyUseCase, ListTestRunArchivalExecutionsUseCase,

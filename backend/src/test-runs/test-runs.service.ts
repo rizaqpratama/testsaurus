@@ -29,7 +29,7 @@ import { ExecutionCatalogFacade } from '../test-management/public/execution-cata
 import { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
 import { ScenarioOutlineExpansionError, expandScenarioOutline, extractRawContent, parseStepsWithTables, validateTestCaseGherkinContent } from '../test-management/public/gherkin';
 import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
-import { TestRunReportsService } from '../test-run-reports/test-run-reports.service';
+import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
@@ -349,7 +349,7 @@ export class TestRunsService {
     @Optional() private readonly jiraComments?: JiraCommentRenderer,
     @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
-    @Optional() private readonly testRunReports?: TestRunReportsService,
+    @Optional() private readonly testRunReports?: TestRunReportLifecycle,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 
