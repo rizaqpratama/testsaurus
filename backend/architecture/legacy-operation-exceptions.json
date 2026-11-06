@@ -707,54 +707,6 @@
     {
       "from": "src/test-runs/test-runs.controller.ts",
       "controller": "TestRunsController",
-      "method": "getGithubDispatchSchedule",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "upsertGithubDispatchSchedule",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "updateGithubDispatchSchedule",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "deleteGithubDispatchSchedule",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "triggerGithubDispatchSchedule",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
-      "method": "listGithubDispatchScheduleExecutions",
-      "ownerIssue": "ARCH-05",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/test-runs/test-runs.controller.ts",
-      "controller": "TestRunsController",
       "method": "dispatchToGithub",
       "ownerIssue": "ARCH-05",
       "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",

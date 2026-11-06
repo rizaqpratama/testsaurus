@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -10,7 +9,6 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  Put,
   Query,
   Req,
   UploadedFile,
@@ -32,7 +30,6 @@ import { MAX_INGEST_UPLOAD_BYTES } from './artifact-file-types';
 import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
-import { UpdateGithubDispatchScheduleDto, UpsertGithubDispatchScheduleDto } from './dto/github-dispatch-schedule.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
@@ -41,8 +38,8 @@ import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-a
 import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
+import { GithubDispatchSchedules } from '../test-execution/domain/github-dispatch-schedules';
 import { TestRunReader } from '../test-execution/domain/test-run-reader';
-import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { TestRunsService } from './test-runs.service';
 
 type AuthenticatedRequest = {
@@ -54,7 +51,7 @@ type AuthenticatedRequest = {
 export class TestRunsController {
   constructor(
     private readonly service: TestRunsService,
-    private readonly githubDispatchScheduleService: GithubDispatchScheduleService,
+    private readonly schedules: GithubDispatchSchedules,
     private readonly reader: TestRunReader,
   ) {}
 
@@ -156,61 +153,8 @@ export class TestRunsController {
   @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
   async remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
     const run = await this.reader.findOne(id);
-    await this.githubDispatchScheduleService.removeForTestRun(id, run.projectId);
+    await this.schedules.removeForTestRun(id, run.projectId);
     return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Get('test-runs/:id/github/schedule')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  getGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
-    return this.githubDispatchScheduleService.get(id);
-  }
-
-  @Put('test-runs/:id/github/schedule')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  upsertGithubDispatchSchedule(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpsertGithubDispatchScheduleDto,
-    @Req() req: { user?: User },
-  ) {
-    const actorUserId = req.user?.id;
-    if (!actorUserId) {
-      throw new BadRequestException('Authenticated user is required');
-    }
-    return this.githubDispatchScheduleService.upsert(id, actorUserId, dto);
-  }
-
-  @Patch('test-runs/:id/github/schedule')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  updateGithubDispatchSchedule(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateGithubDispatchScheduleDto,
-    @Req() req: { user?: User },
-  ) {
-    const actorUserId = req.user?.id;
-    if (!actorUserId) {
-      throw new BadRequestException('Authenticated user is required');
-    }
-    return this.githubDispatchScheduleService.update(id, actorUserId, dto);
-  }
-
-  @Delete('test-runs/:id/github/schedule')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  deleteGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
-    return this.githubDispatchScheduleService.remove(id);
-  }
-
-  @Post('test-runs/:id/github/schedule/trigger')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  triggerGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
-    return this.githubDispatchScheduleService.trigger(id);
-  }
-
-  @Get('test-runs/:id/github/schedule/executions')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  listGithubDispatchScheduleExecutions(@Param('id', ParseIntPipe) id: number) {
-    return this.githubDispatchScheduleService.executions(id);
   }
 
   @Post('test-runs/:id/github/dispatch')

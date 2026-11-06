@@ -476,27 +476,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
-      "from": "src/test-runs/github-dispatch-schedule.service.ts",
-      "import": "../scheduler/entities/schedule-execution.entity",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/github-dispatch-schedule.service.ts",
-      "import": "../scheduler/entities/schedule.entity",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/test-runs/github-dispatch-schedule.service.ts",
-      "import": "../scheduler/scheduler.service",
-      "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-05",
-      "removalCondition": "Remove when this importer migrates under ARCH-05 and consumes the owning context public contract."
-    },
-    {
       "from": "src/test-runs/github-test-run-dispatch.executor.ts",
       "import": "../scheduler/task-executor.interface",
       "reason": "Pre-existing test-execution legacy code imports platform implementation before the contexts expose their public contracts.",
@@ -1620,6 +1599,62 @@
       "reason": "Execution composes the shared Jira module for its issue-tracker adapter until each owning context has its own adapter.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when the Jira transport is split into context-owned adapters (ARCH-05/06)."
+    },
+    {
+      "from": "src/test-execution/domain/github-dispatch-schedules.ts",
+      "import": "../../scheduler/entities/schedule-execution.entity",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/github-dispatch-schedules.ts",
+      "import": "../../scheduler/entities/schedule.entity",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/domain/github-dispatch-schedules.ts",
+      "import": "../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/delete-github-dispatch-schedule/delete-github-dispatch-schedule.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/list-github-dispatch-schedule-executions/list-github-dispatch-schedule-executions.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/trigger-github-dispatch-schedule/trigger-github-dispatch-schedule.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/update-github-dispatch-schedule/update-github-dispatch-schedule.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/test-execution/features/upsert-github-dispatch-schedule/upsert-github-dispatch-schedule.use-case.ts",
+      "import": "../../../scheduler/scheduler.service",
+      "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
     }
   ]
 }

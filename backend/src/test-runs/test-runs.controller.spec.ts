@@ -5,7 +5,7 @@ import { Scope } from '../identity/public/scopes';
 import { IS_PUBLIC_KEY } from '../identity/public/skip-auth.decorator';
 import type { StorageService } from '../storage/storage.service';
 import type { TestRunReader } from '../test-execution/domain/test-run-reader';
-import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
+import type { GithubDispatchSchedules } from '../test-execution/domain/github-dispatch-schedules';
 import { TestRunsController } from './test-runs.controller';
 import type { TestRunsService } from './test-runs.service';
 
@@ -25,7 +25,7 @@ describe('TestRunsController item update authentication context', () => {
     };
     controller = new TestRunsController(
       service as unknown as TestRunsService,
-      {} as GithubDispatchScheduleService,
+      {} as GithubDispatchSchedules,
       {} as TestRunReader,
     );
   });

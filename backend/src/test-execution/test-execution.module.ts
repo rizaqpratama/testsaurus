@@ -109,6 +109,18 @@ import { JiraIssueTrackerAdapter } from './adapters/issue-tracker/jira-issue-tra
 import { JiraCommentRenderer } from './adapters/issue-tracker/jira-comment-renderer';
 import { ISSUE_TRACKER } from './domain/issue-tracker';
 import { JiraModule } from '../jira/jira.module';
+import { GetGithubDispatchScheduleController } from './features/get-github-dispatch-schedule/get-github-dispatch-schedule.controller';
+import { UpsertGithubDispatchScheduleController } from './features/upsert-github-dispatch-schedule/upsert-github-dispatch-schedule.controller';
+import { UpdateGithubDispatchScheduleController } from './features/update-github-dispatch-schedule/update-github-dispatch-schedule.controller';
+import { DeleteGithubDispatchScheduleController } from './features/delete-github-dispatch-schedule/delete-github-dispatch-schedule.controller';
+import { TriggerGithubDispatchScheduleController } from './features/trigger-github-dispatch-schedule/trigger-github-dispatch-schedule.controller';
+import { ListGithubDispatchScheduleExecutionsController } from './features/list-github-dispatch-schedule-executions/list-github-dispatch-schedule-executions.controller';
+import { GetGithubDispatchScheduleUseCase } from './features/get-github-dispatch-schedule/get-github-dispatch-schedule.use-case';
+import { UpsertGithubDispatchScheduleUseCase } from './features/upsert-github-dispatch-schedule/upsert-github-dispatch-schedule.use-case';
+import { UpdateGithubDispatchScheduleUseCase } from './features/update-github-dispatch-schedule/update-github-dispatch-schedule.use-case';
+import { DeleteGithubDispatchScheduleUseCase } from './features/delete-github-dispatch-schedule/delete-github-dispatch-schedule.use-case';
+import { TriggerGithubDispatchScheduleUseCase } from './features/trigger-github-dispatch-schedule/trigger-github-dispatch-schedule.use-case';
+import { ListGithubDispatchScheduleExecutionsUseCase } from './features/list-github-dispatch-schedule-executions/list-github-dispatch-schedule-executions.use-case';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -122,6 +134,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       TestRunReportSource, TestRunReportGeneration, TestRunReportScenario, TestRunReportAttachment,
       ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRunArtifact])],
   controllers: [
+    GetGithubDispatchScheduleController, UpsertGithubDispatchScheduleController, UpdateGithubDispatchScheduleController, DeleteGithubDispatchScheduleController, TriggerGithubDispatchScheduleController, ListGithubDispatchScheduleExecutionsController,
     ListTestRunsByProjectController, ListTestRunsByTestCaseController, GetTestRunCaseListController, ListTestRunAutomationBranchesController, UploadTestRunArtifactController, PostTestRunItemJiraCommentController, DeleteTestRunArtifactController, BackfillSnapshotStepsListController, ServeTestRunArtifactController,
     GetTestRunController,
     ListTestRunArchivalPoliciesController, CreateTestRunArchivalPolicyController, UpdateTestRunArchivalPolicyController,
@@ -133,6 +146,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    GetGithubDispatchScheduleUseCase, UpsertGithubDispatchScheduleUseCase, UpdateGithubDispatchScheduleUseCase, DeleteGithubDispatchScheduleUseCase, TriggerGithubDispatchScheduleUseCase, ListGithubDispatchScheduleExecutionsUseCase,
     JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
     ListTestRunsByProjectUseCase, ListTestRunsByTestCaseUseCase, GetTestRunCaseListUseCase, ListTestRunAutomationBranchesUseCase, UploadTestRunArtifactUseCase, PostTestRunItemJiraCommentUseCase, DeleteTestRunArtifactUseCase, BackfillSnapshotStepsListUseCase, ServeTestRunArtifactUseCase,
     GetTestRunUseCase,
