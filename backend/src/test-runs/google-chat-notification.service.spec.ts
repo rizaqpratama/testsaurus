@@ -2,7 +2,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import {
   buildNotificationSubtitle,
+  formatNotificationBuild,
   formatNotificationDuration,
+  type GoogleChatIngestNotificationContext,
   formatNotificationPassRate,
   formatNotificationResults,
   GoogleChatNotificationService,
@@ -15,7 +17,7 @@ describe('google chat notification formatting', () => {
     expect(formatNotificationDuration(null)).toBe('—');
   });
 
-  it('formats pass rate from executed cases', () => {
+  it('formats pass rate from conclusive outcomes', () => {
     expect(formatNotificationPassRate({
       total: 2000,
       executed: 1989,
@@ -23,25 +25,36 @@ describe('google chat notification formatting', () => {
     })).toBe('98.7%');
   });
 
+  it.each([
+    [{ passed: 41, skipped: 2 }, '100%'],
+    [{ passed: 41, not_executed: 2 }, '100%'],
+    [{ passed: 8, failed: 1, error: 1, skipped: 2 }, '80%'],
+    [{ skipped: 2, not_executed: 3 }, '—'],
+    [{}, '—'],
+    [{ failed: 1, error: 1 }, '0%'],
+  ] as const)('formats pass rate for %j', (byExecutionStatus, expected) => {
+    expect(formatNotificationPassRate({ total: 43, executed: 43, byExecutionStatus })).toBe(expected);
+  });
+
   it('omits zero result counts', () => {
     expect(formatNotificationResults({
       total: 4,
       executed: 2,
       byExecutionStatus: { passed: 1, failed: 1, skipped: 2 },
-    })).toBe('Passed 1 · Failed 1 · Skipped 2');
+    })).toBe('Passed 1 · Failed 1');
   });
 
   it('uses the persisted attempt number rather than ingest count for failed-only retries', () => {
-    expect(buildNotificationSubtitle({
+    expect(formatNotificationBuild({
       projectId: 1, testRunId: 1, testRunName: 'Local dev', executionId: 100, executionIndex: 5,
       executionStatus: 'completed', branch: 'master', githubWorkflowUrl: null,
       summary: { total: 50, executed: 50, byExecutionStatus: { passed: 50 } },
       unmatchedTitleCount: 0, rerunNumber: 2, durationMs: 1000,
       attempt: { number: 1, selectedCount: 20, passedCount: 20 },
-    })).toBe('Local dev · Execution #5 · Rerun #1 · master');
+    })).toBe('#5 · Rerun #1');
   });
 
-  it('builds subtitle with execution and rerun labels', () => {
+  it('keeps only the test-run name and branch in the subtitle', () => {
     expect(buildNotificationSubtitle({
       projectId: 1,
       testRunId: 1,
@@ -55,7 +68,7 @@ describe('google chat notification formatting', () => {
       unmatchedTitleCount: 0,
       rerunNumber: 2,
       durationMs: 1000,
-    })).toBe('Local dev · Execution #5 · Rerun #2 · master');
+    })).toBe('Local dev · master');
   });
 });
 
@@ -78,6 +91,53 @@ describe('GoogleChatNotificationService', () => {
     }).compile();
 
     service = module.get(GoogleChatNotificationService);
+  });
+
+  const baseContext: GoogleChatIngestNotificationContext = {
+    projectId: 10, testRunId: 55, testRunName: 'Local dev', executionId: 100, executionIndex: 14,
+    executionStatus: 'completed', branch: 'master', githubWorkflowUrl: null,
+    summary: { total: 43, executed: 43, byExecutionStatus: { passed: 41, skipped: 2 } },
+    unmatchedTitleCount: 0, rerunNumber: 1, durationMs: 170000,
+  };
+
+  it.each([
+    [{ passed: 41, skipped: 2 }, '100%', '2 test cases', '✅ Test run passed'],
+    [{ passed: 41, not_executed: 2 }, '100%', '2 test cases', '✅ Test run passed'],
+    [{ skipped: 2, not_executed: 3 }, '—', '5 test cases', 'ℹ️ Test run completed'],
+    [{ passed: 43 }, '100%', null, '✅ Test run passed'],
+    [{}, '—', null, 'ℹ️ Test run completed'],
+  ] as const)('presents outcomes %j without changing their statuses', async (byExecutionStatus, passRate, skippedText, title) => {
+    fetchMock.mockResolvedValue({ ok: true });
+    const context = { ...baseContext, summary: { ...baseContext.summary, byExecutionStatus } };
+    const before = structuredClone(context);
+    await service.sendIngestNotification('https://chat.googleapis.com/v1/spaces/example/messages', context);
+    const card = JSON.parse(fetchMock.mock.calls[0][1].body).cardsV2[0].card;
+    const metrics = card.sections[0].widgets.map((widget: { decoratedText: { topLabel: string; text: string } }) => widget.decoratedText);
+    expect(card.header.title).toBe(title);
+    expect(card.header.subtitle).toBe('Local dev · master');
+    expect(metrics[0]).toEqual({ topLabel: 'Pass rate', text: passRate });
+    expect(metrics[2]).toEqual({ topLabel: 'Build', text: '#14' });
+    expect(metrics[3].topLabel).toBe('Results');
+    expect(metrics[3].text).not.toMatch(/Skipped|Not run/);
+    expect(metrics.find((metric: { topLabel: string }) => metric.topLabel === 'Skipped / Not run'))
+      .toEqual(skippedText ? { topLabel: 'Skipped / Not run', text: skippedText } : undefined);
+    expect(context).toEqual(before);
+  });
+
+  it.each([0, 2])('uses persisted rerun number %i and retains the attempt explanation', async (number) => {
+    fetchMock.mockResolvedValue({ ok: true });
+    await service.sendIngestNotification('https://chat.googleapis.com/v1/spaces/example/messages', {
+      ...baseContext, branch: null, rerunNumber: 9,
+      attempt: { number, selectedCount: 2, passedCount: 2 },
+    });
+    const card = JSON.parse(fetchMock.mock.calls[0][1].body).cardsV2[0].card;
+    expect(card.header.subtitle).toBe('Local dev');
+    const metrics = card.sections[0].widgets.map((widget: { decoratedText: { topLabel: string; text: string } }) => widget.decoratedText);
+    expect(metrics[2]).toEqual({ topLabel: 'Build', text: number ? '#14 · Rerun #2' : '#14' });
+    expect(metrics).toContainEqual(expect.objectContaining({
+      topLabel: 'This attempt',
+      text: '2 passed / 2 selected. Build totals above include retained results.',
+    }));
   });
 
   it('explains failed report drift separately from selected-item counts', async () => {
@@ -127,12 +187,14 @@ describe('GoogleChatNotificationService', () => {
     const card = payload.cardsV2[0].card;
 
     expect(card.header.title).toBe('❌ Test run failed — 25 failed');
-    expect(card.header.subtitle).toBe('Local dev · Execution #5 · Rerun #2 · master');
+    expect(card.header.subtitle).toBe('Local dev · master');
     const metrics = card.sections[0].widgets.map((widget: { decoratedText: { topLabel: string; text: string } }) => widget.decoratedText);
     expect(metrics[0]).toEqual({ topLabel: 'Pass rate', text: '98.7%' });
     expect(metrics[1]).toEqual({ topLabel: 'Duration', text: '47m 12s' });
-    expect(metrics[2].topLabel).toBe('Results');
-    expect(metrics[2].text).toBe('Passed 1964 · Failed 23 · Errors 2 · Skipped 11');
+    expect(metrics[2]).toEqual({ topLabel: 'Build', text: '#5 · Rerun #2' });
+    expect(metrics[3].topLabel).toBe('Results');
+    expect(metrics[3].text).toBe('Passed 1964 · Failed 23 · Errors 2');
+    expect(metrics[4]).toEqual({ topLabel: 'Skipped / Not run', text: '11 test cases' });
     expect(card.sections[1].widgets[0].buttonList.buttons[0].text).toBe('View in Testsaurus');
   });
 });

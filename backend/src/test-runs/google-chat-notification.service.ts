@@ -46,45 +46,39 @@ export function formatNotificationDuration(durationMs: number | null): string {
 
 export function formatNotificationPassRate(summary: GoogleChatExecutionSummary): string {
   const passed = summary.byExecutionStatus.passed ?? 0;
-  if (summary.executed <= 0) {
+  const conclusive = passed + (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
+  if (conclusive <= 0) {
     return '—';
   }
 
-  const pct = (passed / summary.executed) * 100;
-  return `${pct >= 100 || pct === 0 ? pct.toFixed(0) : pct.toFixed(1)}%`;
+  const pct = (passed / conclusive) * 100;
+  return `${Number(pct.toFixed(1))}%`;
 }
 
 export function formatNotificationResults(summary: GoogleChatExecutionSummary): string {
   const passed = summary.byExecutionStatus.passed ?? 0;
   const failed = summary.byExecutionStatus.failed ?? 0;
   const errors = summary.byExecutionStatus.error ?? 0;
-  const skipped = summary.byExecutionStatus.skipped ?? 0;
 
   const parts: string[] = [];
   if (passed > 0) parts.push(`Passed ${passed}`);
   if (failed > 0) parts.push(`Failed ${failed}`);
   if (errors > 0) parts.push(`Errors ${errors}`);
-  if (skipped > 0) parts.push(`Skipped ${skipped}`);
 
   return parts.length > 0 ? parts.join(' · ') : 'No results';
 }
 
 export function buildNotificationSubtitle(context: GoogleChatIngestNotificationContext): string {
-  const parts = [
-    context.testRunName,
-    `Execution #${context.executionIndex}`,
-  ];
+  return [context.testRunName, context.branch].filter(Boolean).join(' · ');
+}
 
+export function formatNotificationBuild(context: GoogleChatIngestNotificationContext): string {
+  const parts = [`#${context.executionIndex}`];
   if (context.attempt) {
     if (context.attempt.number > 0) parts.push(`Rerun #${context.attempt.number}`);
   } else if (context.rerunNumber > 1) {
     parts.push(`Rerun #${context.rerunNumber}`);
   }
-
-  if (context.branch) {
-    parts.push(context.branch);
-  }
-
   return parts.join(' · ');
 }
 
@@ -131,8 +125,11 @@ export class GoogleChatNotificationService {
     const failed = context.summary.byExecutionStatus.failed ?? 0;
     const errors = context.summary.byExecutionStatus.error ?? 0;
     const failureCount = failed + errors;
-    const statusTitle = context.executionStatus === 'failed' ? 'Test run failed' : 'Test run passed';
-    const statusEmoji = context.executionStatus === 'failed' ? '❌' : '✅';
+    const hasPassed = (context.summary.byExecutionStatus.passed ?? 0) > 0;
+    const statusTitle = context.executionStatus === 'failed'
+      ? 'Test run failed'
+      : hasPassed ? 'Test run passed' : 'Test run completed';
+    const statusEmoji = context.executionStatus === 'failed' ? '❌' : hasPassed ? '✅' : 'ℹ️';
     const headerTitle = failureCount > 0
       ? `${statusEmoji} ${statusTitle} — ${failureCount} failed`
       : `${statusEmoji} ${statusTitle}`;
@@ -153,12 +150,29 @@ export class GoogleChatNotificationService {
       },
       {
         decoratedText: {
+          topLabel: 'Build',
+          text: formatNotificationBuild(context),
+        },
+      },
+      {
+        decoratedText: {
           topLabel: 'Results',
           text: formatNotificationResults(context.summary),
           wrapText: true,
         },
       },
     ];
+
+    const skippedOrNotRun = (context.summary.byExecutionStatus.skipped ?? 0)
+      + (context.summary.byExecutionStatus.not_executed ?? 0);
+    if (skippedOrNotRun > 0) {
+      widgets.push({
+        decoratedText: {
+          topLabel: 'Skipped / Not run',
+          text: `${skippedOrNotRun} test cases`,
+        },
+      });
+    }
 
     if (context.attempt) {
       widgets.push({ decoratedText: { topLabel: 'This attempt', text: `${context.attempt.passedCount} passed / ${context.attempt.selectedCount} selected. Build totals above include retained results.`, wrapText: true } });
