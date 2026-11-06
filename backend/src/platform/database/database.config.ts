@@ -21,7 +21,7 @@ import { AiChatFeedback } from '../../ai-chat/ai-chat-feedback.entity';
 import { AiChatMessage } from '../../ai-chat/ai-chat-message.entity';
 import { AiChatSession } from '../../ai-chat/ai-chat-session.entity';
 import { TestRunArchivalPolicyEntity } from '../../archival/test-run-archival-policy.entity';
-import { AuditLog } from '../../audit-log/audit-log.entity';
+import { AuditLog } from '../../identity/domain/audit-log.entity';
 import { ProjectAutomationFailureRateSnapshot } from '../../automation-reporting/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../../automation-reporting/project-automation-failure-rate-source.entity';
 import { ProjectAutomationReportingSettings } from '../../automation-reporting/project-automation-reporting-settings.entity';

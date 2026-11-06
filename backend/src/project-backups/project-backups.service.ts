@@ -12,7 +12,7 @@ import { DataSource, In, Repository } from 'typeorm';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
-import { AuditLog } from '../audit-log/audit-log.entity';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
@@ -68,7 +68,7 @@ export class ProjectBackupsService {
     @InjectRepository(KnowledgeDocument) private readonly knowledgeDocRepo: Repository<KnowledgeDocument>,
     @InjectRepository(AiChatSession) private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatFeedback) private readonly feedbackRepo: Repository<AiChatFeedback>,
-    @InjectRepository(AuditLog) private readonly auditLogRepo: Repository<AuditLog>,
+    private readonly auditLedger: IdentityAuditFacade,
     @InjectRepository(GenerationProfile) private readonly profileRepo: Repository<GenerationProfile>,
     private readonly catalog: CatalogBackupFacade,
     private readonly executionCatalog: ExecutionCatalogFacade,
@@ -309,7 +309,7 @@ export class ProjectBackupsService {
         await em.delete(Dashboard, { projectId, kind: 'project_default' });
         const restoredDashboard = restoreDashboardBackup(bundle.projectDashboard, { folders: folderMap, tags: tagMap, runs: runMap }, warnings, this.widgetRegistry.starterWidgets());
         const restoredDefault = await em.save(Dashboard, em.create(Dashboard, { ...restoredDashboard, projectId, ownerUserId: null, kind: 'project_default', revision: 1 }));
-        await em.save(AuditLog, em.create(AuditLog, { entityType: 'ProjectDashboard', entityId: restoredDefault.id, projectId, action: 'created', actorId: actorUserId, actorSub: null, diff: { restoredFromBackup: true } }));
+        await this.auditLedger.writeTransactional(restoreScope, { entityType: 'ProjectDashboard', entityId: restoredDefault.id, projectId, action: 'created', actorId: actorUserId, actorSub: null, diff: { restoredFromBackup: true } });
 
         const restoredSelectionIds = bundle.automationReportingTestRunIds
           .map((oldId) => runMap.get(oldId))
@@ -381,7 +381,7 @@ export class ProjectBackupsService {
           // Old default IDs have no historical identity in the restored project.
           if (item.entityType === 'ProjectDashboard') continue;
           const actor = item.actorEmail ? usersByEmail.get(String(item.actorEmail).toLowerCase()) : null;
-          await em.insert(AuditLog, {
+          await this.auditLedger.insertRestored(scope, {
             entityType: item.entityType,
             entityId: this.mapAuditEntityId(item.entityType, item.entityId, folderMap, testCaseMap, runMap, runItemMap),
             projectId, action: item.action, actorId: actor?.id ?? null, actorSub: item.actorSub ?? null, diff: item.diff ?? {},
@@ -447,7 +447,7 @@ export class ProjectBackupsService {
         this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
         this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
         this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
-        this.auditLogRepo.createQueryBuilder('log').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
+        this.auditLedger.exportProject(this.transactions.current()!, projectId),
         this.identity.exportMembers(projectId, this.transactions.current()),
         this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
         this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
@@ -668,7 +668,9 @@ export class ProjectBackupsService {
   }
 
   private async deleteProjectData(em: DataSource['manager'], projectId: number) {
-    await em.query(`DELETE FROM audit_logs WHERE "projectId" = $1`, [projectId]);
+    const auditScope = this.transactions.current();
+    if (!auditScope) throw new Error('Backup deletion requires an active transaction scope');
+    await this.auditLedger.clearProject(auditScope, projectId);
     await em.query(`DELETE FROM ai_chat_feedback WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM ai_chat_sessions WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM generation_profiles WHERE "projectId" = $1`, [projectId]);

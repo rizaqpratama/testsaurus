@@ -6,10 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import { User } from '../identity/domain/user.entity';
-
-export type AuditEntityType = 'TestCase' | 'Folder' | 'TestRun' | 'TestRunItem' | 'ProjectAutomationReporting' | 'ProjectDashboard';
-export type AuditAction = 'created' | 'updated' | 'deleted';
+import { User } from './user.entity';
 
 @Entity('audit_logs')
 export class AuditLog {

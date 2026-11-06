@@ -1,9 +1,10 @@
-# ARCH-07 cross-cutting owner proposal
+# ARCH-07 cross-cutting owner decision
 
-Status: proposed for D-01–D-03 owner review. This record does not change the approved
-backend architecture standard or claim that the coordinators have moved.
+Status: approved by the project owner for D-01–D-03 on 2026-11-06. This record
+does not change the approved backend architecture standard. Relocation proceeds
+incrementally and is recorded in implementation commits.
 
-| Gate | Proposed owner | Owner keeps | Participants and direction |
+| Gate | Selected owner | Owner keeps | Participants and direction |
 | --- | --- | --- | --- |
 | D-01 dashboards | Test Execution | Dashboard layout, preferences, revisions, widget composition, and execution metrics | Reads Management catalog/coverage evidence and Identity access projections through public contracts; writes audit through Identity's sink. Management does not import Execution. |
 | D-02 project backups | Test Management | Project backup/restore coordinator, archive format, project backup row, and restore ordering | Identity, Execution, Intelligence, and the dashboard owner register plain-data export/restore participants with a Management public registry at application composition. Management does not import participant internals. |

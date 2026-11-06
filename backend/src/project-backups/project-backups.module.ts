@@ -3,7 +3,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
-import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
 import { DashboardsModule } from '../dashboards/dashboards.module';
@@ -40,7 +39,6 @@ import { ProjectBackupsService } from './project-backups.service';
       AiChatSession,
       AiChatMessage,
       AiChatFeedback,
-      AuditLog,
       GenerationProfile,
       ProjectDashboardAutomationTestRun,
       ProjectAutomationReportingSettings,

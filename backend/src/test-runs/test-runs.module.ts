@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLogModule } from '../audit-log/audit-log.module';
 import { GithubModule } from '../github/github.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
@@ -46,7 +45,6 @@ import { TestRunsService } from './test-runs.service';
       ProjectGoogleChatNotificationSettings,
     ]),
     StorageModule,
-    AuditLogModule,
     JiraModule,
     IdentityModule,
     GithubModule,

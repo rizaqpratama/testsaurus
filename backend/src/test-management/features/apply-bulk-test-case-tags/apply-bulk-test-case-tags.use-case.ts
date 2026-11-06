@@ -1,7 +1,8 @@
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
 import { Tag } from '../../domain/tag.entity';
 import { invalidateTestCaseCaches } from '../../domain/test-case-cache';
 import { snapshotTestCase } from '../../domain/test-case-record';
@@ -29,7 +30,7 @@ export class ApplyBulkTestCaseTagsUseCase {
   constructor(
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   /**

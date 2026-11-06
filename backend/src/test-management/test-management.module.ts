@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLogModule } from '../audit-log/audit-log.module';
 import { IdentityModule } from '../identity/identity.module';
 import { PlatformModule } from '../platform/platform.module';
 import { AutomationHealthEvidenceAdapter } from './adapters/automation-health-evidence.adapter';
@@ -188,7 +187,6 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
 
 @Module({
   imports: [
-    AuditLogModule,
     PlatformModule,
     IdentityModule,
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),

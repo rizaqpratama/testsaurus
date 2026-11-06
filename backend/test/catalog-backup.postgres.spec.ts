@@ -57,6 +57,7 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
       Folder: 'test-management/domain/folder.entity', Tag: 'test-management/domain/tag.entity',
       Case: 'test-management/domain/test-case.entity', Member: 'identity/domain/project-member.entity',
       User: 'identity/domain/user.entity', Role: 'identity/domain/role.entity',
+      AuditLog: 'identity/domain/audit-log.entity',
       Run: 'test-runs/test-run.entity', Execution: 'test-runs/test-run-execution.entity', Item: 'test-runs/test-run-item.entity',
       Knowledge: 'product-knowledge/knowledge-document.entity',
     }).map(([name, file]) => [name, Object.values(load(file)).find(value => typeof value === 'function')]));
@@ -103,7 +104,12 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
       profileRepo: repo('generation-profiles/generation-profile.entity', 'GenerationProfile'), testRunRepo: source.getRepository(models.Run),
       knowledgeDocRepo: source.getRepository(models.Knowledge),
       sessionRepo: repo('ai-chat/ai-chat-session.entity', 'AiChatSession'), feedbackRepo: repo('ai-chat/ai-chat-feedback.entity', 'AiChatFeedback'),
-      auditLogRepo: repo('audit-log/audit-log.entity', 'AuditLog'), knowledgeService: knowledge, embeddingService: embedding,
+      auditLedger: {
+        writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
+        insertRestored: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).insert(entry); }),
+        clearProject: (scope: any, projectId: number) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).delete({ projectId }); }),
+        exportProject: (scope: any, projectId: number) => scopes.within(scope, () => source.getRepository(models.AuditLog).find({ where: { projectId }, order: { createdAt: 'ASC' } })),
+      }, knowledgeService: knowledge, embeddingService: embedding,
       widgetRegistry: { starterWidgets: () => [] },
     });
     archive = (await service.buildZip(project.id)).buffer;

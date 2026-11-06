@@ -642,19 +642,12 @@
       "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/audit-log/audit-log.entity.ts",
-      "import": "../identity/domain/user.entity",
+      "from": "src/identity/domain/audit-log.entity.ts",
+      "import": "./user.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition.",
       "kind": "metadata"
-    },
-    {
-      "from": "src/automation-reporting/automation-reporting.module.ts",
-      "import": "../audit-log/audit-log.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/automation-reporting/automation-reporting.persistence.spec.ts",
@@ -662,13 +655,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/automation-reporting/automation-reporting.service.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/dashboards/dashboard-backup-integration.spec.ts",
@@ -730,7 +716,7 @@
     },
     {
       "from": "src/dashboards/dashboards.persistence.spec.ts",
-      "import": "../audit-log/audit-log.entity",
+      "import": "../identity/domain/audit-log.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -741,13 +727,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit dashboards ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the dashboards gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/dashboards/dashboards.service.ts",
-      "import": "../audit-log/audit-log.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/dashboards/metrics/error-rate.metric.ts",
@@ -787,7 +766,7 @@
     },
     {
       "from": "src/platform/database/database.config.ts",
-      "import": "../../audit-log/audit-log.entity",
+      "import": "../../identity/domain/audit-log.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition.",
@@ -892,13 +871,6 @@
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
-      "import": "../audit-log/audit-log.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
@@ -1028,13 +1000,6 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../audit-log/audit-log.entity",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.service.ts",
       "import": "../generation-profiles/generation-profile.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1069,20 +1034,6 @@
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/review/review.service.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.module.ts",
-      "import": "../audit-log/audit-log.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/test-runs/test-runs.module.ts",
       "import": "../jira/jira.module",
       "ownerIssue": "ARCH-07",
@@ -1098,24 +1049,10 @@
     },
     {
       "from": "src/test-runs/test-runs.service.spec.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.spec.ts",
       "import": "../github/github.service",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit github ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the github gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/test-runs/test-runs.service.ts",
-      "import": "../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit audit-log ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
       "from": "src/test-runs/test-runs.service.ts",
@@ -1153,34 +1090,6 @@
       "removalCondition": "Remove when this legacy integration module is registered by its owning context composition."
     },
     {
-      "from": "src/test-management/test-management.module.ts",
-      "import": "../audit-log/audit-log.module",
-      "reason": "D-03: preserve the pre-existing folder audit service composition until audit ownership migrates under ARCH-07.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when D-03 supplies its audit public capability without altering call timing."
-    },
-    {
-      "from": "src/test-management/features/create-folder/create-folder.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "reason": "D-03: transfer only the existing best-effort folder audit call; no audit persistence or transaction redesign.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when D-03 supplies its audit public capability without altering call timing."
-    },
-    {
-      "from": "src/test-management/features/update-folder/update-folder.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "reason": "D-03: transfer only the existing best-effort folder audit call; no audit persistence or transaction redesign.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when D-03 supplies its audit public capability without altering call timing."
-    },
-    {
-      "from": "src/test-management/features/delete-folder/delete-folder.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "reason": "D-03: transfer only the existing best-effort folder audit call; no audit persistence or transaction redesign.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when D-03 supplies its audit public capability without altering call timing."
-    },
-    {
       "from": "src/ai-chat/ai-chat.module.ts",
       "import": "../test-management/test-management.module",
       "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
@@ -1202,81 +1111,11 @@
       "removalCondition": "Remove when the legacy consumer module migrates to its owning context root module."
     },
     {
-      "from": "src/test-management/features/upsert-test-case-metadata/upsert-test-case-metadata.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/add-test-case-tag/add-test-case-tag.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/remove-test-case-tag/remove-test-case-tag.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/reorder-folder-test-cases/reorder-folder-test-cases.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/sync-test-case-references/sync-test-case-references.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
-      "from": "src/test-management/features/apply-bulk-test-case-tags/apply-bulk-test-case-tags.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: transfer the existing catalog audit call unchanged, including post-transaction timing; audit persistence ownership remains gated.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing failure/transaction behavior."
-    },
-    {
       "from": "src/embedding/embedding.module.ts",
       "import": "../test-management/test-management.module",
       "ownerIssue": "ARCH-04",
       "reason": "Compose the catalog-owned post-commit enrichment registry; Intelligence registers its optional provider without a reverse catalog dependency.",
       "removalCondition": "Remove when this legacy Intelligence module is composed by its owning context root."
-    },
-    {
-      "from": "src/test-management/domain/test-case-creation.ts",
-      "import": "../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
-    },
-    {
-      "from": "src/test-management/features/update-test-case/update-test-case.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
-    },
-    {
-      "from": "src/test-management/features/delete-test-case/delete-test-case.use-case.ts",
-      "import": "../../../audit-log/audit-log.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "D-03: retain the existing catalog audit call and failure/post-commit timing while moving the owning operation.",
-      "removalCondition": "Remove when the D-03 public audit capability preserves this operation's existing transaction and failure behavior."
     },
     {
       "from": "src/review/review.module.ts",
@@ -1308,7 +1147,7 @@
     },
     {
       "from": "src/app.module.ts",
-      "import": "./audit-log/public/audit-automation-health.facade",
+      "import": "./identity/public/identity-audit-activity.facade",
       "reason": "D-03 application composition registers the audit-owned plain activity reader with Management; no audit repositories or SQL cross the boundary.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when the audit gate is assigned to its final business context and the public provider moves there."

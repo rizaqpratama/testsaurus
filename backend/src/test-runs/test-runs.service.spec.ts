@@ -4,7 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import JSZip from 'jszip';
 import { DataSource } from 'typeorm';
 import { executionCatalogFixture } from '../../test/fixtures/execution-catalog.fixture';
-import { AuditLogService } from '../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
@@ -283,7 +283,7 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: DataSource, useValue: dataSource },
         { provide: StorageService, useValue: storage },
-        { provide: AuditLogService, useValue: auditLog },
+        { provide: IdentityAuditFacade, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
         { provide: IdentityFacade, useValue: usersService },
         { provide: GithubService, useValue: githubService },

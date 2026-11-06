@@ -2,7 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
 import { normalizeName } from './normalize-name';
 import { CatalogEnrichmentRegistry } from '../public/catalog-enrichment.registry';
 import { NewTestCaseDefinition } from './new-test-case';
@@ -18,7 +19,7 @@ export class TestCaseCreation {
   constructor(@InjectRepository(TestCase) private readonly repo: Repository<TestCase>,
     @InjectRepository(Tag) private readonly tagRepo: Repository<Tag>, private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache, private readonly enrichment: CatalogEnrichmentRegistry,
-    @Optional() private readonly auditLog?: AuditLogService) {}
+    @Optional() private readonly auditLog?: IdentityAuditFacade) {}
 
   async create(projectId: number, folderId: number | null, isEmbedded: boolean, dto: NewTestCaseDefinition, actor: AuditActor): Promise<TestCase> {
     // Every insert funnels through here — the HTTP routes, the Cucumber import

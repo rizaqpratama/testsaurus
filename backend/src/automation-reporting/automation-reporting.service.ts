@@ -2,7 +2,8 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import type { AutomationFailureRate } from '@testsaurus/shared';
 import { DataSource, In, Repository } from 'typeorm';
-import { AuditLogService, type AuditActor } from '../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
+import { type AuditActor } from '../identity/public/audit-record';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
@@ -29,7 +30,7 @@ export class AutomationReportingService {
     @InjectRepository(TestRun) private readonly runRepo: Repository<TestRun>,
     @InjectRepository(TestRunExecution) private readonly executionRepo: Repository<TestRunExecution>,
     @InjectRepository(TestRunItem) private readonly itemRepo: Repository<TestRunItem>,
-    private readonly auditLog: AuditLogService,
+    private readonly auditLog: IdentityAuditFacade,
     private readonly catalog: CatalogReviewFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
   ) {}

@@ -17,7 +17,8 @@ import { XMLParser } from 'fast-xml-parser';
 import * as JSZip from 'jszip';
 import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../identity/public/audit-record';
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
@@ -344,7 +345,7 @@ export class TestRunsService {
     private readonly githubService: GithubService,
     private readonly catalogDiscovery: CatalogDiscoveryFacade,
     private readonly dataSource: DataSource,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: IdentityFacade,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,

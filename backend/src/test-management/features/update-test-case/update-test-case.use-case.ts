@@ -2,7 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
 import { normalizeName } from '../../domain/normalize-name';
 import { Folder } from '../../domain/folder.entity';
 import { Tag } from '../../domain/tag.entity';
@@ -24,7 +25,7 @@ export class UpdateTestCaseUseCase {
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     private readonly enrichment: CatalogEnrichmentRegistry,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   async execute(input: { id: number; dto: UpdateTestCaseDto; actor?: AuditActor; auditExtras?: Record<string, unknown> }): Promise<TestCase> {

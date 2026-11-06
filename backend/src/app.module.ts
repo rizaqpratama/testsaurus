@@ -5,8 +5,7 @@ import { AiChatModule } from './ai-chat/ai-chat.module';
 import { AiGenerationModule } from './ai-generation/ai-generation.module';
 import { AppController } from './app.controller';
 import { ArchivalModule } from './archival/archival.module';
-import { AuditLogModule } from './audit-log/audit-log.module';
-import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
+import { IdentityAuditActivityFacade } from './identity/public/identity-audit-activity.facade';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './platform/database/database.module';
@@ -36,8 +35,8 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
 @Module({
   providers: [{
     provide: AUTOMATION_HEALTH_REGISTRATION,
-    inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade, AuditAutomationHealthFacade],
-    useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade, audit: AuditAutomationHealthFacade) => {
+    inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade, IdentityAuditActivityFacade],
+    useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade, audit: IdentityAuditActivityFacade) => {
       registry.register(execution, audit); return true;
     },
   }],
@@ -54,7 +53,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     QaReportsStorageModule,
     DatabaseModule,
     DashboardsModule,
-    AuditLogModule,
     EmbeddingModule,
     JiraModule,
     ArchivalModule,

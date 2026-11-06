@@ -6,13 +6,13 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { RequireScope } from '../identity/public/require-scope.decorator';
-import { Scope } from '../identity/public/scopes';
-import { AuditLogService } from './audit-log.service';
+import { RequireScope } from '../../public/require-scope.decorator';
+import { Scope } from '../../public/scopes';
+import { ListAuditLogsUseCase } from './list-audit-logs.use-case';
 
 @Controller()
-export class AuditLogController {
-  constructor(private readonly service: AuditLogService) {}
+export class ListAuditLogsController {
+  constructor(private readonly listAuditLogs: ListAuditLogsUseCase) {}
 
   /**
    * GET /api/v1/projects/:projectId/audit-logs
@@ -27,24 +27,11 @@ export class AuditLogController {
     @Query('entityType') entityType?: string,
     @Query('entityId', new DefaultValuePipe(0), ParseIntPipe) entityId?: number,
   ) {
-    return this.service.findByProject(projectId, {
+    return this.listAuditLogs.execute({ projectId, options: {
       page,
       limit,
       entityType,
       entityId: entityId || undefined,
-    });
-  }
-
-  /**
-   * GET /api/v1/projects/:projectId/audit-logs/actors?entityType=TestCase&entityId=6
-   * Returns { createdBy, updatedBy } actor info for a specific entity.
-   */
-  @Get('projects/:projectId/audit-logs/actors')
-  @RequireScope(Scope.READ_TEST_CASES)
-  getEntityActors(
-    @Query('entityType') entityType: string,
-    @Query('entityId', ParseIntPipe) entityId: number,
-  ) {
-    return this.service.getEntityActors(entityType, entityId);
+    } });
   }
 }

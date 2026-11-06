@@ -7,7 +7,7 @@ import {
 import type { DashboardWidget, SaveDashboard } from '@testsaurus/shared';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { AuditLog } from '../audit-log/audit-log.entity';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
 import {
@@ -24,6 +24,7 @@ export class DashboardsService {
     private readonly registry: WidgetRegistry,
     private readonly catalog: CatalogReviewFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
+    private readonly auditLedger: IdentityAuditFacade,
   ) {}
   private async lock(_em: EntityManager, projectId: number) {
     const p = await this.catalog.lockProject(projectId, this.scopes.current()!);
@@ -109,15 +110,13 @@ export class DashboardsService {
     }));
   }
   private async audit(
-    em: EntityManager,
+    _em: EntityManager,
     d: Dashboard,
     userId: number,
     before: unknown,
   ) {
     if (d.kind === 'project_default')
-      await em.save(
-        AuditLog,
-        em.create(AuditLog, {
+      await this.auditLedger.writeTransactional(this.scopes.current()!, {
           entityType: 'ProjectDashboard',
           entityId: d.id,
           projectId: d.projectId,
@@ -130,8 +129,7 @@ export class DashboardsService {
               new: { name: d.name, widgets: d.widgets, revision: d.revision },
             },
           },
-        }),
-      );
+        });
   }
   async list(projectId: number, a: DashboardAccess) {
     return this.db.transaction(async (em) => {

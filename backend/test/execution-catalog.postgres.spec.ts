@@ -451,7 +451,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     const Run = load('test-runs/test-run.entity').TestRun;
     const Execution = load('test-runs/test-run-execution.entity').TestRunExecution;
     const Item = load('test-runs/test-run-item.entity').TestRunItem;
-    const Audit = load('audit-log/audit-log.entity').AuditLog;
+    const Audit = load('identity/domain/audit-log.entity').AuditLog;
     const run = await source.getRepository(Run).save({ name: 'Health GitHub run', projectId: cohort.id, executionMode: 'automated' });
     const execution = await source.getRepository(Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'github', status: 'completed', finishedAt: recent });
     await source.getRepository(Item).save([
@@ -466,7 +466,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     const executionReader = new (load('test-execution/public/execution-automation-health.facade').ExecutionAutomationHealthFacade)(
       new (load('test-execution/features/list-github-automation-projects/list-github-automation-projects.use-case').ListGithubAutomationProjectsUseCase)(source, scopes),
       new (load('test-execution/features/get-latest-automation-activity/get-latest-automation-activity.use-case').GetLatestAutomationActivityUseCase)(source, scopes));
-    const auditReader = new (load('audit-log/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
+    const auditReader = new (load('identity/adapters/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
     registry.register(executionReader, auditReader);
     const evidence = new Evidence(source, scopes, registry);
     expect(await evidence.countScannedCandidates()).toBe(6);

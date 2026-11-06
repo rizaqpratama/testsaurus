@@ -3,7 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { AuditLogService } from '../src/audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../src/identity/public/identity-audit.facade';
 import { IdentityFacade } from '../src/identity/public/identity.facade';
 import { IdentityPrincipal as User } from '../src/identity/public/identity.types';
 import { Folder } from '../src/test-management/domain/folder.entity';
@@ -145,7 +145,7 @@ describe('Catalog test-case slices', () => {
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: 'EmbeddingService', useValue: embeddingService },
         { provide: 'SemanticSearchService', useValue: semanticSearchService },
-        { provide: AuditLogService, useValue: auditLog },
+        { provide: IdentityAuditFacade, useValue: auditLog },
       ],
     }).compile();
 

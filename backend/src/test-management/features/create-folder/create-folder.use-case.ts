@@ -2,7 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { normalizeName } from '../../domain/normalize-name';
 import { snapshotFolder } from '../../domain/folder-snapshot';
 import { Folder } from '../../domain/folder.entity';
@@ -15,7 +16,7 @@ export class CreateFolderUseCase {
     @InjectRepository(Folder) private readonly repo: Repository<Folder>,
     @InjectRepository(TestSuite) private readonly suiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   async execute(input: { projectId: number; dto: CreateFolderDto; actor?: AuditActor }): Promise<Folder> {

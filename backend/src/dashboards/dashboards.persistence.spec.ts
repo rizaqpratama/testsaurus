@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
 import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
-import { AuditLog } from '../audit-log/audit-log.entity';
+import { AuditLog } from '../identity/domain/audit-log.entity';
+import { IdentityAuditFacade } from '../identity/public/identity-audit.facade';
 import { CreateDashboards1761400000000 } from '../platform/database/migrations/1761400000000-CreateDashboards';
 import { User } from '../identity/domain/user.entity';
 import { Scope } from '../identity/public/scopes';
@@ -28,6 +29,15 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       scopes: new Set([Scope.MANAGE_PROJECT_DASHBOARDS]),
     };
     const migration = new CreateDashboards1761400000000();
+    const createService = (registry: WidgetRegistry) => {
+      const [catalog, scopes] = catalogReviewDependencies(db);
+      const ledger = new IdentityAuditFacade({
+        writeTransactional: (scope, entry) => scopes.within(scope, async () => {
+          await db.getRepository(AuditLog).save(entry);
+        }),
+      } as any);
+      return new DashboardsService(db, policy, registry, catalog, scopes, ledger);
+    };
     beforeAll(async () => {
       db = new DataSource({
         type: 'postgres',
@@ -108,7 +118,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       await migration.up(db.createQueryRunner());
       await db.query('INSERT INTO projects VALUES (1),(2)');
       await db.query('INSERT INTO users VALUES (1),(2)');
-      service = new DashboardsService(db, policy, new WidgetRegistry(policy), ...catalogReviewDependencies(db));
+      service = createService(new WidgetRegistry(policy));
     });
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
@@ -210,7 +220,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
         validate: async () => {},
         evaluate: async () => ({ kind: 'scalar', value: 1 }),
       });
-      const fixtureService = new DashboardsService(db, policy, registry, ...catalogReviewDependencies(db));
+      const fixtureService = createService(registry);
       const def = (await fixtureService.list(1, admin)).dashboards[0];
       const saved = await fixtureService.save(1, def.id, admin, {
         expectedRevision: def.revision,
@@ -287,7 +297,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       const reader = { history: vi.fn() };
       new ErrorRateMetric(registry, reader as any).onModuleInit();
       new TestCaseFilterPieMetric(registry, db, ...catalogReviewDependencies(db)).onModuleInit();
-      const metricsService = new DashboardsService(db, policy, registry, ...catalogReviewDependencies(db));
+      const metricsService = createService(registry);
       const existing = (await metricsService.list(1, owner)).dashboards[0];
       expect(existing.widgets).toEqual([]);
       await expect(
@@ -331,7 +341,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
     it('saves and copies Pie Chart configuration; personal resets follow the default and shared resets exclude pie', async () => {
       const registry = new WidgetRegistry(policy);
       new TestCaseFilterPieMetric(registry, db, ...catalogReviewDependencies(db)).onModuleInit();
-      const pieService = new DashboardsService(db, policy, registry, ...catalogReviewDependencies(db));
+      const pieService = createService(registry);
       const allowed = { ...admin, userId: 2, scopes: new Set([Scope.MANAGE_PROJECT_DASHBOARDS, Scope.READ_TEST_CASES]) };
       const def = (await pieService.list(1, allowed)).dashboards[0];
       const widget = { ...registry.catalog(allowed)[0].defaultWidget, id: randomUUID() };

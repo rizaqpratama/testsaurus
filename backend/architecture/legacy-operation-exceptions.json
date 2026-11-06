@@ -177,22 +177,6 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
-      "from": "src/audit-log/audit-log.controller.ts",
-      "controller": "AuditLogController",
-      "method": "findByProject",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/audit-log/audit-log.controller.ts",
-      "controller": "AuditLogController",
-      "method": "getEntityActors",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/automation-reporting/automation-reporting.controller.ts",
       "controller": "AutomationReportingController",
       "method": "projectBuildExclusions",

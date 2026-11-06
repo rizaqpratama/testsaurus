@@ -37,20 +37,7 @@ describe('Dashboard project backup section', () => {
       sessionRepo: emptyRepo,
       feedbackRepo: emptyRepo,
       identity: { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) },
-      auditLogRepo: {
-        createQueryBuilder: () => ({
-          leftJoinAndSelect() {
-            return this;
-          },
-          where() {
-            return this;
-          },
-          orderBy() {
-            return this;
-          },
-          getMany: async () => [],
-        }),
-      },
+      auditLedger: { exportProject: vi.fn().mockResolvedValue([]) },
       dataSource: {
         getRepository: (entity: any) =>
           entity === Dashboard

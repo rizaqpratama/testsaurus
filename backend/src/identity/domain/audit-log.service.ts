@@ -2,29 +2,11 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { IdentityAuditActorsFacade } from '../identity/public/identity-audit-actors.facade';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { AuditAction, AuditEntityType, AuditLog } from './audit-log.entity';
-
-export interface AuditActor {
-  id: number | null;
-  sub: string | null;
-}
-
-/** Returns only the keys whose JSON-serialized value changed between before and after. */
-export function computeDiff(
-  before: Record<string, any>,
-  after: Record<string, any>,
-): Record<string, { old: any; new: any }> {
-  const changes: Record<string, { old: any; new: any }> = {};
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-  for (const key of keys) {
-    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
-      changes[key] = { old: before[key], new: after[key] };
-    }
-  }
-  return changes;
-}
+import { IdentityAuditActorsFacade } from '../public/identity-audit-actors.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
+import { AuditLog } from './audit-log.entity';
+import { AuditAction, AuditActor, AuditEntityType, AuditExportRow, AuditWrite } from '../public/audit-record';
+import { DatabaseTransactionScope } from '../../platform/public/database-transaction-scopes';
 
 @Injectable()
 export class AuditLogService {
@@ -65,6 +47,38 @@ export class AuditLogService {
     } catch {
       // intentional no-op
     }
+  }
+
+  /** Required audit writes share the caller's database transaction and propagate failures. */
+  writeTransactional(scope: DatabaseTransactionScope, entry: AuditWrite): Promise<void> {
+    return this.transactions.within(scope, async () => {
+      await this.repo.save(this.repo.create(entry));
+    });
+  }
+
+  insertRestored(scope: DatabaseTransactionScope, entry: AuditWrite): Promise<void> {
+    return this.transactions.within(scope, async () => {
+      await this.repo.insert(entry);
+    });
+  }
+
+  clearProject(scope: DatabaseTransactionScope, projectId: number): Promise<void> {
+    return this.transactions.within(scope, async () => {
+      await this.repo.delete({ projectId });
+    });
+  }
+
+  exportProject(scope: DatabaseTransactionScope, projectId: number): Promise<AuditExportRow[]> {
+    return this.transactions.within(scope, async () => {
+      const rows = await this.repo.createQueryBuilder('log')
+        .where('log.projectId = :projectId', { projectId })
+        .orderBy('log.createdAt', 'ASC').getMany();
+      return rows.map((row) => ({
+        id: row.id, entityType: row.entityType, entityId: row.entityId,
+        projectId: row.projectId, action: row.action, actorId: row.actorId,
+        actorSub: row.actorSub, diff: row.diff,
+      }));
+    });
   }
 
   async getEntityActors(entityType: string, entityId: number) {

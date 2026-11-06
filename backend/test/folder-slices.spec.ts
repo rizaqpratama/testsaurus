@@ -3,7 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditLogService } from '../src/audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../src/identity/public/identity-audit.facade';
 import { Folder } from '../src/test-management/domain/folder.entity';
 import { TestCaseMetadata } from '../src/test-management/domain/test-case-metadata.entity';
 import { TestCase } from '../src/test-management/domain/test-case.entity';
@@ -20,7 +20,7 @@ describe('Catalog folder slices', () => {
   let service: any;
   let repo: Repository<Folder>;
   let cache: any;
-  let auditLog: AuditLogService;
+  let auditLog: IdentityAuditFacade;
 
   const mockFolder = {
     id: 1,
@@ -90,7 +90,7 @@ describe('Catalog folder slices', () => {
           useValue: mockCache,
         },
         {
-          provide: AuditLogService,
+          provide: IdentityAuditFacade,
           useValue: mockAuditLog,
         },
       ],
@@ -107,7 +107,7 @@ describe('Catalog folder slices', () => {
     };
     repo = module.get<Repository<Folder>>(getRepositoryToken(Folder));
     cache = module.get(CACHE_MANAGER);
-    auditLog = module.get<AuditLogService>(AuditLogService);
+    auditLog = module.get<IdentityAuditFacade>(IdentityAuditFacade);
   });
 
   afterEach(() => {
