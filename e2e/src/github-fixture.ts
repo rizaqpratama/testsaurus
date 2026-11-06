@@ -61,10 +61,11 @@ export async function saveFakeGithubToken(request: APIRequestContext, actor: Act
  */
 export async function prepareDispatchableRun(
   request: APIRequestContext,
-  options: { admin: Actor; dispatcher: Actor; projectId: number; repo: FakeGithubRepo; testCaseIds: number[]; name: string },
+  options: { admin: Actor; dispatcher: Actor; projectId: number; repo: FakeGithubRepo; testCaseIds: number[]; name: string; saveToken?: boolean },
 ) {
-  const { admin, dispatcher, projectId, repo, testCaseIds, name } = options;
-  await saveFakeGithubToken(request, dispatcher);
+  const { admin, dispatcher, projectId, repo, testCaseIds, name, saveToken = true } = options;
+  // Journeys that exercise Settings → Integrations save the token in the browser instead.
+  if (saveToken) await saveFakeGithubToken(request, dispatcher);
   await data(await request.patch(`${admin.apiURL}/projects/${projectId}`, { headers: admin.headers, data: { githubRepoOwner: repo.owner } }));
   const suites = await data<RecordWithId[]>(await request.get(`${admin.apiURL}/projects/${projectId}/test-suites`, { headers: admin.headers }));
   const workflow = await data<RecordWithId>(await request.post(`${admin.apiURL}/projects/${projectId}/test-suites/${suites[0].id}/workflows`, {
