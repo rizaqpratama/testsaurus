@@ -1,20 +1,16 @@
-import { test, expect, data } from '../src/catalog-fixture';
+import { data } from '../src/catalog-fixture';
 import { authenticate } from '../src/auth-fixture';
-import { prepareDispatchableRun, registerFakeGithubRepo, type FakeGithubRepo } from '../src/github-fixture';
+import { test, expect } from '../src/github-fixture';
 
 type Execution = { id: number; executionIndex: number; status: string; githubRunId: string | null };
 type Run = { id: number; status: string; currentExecution: Execution; items: Array<{ id: number; executionStatus: string }> };
 
-let repo: FakeGithubRepo | undefined;
-test.afterEach(async () => { await repo?.remove(); repo = undefined; });
-
-test('J21: stop requests one cancellation, holds the build slot until GitHub confirms, then frees it without touching evidence', async ({ page, request, baseURL, catalog, admin, member }) => {
+test('J21: stop requests one cancellation, holds the build slot until GitHub confirms, then frees it without touching evidence', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(120_000);
   const { apiURL } = member;
-  repo = await registerFakeGithubRepo(request);
-  const { run } = await prepareDispatchableRun(request, { admin, dispatcher: member, projectId: catalog.project.id, repo, testCaseIds: [catalog.testCase.id], name: 'J21 stop and sync' });
+  const { repo, run } = await githubRun({ name: 'J21 stop and sync' });
   const readRun = () => request.get(`${apiURL}/test-runs/${run.id}`, { headers: member.headers }).then(response => data<Run>(response));
-  const posts = async (suffix: string) => (await repo!.requests()).filter(entry => entry.method === 'POST' && entry.path.endsWith(suffix));
+  const posts = async (suffix: string) => (await repo.requests()).filter(entry => entry.method === 'POST' && entry.path.endsWith(suffix));
 
   await authenticate(page, request, baseURL!, member.sub);
   await page.goto(`/projects/${catalog.project.id}/test-runs/${run.id}`);
@@ -52,7 +48,7 @@ test('J21: stop requests one cancellation, holds the build slot until GitHub con
   });
 
   await test.step('Provider confirmation cancels the build, frees the slot and survives reload', async () => {
-    await repo!.setRunState(Number(githubRunId), { status: 'completed', conclusion: 'cancelled' });
+    await repo.setRunState(Number(githubRunId), { status: 'completed', conclusion: 'cancelled' });
     // While stopping the page polls GitHub state every few seconds.
     await expect(page.getByTestId('run-status')).toContainText(/Stopped/, { timeout: 15_000 });
     await expect(page.getByTestId('github-dispatch-btn')).toBeVisible();

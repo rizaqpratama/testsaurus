@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
-import { data } from './catalog-fixture';
+import { data, test as catalogTest } from './catalog-fixture';
 
 // fake-github is published on the host; the backend reaches it as fake-github:3905
 // only when it presents this exact sentinel token (see github-api-base.ts).
@@ -85,3 +85,32 @@ export async function prepareDispatchableRun(
   }));
   return { run, suiteId: suites[0].id, workflowId: workflow.id };
 }
+
+type RunOptions = { testCaseIds?: number[]; name?: string; saveToken?: boolean };
+type GithubRunFixture = (options?: RunOptions) => Promise<{ repo: FakeGithubRepo; run: { id: number; currentExecution: { id: number } }; suiteId: number; workflowId: number }>;
+
+/**
+ * `githubRun()` registers an owned fake repository and prepares a dispatchable
+ * automated run in the test's own project (token, owner, workflow, run), and
+ * removes the repository afterwards. Specs start at the browser steps.
+ */
+export const test = catalogTest.extend<{ githubRun: GithubRunFixture }>({
+  githubRun: async ({ request, catalog, admin, member }, use) => {
+    const repos: FakeGithubRepo[] = [];
+    try {
+      await use(async (options = {}) => {
+        const repo = await registerFakeGithubRepo(request);
+        repos.push(repo);
+        const prepared = await prepareDispatchableRun(request, {
+          admin, dispatcher: member, projectId: catalog.project.id, repo,
+          testCaseIds: options.testCaseIds ?? [catalog.testCase.id], name: options.name ?? 'GitHub fixture run', saveToken: options.saveToken,
+        });
+        return { repo, ...prepared };
+      });
+    } finally {
+      for (const repo of repos) await repo.remove();
+    }
+  },
+});
+
+export { expect } from './catalog-fixture';

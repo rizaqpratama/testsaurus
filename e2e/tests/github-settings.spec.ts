@@ -1,17 +1,11 @@
-import { test, expect, data } from '../src/catalog-fixture';
+import { data } from '../src/catalog-fixture';
 import { authenticate } from '../src/auth-fixture';
-import { FAKE_GITHUB_TOKEN, prepareDispatchableRun, registerFakeGithubRepo, type FakeGithubRepo } from '../src/github-fixture';
+import { FAKE_GITHUB_TOKEN, test, expect } from '../src/github-fixture';
 
-let repo: FakeGithubRepo | undefined;
-test.afterEach(async () => { await repo?.remove(); repo = undefined; });
-
-test('J21: GitHub PAT is connected in Settings → Integrations, drives dispatch, and disconnecting stops dispatch', async ({ page, request, baseURL, catalog, admin, member }) => {
+test('J21: GitHub PAT is connected in Settings → Integrations, drives dispatch, and disconnecting stops dispatch', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(120_000);
   const { apiURL } = member;
-  repo = await registerFakeGithubRepo(request);
-  const { run } = await prepareDispatchableRun(request, {
-    admin, dispatcher: member, projectId: catalog.project.id, repo, testCaseIds: [catalog.testCase.id], name: 'J21 settings token', saveToken: false,
-  });
+  const { repo, run } = await githubRun({ name: 'J21 settings token', saveToken: false });
   const hasToken = async () => (await data<{ hasGithubToken: boolean }>(await request.get(`${apiURL}/users/me`, { headers: member.headers }))).hasGithubToken;
   const tokenField = () => page.getByPlaceholder(/Paste a classic or fine-grained GitHub PAT here|\*{16}/);
   const githubCard = () => tokenField().locator('xpath=ancestor::div[contains(@class,"gap-5")][1]');
@@ -22,7 +16,7 @@ test('J21: GitHub PAT is connected in Settings → Integrations, drives dispatch
     const refused = await request.post(`${apiURL}/test-runs/${run.id}/github/dispatch`, { headers: member.headers });
     expect(refused.status()).toBe(400);
     expect(JSON.stringify(await refused.json())).toContain('GitHub Personal Access Token is not configured');
-    expect(await repo!.requests()).toHaveLength(0);
+    expect(await repo.requests()).toHaveLength(0);
   });
 
   await test.step('Settings requires a token, then saves it, shows Connected and never echoes it back', async () => {
@@ -48,11 +42,11 @@ test('J21: GitHub PAT is connected in Settings → Integrations, drives dispatch
     await page.goto(`/projects/${catalog.project.id}/test-runs/${run.id}`);
     await page.getByTestId('github-dispatch-btn').click();
     await expect(page.getByText(/Dispatched Execution #1 to GitHub/)).toBeVisible();
-    const dispatches = (await repo!.requests()).filter(entry => entry.method === 'POST' && entry.path.endsWith('/dispatches'));
+    const dispatches = (await repo.requests()).filter(entry => entry.method === 'POST' && entry.path.endsWith('/dispatches'));
     expect(dispatches).toHaveLength(1);
     expect(dispatches[0].authorized).toBe(true);
     // No request may have been rejected for bad credentials.
-    expect((await repo!.requests()).filter(entry => entry.rejected === 'unauthorized')).toHaveLength(0);
+    expect((await repo.requests()).filter(entry => entry.rejected === 'unauthorized')).toHaveLength(0);
   });
 
   await test.step('Disconnect removes the token and later dispatch is refused without a provider call', async () => {
@@ -62,9 +56,9 @@ test('J21: GitHub PAT is connected in Settings → Integrations, drives dispatch
     await page.reload();
     await expect(githubCard()).toContainText('Not configured');
     expect(await hasToken()).toBe(false);
-    const before = (await repo!.requests()).length;
+    const before = (await repo.requests()).length;
     const refused = await request.post(`${apiURL}/test-runs/${run.id}/github/dispatch`, { headers: member.headers });
     expect(refused.status()).toBe(400);
-    expect((await repo!.requests()).length).toBe(before);
+    expect((await repo.requests()).length).toBe(before);
   });
 });
