@@ -1829,7 +1829,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 {selectedExec?.githubWorkflowUrl ? 'Open the workflow link on results' : 'Workflow link appears on the results view'}
               </Link>
             )}
-            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto">
+            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
               <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
                 {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
               </span>
@@ -1842,7 +1842,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
               />
               {runExecutableItems.length > 0 && (
-                <span className="shrink-0 text-xs text-[var(--muted-foreground)]" data-testid="build-result-summary">
+                <span className="basis-full text-xs text-[var(--muted-foreground)] xl:basis-auto" data-testid="build-result-summary">
                   {runExecutableItems.length - (counts.not_executed ?? 0)}/{runExecutableItems.length} executed
                   {' · '}{counts.passed ?? 0} passed
                   {' · '}{(counts.failed ?? 0) + (counts.error ?? 0)} failed
