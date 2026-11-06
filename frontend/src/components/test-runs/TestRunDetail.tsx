@@ -10,6 +10,7 @@ import {
   ArrowRight,
   AlertTriangle,
   MoreHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
 import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
@@ -27,6 +28,7 @@ import {
   type DisplayEntry,
 } from '@/lib/test-run-items';
 import Button from '@/components/ui/Button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
@@ -913,7 +915,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           }
         />
 
-        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
+        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact" aria-label="Upload artifact">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
@@ -922,6 +924,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
         <button
           type="button"
           onClick={() => setJiraModalOpen(true)}
+          aria-label={item.jiraPostedAt ? 'Re-post to JIRA' : 'Post to JIRA'}
           title={item.jiraPostedAt
             ? `Posted to ${item.jiraTicketId} · ${new Date(item.jiraPostedAt).toLocaleString()} — click to re-post`
             : 'Post to JIRA'}
@@ -1882,26 +1885,29 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         {isResultsRoute && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                className="border-[var(--border-medium)]"
-                disabled={syncingSnapshots}
-                onClick={() => handleSyncSnapshots('all')}
-              >
-                {syncingSnapshots ? 'Syncing...' : 'Sync All'}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                className="border-[var(--border-medium)]"
-                disabled={syncingSnapshots}
-                onClick={() => handleSyncSnapshots('not_executed_only')}
-              >
-                Sync Not Executed Only
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    className="border-[var(--border-medium)]"
+                    disabled={syncingSnapshots}
+                    data-testid="sync-snapshots-menu"
+                  >
+                    {syncingSnapshots ? 'Syncing...' : 'Sync snapshots'}
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => handleSyncSnapshots('not_executed_only')}>
+                    Not executed only
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleSyncSnapshots('all')} className="text-[var(--destructive)]">
+                    All cases (resets results)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               {run.executionMode === 'manual' && (
                 <Button
                   type="button"
@@ -1952,6 +1958,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           selectedExecutionId={selectedExec?.id ?? null}
           refreshToken={historyRefresh}
           onSelect={handleSelectExecution}
+          hideSelectedSummary={run.executionMode === 'automated'}
         />
       )}
 
