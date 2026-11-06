@@ -5,6 +5,7 @@ dist/
 *.sqlite
 .env
 .env.local
+.env.smoke
 backend/data/
 frontend/.next/
 # Turbo caches and generated build logs in every workspace
