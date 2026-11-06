@@ -138,14 +138,14 @@ establish complete browser or failure-path coverage for these journeys.
 | Journey | Additional scenarios and expected outcomes | Status |
 | --- | --- | --- |
 | J24 isolation | Actor authorized only in A cannot trigger, edit, delete or read history of B's schedule through A's URL. Payload/project reassignment is refused. Foreign schedule/history/backups remain unchanged. Deleting the owning project prevents future scheduled work. | Isolation API regression passing; owner-deletion extension planned |
-| J22 review | Real provider proposal reaches browser review. Edit/select, dismiss/reject, regenerate and save through the UI. Save the returned edited content once, reload it, preserve its project/folder, deny outsiders. | Planned |
-| J18 integrity | Representative backup includes execution evidence and stored file bytes. Restore remaps IDs and storage keys, preserves target slug/prefix, leaves source unchanged, and permits protected downloads. Invalid ZIP leaves target unchanged. Exercise restore UI. | Planned |
-| J23 isolation | Regular editor uploads local file; project A retrieval excludes a distinguishable B document. Outsider cannot read chat session. Fresh-session retrieval after deletion has no deleted or foreign reference. | API isolation regression passing; UI action extension planned |
-| J15 resolution | Assert executable referenced steps, selected outline substitutions and frozen snapshots after reusable edits. Missing references follow explicit product behavior. | Planned |
-| J17 browser | Configure widget/filter/layout through dashboard UI, reload and assert rendered values match seeded evidence. Existing stale-revision check stays independent. | Planned |
+| J22 review | Real provider proposal reaches browser review. Edit/select, dismiss/reject, regenerate and save through the UI. Save the returned edited content once, reload it, preserve its project/folder, deny outsiders. | Passing focused UI run, Nov 6 |
+| J18 integrity | Representative backup includes execution evidence and stored file bytes. Restore remaps IDs and storage keys, preserves target slug/prefix, leaves source unchanged, and permits protected downloads. Invalid ZIP leaves target unchanged. Exercise restore UI. | Passing focused UI run, Nov 6 |
+| J23 isolation | Regular editor uploads local file; project A retrieval excludes a distinguishable B document. Outsider cannot read chat session. Fresh-session retrieval after deletion has no deleted or foreign reference. | Passing focused UI run, Nov 6 |
+| J15 resolution | Assert executable referenced steps, selected outline substitutions and frozen snapshots after reusable edits. Missing references follow explicit product behavior. | Resolved snapshot UI regression passing Nov 6; missing-reference check pending |
+| J17 browser | Configure widget/filter/layout through dashboard UI, reload and assert rendered values match seeded evidence. Existing stale-revision check stays independent. | Passing focused UI run, Nov 6 |
 | J16 browser | Select import source/destination, preview fixture scenarios, import and reload catalog through UI; retain API replay and invalid-destination checks. | Planned |
-| J26 review/anomaly | Seed stale case with qualifying automated membership and duplicate measured-run membership; inspect queues and linked runs. Reader cannot promote; Member promotion persists coverage/audit, repeat promotion is skipped, foreign IDs remain unchanged. | Planned |
-| J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Planned |
+| J26 review/anomaly | Seed stale case with qualifying automated membership and duplicate measured-run membership; inspect queues and linked runs. Reader cannot promote; Member promotion persists coverage/audit, repeat promotion is skipped, foreign IDs remain unchanged. | Passing focused UI run, Nov 6 |
+| J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Passing focused UI run, Nov 6 |
 | J28 model cards | Deterministic provider lists models; create personal card with sentinel BYOK, select/use it, update and delete. Responses never disclose key; another user cannot read/use/edit/delete it; unknown model rejected; system default/disabled selection follows contract. | Planned |
 
 J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
@@ -158,3 +158,18 @@ J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
 | J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 37/37 run (2.4 minutes) |
 | J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 37/37 run (2.4 minutes) |
 | J31 | Create automated run through details/cases/job assignment; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 37/37 run (2.4 minutes) |
+
+### November 6 browser extensions
+
+Focused isolated-stack runs passed AI review/save and knowledge upload/chat/delete,
+dashboard configuration plus stale revision, backup restore plus malformed ZIP,
+reusable execution snapshots, review/anomaly queues, and archival. The 37-test
+full-suite result above remains the published baseline until the expanded suite runs.
+
+J18 now checks restored execution verdict/notes, remapped attachment keys and exact
+protected bytes. Malformed archives return 400 instead of an internal error. J15
+exposed live reusable expansion changing old execution evidence; new executions now
+capture resolved reusable steps through the existing public catalog contract. Its
+five passed steps and verdict survive editing the reusable definition and reload.
+J27 uses a guarded disposable-database clock fixture only to age owned runs; policy
+creation/editing, triggers, history inspection and cancellation/deletion use UI.

@@ -789,11 +789,14 @@ export class TestRunsService {
     executionId: number,
     outlineSelections?: Map<number, Set<number>>,
   ): Promise<TestRunItem[]> {
+    const definitions = testCases.some(testCase => /\bcall\s*\(/i.test(testCase.content ?? ''))
+      ? await this.catalog.embeddedDefinitions(testCases[0].projectId)
+      : [];
     const saved: TestRunItem[] = [];
     for (const testCase of testCases) {
       const snapshot = snapshotsByCaseId.get(testCase.id);
       if (!snapshot) throw new BadRequestException(`Snapshot was not created for test case #${testCase.id}`);
-      const blueprint = buildTestRunItemBlueprint(testRunId, executionId, testCase, snapshot);
+      const blueprint = buildTestRunItemBlueprint(testRunId, executionId, testCase, snapshot, Array.isArray(definitions) ? definitions : []);
       const parent = await saveOne(create(blueprint.parent));
       saved.push(parent);
       if (blueprint.children.length) {

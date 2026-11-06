@@ -293,3 +293,12 @@ and job assignment, then edits next-execution name/description/branch through UI
 while preserving the original execution snapshot. The full mixed suite passed
 37/37, no skips, in 2.4 minutes. API-only baseline journeys still require the
 explicit browser extensions tracked in the checklist before claiming QA UI completeness.
+
+### November 6 QA extensions
+
+Converted AI generation, knowledge/chat, reusable scenario execution, dashboard
+editing and backup restore to API preparation plus browser actions. Added review
+queue and archival policy UI journeys. Focused runs passed, including restored
+attachment bytes and frozen resolved reusable steps after catalog edits. New
+execution snapshots resolve reusable calls via the public catalog facade; malformed
+backup ZIP validation now returns 400. Full expanded-suite validation follows.

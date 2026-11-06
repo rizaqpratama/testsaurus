@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, data } from '../src/catalog-fixture';
+import { authenticate } from '../src/auth-fixture';
 
 type Widget = { id: string; metricKey: string; metricVersion: number; metricConfig: Record<string, unknown>; viewKey: string; viewVersion: number; viewConfig: Record<string, unknown>; title: string; hidden: boolean; layouts: Record<string, { x: number; y: number; w: number; h: number }> };
 type Dashboard = { id: number; name: string; revision: number; widgets: Widget[]; capabilities: { canEdit: boolean } };
 
-test('J17: saved dashboard filters show seeded catalog metrics and retain revisioned layout', async ({ request, catalog, member }) => {
+test('J17: stale API editor revision cannot overwrite a saved dashboard', async ({ request, catalog, member }) => {
   const { apiURL } = member;
   await data(await request.post(`${apiURL}/folders/${catalog.folder.id}/test-cases`, {
     headers: member.headers,
@@ -32,23 +33,7 @@ test('J17: saved dashboard filters show seeded catalog metrics and retain revisi
     },
   };
 
-  await test.step('Editor saves filtered widgets and the layout survives a fresh dashboard read', async () => {
-    const saved = await data<Dashboard>(await request.put(`${base}/dashboards/${created.id}`, {
-      headers: member.headers, data: { expectedRevision: created.revision, name: created.name, widgets: [widget] },
-    }));
-    expect(saved).toMatchObject({ revision: created.revision + 1, widgets: [widget] });
-    expect(await data<Dashboard>(await request.get(`${base}/dashboards/${created.id}`, { headers: member.headers }))).toMatchObject({ revision: saved.revision, widgets: [widget] });
-    const selected = await request.put(`${base}/dashboard-preference`, { headers: member.headers, data: { dashboardId: created.id } });
-    expect(selected.ok()).toBeTruthy();
-    expect(await data<{ selectedDashboardId: number }>(await request.get(`${base}/dashboards`, { headers: member.headers }))).toMatchObject({ selectedDashboardId: created.id });
-  });
-
-  await test.step('Metric result matches the fixture catalog and configured filter', async () => {
-    const result = await data<Record<string, { status: string; data: { kind: string; categories: Array<{ key: string; value: number }> } }>>(await request.post(`${base}/dashboard/widgets/data`, {
-      headers: member.headers, data: { widgets: [widget] },
-    }));
-    expect(result[widget.id]).toMatchObject({ status: 'ready', data: { kind: 'category_series', categories: [{ key: 'all', value: 2 }, { key: 'target', value: 1 }] } });
-  });
+  await data(await request.put(`${base}/dashboards/${created.id}`, { headers: member.headers, data: { expectedRevision: created.revision, name: created.name, widgets: [widget] } }));
 
   await test.step('Stale editor revision is rejected without overwriting the saved layout', async () => {
     const conflict = await request.put(`${base}/dashboards/${created.id}`, {
@@ -56,5 +41,65 @@ test('J17: saved dashboard filters show seeded catalog metrics and retain revisi
     });
     expect(conflict.status()).toBe(409);
     expect(await data<Dashboard>(await request.get(`${base}/dashboards/${created.id}`, { headers: member.headers }))).toMatchObject({ revision: created.revision + 1, name: created.name, widgets: [widget] });
+  });
+});
+
+test('J17: configure filtered dashboard widget and layout through UI, save and reload rendered metrics', async ({ page, request, baseURL, catalog, member }) => {
+  const { apiURL, headers } = member;
+  await data(await request.post(`${apiURL}/folders/${catalog.folder.id}/test-cases`, { headers, data: { title: 'Unrelated dashboard control', content: 'Scenario: unrelated dashboard control' } }));
+  const base = `${apiURL}/projects/${catalog.project.id}`;
+  const prepared = await data<Dashboard>(await request.post(`${base}/dashboards`, { headers, data: { name: 'QA dashboard fixture' } }));
+  await data(await request.put(`${base}/dashboards/${prepared.id}`, { headers, data: { expectedRevision: prepared.revision, name: prepared.name, widgets: [] } }));
+  await data(await request.put(`${base}/dashboard-preference`, { headers, data: { dashboardId: prepared.id } }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await authenticate(page, request, baseURL!, member.sub);
+  await page.goto(`/projects/${catalog.project.id}/dashboard`);
+  const editing = page.getByRole('region', { name: 'Dashboard editing', exact: true });
+  await test.step('Build a pie widget with independently counted all-cases and title-filtered segments in UI', async () => {
+    await page.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
+    await editing.getByLabel('Dashboard name', { exact: true }).fill('QA dashboard reviewed');
+    await editing.getByRole('button', { name: 'Add widget', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Add widget', exact: true }).getByRole('button', { name: 'Add Pie Chart', exact: true }).click();
+    const config = page.getByRole('dialog', { name: 'Configure Pie Chart', exact: true });
+    await config.getByLabel('Widget title', { exact: true }).fill('Known catalog review');
+    await config.getByLabel('Segment 1 name', { exact: true }).fill('All cases');
+    await config.getByRole('button', { name: 'Add segment', exact: true }).click();
+    await config.getByLabel('Segment 2 name', { exact: true }).fill('Target case');
+    const segment = config.getByRole('region', { name: 'Segment 2', exact: true });
+    await segment.getByRole('textbox', { name: 'Search test cases', exact: true }).fill(catalog.testCase.title);
+    await config.getByRole('button', { name: 'Add widget', exact: true }).click();
+  });
+  let saved: Dashboard;
+  await test.step('Configure geometry and save the dashboard through UI', async () => {
+    await page.getByRole('button', { name: 'Configure Known catalog review', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Widget settings', exact: true });
+    await settings.getByLabel('Width (blocks)', { exact: true }).fill('6');
+    await settings.getByLabel('Height (blocks)', { exact: true }).fill('5');
+    await settings.getByLabel('Column', { exact: true }).fill('2');
+    await settings.getByLabel('Row', { exact: true }).fill('2');
+    await settings.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    const persisted = page.waitForResponse(response => response.url().endsWith(`/dashboards/${prepared.id}`) && response.request().method() === 'PUT');
+    await editing.getByRole('button', { name: 'Save', exact: true }).click();
+    saved = await data<Dashboard>(await persisted);
+    await expect(editing).not.toBeVisible();
+    await page.reload();
+    const widget = page.getByRole('region', { name: 'Known catalog review', exact: true });
+    const counts = widget.getByRole('list', { name: 'Segment counts and percentages', exact: true });
+    await expect(counts.getByRole('listitem').filter({ hasText: 'All cases' }).getByText('2', { exact: true })).toBeVisible();
+    await expect(counts.getByRole('listitem').filter({ hasText: 'Target case' }).getByText('1', { exact: true })).toBeVisible();
+    expect(saved.widgets[0]).toMatchObject({ title: 'Known catalog review', layouts: { desktop: { x: 1, y: 1, w: 6, h: 5 } } });
+  });
+  await test.step('Reopen the editor after reload and verify saved layout and filters remain editable', async () => {
+    await page.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
+    await expect(editing.getByLabel('Dashboard name', { exact: true })).toHaveValue('QA dashboard reviewed');
+    await page.getByRole('button', { name: 'Configure Known catalog review', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Widget settings', exact: true });
+    await expect(settings.getByLabel('Column', { exact: true })).toHaveValue('2');
+    await expect(settings.getByLabel('Width (blocks)', { exact: true })).toHaveValue('6');
+    await settings.getByRole('button', { name: 'Filters for segment 2', exact: true }).click();
+    await expect(settings.getByRole('region', { name: 'Segment 2', exact: true }).getByRole('textbox', { name: 'Search test cases', exact: true })).toHaveValue(catalog.testCase.title);
+    await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await editing.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(await data<Dashboard>(await request.get(`${base}/dashboards/${prepared.id}`, { headers }))).toMatchObject({ revision: saved.revision, name: saved.name, widgets: saved.widgets });
   });
 });

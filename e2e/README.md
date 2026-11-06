@@ -125,3 +125,10 @@ manual run creation/editing/selection/deletion (J30), and automated run creation
 through phased-job assignment plus next-execution configuration editing (J31).
 J01 applies search, tag and metadata filters through UI against a control case.
 API calls seed prerequisites and verify persisted results for these journeys.
+
+November 6 focused browser runs additionally passed AI proposal review/edit/save,
+knowledge file upload/chat/delete with cross-project isolation, dashboard widget
+filter/layout editing, backup restore with exact attachment bytes, reusable-step
+snapshot preservation, review queues and archival policy lifecycle. Full-suite
+validation of these extensions is pending. Archival ages only owned fixture runs
+in the disposable database using `src/lifecycle-fixture.ts`.

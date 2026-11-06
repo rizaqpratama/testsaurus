@@ -1,39 +1,63 @@
 import { test, expect, data } from '../src/catalog-fixture';
+import { authenticate } from '../src/auth-fixture';
 
-type Case = { id: number; title: string; content: string; folderId: number };
-type Proposal = { title: string; content: string; priority: 'low' | 'medium' | 'high' | 'critical' };
+type Case = { id: number; title: string; content: string; folderId: number; priority: string };
 
-test('J22: authorized member selects a profile, reviews deterministic proposals, and saves a generated case', async ({ request, catalog, member, reader, outsider }) => {
+test('J22: generate, reject, regenerate, edit and save the returned proposal through the browser', async ({ page, request, baseURL, catalog, member, reader, outsider }) => {
   const base = `${member.apiURL}/projects/${catalog.project.id}`;
-  const profile = await data<{ id: number }>(await request.post(`${base}/generation-profiles`, {
-    headers: member.headers,
-    data: { name: 'E2E strict BDD', description: 'Deterministic generation profile', content: 'Use concise Given When Then scenarios.' },
-  }));
+  const profile = await data<{ id: number }>(await request.post(`${base}/generation-profiles`, { headers: member.headers, data: { name: 'E2E strict BDD', content: 'Use concise Given When Then scenarios.' } }));
   const casesURL = `${member.apiURL}/folders/${catalog.folder.id}/test-cases`;
   const before = await data<Case[]>(await request.get(casesURL, { headers: member.headers }));
-
-  await test.step('Selected profile and Jira acceptance criteria produce a deterministic proposal without saving it', async () => {
-    const generated = await data<{ proposals: Proposal[]; selectedFolderId: number; jiraQualityResult: { readiness: string } }>(await request.post(
-      `${base}/ai/generate-from-jira-subgraph`,
-      { headers: member.headers, data: { ticketId: 'E2E-123', folderId: catalog.folder.id, profileId: profile.id } },
-    ));
-    expect(generated.selectedFolderId).toBe(catalog.folder.id);
-    expect(generated.jiraQualityResult.readiness).toBe('READY_FOR_TEST_GENERATION');
-    expect(generated.proposals).toEqual(expect.arrayContaining([expect.objectContaining({
-      title: 'Generated checkout is accepted',
-      content: expect.stringContaining('Then the order is accepted'),
-    })]));
+  await authenticate(page, request, baseURL!, member.sub);
+  const dialog = page.getByRole('dialog', { name: /Generate Test Cases from AC/ });
+  const generate = async () => {
+    await page.goto(`/projects/${catalog.project.id}/folders/${catalog.folder.id}`);
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await dialog.getByPlaceholder('e.g. PROJ-123').fill('E2E-123');
+    await dialog.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(dialog).toContainText('Accept eligible checkout orders');
+    await dialog.locator('select').nth(0).selectOption(String(catalog.folder.id));
+    await dialog.locator('select').nth(1).selectOption(String(profile.id));
+    await dialog.getByRole('button', { name: '✦ Generate', exact: true }).click();
+    await expect(dialog).toContainText('1 scenario generated');
+    await expect(dialog.locator('input[type=text]')).toHaveValue('Generated checkout is accepted');
+  };
+  await test.step('Generate a proposal in UI, deselect it and dismiss without creating cases', async () => {
+    await generate();
+    expect(await data<Case[]>(await request.get(casesURL, { headers: member.headers }))).toHaveLength(before.length);
+    await dialog.getByRole('button', { name: 'Deselect all', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Create 0 test cases', exact: true })).toBeDisabled();
+    await dialog.getByRole('button', { name: '← Back', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await data<Case[]>(await request.get(casesURL, { headers: member.headers }))).toHaveLength(before.length);
   });
-
-  await test.step('Approving the reviewed proposal saves it in the selected project folder', async () => {
-    const approved: Proposal = {
-      title: 'Generated checkout is accepted',
-      content: 'Scenario: generated checkout is accepted\n  Given an eligible customer\n  When the customer confirms checkout\n  Then the order is accepted',
-      priority: 'high',
-    };
-    const saved = await data<Case>(await request.post(casesURL, { headers: member.headers, data: approved }));
-    expect(saved).toMatchObject({ ...approved, folderId: catalog.folder.id });
+  let saved: Case;
+  let editedContent: string;
+  await test.step('Regenerate, edit the returned title/steps/priority and save from the review UI', async () => {
+    await generate();
+    const originalTitle = await dialog.locator('input[type=text]').inputValue();
+    await dialog.locator('input[type=text]').fill(`${originalTitle} reviewed`);
+    await dialog.getByRole('button', { name: 'Show steps ▼', exact: true }).click();
+    const originalContent = await dialog.getByRole('textbox').last().inputValue();
+    editedContent = `${originalContent}\n  And a checkout receipt is available`;
+    await dialog.locator('textarea').fill(editedContent);
+    await dialog.getByRole('button', { name: 'critical', exact: true }).click();
+    const created = page.waitForResponse(response => response.url().endsWith(`/folders/${catalog.folder.id}/test-cases`) && response.request().method() === 'POST');
+    await dialog.getByRole('button', { name: 'Create 1 test case', exact: true }).click();
+    saved = await data<Case>(await created);
+    await expect(dialog).toContainText('Created 1 test case');
+    await dialog.getByRole('link', { name: `${originalTitle} reviewed`, exact: true }).click();
+    await page.waitForURL(`**/projects/${catalog.project.id}/test-cases/${saved.id}`);
+    await page.reload();
+    await expect(page.getByRole('main').getByText(saved.title, { exact: true }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.locator('.cm-content[contenteditable=true]')).toContainText('And a checkout receipt is available');
+  });
+  await test.step('Reloaded data matches the reviewed proposal exactly and retains project access', async () => {
+    const cases = await data<Case[]>(await request.get(casesURL, { headers: member.headers }));
+    expect(cases).toHaveLength(before.length + 1);
+    expect(cases.find(item => item.id === saved.id)).toMatchObject({ title: 'Generated checkout is accepted reviewed', content: editedContent, priority: 'critical', folderId: catalog.folder.id });
     expect((await request.get(`${member.apiURL}/test-cases/${saved.id}`, { headers: reader.headers })).status()).toBe(200);
     expect((await request.get(`${member.apiURL}/test-cases/${saved.id}`, { headers: outsider.headers })).status()).toBe(403);
   });
