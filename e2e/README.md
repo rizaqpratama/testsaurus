@@ -1,18 +1,43 @@
 # Isolated browser release gate
 
-Requires Node 24, Corepack/Yarn, Docker Compose, OpenSSL and Playwright Chromium.
-From this directory:
+## Prerequisites
+
+The browser tests run on your machine; Docker only hosts the application stack they
+test. Before the first run you need:
+
+- **Docker with Compose v2**, installed and with the daemon running. No images, volumes
+  or databases need to exist; the harness pulls and builds everything it uses.
+- **Node 24+ and npm.**
+- **`openssl` on the command line.** Setup calls it to create a throwaway TLS certificate
+  for the fake identity provider. macOS and most Linux distributions include it; on
+  Windows use WSL or Git Bash.
+- **Internet access** to pull images (Postgres with pgvector, RustFS, `node:24-alpine`)
+  and npm packages. A corporate proxy or VPN may need Docker configured for it.
+- **Free host ports** `3300`, `3301`, `3900`–`3905` and `35432` (loopback only).
+- **Enough Docker memory.** About 4 GiB or more is recommended. A Docker VM of roughly
+  3.8 GiB failed while installing dependencies, so use the serial builder below if yours
+  is smaller.
+
+Not needed: a root-level install, an application `.env`, a database, object storage, or
+any credentials. `e2e/.env.smoke` is only for the opt-in live smoke tests.
+
+Then, from this directory:
 
 ```sh
-corepack yarn install --immutable
-corepack yarn install:browsers
-corepack yarn typecheck
-corepack yarn test
+npm ci
+npm run install:browsers
+npm run typecheck
+npm test
 ```
+
+The first run is slow (about 19 minutes in one cold run) because it builds the backend
+and frontend images; later runs reuse cached layers and the tests themselves take a few
+minutes. Teardown removes the containers the run created. (The repository also keeps a
+`yarn.lock`; the commands above are the ones used in CI and in the validation runs.)
 
 The harness builds production backend/frontend images and starts its own ephemeral
 PostgreSQL, S3 and HTTPS identity fixtures. Its host ports are loopback-only: 3300,
-3301, 35432 and 3900–3904. Keep them free. It does not use application .env
+3301, 35432 and 3900–3905. Keep them free. It does not use application .env
 files or an existing database. Setup generates a short-lived self-signed test
 certificate; only the fixture containers trust it through NODE_EXTRA_CA_CERTS.
 Teardown removes the owned compose project and generated certificate material.
