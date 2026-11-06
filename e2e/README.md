@@ -94,7 +94,7 @@ copied into the tests. Title, Tags, search, editor, and metadata selectors were
 checked in the signed-in tab without saving a case there.
 
 Validation on November 6, 2026: E2E typecheck passed and the complete suite passed
-**44/44 tests with no skips in 1.9 minutes**, including stack setup/teardown with
+**47/47 tests with no skips in 2.5 minutes**, including stack setup/teardown with
 cached images and the serial builder. This is one successful run of this revision,
 not a flakiness benchmark. Earlier baselines were 37/37 in 2.4 minutes and 33/33
 in 1.8 minutes.
@@ -148,3 +148,17 @@ revision checks remain HTTP tests. Backend build/typecheck and architecture chec
 passed, together with 216 relevant backend tests. GitHub dispatch and Jira comment
 delivery remain deferred; personal-card metadata editing has no UI control and is
 not claimed as browser coverage.
+
+The November 6 follow-up adds J32 browser evidence lifecycle (notes, assignee,
+item/step attachments, exact-byte preview/download and deletion), actual outcome
+filtering in J08, same-file duplicate imports in J29, and J33/J34 malformed/partial
+feature import recovery. API calls prepare/verify data; the actions use UI. Folder
+imports reject unusable input before writing background/tags/cases. Duplicate
+local-file uploads create new cases; failed-only retry avoids recreating earlier
+successful cases. Cucumber Studio source-ID replay remains a separate contract.
+
+The final expanded suite passed 47/47 with no skips in 2.5 minutes. E2E/frontend
+typechecks passed; relevant frontend suites passed 177 tests with seven existing
+skips. Earlier integrated runs exposed drag geometry and report/chat persistence
+timing issues; the detailed follow-up plan records their fixes. No blanket retries
+or business-assertion removals were added. GitHub/Jira journeys remain deferred.

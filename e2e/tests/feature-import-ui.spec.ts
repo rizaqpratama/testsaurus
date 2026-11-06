@@ -34,4 +34,32 @@ test('J29: QA feature import: upload a local feature file in UI, reload scenario
     await expect(page.locator('.cm-content[contenteditable=true]')).toContainText('Scenario Outline: Customer pays with <method>');
     await expect(page.locator('.cm-content[contenteditable=true]')).toContainText('declined');
   });
+  await test.step('Uploading the same local file creates fresh cases without changing the originals', async () => {
+    const url = `${member.apiURL}/folders/${catalog.folder.id}/test-cases`;
+    type Case = { id: number; title: string; content: string; tags: Array<{ name: string }> };
+    const before = await data<Case[]>(await request.get(url, { headers: member.headers }));
+    await page.goto(`/projects/${catalog.project.id}/folders/${catalog.folder.id}`);
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Import .feature', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Import .feature file', exact: true }).locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../fixtures/features/checkout.feature', import.meta.url)));
+    const complete = page.getByRole('dialog', { name: 'Import complete', exact: true });
+    await expect(complete).toContainText('2 test cases imported successfully');
+    await complete.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.reload();
+    const after = await data<Case[]>(await request.get(url, { headers: member.headers }));
+    expect(after).toHaveLength(before.length + 2);
+    const originalIds = new Set(before.map(item => item.id));
+    // Relation order is unspecified; preserve every case field and compare tags as a set.
+    const canonical = (item: Case) => ({ ...item, tags: [...item.tags].sort((a, b) => a.name.localeCompare(b.name)) });
+    expect(after.filter(item => originalIds.has(item.id)).sort((a, b) => a.id - b.id).map(canonical)).toEqual([...before].sort((a, b) => a.id - b.id).map(canonical));
+    const fresh = after.filter(item => !originalIds.has(item.id));
+    expect(fresh.map(item => item.title).sort()).toEqual(['Customer pays by card', 'Customer pays with <method>'].sort());
+    for (const item of fresh) {
+      const original = before.find(record => record.title === item.title)!;
+      expect(item.content).toBe(original.content);
+      expect(canonical(item).tags).toEqual(canonical(original).tags);
+      await expect(page.getByRole('main').getByText(item.title, { exact: true })).toHaveCount(2);
+    }
+  });
+
 });

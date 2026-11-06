@@ -11,7 +11,7 @@ type Run = {
   currentExecution: { id: number; executionIndex: number; trigger: string; commit: string | null; githubActorUserId: number | null };
   items: Array<{ id: number; testCaseId: number; executionStatus: string; artifacts: Artifact[] }>;
 };
-type Overview = { status: string; generationId: string; revision: number; summary: { total: number; passed: number; failed: number; skipped: number; error: number } };
+type Overview = { status: string; generationId: string | null; revision: number | null; summary: { total: number; passed: number; failed: number; skipped: number; error: number } };
 type Node = { kind: string; name: string; outcome?: string; mappingState?: string; children?: Node[] };
 type Detail = { name: string; outcome: string; mappingState: string; testCaseId: number; attachments: Array<{ id: string; name: string }> };
 const flatten = (nodes: Node[]): Node[] => nodes.flatMap(node => node.kind === 'scenario' ? [node] : flatten(node.children ?? []));
@@ -48,7 +48,8 @@ test('J09: local result archive becomes reports and protected artifacts, replays
   const waitForReport = async (build: number) => {
     await expect.poll(async () => {
       const report = await overview(build);
-      expect(['failed', 'unavailable']).not.toContain(report.status);
+      // Ingest queues generation asynchronously; no generation yet is transient.
+      if (report.generationId) expect(['failed', 'unavailable']).not.toContain(report.status);
       return report.status;
     }, { timeout: 30_000, intervals: [250, 500, 1000] }).toBe('ready');
     return overview(build);

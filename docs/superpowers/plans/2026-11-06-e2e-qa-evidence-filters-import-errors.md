@@ -1,7 +1,7 @@
 # QA E2E extensions: execution evidence, result filters and feature import errors
 
-Status: In progress. Execution evidence and outcome filtering passed focused UI
-runs on November 6; import extensions are being validated.
+Status: Completed and validated November 6, 2026. The complete expanded suite
+passed 47/47 tests with no skips in 2.5 minutes.
 Baseline: November 6, 2026 — 44/44 E2E tests passed, no skips, 1.9 minutes.
 Branch: `test/e2e-migration-journeys`.
 
@@ -191,4 +191,52 @@ passed each outcome, union/toggle, search no-results/reset and immutable evidenc
 checks. Accessible names were added only to attachment delete and preview-close
 controls. E2E typecheck passed. Relevant frontend suites passed 177 tests with
 seven pre-existing skips. The complete expanded-suite run follows the import batch;
-the published integrated baseline remains 44/44 until that run completes.
+the integrated baseline at this checkpoint was 44/44. Final validation is recorded below.
+
+## Final implementation and validation — November 6, 2026
+
+- J32: `manual-evidence.spec.ts` passed notes edit/clear, assignment transitions,
+  item/step uploads, browser preview and exact-byte downloads, deletion, protected
+  stale URLs and control/verdict/summary isolation.
+- J08: its existing lifecycle now checks actual filtered rows, individual outcomes,
+  union/toggle, search no-results/reset and unchanged saved evidence/summary.
+- J29: its existing import lifecycle now pins same-file duplicate creation with
+  fresh IDs, exact per-upload counts and unchanged original cases/tag sets.
+- J33/J34: `feature-import-errors.spec.ts` passed unusable-file rejection, invalid
+  outline rejection, corrected same-filename retry and partial-write recovery.
+  Five local fixtures live in `e2e/fixtures/features/recovery/`. The unusable
+  fixture contains a would-be background/tag change to prove validation blocks
+  those writes as well as case creation.
+- Folder Actions import now rejects zero scenarios or empty scenario titles before
+  background/tag/case writes, fixing misleading zero-case success. Existing
+  successful import behavior is retained. No local-file deduplication or atomic
+  multi-case transaction was introduced.
+- **47/47 E2E tests passed**, no skips, **2.5 minutes**, with local retries disabled.
+- E2E and frontend typechecks passed. The three relevant frontend suites passed
+  **177 tests**, with **7 pre-existing skips**. Production containers built and
+  started successfully; Graphify AST update completed.
+
+### Reliability findings retained from validation
+
+Five preliminary integrated runs ended 46/47, with failures in existing J20 (three
+runs), J09 (one) and J28 (one). These were investigated before the final green run:
+
+- J20 native drag diagnostics showed the case list moving down 36 pixels while
+  actor metadata arrived; saved coordinates could land above the intended row.
+  The test now waits for actor metadata, acknowledges native drag start, resolves
+  the live target with locator hovering, and checks both intermediate orders before
+  reloading and verifying the exact persisted reverse order.
+- J09 ingests queue report generation asynchronously. The poll now permits the
+  transient no-generation state, still rejects a registered failed/unavailable
+  generation, and still requires a ready populated report within its deadline.
+- J28 streamed text can render before assistant-message persistence. Both model
+  journeys now wait for the exact persisted model attribution before assertions
+  and card cleanup. This does not add AI failure-recovery scenarios.
+
+No test-wide retries, arbitrary sleeps, skipped cases or removed business outcome
+assertions were used to obtain the final result. The green run is a validation
+result, not a flakiness benchmark. Temporary native-drag diagnostics, generated
+reports, credentials and browser evidence are excluded from commits.
+
+Only J21 GitHub dispatch/reruns and J25 Jira delivery remain deferred in the agreed
+backlog. The user's excluded areas remain excluded.

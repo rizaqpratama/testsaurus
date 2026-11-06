@@ -3,6 +3,7 @@ import { authenticate } from '../src/auth-fixture';
 import { restoreOwnedModelDefault } from '../src/lifecycle-fixture';
 
 type Card = { id: number; displayName: string; provider: string; model: string; hasSecret: boolean };
+type SavedSession = { selectedModelCardId: number | null; messages: Array<{ role: string; usedLlmModelCardId: number | null }> };
 
 test('J28: create personal BYOK card, select it for browser chat and delete it through UI with ownership enforced', async ({ page, browser, request, baseURL, catalog, admin, member, outsider }) => {
   const { apiURL } = member;
@@ -40,7 +41,10 @@ test('J28: create personal BYOK card, select it for browser chat and delete it t
     await page.getByPlaceholder('Quick help or Workflow request…').fill('Explain the checkout policy.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('The E2E product policy requires an eligible customer and a confirmed checkout before an order is accepted.', { exact: true })).toBeVisible();
-    const persisted = await data<{ selectedModelCardId: number; messages: Array<{ role: string; usedLlmModelCardId: number }> }>(await request.get(`${apiURL}/ai/sessions/${session.id}`, { headers: member.headers }));
+    const readSaved = () => request.get(`${apiURL}/ai/sessions/${session.id}`, { headers: member.headers }).then(response => data<SavedSession>(response));
+    // Streamed text can render before the final assistant message commits.
+    await expect.poll(async () => (await readSaved()).messages.filter(message => message.role === 'assistant').map(message => message.usedLlmModelCardId)).toEqual([card.id]);
+    const persisted = await readSaved();
     expect(persisted.selectedModelCardId).toBe(card.id);
     expect(persisted.messages).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'assistant', usedLlmModelCardId: card.id })]));
     expect(JSON.stringify(persisted)).not.toContain(secret);
@@ -130,7 +134,9 @@ test('J28: system model enablement and platform default govern browser selection
         await chat.getByPlaceholder('Quick help or Workflow request…').fill('Explain the checkout policy.');
         await chat.getByRole('button', { name: 'Send', exact: true }).click();
         await expect(chat.getByText('The E2E product policy requires an eligible customer and a confirmed checkout before an order is accepted.', { exact: true })).toBeVisible();
-        const saved = await data<{ selectedModelCardId: number | null; messages: Array<{ role: string; usedLlmModelCardId: number }> }>(await request.get(`${member.apiURL}/ai/sessions/${session.id}`, { headers: member.headers }));
+        const readSaved = () => request.get(`${member.apiURL}/ai/sessions/${session.id}`, { headers: member.headers }).then(response => data<SavedSession>(response));
+        await expect.poll(async () => (await readSaved()).messages.filter(message => message.role === 'assistant').map(message => message.usedLlmModelCardId)).toEqual([card!.id]);
+        const saved = await readSaved();
         expect(saved.selectedModelCardId).toBeNull();
         expect(saved.messages).toEqual(expect.arrayContaining([expect.objectContaining({ role: 'assistant', usedLlmModelCardId: card!.id })]));
       } finally { await context.close(); }

@@ -316,3 +316,21 @@ The schedule form now honors its Enabled checkbox when creating a schedule.
 Cucumber fixture routing uses Identity's credential facade and rejects non-fixture
 credentials at the local boundary. J21/J25 remain deferred; no live integrations
 or paid model calls were made. Local evidence/reports and credentials are excluded.
+
+### Approved QA follow-up — validated November 6, 2026
+
+Implemented the [execution evidence, filtering and import recovery plan](2026-11-06-e2e-qa-evidence-filters-import-errors.md).
+J32 adds the notes/assignee/item-and-step attachment browser lifecycle, including
+exact downloaded bytes and deletion. J08 now exercises outcome filters against
+actual rows and unchanged stored results. J29 pins local-file duplicate creation;
+J33/J34 cover malformed input, invalid outlines, corrected retry and partial-write
+recovery. Folder import rejects unusable input before background/tag/case writes.
+
+Final validation: **47/47 E2E tests passed**, no skips, **2.5 minutes**. E2E and
+frontend typechecks passed; affected frontend suites passed 177 tests with seven
+pre-existing skips. Production containers built/started; Graphify refreshed.
+Preliminary full-run failures and corrections for live drag geometry, async report
+registration and streamed-message persistence are recorded in the follow-up plan.
+All original business assertions remain; local retries remain zero. Only J21/J25
+remain deferred in the agreed backlog. The excluded AI recovery, dashboard breadth
+and interactive-auth scenarios were not added.

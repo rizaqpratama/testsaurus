@@ -7,6 +7,7 @@ type Case = { id: number; title: string; folderId: number; sequence?: number };
 const flatten = (folders: Folder[]): Folder[] => folders.flatMap(folder => [folder, ...flatten(folder.children ?? [])]);
 
 test('J20: create and rename suite/folder hierarchy, move cases and persist drag ordering through UI', async ({ page, request, baseURL, catalog, member }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
   const base = `${member.apiURL}/projects/${catalog.project.id}`;
   await authenticate(page, request, baseURL!, member.sub);
   let suite: Suite;
@@ -74,10 +75,28 @@ test('J20: create and rename suite/folder hierarchy, move cases and persist drag
     await page.getByRole('combobox', { name: 'Sort test cases by', exact: true }).click();
     await page.getByRole('option', { name: 'Manual', exact: true }).click();
     const row = (title: string) => page.getByRole('main').locator('[draggable=true]').filter({ has: page.getByText(title, { exact: true }) });
-    for (const title of ['J20 Gamma', 'J20 Beta']) {
-      const reordered = page.waitForResponse(response => response.url().endsWith(`/folders/${destination.id}/test-cases/order`) && response.request().method() === 'PUT');
-      await row(title).dragTo(row('J20 Alpha'), { targetPosition: { x: 30, y: 2 } });
+    await expect(page.getByRole('main').getByText(`by ${member.sessionUser.name}`, { exact: true }).first()).toBeVisible();
+    for (const [title, expectedOrder] of [
+      ['J20 Gamma', [/J20 Gamma/, /J20 Alpha/, /J20 Beta/]],
+      ['J20 Beta', [/J20 Gamma/, /J20 Beta/, /J20 Alpha/]],
+    ] as const) {
+      const reordered = page.waitForResponse(response => response.url().endsWith(`/folders/${destination.id}/test-cases/order`) && response.request().method() === 'PUT', { timeout: 10000 });
+      // Actor metadata can shift this list while loading. Resolve the live drop
+      // target after drag start instead of reusing coordinates from before it.
+      const source = row(title);
+      const target = row('J20 Alpha');
+      await source.hover({ position: { x: 8, y: 16 } });
+      const sourceBox = await source.boundingBox();
+      expect(sourceBox).not.toBeNull();
+      await page.mouse.down();
+      try {
+        await page.mouse.move(sourceBox!.x + 28, sourceBox!.y + 16, { steps: 4 });
+        await expect(source).toHaveClass(/opacity-40/);
+        await target.hover({ position: { x: 8, y: 16 } });
+        await target.hover({ position: { x: 10, y: 18 } });
+      } finally { await page.mouse.up(); }
       expect((await reordered).ok()).toBeTruthy();
+      await expect(page.getByRole('main').locator('[draggable=true]')).toHaveText([...expectedOrder]);
     }
     await page.reload();
     const afterReload = await data<Case[]>(await request.get(`${member.apiURL}/folders/${destination.id}/test-cases`, { headers: member.headers }));

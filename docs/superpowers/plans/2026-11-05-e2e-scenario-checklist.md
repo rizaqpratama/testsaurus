@@ -26,7 +26,7 @@ on port 3300. Latch on the signed-in port-3000 app is for selector exploration.
 
 ## Implemented inventory
 
-Validated November 6, 2026: **44/44 executable tests passed, no skips, 1.9 minutes**
+Validated November 6, 2026: **47/47 executable tests passed, no skips, 2.5 minutes**
 including isolated stack setup/teardown with cached images and the serial builder.
 E2E typecheck also passed. J09 adds one complete report lifecycle and replaces five
 unseeded route-load checks. J14–J20 and J22–J24 now exercise their planned UI
@@ -146,7 +146,7 @@ establish complete browser or failure-path coverage for these journeys.
 | J16 browser | Select import source/destination, preview fixture scenarios, import and reload catalog through UI; retain API replay and invalid-destination checks. | Passing focused UI run Nov 6 |
 | J26 review/anomaly | Seed stale case with qualifying automated membership and duplicate measured-run membership; inspect queues and linked runs. Reader cannot promote; Member promotion persists coverage/audit, repeat promotion is skipped, foreign IDs remain unchanged. | Passing focused UI run, Nov 6 |
 | J27 archival | Configure disabled policy, seed owned old/recent and excluded runs, trigger deterministically, delete only matching old runs, inspect counts/history, repeat safely and delete policy. Unauthorized/foreign policy calls cannot alter data. | Passing focused UI run, Nov 6 |
-| J28 model cards | Personal sentinel BYOK: create/select/chat/cancel-confirm deletion in UI; redact secrets and deny foreign ownership/unknown models. Admin system card: create disabled, enable and set default in UI; disabled card excluded/refused; default cannot be disabled/deleted; fresh browser chat persists its default-model attribution. Personal metadata editing has no UI control. | Passing complete 44/44 run, Nov 6 |
+| J28 model cards | Personal sentinel BYOK: create/select/chat/cancel-confirm deletion in UI; redact secrets and deny foreign ownership/unknown models. Admin system card: create disabled, enable and set default in UI; disabled card excluded/refused; default cannot be disabled/deleted; fresh browser chat persists its default-model attribution. Personal metadata editing has no UI control. | Passing complete 47/47 run, Nov 6 |
 
 J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
 
@@ -154,10 +154,10 @@ J21 GitHub dispatch and J25 Jira delivery retain their existing deferred status.
 
 | ID | Action performed through UI | API role | Test mapping | Validation |
 | --- | --- | --- | --- | --- |
-| J01 extension | Create/read/edit/delete case; search; tag and metadata filter; no-results and clear/reset, against an unrelated control case | Seed membership, tag and control case; read persisted data; cleanup | smoke.spec.ts | Passing in complete 44/44 run (1.9 minutes) |
-| J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 44/44 run (1.9 minutes) |
-| J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 44/44 run (1.9 minutes) |
-| J31 | Create automated run through details/cases/job assignment; select one outline example; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 44/44 run (1.9 minutes) |
+| J01 extension | Create/read/edit/delete case; search; tag and metadata filter; no-results and clear/reset, against an unrelated control case | Seed membership, tag and control case; read persisted data; cleanup | smoke.spec.ts | Passing in complete 47/47 run (2.5 minutes) |
+| J29 | Upload an actual `.feature` file in folder UI; inspect imported plain/outline cases after reload | Existing project/folder fixture, verify imported tags/background/content, cleanup | feature-import-ui.spec.ts | Passing in complete 47/47 run (2.5 minutes) |
+| J30 | Create selected manual run with description; rename; cancel/add selection; cancel/remove item; search edited run; cancel/confirm run deletion; reload | Seed two cases, verify persisted run membership, cleanup | test-run-ui.spec.ts, manual test | Passing in complete 47/47 run (2.5 minutes) |
+| J31 | Create automated run through details/cases/job assignment; select one outline example; edit future name/description/branch; confirm discard; save/reload settings | Seed suite/workflow/case, verify future configuration and original execution snapshot, cleanup | test-run-ui.spec.ts, automated test | Passing in complete 47/47 run (2.5 minutes) |
 
 ### November 6 browser extensions
 
@@ -191,7 +191,7 @@ cleanup requires guarded disposable-database access because the public settings
 API cannot clear a default back to null. All model selection/default actions under
 test use the UI; database cleanup never selects the model being tested.
 
-### Final integrated validation — November 6, 2026
+### Migration baseline validation — November 6, 2026
 
 - **44/44 tests passed**, no skips, **1.9 minutes**, including disposable stack setup/teardown.
 - E2E and backend typechecks passed; production backend build passed.
@@ -208,24 +208,29 @@ real Jira messages, generated credentials or browser evidence are committed.
 Latch exploration was unavailable in this environment (bridge access denied/EPERM);
 all automated validation used the owned disposable Playwright stack.
 
-## Approved next QA extensions — planned November 6, 2026
+## Completed QA extensions — validated November 6, 2026
 
 Detailed implementation and acceptance plan:
 [Execution evidence, filters and import errors](2026-11-06-e2e-qa-evidence-filters-import-errors.md).
-J32 and the J08 extension passed focused UI runs on November 6; the import batch
-is in progress. The published integrated baseline remains 44/44 until the final
-expanded-suite validation.
+All three approved areas passed the complete 47/47 run on November 6, with no
+skips in 2.5 minutes. E2E/frontend typechecks also passed; relevant frontend suites
+passed 177 tests with seven pre-existing skips.
 
 | ID / owning journey | Planned assertions | Status |
 | --- | --- | --- |
-| J32 manual evidence | UI notes edit/clear, assign/reassign/clear, item/step attachments, preview/exact-byte browser download/delete; reload/persistence, control-item and verdict isolation | Passing focused UI run, Nov 6 |
-| J08 filter extension | Each outcome filters actual rows; multi-status union/toggle; search no-results/reset; counts and saved outcomes remain unchanged | Passing focused UI run, Nov 6 |
-| J29 duplicate-upload extension | Repeat local feature upload creates fresh cases under current contract, exact per-upload count and unchanged originals | Planned |
-| J33 malformed import | Unusable file and invalid outline show errors without saved cases; corrected same-filename retry creates exactly one case | Planned |
-| J34 partial import | One-shot second-write failure leaves first case visible after reload; failed-only UI retry creates only the missing case | Planned |
+| J32 manual evidence | UI notes edit/clear, assign/reassign/clear, item/step attachments, preview/exact-byte browser download/delete; reload/persistence, control-item and verdict isolation | Passing complete 47/47 run, Nov 6 |
+| J08 filter extension | Each outcome filters actual rows; multi-status union/toggle; search no-results/reset; counts and saved outcomes remain unchanged | Passing complete 47/47 run, Nov 6 |
+| J29 duplicate-upload extension | Repeat local feature upload creates fresh cases under current contract, exact per-upload count and unchanged originals | Passing complete 47/47 run, Nov 6 |
+| J33 malformed import | Unusable file and invalid outline show errors without saved cases; corrected same-filename retry creates exactly one case | Passing complete 47/47 run, Nov 6 |
+| J34 partial import | One-shot second-write failure leaves first case visible after reload; failed-only UI retry creates only the missing case | Passing complete 47/47 run, Nov 6 |
 
-These are the three approved follow-up areas, represented by extensions and
-independent negative journeys. After completion, only J21 GitHub dispatch/reruns
-and J25 Jira delivery remain deferred in the agreed backlog. AI failure recovery,
+These complete the three approved follow-up areas, represented by extensions and
+independent negative journeys. Only J21 GitHub dispatch/reruns and J25 Jira delivery
+remain deferred in the agreed backlog. AI failure recovery,
 additional dashboard widgets and interactive authentication are explicitly excluded
 by the user. Catalog duplicate/export/bulk suggestions are outside this follow-up.
+
+The follow-up plan records preliminary full-run failures and corrections for live
+drag-target geometry, initial report-generation readiness and persisted chat model
+attribution. All original business assertions remain, and local retries remain
+zero. Unusable folder imports now fail before background/tag/case writes.
