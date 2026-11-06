@@ -1,16 +1,16 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { AutomationReportingReader } from './automation-reporting-reader.service';
-import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
-import { ProjectAutomationFailureRateSnapshotSource as Source } from '../test-execution/domain/project-automation-failure-rate-source.entity';
-import { ProjectAutomationReportingSettings as Settings } from '../test-execution/domain/project-automation-reporting-settings.entity';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
+import { automationReaders, automationReporting, buildExclusions } from './fixtures/automation-reporting.fixture';
+import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../src/test-execution/domain/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource as Source } from '../src/test-execution/domain/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings as Settings } from '../src/test-execution/domain/project-automation-reporting-settings.entity';
 /** Isolated fixture DB only, same disposable database as Part 1; run suites sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
   'Saved Error Rate PostgreSQL reads',
   () => {
-    let db: DataSource, reader: AutomationReportingReader;
+    let db: DataSource, reader: ReturnType<typeof automationReaders>;
     let first: Snapshot, last: Snapshot;
     beforeAll(async () => {
       db = new DataSource({
@@ -158,7 +158,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
         errorCount: 1,
         failureRate: '30.0000',
       });
-      reader = new AutomationReportingReader(
+      reader = automationReaders(
         repo,
         db.getRepository(Source),
         db.getRepository(Settings),

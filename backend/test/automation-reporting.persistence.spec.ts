@@ -1,24 +1,22 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
-import { ErrorRateMetric } from '../dashboards/metrics/error-rate.metric';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
-import { AddErrorRateBuildExclusions1793500000000 } from '../database/migrations/1793500000000-AddErrorRateBuildExclusions';
-import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
-import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { AutomationReportingReader } from './automation-reporting-reader.service';
-import { AutomationReportingService } from './automation-reporting.service';
-import { BuildExclusionsService } from './build-exclusions.service';
-import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../test-execution/domain/project-automation-failure-rate-snapshot.entity';
-import { ProjectAutomationFailureRateSnapshotSource as Source } from '../test-execution/domain/project-automation-failure-rate-source.entity';
-import { ProjectAutomationReportingSettings as Settings } from '../test-execution/domain/project-automation-reporting-settings.entity';
-import { ProjectDashboardAutomationTestRun as Selection } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
+import { catalogReviewDependencies } from './fixtures/catalog-review.fixture';
+import { ErrorRateMetric } from '../src/dashboards/metrics/error-rate.metric';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { AddErrorRateBuildExclusions1793500000000 } from '../src/database/migrations/1793500000000-AddErrorRateBuildExclusions';
+import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
+import { TestRunItem } from '../src/test-execution/domain/test-run-item.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
+import { automationReaders, automationReporting, buildExclusions } from './fixtures/automation-reporting.fixture';
+import { ProjectAutomationFailureRateSnapshot as Snapshot } from '../src/test-execution/domain/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource as Source } from '../src/test-execution/domain/project-automation-failure-rate-source.entity';
+import { ProjectAutomationReportingSettings as Settings } from '../src/test-execution/domain/project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun as Selection } from '../src/test-execution/domain/project-dashboard-automation-test-run.entity';
 
 /** Disposable dashboard fixture database only; run persistence files sequentially. */
 describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL calculation', () => {
   let db: DataSource;
-  let service: AutomationReportingService;
-  let reader: AutomationReportingReader;
+  let service: ReturnType<typeof automationReporting>;
+  let reader: ReturnType<typeof automationReaders>;
   const now = new Date('2026-10-27T12:00:00Z');
   const id = { type: Number, primary: true };
   const number = { type: Number };
@@ -70,10 +68,10 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await new AddProjectAutomationFailureRateReporting1761100000000().up(db.createQueryRunner());
     await db.query('DROP TABLE IF EXISTS automation_build_exclusions');
     await new AddErrorRateBuildExclusions1793500000000().up(db.createQueryRunner());
-    service = new AutomationReportingService(db, db.getRepository(Selection), db.getRepository(Snapshot),
+    service = automationReporting(db, db.getRepository(Selection), db.getRepository(Snapshot),
       db.getRepository(Source), db.getRepository(Settings), db.getRepository(TestRun),
       db.getRepository(TestRunExecution), db.getRepository(TestRunItem), {} as never, ...catalogReviewDependencies(db));
-    reader = new AutomationReportingReader(db.getRepository(Snapshot), db.getRepository(Source),
+    reader = automationReaders(db.getRepository(Snapshot), db.getRepository(Source),
       db.getRepository(Settings), db.getRepository(TestRun), db.getRepository(TestRunExecution), service);
   });
 
@@ -104,7 +102,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await execution(1, 146, 'completed', { passed: 70, failed: 20, error: 10 });
     await execution(2, 146, 'completed', { passed: 45, failed: 3, error: 2 });
     await execution(3, 161, 'completed', { passed: 5, failed: 4, error: 1 });
-    const policy = new BuildExclusionsService(db, ...catalogReviewDependencies(db));
+    const policy = buildExclusions(db, ...catalogReviewDependencies(db));
     const actor = { id: 7, name: 'Super Admin' };
     const latest = () => db.getRepository(Snapshot).findOneOrFail({ where: { projectId: 1 }, order: { id: 'DESC' } });
     await service.calculateProject(1);
@@ -148,7 +146,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
       await release;
       return exists;
     });
-    const pending = new BuildExclusionsService(db, catalog, scopes).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 });
+    const pending = buildExclusions(db, catalog, scopes).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 });
     const contender = db.createQueryRunner();
     try {
       await held;
@@ -162,7 +160,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
       resume();
     }
     await expect(pending).resolves.toMatchObject({ excluded: true, reason: 'Fixture outage' });
-    await expect(new BuildExclusionsService(db, catalog, scopes).update(999, 1, { excluded: true, reason: 'Missing project' }, { id: 7 })).rejects.toThrow('Project unavailable');
+    await expect(buildExclusions(db, catalog, scopes).update(999, 1, { excluded: true, reason: 'Missing project' }, { id: 7 })).rejects.toThrow('Project unavailable');
   });
 
   it('rolls back an exclusion when the reporting settings write fails', async () => {
@@ -170,7 +168,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await db.query(`CREATE FUNCTION reject_exclusion_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'settings fixture failure'; END $$`);
     await db.query(`CREATE TRIGGER reject_exclusion_settings BEFORE INSERT OR UPDATE ON project_automation_reporting_settings FOR EACH ROW EXECUTE FUNCTION reject_exclusion_settings()`);
     try {
-      await expect(new BuildExclusionsService(db, ...catalogReviewDependencies(db)).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 })).rejects.toThrow('settings fixture failure');
+      await expect(buildExclusions(db, ...catalogReviewDependencies(db)).update(1, 1, { excluded: true, reason: 'Fixture outage' }, { id: 7 })).rejects.toThrow('settings fixture failure');
       expect(await db.query('SELECT * FROM automation_build_exclusions')).toEqual([]);
     } finally {
       await db.query('DROP TRIGGER reject_exclusion_settings ON project_automation_reporting_settings');
@@ -180,7 +178,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
 
   it('fills excluded slots with the next eligible builds while keeping the cap at 30', async () => {
     for (let id = 1; id <= 31; id++) await execution(id, 146, 'completed', { passed: 9, error: 1 });
-    await new BuildExclusionsService(db, ...catalogReviewDependencies(db)).update(1, 31, { excluded: true, reason: 'Infrastructure issue' }, { id: 7 });
+    await buildExclusions(db, ...catalogReviewDependencies(db)).update(1, 31, { excluded: true, reason: 'Infrastructure issue' }, { id: 7 });
     await service.calculateProject(1);
     const snapshot = await db.getRepository(Snapshot).findOneByOrFail({ projectId: 1 });
     expect(snapshot).toMatchObject({ executedCount: 300, errorCount: 30, failureRate: '10.0000' });
@@ -221,7 +219,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)('Error Rate PostgreSQL cal
     await service.calculateProject(1);
     // PostgreSQL's now() is independent of the mocked application clock.
     await db.getRepository(Snapshot).update({ projectId: 1 }, { calculatedAt: now });
-    const metric = new ErrorRateMetric({} as never, reader);
+    const metric = new ErrorRateMetric({} as never, { errorRateHistory: (id: number, period: never) => reader.history(id, period) } as never);
     const result = await metric.evaluate({ period: { kind: 'custom', from: '2026-10-27T00:00:00Z', to: '2026-10-28T00:00:00Z' } }, 1);
     expect(result.kind).toBe('automation_report');
     if (result.kind !== 'automation_report') throw new Error('Unexpected metric kind');

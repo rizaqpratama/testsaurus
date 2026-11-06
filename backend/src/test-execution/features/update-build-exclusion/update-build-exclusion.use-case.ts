@@ -1,27 +1,16 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
-
-export class UpdateBuildExclusionDto {
-  @IsBoolean() excluded: boolean;
-  @IsString() @MinLength(1) @MaxLength(1000) reason: string;
-}
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogReviewFacade } from '../../../test-management/public/catalog-review.facade';
+import { UpdateBuildExclusionDto } from './update-build-exclusion.request';
 
 @Injectable()
-export class BuildExclusionsService {
+export class UpdateBuildExclusionUseCase {
   constructor(private readonly db: DataSource, private readonly catalog: CatalogReviewFacade, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes) {}
 
-  list(projectId: number, testRunId?: number) {
-    return this.db.query(`SELECT * FROM (
-      SELECT DISTINCT ON ("executionId") * FROM automation_build_exclusions
-      WHERE "projectId"=$1 AND ($2::integer IS NULL OR "testRunId"=$2) ORDER BY "executionId", id DESC
-    ) latest ORDER BY "executionIndex" DESC`, [projectId, testRunId ?? null]);
-  }
-
-  async update(projectId: number, executionId: number, input: UpdateBuildExclusionDto, actor: { id: number; name?: string; email?: string }) {
-    const reason = input.reason.trim();
+  async execute(input: { projectId: number; executionId: number; change: UpdateBuildExclusionDto; actor: { id: number; name?: string; email?: string } }) {
+    const { projectId, executionId, change, actor } = input;
+    const reason = change.reason.trim();
     if (!reason) throw new BadRequestException('A reason is required');
     return this.db.transaction(async (manager) => {
       // Serialize policy changes with measurement selection changes.
@@ -45,7 +34,7 @@ export class BuildExclusionsService {
       const [event] = await manager.query(`INSERT INTO automation_build_exclusions
         ("projectId","testRunId","executionId","testRunName","executionIndex",excluded,reason,"actorId","actorName")
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [projectId, build.testRunId, executionId, build.testRunName, build.executionIndex, input.excluded, reason, actor.id, actor.name || actor.email || `User #${actor.id}`]);
+      [projectId, build.testRunId, executionId, build.testRunName, build.executionIndex, change.excluded, reason, actor.id, actor.name || actor.email || `User #${actor.id}`]);
       await manager.query(`INSERT INTO project_automation_reporting_settings ("projectId","createdAt","updatedAt")
         VALUES ($1,now(),now()) ON CONFLICT ("projectId") DO UPDATE SET "updatedAt"=now()`, [projectId]);
       return event;

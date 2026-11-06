@@ -1,26 +1,28 @@
 import { Reflector } from '@nestjs/core';
 import { validate } from 'class-validator';
 import 'reflect-metadata';
-import { ProjectScopeGuard } from '../identity/public/project-scope.guard';
-import { REQUIRED_SCOPE_KEY } from '../identity/public/require-scope.decorator';
-import { Scope } from '../identity/public/scopes';
-import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { AutomationReportingController } from './automation-reporting.controller';
-import { UpdateDashboardAutomationTestRunsDto } from './dto/update-dashboard-automation-test-runs.dto';
+import { ProjectScopeGuard } from '../src/identity/public/project-scope.guard';
+import { REQUIRED_SCOPE_KEY } from '../src/identity/public/require-scope.decorator';
+import { Scope } from '../src/identity/public/scopes';
+import { SuperAdminGuard } from '../src/identity/public/super-admin.guard';
+import { ListDashboardAutomationTestRunsController } from '../src/test-execution/features/list-dashboard-automation-test-runs/list-dashboard-automation-test-runs.controller';
+import { ReplaceDashboardAutomationTestRunsController } from '../src/test-execution/features/replace-dashboard-automation-test-runs/replace-dashboard-automation-test-runs.controller';
+import { UpdateBuildExclusionController } from '../src/test-execution/features/update-build-exclusion/update-build-exclusion.controller';
+import { UpdateDashboardAutomationTestRunsController } from '../src/test-execution/features/update-dashboard-automation-test-runs/update-dashboard-automation-test-runs.controller';
+import { UpdateDashboardAutomationTestRunsDto } from '../src/test-execution/features/update-dashboard-automation-test-runs/update-dashboard-automation-test-runs.dto';
 
 describe('Measurement API contract', () => {
   it('requires read scope to view and write scope to change membership', () => {
-    const handlers = AutomationReportingController.prototype;
-    expect(Reflect.getMetadata(REQUIRED_SCOPE_KEY, handlers.selections).scopes).toEqual([Scope.READ_TEST_RUNS]);
-    for (const handler of [handlers.replace, handlers.updateSelections]) {
+    expect(Reflect.getMetadata(REQUIRED_SCOPE_KEY, ListDashboardAutomationTestRunsController.prototype.selections).scopes).toEqual([Scope.READ_TEST_RUNS]);
+    for (const handler of [ReplaceDashboardAutomationTestRunsController.prototype.replace, UpdateDashboardAutomationTestRunsController.prototype.updateSelections]) {
       expect(Reflect.getMetadata(REQUIRED_SCOPE_KEY, handler).scopes).toEqual([Scope.WRITE_TEST_RUNS]);
     }
   });
-  it('passes only the explicit changes and authenticated actor to the service', async () => {
-    const service = { updateSelections: vi.fn().mockResolvedValue([{ id: 1 }]) };
-    const controller = new AutomationReportingController(service as any, {} as any, {} as any);
+  it('passes only the explicit changes and authenticated actor to the operation', async () => {
+    const operation = { execute: vi.fn().mockResolvedValue([{ id: 1 }]) };
+    const controller = new UpdateDashboardAutomationTestRunsController(operation as any);
     await controller.updateSelections(7, { addTestRunIds: [1], removeTestRunIds: [2] }, { user: { id: 8, auth0Sub: 'auth0|8' } });
-    expect(service.updateSelections).toHaveBeenCalledWith(7, [1], [2], { id: 8, sub: 'auth0|8' });
+    expect(operation.execute).toHaveBeenCalledWith({ projectId: 7, addTestRunIds: [1], removeTestRunIds: [2], actor: { id: 8, sub: 'auth0|8' } });
   });
   it.each([
     {}, { addTestRunIds: '1', removeTestRunIds: [] }, { addTestRunIds: [1, 1], removeTestRunIds: [] },
@@ -33,7 +35,7 @@ describe('Measurement API contract', () => {
 
 describe('Measurement authorization', () => {
   const request = (user: unknown) => ({ params: { projectId: '7' }, user });
-  const context = (req: unknown, handler = AutomationReportingController.prototype.updateSelections) => ({
+  const context = (req: unknown, handler = UpdateDashboardAutomationTestRunsController.prototype.updateSelections) => ({
     getHandler: () => handler, switchToHttp: () => ({ getRequest: () => req }),
   }) as any;
 
@@ -42,7 +44,7 @@ describe('Measurement authorization', () => {
     const guard = new ProjectScopeGuard(new Reflector(), {} as any, users as any);
     await expect(guard.canActivate(context(request(null)))).rejects.toThrow('Unauthorized');
     await expect(guard.canActivate(context(request({ id: 8 })))).rejects.toThrow('Requires any of scopes');
-    await expect(guard.canActivate(context(request({ id: 8 }), AutomationReportingController.prototype.selections))).resolves.toBe(true);
+    await expect(guard.canActivate(context(request({ id: 8 }), ListDashboardAutomationTestRunsController.prototype.selections))).resolves.toBe(true);
   });
 
   it('checks the caller membership in the requested project before allowing writes', async () => {
@@ -57,7 +59,7 @@ describe('Measurement authorization', () => {
 
 describe('Build exclusion authorization', () => {
   it('requires the real SuperAdminGuard on exclusion mutations and refuses project writers', () => {
-    const handler = AutomationReportingController.prototype.updateBuildExclusion;
+    const handler = UpdateBuildExclusionController.prototype.updateBuildExclusion;
     expect(Reflect.getMetadata('__guards__', handler)).toContain(SuperAdminGuard);
     const guard = new SuperAdminGuard();
     const context = (user: unknown) => ({ switchToHttp: () => ({ getRequest: () => ({ user }) }) }) as any;

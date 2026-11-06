@@ -1,15 +1,15 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
-import { Project } from '../test-management/domain/project.entity';
-import { TestRun } from '../test-execution/domain/test-run.entity';
-import { AutomationReportingService } from './automation-reporting.service';
-import { ProjectAutomationReportingSettings as Settings } from '../test-execution/domain/project-automation-reporting-settings.entity';
-import { ProjectDashboardAutomationTestRun as Selection } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
+import { catalogReviewDependencies } from './fixtures/catalog-review.fixture';
+import { Project } from '../src/test-management/domain/project.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
+import { automationReaders, automationReporting, buildExclusions } from './fixtures/automation-reporting.fixture';
+import { ProjectAutomationReportingSettings as Settings } from '../src/test-execution/domain/project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun as Selection } from '../src/test-execution/domain/project-dashboard-automation-test-run.entity';
 
 // Opt-in, disposable database only. Never uses the application database.
 describe.skipIf(!process.env.MEASUREMENT_TEST_POSTGRES)('Measurement selection PostgreSQL writes', () => {
   let db: DataSource;
-  let service: AutomationReportingService;
+  let service: ReturnType<typeof automationReporting>;
   const audit = { log: vi.fn() };
   const actor = { id: 1, sub: 'reviewer' };
   const ids = async () => (await db.getRepository(Selection).find({ where: { projectId: 1 }, order: { testRunId: 'ASC' } })).map((row) => row.testRunId);
@@ -34,7 +34,7 @@ describe.skipIf(!process.env.MEASUREMENT_TEST_POSTGRES)('Measurement selection P
       ],
     });
     await db.initialize();
-    service = new AutomationReportingService(db, db.getRepository(Selection), {} as any, {} as any, db.getRepository(Settings), db.getRepository(TestRun), {} as any, {} as any, audit as any, ...catalogReviewDependencies(db));
+    service = automationReporting(db, db.getRepository(Selection), {} as any, {} as any, db.getRepository(Settings), db.getRepository(TestRun), {} as any, {} as any, audit as any, ...catalogReviewDependencies(db));
   });
   afterAll(async () => { if (db?.isInitialized) await db.destroy(); });
   beforeEach(async () => {

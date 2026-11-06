@@ -1,8 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerService } from '../../scheduler/scheduler.service';
 
 const JOB_NAME = 'Project automation failure-rate reporting';
 
+/** Registers the daily failure-rate refresh schedule on first boot. */
 @Injectable()
 export class AutomationReportingScheduleBootstrapService implements OnModuleInit {
   constructor(private readonly scheduler: SchedulerService) {}

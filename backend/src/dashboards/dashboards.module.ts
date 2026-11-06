@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { AutomationReportingModule } from '../automation-reporting/automation-reporting.module';
 import { IdentityModule } from '../identity/identity.module';
+import { TestExecutionModule } from '../test-execution/test-execution.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { DashboardAccessPolicy } from './dashboard-access.policy';
 import { DashboardsController } from './dashboards.controller';
@@ -14,7 +14,7 @@ import { TestCaseHealthService } from './metrics/test-case-health.service';
 import { TestCoverageMetric } from './metrics/test-coverage.metric';
 import { WidgetRegistry } from './widget.registry';
 @Module({
-  imports: [IdentityModule, AutomationReportingModule, TestManagementModule],
+  imports: [IdentityModule, TestExecutionModule, TestManagementModule],
   controllers: [DashboardsController],
   providers: [ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric, TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, DashboardAccessPolicy, WidgetRegistry],
   exports: [WidgetRegistry, DashboardAccessPolicy],

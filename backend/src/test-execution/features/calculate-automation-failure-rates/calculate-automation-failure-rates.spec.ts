@@ -1,4 +1,4 @@
-import { AutomationReportingService } from './automation-reporting.service';
+import { CalculateAutomationFailureRatesUseCase } from './calculate-automation-failure-rates.use-case';
 function chain(value: unknown) {
   const qb: any = {};
   for (const method of ['innerJoin', 'where', 'select', 'addSelect'])
@@ -8,14 +8,13 @@ function chain(value: unknown) {
   return qb;
 }
 describe('Existing Error Rate calculation regression', () => {
-  let service: AutomationReportingService;
+  let service: CalculateAutomationFailureRatesUseCase;
   let snapshots: any,
     sources: any,
     runs: any,
     executions: any,
     items: any,
-    selections: any,
-    settings: any;
+    selections: any;
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-07T12:00:00Z'));
@@ -33,19 +32,14 @@ describe('Existing Error Rate calculation regression', () => {
       ),
     };
     selections = { find: vi.fn() };
-    settings = { findOne: vi.fn() };
-    service = new AutomationReportingService(
+    service = new CalculateAutomationFailureRatesUseCase(
       { query: vi.fn().mockResolvedValue([]) } as any,
       selections,
       snapshots,
       sources,
-      settings,
       runs,
       executions,
       items,
-      {} as any,
-      {} as any,
-      {} as any,
     );
   });
   afterEach(() => vi.useRealTimers());
@@ -153,43 +147,6 @@ describe('Existing Error Rate calculation regression', () => {
     );
     expect(sources.save).not.toHaveBeenCalled();
   });
-  it('preserves availability states and adds a compatible snapshot identity', async () => {
-    selections.find.mockResolvedValue([]);
-    expect((await service.quality(7)).availability).toBe('not_configured');
-    selections.find.mockResolvedValue([{}]);
-    snapshots.findOne.mockResolvedValue(null);
-    expect((await service.quality(7)).availability).toBe('awaiting_refresh');
-    const snapshot = {
-      id: 9,
-      calculatedAt: new Date(),
-      contributingRunCount: 0,
-      executedCount: 0,
-      failedCount: 0,
-      errorCount: 0,
-      failureRate: null,
-    };
-    snapshots.findOne.mockResolvedValue(snapshot);
-    settings.findOne.mockResolvedValue(null);
-    expect(await service.quality(7)).toMatchObject({
-      availability: 'no_eligible_results',
-      snapshotId: 9,
-      failureRate: null,
-    });
-    snapshots.findOne.mockResolvedValue({
-      ...snapshot,
-      contributingRunCount: 1,
-      failureRate: '12.3456',
-    });
-    expect((await service.quality(7)).availability).toBe('ready');
-    settings.findOne.mockResolvedValue({ updatedAt: new Date(Date.now() + 1) });
-    expect((await service.quality(7)).availability).toBe('stale');
-    settings.findOne.mockResolvedValue(null);
-    snapshots.findOne.mockResolvedValue({
-      ...snapshot,
-      calculatedAt: new Date(Date.now() - 26 * 3600000 - 1),
-    });
-    expect((await service.quality(7)).availability).toBe('stale');
-  });
 });
 
 describe('Existing reporting refresh policy', () => {
@@ -213,14 +170,10 @@ describe('Existing reporting refresh policy', () => {
       }),
       execute: vi.fn().mockResolvedValue({}),
     };
-    const service = new AutomationReportingService(
+    const service = new CalculateAutomationFailureRatesUseCase(
       {} as any,
       { createQueryBuilder: () => selectQ } as any,
       { createQueryBuilder: () => cleanupQ } as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -229,7 +182,7 @@ describe('Existing reporting refresh policy', () => {
     const calculate = vi
       .spyOn(service, 'calculateProject')
       .mockResolvedValue(undefined);
-    expect(await service.calculateAll()).toEqual({
+    expect(await service.execute()).toEqual({
       projectCount: 2,
       snapshotCount: 2,
     });

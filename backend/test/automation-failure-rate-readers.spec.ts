@@ -1,4 +1,4 @@
-import { AutomationReportingReader } from './automation-reporting-reader.service';
+import { automationReaders, automationReporting, buildExclusions } from './fixtures/automation-reporting.fixture';
 const row = (extra = {}) => ({
   id: 1,
   projectId: 7,
@@ -32,7 +32,7 @@ function query(rows: any[]) {
   return qb;
 }
 describe('Saved calculation readers', () => {
-  let reader: AutomationReportingReader,
+  let reader: ReturnType<typeof automationReaders>,
     snapshots: any,
     sources: any,
     runs: any,
@@ -69,7 +69,7 @@ describe('Saved calculation readers', () => {
         calculatedAt: null,
       }),
     };
-    reader = new AutomationReportingReader(
+    reader = automationReaders(
       snapshots,
       sources,
       { findOne: vi.fn().mockResolvedValue(null) } as any,

@@ -6,7 +6,6 @@ import { AiGenerationModule } from './ai-generation/ai-generation.module';
 import { AppController } from './app.controller';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
-import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './database/database.module';
 import { EmbeddingModule } from './embedding/embedding.module';
@@ -58,7 +57,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     EmbeddingModule,
     JiraModule,
     SchedulerModule,
-    AutomationReportingModule,
     AutomationHealthCheckModule,
     CoverageReportingModule,
     ReviewModule,

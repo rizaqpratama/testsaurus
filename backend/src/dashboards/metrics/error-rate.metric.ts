@@ -4,14 +4,14 @@ import {
   type CalculationPeriod,
   type WidgetData,
 } from '@testsaurus/shared';
-import { AutomationReportingReader } from '../../automation-reporting/automation-reporting-reader.service';
 import { Scope } from '../../identity/public/scopes';
+import { AutomationErrorRateFacade } from '../../test-execution/public/automation-error-rate.facade';
 import { WidgetRegistry } from '../widget.registry';
 @Injectable()
 export class ErrorRateMetric implements OnModuleInit {
   constructor(
     private readonly registry: WidgetRegistry,
-    private readonly reader: AutomationReportingReader,
+    private readonly errorRates: AutomationErrorRateFacade,
   ) {}
   onModuleInit() {
     this.registry.register({
@@ -58,7 +58,7 @@ export class ErrorRateMetric implements OnModuleInit {
     config: Record<string, unknown>,
     projectId: number,
   ): Promise<WidgetData> {
-    const history = await this.reader.history(projectId, this.bounds(config));
+    const history = await this.errorRates.errorRateHistory(projectId, this.bounds(config));
     const latest = history.latestOverall;
     return {
       kind: 'automation_report',
