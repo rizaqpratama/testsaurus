@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { PartialTaskFailureError } from '../platform/public/partial-task-failure.error';
+import { PartialTaskFailureError } from '../public/partial-task-failure.error';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
 import { Schedule } from './entities/schedule.entity';
-import { ExecutionContext } from './task-executor.interface';
+import { ExecutionContext } from '../public/task-executor.interface';
 import { TaskRegistry } from './task-registry';
 
 @Injectable()

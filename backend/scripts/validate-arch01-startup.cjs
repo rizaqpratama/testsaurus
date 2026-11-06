@@ -216,8 +216,8 @@ async function validateRevision(ref, label, directory, configuration, privateKey
     for (const Bucket of [env.S3_BUCKET, 'qa-reports']) await s3.send(new HeadBucketCommand({ Bucket }));
   } finally { s3.destroy(); }
   const { ConfigService } = require('@nestjs/config');
-  const { StorageService } = require(path.join(directory, 'backend/dist/src/storage/storage.service.js'));
-  const storage = new StorageService(new ConfigService(env));
+  const { S3StorageService } = require(path.join(directory, 'backend/dist/src/platform/storage/s3-storage.service.js'));
+  const storage = new S3StorageService(new ConfigService(env));
   await storage.upload(Buffer.from('arch01-round-trip'), 'startup.txt', 'text/plain');
   const stored = await storage.getObjectBuffer('startup.txt');
   assert.equal(stored.buffer.toString(), 'arch01-round-trip');

@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
-import { SchedulerModule } from '../scheduler/scheduler.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
@@ -30,7 +29,6 @@ import { ProjectDashboardAutomationTestRun } from './project-dashboard-automatio
       TestRunItem,
     ]),
     AuditLogModule,
-    SchedulerModule,
   ],
   controllers: [AutomationReportingController],
   providers: [

@@ -8,7 +8,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { GithubService } from '../github/github.service';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { DATABASE_TRANSACTION_SCOPES } from '../platform/public/database-transaction-scopes';
-import { StorageService } from '../storage/storage.service';
+import { StorageService } from '../platform/public/storage.service';
 import { Project } from '../test-management/domain/project.entity';
 import { TestCase } from '../test-management/domain/test-case.entity';
 import { TestSuiteWorkflow } from '../test-management/domain/test-suite-workflow.entity';

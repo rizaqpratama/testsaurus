@@ -24,12 +24,12 @@ import { PROMPT_VERSION } from './prompt-skills';
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
-import { StorageService } from '../storage/storage.service';
+import { StorageService } from '../platform/public/storage.service';
 import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { IntentSessionState } from './intent-controller.service';
 
-import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { AiResponseGuardrailService } from '../intelligence/domain/ai-response-guardrail.service';
 import { ParentChatGraphService, ParentChatRouteDecision } from './graph/parent-chat-graph.service';
 
 export interface ChatSessionDto {

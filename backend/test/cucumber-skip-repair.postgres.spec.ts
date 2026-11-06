@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DataSource, QueryRunner } from 'typeorm';
-import { RepairCucumberMigrationSkips1793600000000 as Repair } from '../src/database/migrations/1793600000000-RepairCucumberMigrationSkips';
-import { FlattenScenarioOutlineItems1761200000000 } from '../src/database/migrations/1761200000000-FlattenScenarioOutlineItems';
-import { AddTestRunTcRefIdentity1761200000001 } from '../src/database/migrations/1761200000001-AddTestRunTcRefIdentity';
+import { RepairCucumberMigrationSkips1793600000000 as Repair } from '../src/platform/database/migrations/1793600000000-RepairCucumberMigrationSkips';
+import { FlattenScenarioOutlineItems1761200000000 } from '../src/platform/database/migrations/1761200000000-FlattenScenarioOutlineItems';
+import { AddTestRunTcRefIdentity1761200000001 } from '../src/platform/database/migrations/1761200000001-AddTestRunTcRefIdentity';
 
 const url = process.env.MIGRATION_TEST_DATABASE_URL;
 describe.skipIf(!url)('Cucumber skip schema reconciliation (owned PostgreSQL schema)', () => {

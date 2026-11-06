@@ -24,7 +24,7 @@ import { IdentityDirectoryFacade } from '../identity/public/identity-directory.f
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
-import { StorageService } from '../storage/storage.service';
+import { StorageService } from '../platform/public/storage.service';
 import { CatalogBackupFacade } from '../test-management/public/catalog-backup.facade';
 import { CatalogBackupCase, CatalogBackupFolder, CatalogBackupTag, CatalogProjectRestoreSettings } from '../test-management/public/catalog-backup.types';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';

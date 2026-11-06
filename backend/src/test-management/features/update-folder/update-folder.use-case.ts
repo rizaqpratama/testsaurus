@@ -3,7 +3,7 @@ import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { normalizeName } from '../../../common/normalize-name';
+import { normalizeName } from '../../domain/normalize-name';
 import { snapshotFolder } from '../../domain/folder-snapshot';
 import { Folder } from '../../domain/folder.entity';
 import { UpdateFolderDto } from './update-folder.dto';

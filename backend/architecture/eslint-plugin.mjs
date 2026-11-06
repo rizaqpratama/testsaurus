@@ -221,7 +221,7 @@ const boundaries = {
           call.parent?.type === 'Decorator') return;
       const array = node.parent;
       const property = array?.parent;
-      if (importer === path.join(sourceRoot, 'database/database.config.ts') && array?.type === 'ArrayExpression' &&
+      if (importer === path.join(sourceRoot, 'platform/database/database.config.ts') && array?.type === 'ArrayExpression' &&
           ((property?.type === 'Property' && property.key?.name === 'entities') ||
            (property?.type === 'VariableDeclarator' && property.id?.name === 'DATABASE_ENTITIES'))) return;
       context.report({ node, messageId: 'violation', data: {

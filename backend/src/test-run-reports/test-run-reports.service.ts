@@ -13,9 +13,9 @@ import {
   TestRunReportTreeResponse,
   TestRunReportTreeView,
 } from '@testsaurus/shared';
-import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
-import { StorageService } from '../storage/storage.service';
-import { StorageModule } from '../storage/storage.module';
+import { QA_REPORTS_STORAGE } from '../platform/public/storage.tokens';
+import { StorageService } from '../platform/public/storage.service';
+import { StorageModule } from '../platform/public/storage.module';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';

@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { TestRunArchivalExecutionResult } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../platform/public/task-executor.interface';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunsService } from '../test-runs/test-runs.service';
 import { TestRunArchivalPolicyEntity } from './test-run-archival-policy.entity';

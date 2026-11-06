@@ -14,9 +14,7 @@ import {
   normalizeGithubTestRunDispatchPayload,
   validateGithubDispatchScheduleRecurrence,
 } from '@testsaurus/shared';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
-import { Schedule } from '../scheduler/entities/schedule.entity';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade, type ScheduledTaskExecution, type ScheduledTaskRecord } from '../platform/public/scheduler-administration.facade';
 import { TestRun } from './test-run.entity';
 
 type StoredPayload = {
@@ -29,13 +27,9 @@ type StoredPayload = {
 @Injectable()
 export class GithubDispatchScheduleService {
   constructor(
-    @InjectRepository(Schedule)
-    private readonly scheduleRepo: Repository<Schedule>,
-    @InjectRepository(ScheduleExecution)
-    private readonly executionRepo: Repository<ScheduleExecution>,
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
-    private readonly schedulerService: SchedulerService,
+    private readonly schedulerService: SchedulerAdministrationFacade,
   ) {}
 
   async get(testRunId: number): Promise<GithubDispatchSchedule> {
@@ -178,7 +172,7 @@ export class GithubDispatchScheduleService {
     });
   }
 
-  private readStoredPayload(schedule: Schedule): StoredPayload {
+  private readStoredPayload(schedule: ScheduledTaskRecord): StoredPayload {
     const raw = schedule.payload ?? {};
     const { projectId, testRunId, actorUserId } = normalizeGithubTestRunDispatchPayload(raw) as StoredPayload;
     const recurrence = raw.recurrence as GithubDispatchScheduleRecurrence | undefined;
@@ -188,25 +182,17 @@ export class GithubDispatchScheduleService {
     return { projectId, testRunId, actorUserId, recurrence };
   }
 
-  private async findScheduleForRun(testRunId: number, projectId?: number): Promise<Schedule | null> {
-    const qb = this.scheduleRepo
-      .createQueryBuilder('schedule')
-      .where('schedule.jobType = :jobType', { jobType: GITHUB_TEST_RUN_DISPATCH_JOB_TYPE })
-      .andWhere("schedule.payload ->> 'testRunId' = :testRunId", { testRunId: String(testRunId) });
-
-    if (projectId !== undefined) {
-      qb.andWhere('schedule.projectId = :projectId', { projectId });
-    }
-
-    return qb.orderBy('schedule.createdAt', 'DESC').getOne();
+  private findScheduleForRun(testRunId: number, projectId?: number): Promise<ScheduledTaskRecord | null> {
+    return this.schedulerService.findLatest({
+      jobType: GITHUB_TEST_RUN_DISPATCH_JOB_TYPE,
+      payloadEquals: { testRunId },
+      ...(projectId === undefined ? {} : { projectId }),
+    });
   }
 
-  private async hydrateSchedule(schedule: Schedule): Promise<GithubDispatchSchedule> {
+  private async hydrateSchedule(schedule: ScheduledTaskRecord): Promise<GithubDispatchSchedule> {
     const stored = this.readStoredPayload(schedule);
-    const latest = await this.executionRepo.findOne({
-      where: { scheduleId: schedule.id },
-      order: { startedAt: 'DESC' },
-    });
+    const latest = await this.schedulerService.latestExecution(schedule.id);
 
     return {
       scheduleId: schedule.id,
@@ -228,7 +214,7 @@ export class GithubDispatchScheduleService {
     };
   }
 
-  private toExecution(execution: ScheduleExecution): GithubDispatchScheduleExecution {
+  private toExecution(execution: ScheduledTaskExecution): GithubDispatchScheduleExecution {
     return {
       id: execution.id,
       scheduleId: execution.scheduleId,

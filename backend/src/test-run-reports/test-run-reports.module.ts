@@ -11,7 +11,7 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 
 @Module({
   imports: [

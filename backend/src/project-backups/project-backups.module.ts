@@ -11,7 +11,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';

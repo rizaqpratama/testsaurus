@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import type { ArchivalNameMode, ArchivalStatusMode, TestRunExecutionMode, TestRunStatus } from '@testsaurus/shared';
-import { Schedule } from '../scheduler/entities/schedule.entity';
+import { Schedule } from '../platform/scheduling/entities/schedule.entity';
 
 @Entity('test_run_archival_policies')
 @Index(['projectId'])

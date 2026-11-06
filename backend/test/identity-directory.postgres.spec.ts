@@ -19,7 +19,7 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
   let email: string;
 
   beforeAll(async () => {
-    const config = load('database/database.config');
+    const config = load('platform/database/database.config');
     source = new DataSource({ type: 'postgres', url, entities: config.DATABASE_ENTITIES,
       migrations: config.DATABASE_MIGRATIONS, migrationsRun: true });
     await source.initialize();

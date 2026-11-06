@@ -9,7 +9,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
-import { DatabaseModule } from './database/database.module';
+import { DatabaseModule } from './platform/database/database.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
 import { GithubModule } from './github/github.module';
@@ -22,8 +22,7 @@ import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.mo
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 import { ReviewModule } from './review/review.module';
-import { SchedulerModule } from './scheduler/scheduler.module';
-import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { QaReportsStorageModule } from './platform/public/qa-reports-storage.module';
 import { ExecutionAutomationHealthFacade } from './test-execution/public/execution-automation-health.facade';
 import { TestExecutionModule } from './test-execution/test-execution.module';
 import { AutomationHealthCheckModule } from './test-management/automation-health-check.module';
@@ -58,7 +57,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     AuditLogModule,
     EmbeddingModule,
     JiraModule,
-    SchedulerModule,
     ArchivalModule,
     AutomationReportingModule,
     AutomationHealthCheckModule,

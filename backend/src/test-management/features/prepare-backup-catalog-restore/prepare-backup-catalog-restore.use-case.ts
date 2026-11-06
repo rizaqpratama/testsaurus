@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { normalizeNameLoose } from '../../../common/normalize-name';
+import { normalizeNameLoose } from '../../domain/normalize-name';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
 import { Folder } from '../../domain/folder.entity';
 import { Tag } from '../../domain/tag.entity';

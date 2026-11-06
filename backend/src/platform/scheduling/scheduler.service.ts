@@ -1,15 +1,14 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { isAutomationHealthCheckJobType, isGithubTestRunDispatchJobType } from '@testsaurus/shared';
 import { CronJob } from 'cron';
 import * as cronParser from 'cron-parser';
-import { Repository } from 'typeorm';
-import { CreateScheduleDto } from '../platform/public/create-schedule.dto';
-import { UpdateScheduleDto } from '../platform/public/update-schedule.dto';
+import { In, Repository } from 'typeorm';
+import { CreateScheduleDto } from '../public/create-schedule.dto';
+import { UpdateScheduleDto } from '../public/update-schedule.dto';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
 import { Schedule } from './entities/schedule.entity';
-import { validateAndNormalizeSchedulePayload } from './schedule-payload.validation';
+import { SchedulePayloadPolicyRegistry } from './schedule-payload-policy.registry';
 import { ScheduleRunnerService } from './schedule-runner.service';
 
 @Injectable()
@@ -21,6 +20,7 @@ export class SchedulerService {
     @InjectRepository(ScheduleExecution) private readonly executionRepo: Repository<ScheduleExecution>,
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly runner: ScheduleRunnerService,
+    private readonly payloadPolicies: SchedulePayloadPolicyRegistry,
   ) {}
 
   async list(options?: { projectId?: number | null }): Promise<Schedule[]> {
@@ -37,9 +37,48 @@ export class SchedulerService {
     return schedule;
   }
 
+  async findLatest(options: {
+    jobType: string;
+    payloadEquals?: Record<string, string | number | boolean>;
+    projectId?: number;
+  }): Promise<Schedule | null> {
+    const query = this.scheduleRepo.createQueryBuilder('schedule')
+      .where('schedule.jobType = :jobType', { jobType: options.jobType });
+    for (const [index, [key, value]] of Object.entries(options.payloadEquals ?? {}).entries()) {
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(key)) {
+        throw new BadRequestException('Invalid schedule payload field');
+      }
+      query.andWhere(`schedule.payload ->> :payloadKey${index} = :payloadValue${index}`, {
+        [`payloadKey${index}`]: key,
+        [`payloadValue${index}`]: String(value),
+      });
+    }
+    if (options.projectId !== undefined) {
+      query.andWhere('schedule.projectId = :projectId', { projectId: options.projectId });
+    }
+    return query.orderBy('schedule.createdAt', 'DESC').getOne();
+  }
+
+  async latestExecution(scheduleId: string): Promise<ScheduleExecution | null> {
+    return this.executionRepo.findOne({ where: { scheduleId }, order: { startedAt: 'DESC' } });
+  }
+
+  async latestExecutions(scheduleIds: string[]): Promise<ScheduleExecution[]> {
+    if (scheduleIds.length === 0) return [];
+    const executions = await this.executionRepo.find({
+      where: { scheduleId: In(scheduleIds) }, order: { startedAt: 'DESC' },
+    });
+    const seen = new Set<string>();
+    return executions.filter((execution) => {
+      if (seen.has(execution.scheduleId)) return false;
+      seen.add(execution.scheduleId);
+      return true;
+    });
+  }
+
   async create(dto: CreateScheduleDto): Promise<Schedule> {
     this.validateCron(dto.cronExpression);
-    const payload = validateAndNormalizeSchedulePayload(dto.jobType, dto.payload ?? null);
+    const payload = this.payloadPolicies.normalize(dto.jobType, dto.payload ?? null);
     const schedule = this.scheduleRepo.create({
       ...dto,
       timezone: dto.timezone ?? 'UTC',
@@ -57,17 +96,16 @@ export class SchedulerService {
       this.validateCron(dto.cronExpression);
     }
     const jobType = dto.jobType ?? schedule.jobType;
-    const mergedPayload: Record<string, unknown> = dto.payload !== undefined
+    let mergedPayload: Record<string, unknown> = dto.payload !== undefined
       ? { ...(schedule.payload ?? {}), ...dto.payload }
       : { ...(schedule.payload ?? {}) };
-    if (isGithubTestRunDispatchJobType(jobType) && dto.payload !== undefined && schedule.payload) {
-      mergedPayload.projectId = schedule.payload.projectId;
-      mergedPayload.testRunId = schedule.payload.testRunId;
+    const policy = this.payloadPolicies.get(jobType);
+    if (dto.payload !== undefined && policy?.prepareUpdate) {
+      mergedPayload = policy.prepareUpdate(schedule.payload, dto.payload);
     }
     const payload = dto.payload !== undefined
-      || isAutomationHealthCheckJobType(jobType)
-      || isGithubTestRunDispatchJobType(jobType)
-      ? validateAndNormalizeSchedulePayload(jobType, mergedPayload)
+      || policy?.normalizeOnUnchangedUpdate
+      ? this.payloadPolicies.normalize(jobType, mergedPayload)
       : schedule.payload;
     Object.assign(schedule, dto, { payload });
     const saved = await this.scheduleRepo.save(schedule);

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   TaskExecutor,
   type ExecutionContext,
-} from '../../scheduler/task-executor.interface';
+} from '../../platform/public/task-executor.interface';
 import { CoverageFacade } from '../public/coverage.facade';
 
 @Injectable()

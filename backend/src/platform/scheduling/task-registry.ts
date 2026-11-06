@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TaskExecutor } from './task-executor.interface';
+import { TaskExecutor } from '../public/task-executor.interface';
 
 @Injectable()
 export class TaskRegistry {

@@ -9,7 +9,7 @@ import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { AiChatFeedback } from './ai-chat-feedback.entity';
@@ -21,7 +21,7 @@ import { AppManualService } from './app-manual.service';
 import { ChatGraphService } from './graph/chat-graph.service';
 import { PromptComposerService } from './prompt-composer.service';
 
-import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { AiResponseGuardrailService } from '../intelligence/domain/ai-response-guardrail.service';
 import { ParentChatGraphService } from './graph/parent-chat-graph.service';
 import { IntentControllerService } from './intent-controller.service';
 

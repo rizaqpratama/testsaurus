@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
 import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
 import { AuditLog } from '../audit-log/audit-log.entity';
-import { CreateDashboards1761400000000 } from '../database/migrations/1761400000000-CreateDashboards';
+import { CreateDashboards1761400000000 } from '../platform/database/migrations/1761400000000-CreateDashboards';
 import { User } from '../identity/domain/user.entity';
 import { Scope } from '../identity/public/scopes';
 import { Project } from '../test-management/domain/project.entity';

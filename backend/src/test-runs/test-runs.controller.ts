@@ -34,7 +34,7 @@ import { IdentityPrincipal as User } from '../identity/public/identity.types';
 import { RequireScope } from '../identity/public/require-scope.decorator';
 import { Scope } from '../identity/public/scopes';
 import { SuperAdminGuard } from '../identity/public/super-admin.guard';
-import { StorageService } from '../storage/storage.service';
+import { StorageService } from '../platform/public/storage.service';
 import {
   assertAllowedArtifactUpload,
   contentDispositionHeader,

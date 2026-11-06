@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import type {
   CreateTestRunArchivalPolicyPayload,
   ScheduleExecutionStatus,
@@ -8,8 +8,7 @@ import type {
   TestRunArchivalPolicy,
   UpdateTestRunArchivalPolicyPayload,
 } from '@testsaurus/shared';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade, type ScheduledTaskExecution } from '../platform/public/scheduler-administration.facade';
 import { TestRunArchivalPolicyEntity } from './test-run-archival-policy.entity';
 
 @Injectable()
@@ -17,9 +16,7 @@ export class TestRunArchivalService {
   constructor(
     @InjectRepository(TestRunArchivalPolicyEntity)
     private readonly policyRepo: Repository<TestRunArchivalPolicyEntity>,
-    @InjectRepository(ScheduleExecution)
-    private readonly executionRepo: Repository<ScheduleExecution>,
-    private readonly schedulerService: SchedulerService,
+    private readonly schedulerService: SchedulerAdministrationFacade,
   ) {}
 
   async list(projectId: number): Promise<TestRunArchivalPolicy[]> {
@@ -152,11 +149,8 @@ export class TestRunArchivalService {
     );
 
     const scheduleIds = withSchedules.map((policy) => policy.scheduleId);
-    const executions = await this.executionRepo.find({
-      where: { scheduleId: In(scheduleIds) },
-      order: { startedAt: 'DESC' },
-    });
-    const latestBySchedule = new Map<string, ScheduleExecution>();
+    const executions = await this.schedulerService.latestExecutions(scheduleIds);
+    const latestBySchedule = new Map<string, ScheduledTaskExecution>();
     for (const execution of executions) {
       if (!latestBySchedule.has(execution.scheduleId)) {
         latestBySchedule.set(execution.scheduleId, execution);
@@ -190,7 +184,7 @@ export class TestRunArchivalService {
     }));
   }
 
-  private toExecution(execution: ScheduleExecution): TestRunArchivalExecution {
+  private toExecution(execution: ScheduledTaskExecution): TestRunArchivalExecution {
     return {
       id: execution.id,
       scheduleId: execution.scheduleId,

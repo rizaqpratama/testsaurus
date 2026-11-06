@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DataSource } from 'typeorm';
-import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/database/database.config';
+import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/platform/database/database.config';
 import type { TypeOrmTransactionScopes } from '../src/platform/database/typeorm-transaction-scopes';
 import type { Folder } from '../src/test-management/domain/folder.entity';
 import type { Project } from '../src/test-management/domain/project.entity';
@@ -80,8 +80,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       GetSuiteDispatchWorkflowsUseCase: load('test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case').GetSuiteDispatchWorkflowsUseCase,
       GetProjectDispatchConfigurationUseCase: load('test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case').GetProjectDispatchConfigurationUseCase,
       ListExecutionPlanTagsUseCase: load('test-management/features/list-execution-plan-tags/list-execution-plan-tags.use-case').ListExecutionPlanTagsUseCase,
-      DATABASE_ENTITIES: load('database/database.config').DATABASE_ENTITIES,
-      DATABASE_MIGRATIONS: load('database/database.config').DATABASE_MIGRATIONS,
+      DATABASE_ENTITIES: load('platform/database/database.config').DATABASE_ENTITIES,
+      DATABASE_MIGRATIONS: load('platform/database/database.config').DATABASE_MIGRATIONS,
       TypeOrmTransactionScopes: load('platform/database/typeorm-transaction-scopes').TypeOrmTransactionScopes,
       ExecutionCatalogFacade: load('test-management/public/execution-catalog.facade').ExecutionCatalogFacade,
       Project: load('test-management/domain/project.entity').Project,

@@ -1,6 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { StorageService } from './storage.service';
+import { S3StorageService } from '../storage/s3-storage.service';
 import { STORAGE_BUCKET } from './storage.tokens';
 
 export { STORAGE_BUCKET } from './storage.tokens';
@@ -9,7 +10,7 @@ class BucketScopedStorageModule {}
 
 @Module({
   imports: [ConfigModule],
-  providers: [StorageService],
+  providers: [{ provide: StorageService, useClass: S3StorageService }],
   exports: [StorageService],
 })
 export class StorageModule {
@@ -20,7 +21,7 @@ export class StorageModule {
       providers: [
         {
           provide: options.provide,
-          useFactory: (config: ConfigService) => new StorageService(config, options.bucket),
+          useFactory: (config: ConfigService) => new S3StorageService(config, options.bucket),
           inject: [ConfigService],
         },
       ],

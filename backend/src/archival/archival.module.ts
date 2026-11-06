@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SchedulerModule } from '../scheduler/scheduler.module';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { TestRunsModule } from '../test-runs/test-runs.module';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunArchivalController } from './test-run-archival.controller';
@@ -12,8 +10,7 @@ import { IsValidRegexConstraint } from './validators/is-valid-regex.validator';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TestRunArchivalPolicyEntity, ScheduleExecution, TestRun]),
-    SchedulerModule,
+    TypeOrmModule.forFeature([TestRunArchivalPolicyEntity, TestRun]),
     TestRunsModule,
   ],
   controllers: [TestRunArchivalController],

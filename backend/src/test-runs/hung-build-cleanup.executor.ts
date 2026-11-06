@@ -5,7 +5,7 @@ import {
   parseHungBuildCleanupPayload,
   type HungBuildCleanupResult,
 } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../platform/public/task-executor.interface';
 
 const BATCH_SIZE = 100;
 const IN_FLIGHT_STATUSES = ['pending', 'running', 'ingesting'];

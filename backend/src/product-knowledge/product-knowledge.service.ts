@@ -13,7 +13,7 @@ import { DataSource, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
-import { StorageService } from '../storage/storage.service';
+import { StorageService } from '../platform/public/storage.service';
 import { ConfluenceHtmlParser } from './confluence-html-parser';
 import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
 import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';

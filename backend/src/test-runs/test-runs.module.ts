@@ -4,17 +4,16 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
 import { GithubModule } from '../github/github.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
-import { Schedule } from '../scheduler/entities/schedule.entity';
-import { SchedulerModule } from '../scheduler/scheduler.module';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunReportsModule } from '../test-run-reports/test-run-reports.module';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
+import { GithubDispatchSchedulePayloadPolicy } from './github-dispatch-schedule-payload.policy';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { HungBuildCleanupScheduleBootstrapService } from './hung-build-cleanup-schedule-bootstrap.service';
 import { HungBuildCleanupExecutor } from './hung-build-cleanup.executor';
+import { HungBuildCleanupSchedulePayloadPolicy } from './hung-build-cleanup-schedule-payload.policy';
 import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
@@ -43,8 +42,6 @@ import { TestRunsService } from './test-runs.service';
       TestRunExecution,
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
-      Schedule,
-      ScheduleExecution,
       TestRunNotificationConfig,
       ProjectGoogleChatNotificationSettings,
     ]),
@@ -53,7 +50,6 @@ import { TestRunsService } from './test-runs.service';
     JiraModule,
     IdentityModule,
     GithubModule,
-    SchedulerModule,
     forwardRef(() => TestRunReportsModule),
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
@@ -61,7 +57,9 @@ import { TestRunsService } from './test-runs.service';
     TestRunsService,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
+    GithubDispatchSchedulePayloadPolicy,
     HungBuildCleanupExecutor,
+    HungBuildCleanupSchedulePayloadPolicy,
     HungBuildCleanupScheduleBootstrapService,
     ProjectGoogleChatNotificationService,
     TestRunNotificationService,

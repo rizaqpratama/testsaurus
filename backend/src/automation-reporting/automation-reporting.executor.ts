@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TaskExecutor, type ExecutionContext } from '../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../platform/public/task-executor.interface';
 import { AutomationReportingService } from './automation-reporting.service';
 
 @Injectable()

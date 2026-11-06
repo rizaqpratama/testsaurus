@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, Logger, Optional, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { STORAGE_BUCKET } from './storage.tokens';
+import { STORAGE_BUCKET } from '../public/storage.tokens';
+import { StorageService } from '../public/storage.service';
 import { Readable } from 'stream';
 import {
   S3Client,
@@ -13,8 +14,8 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
-export class StorageService implements OnModuleInit {
-  private readonly logger = new Logger(StorageService.name);
+export class S3StorageService extends StorageService implements OnModuleInit {
+  private readonly logger = new Logger(S3StorageService.name);
   private readonly client: S3Client;
   private readonly bucket: string;
 
@@ -22,6 +23,7 @@ export class StorageService implements OnModuleInit {
     private readonly config: ConfigService,
     @Optional() @Inject(STORAGE_BUCKET) bucketOverride?: string,
   ) {
+    super();
     this.bucket = bucketOverride ?? this.config.get<string>('S3_BUCKET', 'testsaurus');
     this.client = new S3Client({
       endpoint: this.config.get<string>('S3_ENDPOINT', 'http://localhost:9000'),

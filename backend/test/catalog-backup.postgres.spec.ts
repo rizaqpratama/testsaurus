@@ -28,7 +28,7 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
   const op = (context: string, slug: string, name: string) => new (load(`${context}/features/${slug}/${slug}.use-case`)[name])(source, scopes);
 
   beforeAll(async () => {
-    const config = load('database/database.config');
+    const config = load('platform/database/database.config');
     source = new DataSource({
       type: 'postgres', url, entities: config.DATABASE_ENTITIES,
       migrations: config.DATABASE_MIGRATIONS, migrationsRun: true

@@ -5,7 +5,7 @@ import { KnowledgeDocument } from './knowledge-document.entity';
 import { ProductKnowledgeService } from './product-knowledge.service';
 import { ProductKnowledgeController } from './product-knowledge.controller';
 import { EmbeddingModule } from '../embedding/embedding.module';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 import { IdentityModule } from '../identity/identity.module';
 
 @Module({

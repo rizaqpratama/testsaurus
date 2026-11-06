@@ -45,8 +45,11 @@ backend/src/
 ```
 
 Directory markers reserve space; they do not require placeholder abstractions.
-Platform's generic mechanisms grow under `database/`, `storage/`, `scheduling/`,
-`crypto/`, `http/`, `logging/`, and `observability/` when ARCH-07 relocates them.
+Platform's generic database, storage, scheduling, and HTTP mechanisms are relocated
+in the [ARCH-07 infrastructure checkpoint](arch-07-infrastructure-checkpoint.md).
+The remaining business coordination gates are still open. Platform may add
+`crypto/`, `logging/`, and `observability/` subdirectories when a real mechanism
+needs them; empty placeholder layers are not required.
 Platform is not a business context; its uniform skeleton does not require inventing
 business slices or domain models for infrastructure. Do not add a sixth context.
 

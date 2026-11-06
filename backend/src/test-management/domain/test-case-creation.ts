@@ -3,7 +3,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
-import { normalizeName } from '../../common/normalize-name';
+import { normalizeName } from './normalize-name';
 import { CatalogEnrichmentRegistry } from '../public/catalog-enrichment.registry';
 import { NewTestCaseDefinition } from './new-test-case';
 import { Tag } from './tag.entity';

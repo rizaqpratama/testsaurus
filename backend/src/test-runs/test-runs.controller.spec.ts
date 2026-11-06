@@ -3,7 +3,7 @@ import { API_KEY_AUTH_FLAG } from '../identity/public/api-key.guard';
 import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../identity/public/require-scope.decorator';
 import { Scope } from '../identity/public/scopes';
 import { IS_PUBLIC_KEY } from '../identity/public/skip-auth.decorator';
-import type { StorageService } from '../storage/storage.service';
+import type { StorageService } from '../platform/public/storage.service';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { TestRunsController } from './test-runs.controller';
 import type { TestRunsService } from './test-runs.service';
@@ -100,7 +100,7 @@ describe('TestRunsController.serveFile', () => {
     };
     controller = new TestRunsController(
       service as unknown as TestRunsService,
-      storage as unknown as import('../storage/storage.service').StorageService,
+      storage as unknown as import('../platform/public/storage.service').StorageService,
       {} as unknown as GithubDispatchScheduleService,
     );
   });

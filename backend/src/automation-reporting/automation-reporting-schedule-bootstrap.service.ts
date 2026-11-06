@@ -1,11 +1,11 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../platform/public/scheduler-administration.facade';
 
 const JOB_NAME = 'Project automation failure-rate reporting';
 
 @Injectable()
 export class AutomationReportingScheduleBootstrapService implements OnModuleInit {
-  constructor(private readonly scheduler: SchedulerService) {}
+  constructor(private readonly scheduler: SchedulerAdministrationFacade) {}
   async onModuleInit(): Promise<void> {
     const schedules = await this.scheduler.list({ projectId: null });
     if (schedules.some((schedule) => schedule.jobType === 'project-automation-failure-rate')) return;

@@ -4,7 +4,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import {
   IntegrationCredentialsCryptoService,
   IntegrationId,
-} from '../../platform/public/integration-credentials-crypto.service';
+} from './integration-credentials-crypto.service';
 
 const VALID_KEY = Buffer.alloc(32, 7).toString('base64');
 const INTEGRATIONS: IntegrationId[] = ['jira', 'confluence', 'cucumber', 'github', 'google_chat'];

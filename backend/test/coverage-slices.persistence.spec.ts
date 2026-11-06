@@ -1,6 +1,6 @@
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm';
-import { CreateTestCoverageSnapshots1761500000000 } from '../src/database/migrations/1761500000000-CreateTestCoverageSnapshots';
-import { VersionCoverageSnapshots1793200000000 } from '../src/database/migrations/1793200000000-VersionCoverageSnapshots';
+import { CreateTestCoverageSnapshots1761500000000 } from '../src/platform/database/migrations/1761500000000-CreateTestCoverageSnapshots';
+import { VersionCoverageSnapshots1793200000000 } from '../src/platform/database/migrations/1793200000000-VersionCoverageSnapshots';
 import { summarizeCoverage } from '../src/test-management/domain/coverage-summary';
 import { ProjectTestCoverageSnapshot as Snapshot } from '../src/test-management/domain/project-test-coverage-snapshot.entity';
 import { Project } from '../src/test-management/domain/project.entity';

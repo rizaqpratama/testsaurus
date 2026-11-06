@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TaskExecutor, type ExecutionContext } from '../../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../../platform/public/task-executor.interface';
 import { AUTOMATION_HEALTH_CHECK_JOB_TYPE } from '../domain/automation-health-check.constants';
 import { CatalogMaintenanceFacade } from '../public/catalog-maintenance.facade';
 

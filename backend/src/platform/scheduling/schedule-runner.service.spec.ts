@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { ScheduleRunnerService } from './schedule-runner.service';
-import { PartialTaskFailureError } from '../platform/public/partial-task-failure.error';
+import { PartialTaskFailureError } from '../public/partial-task-failure.error';
 
 describe('ScheduleRunnerService', () => {
   let scheduleRepo: { update: ReturnType<typeof vi.fn> };

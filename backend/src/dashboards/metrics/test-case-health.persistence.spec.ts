@@ -1,7 +1,7 @@
 import { DataSource, EntitySchema } from 'typeorm';
 import { vi } from 'vitest';
 import { catalogReviewDependencies } from '../../../test/fixtures/catalog-review.fixture';
-import { IndexTestCaseHealthEvidence1761600000000 } from '../../database/migrations/1761600000000-IndexTestCaseHealthEvidence';
+import { IndexTestCaseHealthEvidence1761600000000 } from '../../platform/database/migrations/1761600000000-IndexTestCaseHealthEvidence';
 import { TestCase } from '../../test-management/domain/test-case.entity';
 import { TestCaseHealthService } from './test-case-health.service';
 
