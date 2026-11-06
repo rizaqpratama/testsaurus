@@ -205,7 +205,22 @@ describe('Automated status pill', () => {
         reportHref="/projects/1/test-runs/142/reports?build=4"
       />,
     );
-    expect(screen.getByRole('link', { name: 'View Allure Report' }).getAttribute('href')).toContain('build=4');
+    expect(screen.getByRole('link', { name: /View Allure Report/ }).getAttribute('href')).toContain('build=4');
+    expect(screen.getByTestId('allure-report-attempt').textContent).toContain('attempt 5');
+  });
+
+  it('flags that the report predates a running re-run', () => {
+    render(
+      <AutomatedBuildStatus
+        execution={{ ...execution, lastAcceptedGithubRunAttempt: 4 }}
+        effectiveStatus="running"
+        inFlight
+        fallbackLabel="Running"
+        reportHref="/projects/1/test-runs/142/reports?build=4"
+      />,
+    );
+    expect(screen.getByTestId('allure-report-attempt').textContent).toContain('attempt 4, re-run in progress');
+    expect(screen.getByTestId('view-allure-report').getAttribute('title')).toContain('attempt 4');
   });
 
   it('opens the selected build report in a new tab', () => {

@@ -66,6 +66,7 @@ export default function ExecutionHistoryPanel({
   selectedExecutionId,
   refreshToken = 0,
   onSelect,
+  hideSelectedSummary = false,
 }: {
   runId: number;
   currentExecutionId: number | null;
@@ -73,6 +74,8 @@ export default function ExecutionHistoryPanel({
   /** Bump to force a refetch (e.g. after a new execution starts). */
   refreshToken?: number;
   onSelect: (execution: TestRunExecution) => void;
+  /** Set when the page already shows the selected build's counts (e.g. the build card). */
+  hideSelectedSummary?: boolean;
 }) {
   const [executions, setExecutions] = useState<TestRunExecution[]>([]);
   const [page, setPage] = useState(1);
@@ -182,7 +185,7 @@ export default function ExecutionHistoryPanel({
           {selected && selectedCounts && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs text-[var(--muted-foreground)]">
               <span>{TRIGGER_LABELS[selected.trigger] ?? selected.trigger}</span>
-              {selected.summary && (
+              {selected.summary && !hideSelectedSummary && (
                 <span>
                   {selectedCounts.executed}/{selectedCounts.total} executed
                   {selectedCounts.passed ? ` · ${selectedCounts.passed} passed` : ''}

@@ -18,6 +18,12 @@ export class ReviewController {
     return this.service.list(projectId, 'stale', query, runId);
   }
 
+  @Get('test-runs/:runId/review/invalid-gherkin')
+  @RequireScope(READ_SCOPES, null, { all: true })
+  runInvalidGherkin(@Param('projectId', ParseIntPipe) projectId: number, @Param('runId', ParseIntPipe) runId: number, @Query() query: ReviewQueryDto) {
+    return this.service.listInvalidGherkin(projectId, runId, query);
+  }
+
   @Post('test-runs/:runId/review/promote')
   @RequireScope([...READ_SCOPES, Scope.WRITE_TEST_CASES], null, { all: true })
   promoteRun(@Param('projectId', ParseIntPipe) projectId: number, @Param('runId', ParseIntPipe) runId: number,

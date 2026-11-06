@@ -894,7 +894,8 @@ describe('TestRunDetail', () => {
     expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
     const controls = screen.getByRole('region', { name: 'Build controls' });
     const statusRow = screen.getByTestId('build-status-row');
-    expect(statusRow.className).toContain('flex-nowrap');
+    expect(statusRow.className).toContain('flex-wrap');
+    expect(statusRow.className).not.toContain('overflow-x-auto');
     expect(statusRow.contains(screen.getByTestId('execution-badge'))).toBe(true);
     expect(statusRow.contains(screen.getByTestId('run-status'))).toBe(true);
     expect(statusRow.contains(link)).toBe(true);

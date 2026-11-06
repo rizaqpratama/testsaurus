@@ -118,3 +118,44 @@ describe('Run-scoped review promotion', () => {
     expect(query.mock.calls.some(([sql]) => sql.includes('test_run_items'))).toBe(false);
   });
 });
+
+describe('Run-scoped invalid Gherkin', () => {
+  const valid = 'Feature: ok\n  Scenario: fine\n    Given a step';
+  const invalid = 'Feature: bad\n  Scenario: broken\n    Given a step\n    BLA BLA BLA';
+  const service = (mode: string, rows: unknown[]) => {
+    const query = vi.fn().mockImplementation((sql: string) => {
+      if (sql.startsWith('SELECT id, name')) return mode ? [{ id: 14, name: 'Run', executionMode: mode }] : [];
+      return rows;
+    });
+    const transaction = vi.fn().mockImplementation((_isolation, fn) => fn({ query }));
+    return { query, svc: new ReviewService({ transaction } as any, {} as any, {} as any) };
+  };
+
+  it.each([
+    ['automated', 'test_run_configured_test_cases membership'],
+    ['manual', 'item."testRunExecutionId" = run."currentExecutionId"'],
+  ])('uses the %s start-gate membership regardless of coverage and lists each invalid case once', async (mode, fragment) => {
+    const { query, svc } = service(mode, [
+      { id: 1, refId: 'TC-1', title: 'Good', content: valid },
+      { id: 2, refId: 'TC-2', title: 'Bad', content: invalid },
+    ]);
+    const result = await svc.listInvalidGherkin(1, 14, Object.assign(new ReviewQueryDto(), {}));
+    const sql = query.mock.calls.find(([s]) => s.includes('tc.content'))![0] as string;
+    expect(sql).toContain(fragment);
+    expect(sql).not.toContain('automationTestCoverage');
+    expect(result.data).toEqual([{ id: 2, refId: 'TC-2', title: 'Bad', reason: expect.any(String) }]);
+    expect(result.meta.total).toBe(1);
+  });
+
+  it('returns an empty list once cases are corrected', async () => {
+    const { svc } = service('manual', [{ id: 1, refId: null, title: 'Fixed', content: valid }]);
+    const result = await svc.listInvalidGherkin(1, 14, new ReviewQueryDto());
+    expect(result.data).toEqual([]);
+    expect(result.meta.total).toBe(0);
+  });
+
+  it('rejects a run outside the project', async () => {
+    const { svc } = service('', []);
+    await expect(svc.listInvalidGherkin(1, 99, new ReviewQueryDto())).rejects.toThrow('Test run not found');
+  });
+});
