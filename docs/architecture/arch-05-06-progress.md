@@ -25,9 +25,15 @@ participant failure.
 | Import exceptions (`exceptions.json`) | 217 | 45 | 12 (+3 shared ARCH-03/06) |
 | Legacy HTTP operations (`legacy-operation-exceptions.json`) | 141 | 68 | 47 |
 
+Baseline revision for startup comparisons: `d33874e` (the last code change in Phase 0;
+later Phase 0 commits are documentation only). Compare each ARCH-05 PR's `HEAD`
+against it.
+
 Validation at the baseline: backend 1,205 tests passing (152 skipped without
 fixtures), backend typecheck clean, architecture lint and cycle check pass with zero
-documented cycles.
+documented cycles. The startup comparison of `b510bc6` (the `dev` merge) against
+`d33874e` (the Jira split) passed: real startup, restart, auth, storage and database
+checks, with exact route and OpenAPI parity.
 
 ## Phase 0 decisions
 
@@ -61,7 +67,7 @@ and compares routes, OpenAPI, auth, schema and restart behavior. Run the relevan
 
 | PR | Scope | Status |
 | --- | --- | --- |
-| Phase 0 | `dev` merge, Jira rendering split, ownership map, baseline | in progress |
+| Phase 0 | `dev` merge, Jira rendering split, ownership map, baseline | done |
 | A1 | Entities to `test-execution/domain`, remove `forwardRef` | not started |
 | A2 | Archival, automation reporting, notification settings, reports, dashboard reader | not started |
 | A3 | CI, issue-tracker and artifact adapters; Platform scheduling contract | not started |
