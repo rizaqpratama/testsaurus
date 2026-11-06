@@ -10,11 +10,43 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DEFAULT_GITHUB_BRANCH, ExecutionPlanSummary, ExecutionStatus, JOB_PLAN_TESTSAURUS_REFS_KEY, JobPlanDocument, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, executionOccupiesGithubBuildSlot, finalizeExecutionLayoutForSave, isActiveGithubBuildStatus, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus, type TestRunIngestDiagnostics } from '@testsaurus/shared';
+import {
+  DEFAULT_GITHUB_BRANCH,
+  ExecutionPlanSummary,
+  JOB_PLAN_TESTSAURUS_REFS_KEY,
+  JobPlanDocument,
+  TestRunAutomationConfiguration,
+  TestRunExecutionTrigger,
+  applyCompiledRefsToDocument,
+  buildExecutionPlanSummary,
+  buildStepEvidenceKey,
+  compileLayoutRefsForJob,
+  executionLayoutToJobPlanDocument,
+  executionOccupiesGithubBuildSlot,
+  finalizeExecutionLayoutForSave,
+  isActiveGithubBuildStatus,
+  normalizeStepEvidenceName,
+  readPlanAutomationMode,
+  resolveJobPlanBranch,
+  validateExecutionLayoutAgainstSelection,
+  type ExecutionLayout,
+  type PlanDispatchExecutableRef,
+  type PlanDispatchOutlineSource,
+  type StepStatus,
+  type TestRunIngestDiagnostics,
+} from '@testsaurus/shared';
 import { createHash } from 'crypto';
 import { XMLParser } from 'fast-xml-parser';
 import * as JSZip from 'jszip';
-import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Not,
+  Repository,
+} from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AuditActor, AuditLogService, computeDiff } from '../audit-log/audit-log.service';
 import { GithubService } from '../github/github.service';
@@ -27,13 +59,19 @@ import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { CatalogDiscoveryFacade } from '../test-management/public/catalog-discovery.facade';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
 import { ExecutionTestDefinition } from '../test-management/public/execution-catalog.types';
-import { ScenarioOutlineExpansionError, expandScenarioOutline, extractRawContent, parseStepsWithTables, validateTestCaseGherkinContent } from '../test-management/public/gherkin';
+import {
+  ScenarioOutlineExpansionError,
+  expandScenarioOutline,
+  extractRawContent,
+  parseStepsWithTables,
+  validateTestCaseGherkinContent,
+} from '../test-management/public/gherkin';
 import { parseJobPlanDispatchYaml, parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../test-management/public/job-plan-format';
 import { TestRunReportLifecycle } from '../test-execution/domain/test-run-report-lifecycle';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { canonicalArtifactStorageKey } from './artifact-storage-key';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
-import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
@@ -64,258 +102,34 @@ import {
 } from './test-run-reference';
 import { TestRunSnapshot } from '../test-execution/domain/test-run-snapshot.entity';
 import { TestRun } from '../test-execution/domain/test-run.entity';
+import {
+  NormalizedIngestResult,
+  AllureStepEvidence,
+  TestRunExecutionSummary,
+  TestRunItemUpdateResult,
+  ItemUpdateAuthContext,
+  JWT_ITEM_UPDATE_CONTEXT,
+  deriveOutlineParentStatus,
+  GITHUB_CORRELATION_ATTEMPTS,
+  GITHUB_RUN_LIST_PAGE_SIZE,
+  GITHUB_RUN_LIST_MAX_PAGES,
+  GITHUB_CORRELATION_DELAY_MS,
+  GithubDispatchContext,
+  PreparedAutomatedIngest,
+  FinalizedAutomatedIngest,
+  AllureAttachmentTask,
+  ParsedReportsZip,
+  allureStepStatus,
+  ArtifactCapableIngestDto,
+  ZipFileEntry,
+  snapshotTestRun,
+  snapshotTestRunItem,
+  getSnapshotBackground,
+  isStepStatusRecord,
+  RESULT_FIELDS,
+} from '../test-execution/domain/test-run-support';
 
-type NormalizedIngestResult = {
-  tcRefId?: string;
-  testCaseId?: number;
-  title?: string;
-  status: 'passed' | 'failed' | 'skipped' | 'error' | 'other';
-  durationMs?: number;
-  errorLog?: string;
-  errorStack?: string;
-  allureSteps?: AllureStepEvidence[];
-  outlineParameters?: string[];
-  outlineParameterValues?: Record<string, string>;
-};
-
-type AllureStepEvidence = {
-  name: string;
-  status: string;
-  message?: string;
-  trace?: string;
-  path: string[];
-};
-
-type TestRunExecutionSummary = {
-  total: number;
-  executed: number;
-  byExecutionStatus: Record<string, number>;
-};
-
-type TestRunItemUpdateResult = {
-  item: TestRunItem;
-  run: {
-    id: number;
-    status: TestRun['status'];
-    startedAt: Date | null;
-    finishedAt: Date | null;
-    summary: TestRunExecutionSummary;
-  };
-  execution?: {
-    id: number;
-    executionIndex: number;
-    status: TestRun['status'];
-    startedAt: Date | null;
-    finishedAt: Date | null;
-    summary: TestRunExecutionSummary;
-  };
-};
-
-type ItemUpdateAuthContext = {
-  isApiKey: boolean;
-};
-
-const JWT_ITEM_UPDATE_CONTEXT: ItemUpdateAuthContext = { isApiKey: false };
-
-const TERMINAL_OUTLINE_STATUSES = new Set<ExecutionStatus>([
-  'passed', 'failed', 'skipped', 'error', 'other', 'completed',
-]);
-
-export function deriveOutlineParentStatus(children: TestRunItem[]): ExecutionStatus {
-  if (!children.length || children.every((child) => child.executionStatus === 'not_executed')) {
-    return 'not_executed';
-  }
-  if (children.some((child) => child.executionStatus === 'in_progress')) return 'in_progress';
-  const hasUntouched = children.some((child) => child.executionStatus === 'not_executed');
-  if (hasUntouched) return 'in_progress';
-  const statuses = new Set(children.map((child) => child.executionStatus));
-  if (statuses.size === 1) {
-    const status = children[0].executionStatus;
-    return TERMINAL_OUTLINE_STATUSES.has(status) ? status : 'in_progress';
-  }
-  return 'completed';
-}
-
-export function countExecutableScenarios(testCases: Array<Pick<ExecutionTestDefinition, 'content'>>): number {
-  return testCases.reduce((total, testCase) => {
-    const expanded = expandScenarioOutline(testCase.content ?? '');
-    return total + (expanded ? expanded.rows.length : 1);
-  }, 0);
-}
-
-// A workflow run is rarely listed the instant the dispatch returns, so the
-// correlation retries instead of giving up after one look.
-const GITHUB_CORRELATION_ATTEMPTS = 8;
-const GITHUB_RUN_LIST_PAGE_SIZE = 100;
-const GITHUB_RUN_LIST_MAX_PAGES = 3;
-const GITHUB_CORRELATION_DELAY_MS = 2_000;
-
-type GithubDispatchContext = {
-  suiteId: number;
-  githubToken: string;
-  repoOwner: string;
-  repoName: string;
-  branch: string;
-  commit: string | null;
-  workflowPath: string;
-  workflowId: number | null;
-  workflowName: string | null;
-  configurationVersion: number | null;
-  testCaseIds: number[];
-  testCaseRefs: string[];
-  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
-  jobPlanKey: string | null;
-  jobPlanYaml: string | null;
-  executionId?: number;
-};
-
-type PreparedAutomatedIngest = {
-  existingRun?: TestRun;
-  run?: TestRun;
-  execution?: TestRunExecution;
-  idempotencyKey?: string;
-  summary?: TestRunExecutionSummary;
-  unmatchedTitles?: string[];
-  driftedRefs?: string[];
-  /** Failed/error results that clearly occurred but could not be attributed to an item (drift); keeps execution/check outcomes red without fabricating item statuses. */
-  driftedFailureCount?: number;
-  unresolvedDrift?: boolean;
-  diagnostics?: TestRunIngestDiagnostics;
-  allureEmbeddedMap?: Map<string, string[]>;
-  ingestId?: number;
-  githubRunAttempt?: number;
-  sourceDigest?: string | null;
-  githubRunId?: string | null;
-  rawArtifactKey?: string | null;
-  /** Items that received a matched automated result in this ingest (CI attachments are replaced for these). */
-  matchedItemIds?: number[];
-};
-
-type FinalizedAutomatedIngest = {
-  run: TestRun;
-  prepared: PreparedAutomatedIngest;
-};
-
-type AllureAttachmentTask = {
-  tcRefId?: string;
-  resolvedTcRefId?: string;
-  testCaseId?: number;
-  itemTitle: string;
-  outlineParameters?: string[];
-  outlineParameterValues?: Record<string, string>;
-  stepPath?: string[];
-  stepOccurrence?: number;
-  stepOccurrenceCount?: number;
-  source: string;
-  displayName: string;
-  mimeType: string;
-};
-
-type ParsedReportsZip = {
-  junitResults: NormalizedIngestResult[];
-  allureResults: NormalizedIngestResult[];
-  allureTasks: AllureAttachmentTask[];
-  zipByBasename: Map<string, ZipFileEntry>;
-};
-
-function allureStepStatus(status: string): 'passed' | 'failed' | 'skipped' | 'error' | null {
-  switch (status.toLowerCase()) {
-    case 'passed': return 'passed';
-    case 'failed':
-    case 'broken': return 'failed'; // Allure uses broken for an execution error; it is still a failing step.
-    case 'skipped': return 'skipped';
-    case 'unknown': return 'error'; // Unknown is visible as an error and never presented as success.
-    default: return null;
-  }
-}
-
-type ArtifactCapableIngestDto = {
-  runId: number;
-  idempotencyKey?: string;
-  results?: IngestTestResultDto[];
-  unmatchedTitles?: string[];
-  qaReportsArtifact?: string;
-};
-
-type ZipFileEntry = {
-  dir: boolean;
-  async(type: 'nodebuffer'): Promise<Buffer>;
-};
-
-const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
-  created: ['pending', 'running', 'failed', 'timed_out', 'completed'],
-  pending: ['running', 'ingesting', 'timed_out', 'failed', 'completed'],
-  running: ['ingesting', 'completed', 'partial', 'failed', 'timed_out'],
-  ingesting: ['completed', 'partial', 'failed'],
-  partial: ['completed', 'failed'],
-  timed_out: ['running', 'ingesting', 'completed', 'failed'],
-  failed: ['pending', 'running', 'ingesting', 'completed'],
-  not_started: ['in_progress', 'completed', 'created', 'pending', 'running'],
-  in_progress: ['completed', 'ingesting', 'partial', 'failed', 'timed_out'],
-  completed: [],
-};
-
-function snapshotTestRun(run: TestRun): Record<string, any> {
-  return {
-    name: run.name,
-    description: run.description ?? null,
-    status: run.status,
-    projectId: run.projectId,
-    testSuiteId: run.testSuiteId ?? null,
-    testSuiteWorkflowId: run.testSuiteWorkflowId ?? null,
-    executionMode: run.executionMode,
-    scope: run.scope,
-    scopeFilter: run.scopeFilter ?? null,
-    branch: run.branch ?? null,
-    commit: run.commit ?? null,
-    githubRunId: run.githubRunId ?? null,
-    githubWorkflowUrl: run.githubWorkflowUrl ?? null,
-    githubCheckRunId: run.githubCheckRunId ?? null,
-    callbackReceivedAt: run.callbackReceivedAt ?? null,
-    startedAt: run.startedAt ?? null,
-    finishedAt: run.finishedAt ?? null,
-  };
-}
-
-function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
-  return {
-    executionStatus: item.executionStatus,
-    assignedTo: item.assignedTo ?? null,
-    notes: item.notes ?? null,
-    stepStatuses: item.stepStatuses ?? null,
-    snapshotStepsList: item.snapshotStepsList ?? null,
-    parentOutlineId: item.parentOutlineId ?? null,
-    outlineIdx: item.outlineIdx ?? null,
-    tcRefId: item.tcRefId ?? null,
-  };
-}
-
-function getSnapshotBackground(testCase: ExecutionTestDefinition): string | null {
-  let folder = testCase.folder;
-  while (folder) {
-    if (typeof folder.background === 'string' && folder.background.trim()) return folder.background;
-    folder = folder.parent;
-  }
-  return null;
-}
-
-function isStepStatusRecord(value: unknown): value is { index: number; status: string } {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as { index?: unknown; status?: unknown };
-  if (typeof candidate.index !== 'number' || !Number.isFinite(candidate.index)) return false;
-  if (typeof candidate.status !== 'string') return false;
-  return true;
-}
-
-/**
- * Fields on UpdateTestRunItemDto that carry a test result. These are owned by
- * the pipeline on automated runs; everything else on the DTO is human triage
- * metadata and stays editable regardless of execution mode.
- */
-const RESULT_FIELDS = [
-  'executionStatus',
-  'stepStatuses',
-] as const satisfies readonly (keyof UpdateTestRunItemDto)[];
+export { countExecutableScenarios, deriveOutlineParentStatus } from '../test-execution/domain/test-run-support';
 
 @Injectable()
 export class TestRunsService {
