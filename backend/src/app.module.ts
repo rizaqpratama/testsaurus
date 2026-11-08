@@ -13,7 +13,6 @@ import { GithubModule } from './github/github.module';
 import { IdentityModule } from './identity/identity.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
 import { JiraModule } from './jira/jira.module';
-import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
 import { PlatformModule } from './platform/platform.module';
 import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
@@ -59,7 +58,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     ProjectBackupsModule,
     ProductKnowledgeModule,
     AiGenerationModule,
-    LlmModelCardsModule,
     AiChatModule,
     GithubModule,
   ],

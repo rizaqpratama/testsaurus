@@ -5,7 +5,7 @@ import { EmbeddingService } from '../../../embedding/embedding.service';
 import { GenerationProfiles } from '../../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../../jira/jira.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../../../intelligence/domain/llm-model-cards';
 import { CatalogCasesFacade } from '../../../test-management/public/catalog-cases.facade';
 import { JiraQualityEvaluationService } from '../shared/jira-quality-evaluation.service';
 import type { JiraPipelineState, TestCaseSummary } from './jira-pipeline-annotation';
@@ -42,7 +42,7 @@ export interface JiraPipelineServices {
   profilesService: GenerationProfiles;
   aiGenerationService: AiGenerationService;
   testCasesService: CatalogCasesFacade;
-  llmModelCards: LlmModelCardsService;
+  llmModelCards: LlmModelCards;
   llmFactory: LlmChatModelFactory;
 }
 

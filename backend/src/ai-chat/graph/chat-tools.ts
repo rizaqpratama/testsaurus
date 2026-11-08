@@ -6,7 +6,7 @@ import { AiGenerationService } from '../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../jira/jira.service';
-import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import type { ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';

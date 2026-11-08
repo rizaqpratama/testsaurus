@@ -1,6 +1,6 @@
 import { EmbeddingService } from '../../../embedding/embedding.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../../../intelligence/domain/llm-model-cards';
 import { summarizeCoverage } from '../../../test-management/public/coverage-summary';
 import { CoverageFacade } from '../../../test-management/public/coverage.facade';
 import type { CoverageAnalysisTotals, CoverageGap, CoveragePipelineState } from './coverage-pipeline-annotation';
@@ -8,7 +8,7 @@ import type { CoverageAnalysisTotals, CoverageGap, CoveragePipelineState } from 
 export interface CoveragePipelineServices {
   catalog: CoverageFacade;
   embeddingService: EmbeddingService;
-  llmModelCards: LlmModelCardsService;
+  llmModelCards: LlmModelCards;
   llmFactory: LlmChatModelFactory;
 }
 

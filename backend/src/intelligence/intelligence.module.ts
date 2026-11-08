@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
+import { LlmProviderModelsService } from '../llm-model-cards/llm-provider-models.service';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { IdentityModule } from '../identity/identity.module';
 import { TestManagementModule } from '../test-management/test-management.module';
@@ -49,9 +52,44 @@ import { ListGenerationProfilesUseCase } from './features/list-generation-profil
 import { GetGenerationProfileController } from './features/get-generation-profile/get-generation-profile.controller';
 import { GetGenerationProfileUseCase } from './features/get-generation-profile/get-generation-profile.use-case';
 
+import { ListSystemLlmModelCardsController } from './features/list-system-llm-model-cards/list-system-llm-model-cards.controller';
+import { CreateSystemLlmModelCardController } from './features/create-system-llm-model-card/create-system-llm-model-card.controller';
+import { UpdateSystemLlmModelCardController } from './features/update-system-llm-model-card/update-system-llm-model-card.controller';
+import { DeleteSystemLlmModelCardController } from './features/delete-system-llm-model-card/delete-system-llm-model-card.controller';
+import { SetPlatformDefaultLlmModelController } from './features/set-platform-default-llm-model/set-platform-default-llm-model.controller';
+import { ListSystemLlmModelCardsUseCase } from './features/list-system-llm-model-cards/list-system-llm-model-cards.use-case';
+import { CreateSystemLlmModelCardUseCase } from './features/create-system-llm-model-card/create-system-llm-model-card.use-case';
+import { UpdateSystemLlmModelCardUseCase } from './features/update-system-llm-model-card/update-system-llm-model-card.use-case';
+import { DeleteSystemLlmModelCardUseCase } from './features/delete-system-llm-model-card/delete-system-llm-model-card.use-case';
+import { SetPlatformDefaultLlmModelUseCase } from './features/set-platform-default-llm-model/set-platform-default-llm-model.use-case';
+
+import { LlmModelCards } from './domain/llm-model-cards';
+
+import { LlmModelCard } from './domain/llm-model-card.entity';
+import { LlmPlatformSettings } from './domain/llm-platform-settings.entity';
+
+import { ListPersonalLlmModelCardsController } from './features/list-personal-llm-model-cards/list-personal-llm-model-cards.controller';
+import { CreatePersonalLlmModelCardController } from './features/create-personal-llm-model-card/create-personal-llm-model-card.controller';
+import { UpdatePersonalLlmModelCardController } from './features/update-personal-llm-model-card/update-personal-llm-model-card.controller';
+import { DeletePersonalLlmModelCardController } from './features/delete-personal-llm-model-card/delete-personal-llm-model-card.controller';
+import { ListPersonalLlmModelCardsUseCase } from './features/list-personal-llm-model-cards/list-personal-llm-model-cards.use-case';
+import { CreatePersonalLlmModelCardUseCase } from './features/create-personal-llm-model-card/create-personal-llm-model-card.use-case';
+import { UpdatePersonalLlmModelCardUseCase } from './features/update-personal-llm-model-card/update-personal-llm-model-card.use-case';
+import { DeletePersonalLlmModelCardUseCase } from './features/delete-personal-llm-model-card/delete-personal-llm-model-card.use-case';
+
+import { ListLlmModelCardCatalogController } from './features/list-llm-model-card-catalog/list-llm-model-card-catalog.controller';
+import { ListLlmModelCardCatalogUseCase } from './features/list-llm-model-card-catalog/list-llm-model-card-catalog.use-case';
+
+import { ListLlmProviderModelsController } from './features/list-llm-provider-models/list-llm-provider-models.controller';
+import { ListLlmProviderModelsUseCase } from './features/list-llm-provider-models/list-llm-provider-models.use-case';
+
 @Module({
-  imports: [IdentityModule, EmbeddingModule, TestManagementModule, TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile])],
+  imports: [IdentityModule, EmbeddingModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings])],
   controllers: [
+    ListLlmProviderModelsController,
+    ListLlmModelCardCatalogController,
+    ListPersonalLlmModelCardsController, CreatePersonalLlmModelCardController, UpdatePersonalLlmModelCardController, DeletePersonalLlmModelCardController,
+    ListSystemLlmModelCardsController, CreateSystemLlmModelCardController, UpdateSystemLlmModelCardController, DeleteSystemLlmModelCardController, SetPlatformDefaultLlmModelController,
     GetGenerationProfileController,
     ListGenerationProfilesController,
     CreateGenerationProfileController, UpdateGenerationProfileController, DeleteGenerationProfileController,
@@ -60,6 +98,12 @@ import { GetGenerationProfileUseCase } from './features/get-generation-profile/g
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    LlmChatModelFactory, LlmProviderModelsService,
+    ListLlmProviderModelsUseCase,
+    ListLlmModelCardCatalogUseCase,
+    ListPersonalLlmModelCardsUseCase, CreatePersonalLlmModelCardUseCase, UpdatePersonalLlmModelCardUseCase, DeletePersonalLlmModelCardUseCase,
+    LlmModelCards,
+    ListSystemLlmModelCardsUseCase, CreateSystemLlmModelCardUseCase, UpdateSystemLlmModelCardUseCase, DeleteSystemLlmModelCardUseCase, SetPlatformDefaultLlmModelUseCase,
     GetGenerationProfileUseCase,
     ListGenerationProfilesUseCase,
     GenerationProfiles,
@@ -70,6 +114,6 @@ import { GetGenerationProfileUseCase } from './features/get-generation-profile/g
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [PromptBlocks, GenerationProfiles],
+  exports: [PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

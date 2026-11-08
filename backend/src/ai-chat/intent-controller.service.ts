@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../intelligence/domain/llm-model-cards';
 import { IntentDecision } from './graph/intent.types';
 
 export interface IntentSessionState {
@@ -33,7 +33,7 @@ export class IntentControllerService {
   private readonly heuristicShortcutConfidence = 0.7;
 
   constructor(
-    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmModelCards: LlmModelCards,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
 

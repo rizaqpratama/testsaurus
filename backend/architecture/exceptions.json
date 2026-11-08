@@ -1076,13 +1076,6 @@
       "removalCondition": "Remove when the audit-log gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/llm-model-cards/llm-model-cards.module.ts",
-      "import": "../identity/identity.module",
-      "ownerIssue": "ARCH-03/06",
-      "reason": "Temporary legacy provider composition now consumes Identity credential capabilities instead of direct credential mechanisms.",
-      "removalCondition": "Remove when this legacy integration module is registered by its owning context composition."
-    },
-    {
       "from": "src/embedding/embedding.module.ts",
       "import": "../identity/identity.module",
       "ownerIssue": "ARCH-03/06",

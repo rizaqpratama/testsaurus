@@ -11,7 +11,7 @@ import { GenerationProfiles } from '../../intelligence/domain/generation-profile
 import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
-import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards, ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
@@ -41,7 +41,7 @@ export class ChatGraphService implements OnModuleInit {
     private readonly profilesService: GenerationProfiles,
     private readonly jiraService: JiraService,
     private readonly testCasesService: CatalogCasesFacade,
-    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmModelCards: LlmModelCards,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
 

@@ -3,7 +3,7 @@ import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { JiraService } from '../jira/jira.service';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../intelligence/domain/llm-model-cards';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
@@ -31,7 +31,7 @@ export class AiGenerationService implements OnModuleInit {
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly foldersService: FolderCatalogFacade,
-    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmModelCards: LlmModelCards,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
 

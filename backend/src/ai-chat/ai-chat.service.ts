@@ -23,7 +23,7 @@ import { PROMPT_VERSION } from './prompt-skills';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 
-import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../intelligence/domain/llm-model-cards';
 import { StorageService } from '../storage/storage.service';
 import { AiChatContextFile } from '../intelligence/domain/ai-chat-context-file.entity';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
@@ -289,7 +289,7 @@ export class AiChatService {
 private readonly parentChatGraph: ParentChatGraphService,
     private readonly guardrails: AiResponseGuardrailService,
     private readonly chatGraph: ChatGraphService,
-    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmModelCards: LlmModelCards,
     private readonly storage: StorageService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,

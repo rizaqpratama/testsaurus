@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { JiraService } from '../../../jira/jira.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { LlmModelCards } from '../../../intelligence/domain/llm-model-cards';
 import type { JiraQualityResult, JiraReadiness, GenerationMode, CanGenerateFlags } from '@testsaurus/shared';
 
 export interface JiraQualityEvaluationInput {
@@ -172,7 +172,7 @@ export class JiraQualityEvaluationService {
 
   constructor(
     private readonly jiraService: JiraService,
-    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmModelCards: LlmModelCards,
     private readonly llmFactory: LlmChatModelFactory,
   ) {}
 
