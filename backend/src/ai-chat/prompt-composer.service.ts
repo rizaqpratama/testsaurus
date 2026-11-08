@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from './prompt-skills';
-import { PromptTemplatesService } from '../prompt-templates/prompt-templates.service';
+import { PromptBlocks } from '../intelligence/domain/prompt-blocks';
 
 interface ComposeInput {
   userMessage: string;
@@ -11,7 +11,7 @@ interface ComposeInput {
 export class PromptComposerService {
   private readonly logger = new Logger(PromptComposerService.name);
 
-  constructor(private readonly promptTemplates: PromptTemplatesService) {}
+  constructor(private readonly promptTemplates: PromptBlocks) {}
 
   async compose(input: ComposeInput): Promise<string> {
     const msg = (input.userMessage || '').toLowerCase();

@@ -13,6 +13,7 @@ import { TestManagementModule } from '../src/test-management/test-management.mod
 
 const repository = {
   find: vi.fn().mockResolvedValue([]),
+  count: vi.fn().mockResolvedValue(1),
   findOne: vi.fn().mockResolvedValue(null),
   save: vi.fn(async (value) => value),
   create: vi.fn((value) => value),

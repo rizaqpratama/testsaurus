@@ -489,54 +489,6 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "listVersions",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "findOne",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "cloneVersion",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "activateVersion",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "updateBlock",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/prompt-templates/prompt-templates.controller.ts",
-      "controller": "PromptTemplatesController",
-      "method": "deleteVersion",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/review/review.controller.ts",
       "controller": "ReviewController",
       "method": "runReview",

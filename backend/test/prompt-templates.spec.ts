@@ -2,10 +2,15 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
-import { PromptTemplatesService } from './prompt-templates.service';
-import { PromptVersion } from '../intelligence/domain/prompt-version.entity';
-import { PromptBlock } from '../intelligence/domain/prompt-block.entity';
-import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../ai-chat/prompt-skills';
+import { PromptBlocks } from '../src/intelligence/domain/prompt-blocks';
+import { ListPromptVersionsUseCase } from '../src/intelligence/features/list-prompt-versions/list-prompt-versions.use-case';
+import { ClonePromptVersionUseCase } from '../src/intelligence/features/clone-prompt-version/clone-prompt-version.use-case';
+import { ActivatePromptVersionUseCase } from '../src/intelligence/features/activate-prompt-version/activate-prompt-version.use-case';
+import { UpdatePromptBlockUseCase } from '../src/intelligence/features/update-prompt-block/update-prompt-block.use-case';
+import { DeletePromptVersionUseCase } from '../src/intelligence/features/delete-prompt-version/delete-prompt-version.use-case';
+import { PromptVersion } from '../src/intelligence/domain/prompt-version.entity';
+import { PromptBlock } from '../src/intelligence/domain/prompt-block.entity';
+import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../src/ai-chat/prompt-skills';
 
 const makeVersion = (overrides: Partial<PromptVersion> = {}): PromptVersion =>
   ({ id: 1, label: PROMPT_VERSION, isActive: true, blocks: [], createdAt: new Date(), updatedAt: new Date(), ...overrides } as PromptVersion);
@@ -13,8 +18,13 @@ const makeVersion = (overrides: Partial<PromptVersion> = {}): PromptVersion =>
 const makeBlock = (overrides: Partial<PromptBlock> = {}): PromptBlock =>
   ({ id: 1, versionId: 1, key: 'base', content: BASE_SKILL, position: 0, version: undefined as any, ...overrides } as PromptBlock);
 
-describe('PromptTemplatesService', () => {
-  let service: PromptTemplatesService;
+describe('Prompt templates', () => {
+  let prompts: PromptBlocks;
+  let listPromptVersions: ListPromptVersionsUseCase;
+  let clonePromptVersion: ClonePromptVersionUseCase;
+  let activatePromptVersion: ActivatePromptVersionUseCase;
+  let updatePromptBlock: UpdatePromptBlockUseCase;
+  let deletePromptVersion: DeletePromptVersionUseCase;
 
   const versionRepo = {
     count: vi.fn(),
@@ -41,20 +51,30 @@ describe('PromptTemplatesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        PromptTemplatesService,
+        PromptBlocks,
+        ListPromptVersionsUseCase,
+        ClonePromptVersionUseCase,
+        ActivatePromptVersionUseCase,
+        UpdatePromptBlockUseCase,
+        DeletePromptVersionUseCase,
         { provide: getRepositoryToken(PromptVersion), useValue: versionRepo },
         { provide: getRepositoryToken(PromptBlock), useValue: blockRepo },
         { provide: DataSource, useValue: dataSource },
       ],
     }).compile();
 
-    service = module.get<PromptTemplatesService>(PromptTemplatesService);
+    prompts = module.get(PromptBlocks);
+    listPromptVersions = module.get(ListPromptVersionsUseCase);
+    clonePromptVersion = module.get(ClonePromptVersionUseCase);
+    activatePromptVersion = module.get(ActivatePromptVersionUseCase);
+    updatePromptBlock = module.get(UpdatePromptBlockUseCase);
+    deletePromptVersion = module.get(DeletePromptVersionUseCase);
   });
 
   describe('seedFromDefaults', () => {
     it('skips seeding when versions already exist', async () => {
       versionRepo.count.mockResolvedValue(1);
-      await service.seedFromDefaults();
+      await prompts.seedFromDefaults();
       expect(versionRepo.create).not.toHaveBeenCalled();
     });
 
@@ -66,7 +86,7 @@ describe('PromptTemplatesService', () => {
       blockRepo.create.mockImplementation((d) => d);
       blockRepo.save.mockResolvedValue([]);
 
-      await service.seedFromDefaults();
+      await prompts.seedFromDefaults();
 
       expect(versionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ label: PROMPT_VERSION, isActive: true }));
       const expectedKeys = ['base', ...Object.keys(PROMPT_SKILLS)];
@@ -78,7 +98,7 @@ describe('PromptTemplatesService', () => {
   describe('getActiveBlocks', () => {
     it('returns null when no active version exists', async () => {
       versionRepo.findOne.mockResolvedValue(null);
-      const result = await service.getActiveBlocks();
+      const result = await prompts.getActiveBlocks();
       expect(result).toBeNull();
     });
 
@@ -91,7 +111,7 @@ describe('PromptTemplatesService', () => {
       });
       versionRepo.findOne.mockResolvedValue(version);
 
-      const result = await service.getActiveBlocks();
+      const result = await prompts.getActiveBlocks();
       expect(result).toEqual({ base: 'BASE', core: 'CORE' });
     });
 
@@ -99,15 +119,15 @@ describe('PromptTemplatesService', () => {
       const version = makeVersion({ blocks: [makeBlock({ key: 'base', content: 'CACHED' })] });
       versionRepo.findOne.mockResolvedValue(version);
 
-      await service.getActiveBlocks();
-      await service.getActiveBlocks();
+      await prompts.getActiveBlocks();
+      await prompts.getActiveBlocks();
 
       expect(versionRepo.findOne).toHaveBeenCalledTimes(1);
     });
 
     it('returns null on DB error (fallback trigger)', async () => {
       versionRepo.findOne.mockRejectedValue(new Error('DB down'));
-      const result = await service.getActiveBlocks();
+      const result = await prompts.getActiveBlocks();
       expect(result).toBeNull();
     });
 
@@ -115,9 +135,9 @@ describe('PromptTemplatesService', () => {
       const version = makeVersion({ blocks: [makeBlock()] });
       versionRepo.findOne.mockResolvedValue(version);
 
-      await service.getActiveBlocks();
-      service.invalidateCache();
-      await service.getActiveBlocks();
+      await prompts.getActiveBlocks();
+      prompts.invalidateCache();
+      await prompts.getActiveBlocks();
 
       expect(versionRepo.findOne).toHaveBeenCalledTimes(2);
     });
@@ -126,7 +146,7 @@ describe('PromptTemplatesService', () => {
   describe('findOne', () => {
     it('throws NotFoundException when not found', async () => {
       versionRepo.findOne.mockResolvedValue(null);
-      await expect(service.findOne(99)).rejects.toThrow(NotFoundException);
+      await expect(prompts.findOne(99)).rejects.toThrow(NotFoundException);
     });
 
     it('returns version with sorted blocks', async () => {
@@ -134,7 +154,7 @@ describe('PromptTemplatesService', () => {
         blocks: [makeBlock({ position: 2 }), makeBlock({ id: 2, position: 0 })],
       });
       versionRepo.findOne.mockResolvedValue(version);
-      const result = await service.findOne(1);
+      const result = await prompts.findOne(1);
       expect(result.blocks[0].position).toBe(0);
       expect(result.blocks[1].position).toBe(2);
     });
@@ -153,7 +173,7 @@ describe('PromptTemplatesService', () => {
       blockRepo.save.mockResolvedValue([]);
       versionRepo.findOne.mockResolvedValueOnce({ ...newVersion, blocks: [] });
 
-      await service.cloneVersion(1, 'copy');
+      await clonePromptVersion.execute({ sourceId: 1, label: 'copy' });
 
       expect(versionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ label: 'copy', isActive: false }));
       expect(blockRepo.create).toHaveBeenCalledWith(expect.objectContaining({ key: 'base', content: 'B' }));
@@ -179,7 +199,7 @@ describe('PromptTemplatesService', () => {
         expect(update).toHaveBeenCalledWith(PromptVersion, { id: 5 }, { isActive: true });
       });
 
-      await service.activateVersion(5);
+      await activatePromptVersion.execute({ id: 5 });
 
       expect(dataSource.transaction).toHaveBeenCalled();
     });
@@ -198,10 +218,10 @@ describe('PromptTemplatesService', () => {
         }),
       );
 
-      await service.getActiveBlocks();
-      await service.activateVersion(1);
+      await prompts.getActiveBlocks();
+      await activatePromptVersion.execute({ id: 1 });
       versionRepo.findOne.mockResolvedValue(version);
-      await service.getActiveBlocks();
+      await prompts.getActiveBlocks();
 
       expect(versionRepo.findOne).toHaveBeenCalledTimes(3);
     });
@@ -210,7 +230,7 @@ describe('PromptTemplatesService', () => {
   describe('updateBlock', () => {
     it('throws NotFoundException when block not found', async () => {
       blockRepo.findOne.mockResolvedValue(null);
-      await expect(service.updateBlock(1, 99, { content: 'x' })).rejects.toThrow(NotFoundException);
+      await expect(updatePromptBlock.execute({ versionId: 1, blockId: 99, dto: { content: 'x' } })).rejects.toThrow(NotFoundException);
     });
 
     it('updates content and invalidates cache when version is active', async () => {
@@ -219,10 +239,10 @@ describe('PromptTemplatesService', () => {
       blockRepo.save.mockResolvedValue({ ...block, content: 'new' });
       versionRepo.findOne.mockResolvedValue(makeVersion({ isActive: true }));
 
-      service['cache'] = { blocks: { base: 'old' }, expiresAt: Date.now() + 60000 };
-      await service.updateBlock(1, 1, { content: 'new' });
+      prompts['cache'] = { blocks: { base: 'old' }, expiresAt: Date.now() + 60000 };
+      await updatePromptBlock.execute({ versionId: 1, blockId: 1, dto: { content: 'new' } });
 
-      expect(service['cache']).toBeNull();
+      expect(prompts['cache']).toBeNull();
     });
 
     it('does not invalidate cache when version is not active', async () => {
@@ -231,17 +251,17 @@ describe('PromptTemplatesService', () => {
       blockRepo.save.mockResolvedValue(block);
       versionRepo.findOne.mockResolvedValue(makeVersion({ isActive: false }));
 
-      service['cache'] = { blocks: { base: 'old' }, expiresAt: Date.now() + 60000 };
-      await service.updateBlock(1, 1, { content: 'new' });
+      prompts['cache'] = { blocks: { base: 'old' }, expiresAt: Date.now() + 60000 };
+      await updatePromptBlock.execute({ versionId: 1, blockId: 1, dto: { content: 'new' } });
 
-      expect(service['cache']).not.toBeNull();
+      expect(prompts['cache']).not.toBeNull();
     });
   });
 
   describe('deleteVersion', () => {
     it('throws BadRequestException when trying to delete the active version', async () => {
       versionRepo.findOne.mockResolvedValue(makeVersion({ isActive: true }));
-      await expect(service.deleteVersion(1)).rejects.toThrow(BadRequestException);
+      await expect(deletePromptVersion.execute({ id: 1 })).rejects.toThrow(BadRequestException);
     });
 
     it('removes inactive version', async () => {
@@ -249,7 +269,7 @@ describe('PromptTemplatesService', () => {
       versionRepo.findOne.mockResolvedValue(version);
       versionRepo.remove.mockResolvedValue(version);
 
-      await service.deleteVersion(1);
+      await deletePromptVersion.execute({ id: 1 });
       expect(versionRepo.remove).toHaveBeenCalledWith(version);
     });
   });

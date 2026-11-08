@@ -8,7 +8,7 @@ import { GenerationProfilesModule } from '../generation-profiles/generation-prof
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
-import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
+import { IntelligenceModule } from '../intelligence/intelligence.module';
 import { StorageModule } from '../storage/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { AiChatContextFile } from '../intelligence/domain/ai-chat-context-file.entity';
@@ -37,7 +37,7 @@ import { IntentControllerService } from './intent-controller.service';
     GenerationProfilesModule,
     JiraModule,
     IdentityModule,
-    PromptTemplatesModule,
+    IntelligenceModule,
     StorageModule,
   ],
   providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService],

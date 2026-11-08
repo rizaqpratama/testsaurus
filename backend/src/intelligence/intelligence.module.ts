@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { IdentityModule } from '../identity/identity.module';
 import { TestManagementModule } from '../test-management/test-management.module';
@@ -12,6 +13,39 @@ import { ReembedProjectTestCasesUseCase } from './features/reembed-project-test-
 import { SearchSemanticTestCasesController } from './features/search-semantic-test-cases/search-semantic-test-cases.controller';
 import { SearchSemanticTestCasesUseCase } from './features/search-semantic-test-cases/search-semantic-test-cases.use-case';
 
-@Module({ imports: [IdentityModule, EmbeddingModule, TestManagementModule], controllers: [FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController], providers: [
-    FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,IntelligenceProjectOwnershipAdapter] })
+import { ListPromptVersionsController } from './features/list-prompt-versions/list-prompt-versions.controller';
+import { ClonePromptVersionController } from './features/clone-prompt-version/clone-prompt-version.controller';
+import { ActivatePromptVersionController } from './features/activate-prompt-version/activate-prompt-version.controller';
+import { UpdatePromptBlockController } from './features/update-prompt-block/update-prompt-block.controller';
+import { DeletePromptVersionController } from './features/delete-prompt-version/delete-prompt-version.controller';
+import { ListPromptVersionsUseCase } from './features/list-prompt-versions/list-prompt-versions.use-case';
+import { ClonePromptVersionUseCase } from './features/clone-prompt-version/clone-prompt-version.use-case';
+import { ActivatePromptVersionUseCase } from './features/activate-prompt-version/activate-prompt-version.use-case';
+import { UpdatePromptBlockUseCase } from './features/update-prompt-block/update-prompt-block.use-case';
+import { DeletePromptVersionUseCase } from './features/delete-prompt-version/delete-prompt-version.use-case';
+
+import { PromptBlocks } from './domain/prompt-blocks';
+
+import { GetPromptVersionController } from './features/get-prompt-version/get-prompt-version.controller';
+import { GetPromptVersionUseCase } from './features/get-prompt-version/get-prompt-version.use-case';
+
+import { PromptBlock } from './domain/prompt-block.entity';
+import { PromptVersion } from './domain/prompt-version.entity';
+
+@Module({
+  imports: [IdentityModule, EmbeddingModule, TestManagementModule, TypeOrmModule.forFeature([PromptBlock, PromptVersion])],
+  controllers: [
+    GetPromptVersionController,
+    ListPromptVersionsController, ClonePromptVersionController, ActivatePromptVersionController, UpdatePromptBlockController, DeletePromptVersionController,
+    FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
+  ],
+  providers: [
+    GetPromptVersionUseCase,
+    PromptBlocks,
+    ListPromptVersionsUseCase, ClonePromptVersionUseCase, ActivatePromptVersionUseCase, UpdatePromptBlockUseCase, DeletePromptVersionUseCase,
+    FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
+    IntelligenceProjectOwnershipAdapter,
+  ],
+  exports: [PromptBlocks],
+})
 export class IntelligenceModule {}
