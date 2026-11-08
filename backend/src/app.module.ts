@@ -9,7 +9,6 @@ import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DatabaseModule } from './database/database.module';
 import { EmbeddingModule } from './embedding/embedding.module';
-import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
 import { GithubModule } from './github/github.module';
 import { IdentityModule } from './identity/identity.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
@@ -58,7 +57,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     CoverageReportingModule,
     ReviewModule,
     ProjectBackupsModule,
-    GenerationProfilesModule,
     ProductKnowledgeModule,
     AiGenerationModule,
     LlmModelCardsModule,

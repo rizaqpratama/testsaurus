@@ -241,46 +241,6 @@
       "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
     },
     {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "controller": "GenerationProfilesController",
-      "method": "findByProject",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "controller": "GenerationProfilesController",
-      "method": "create",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "controller": "GenerationProfilesController",
-      "method": "findOne",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "controller": "GenerationProfilesController",
-      "method": "update",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/generation-profiles/generation-profiles.controller.ts",
-      "controller": "GenerationProfilesController",
-      "method": "remove",
-      "ownerIssue": "ARCH-06",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/llm-model-cards/admin-llm-model-cards.controller.ts",
       "controller": "AdminLlmModelCardsController",
       "method": "listSystem",

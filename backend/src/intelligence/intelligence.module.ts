@@ -32,20 +32,44 @@ import { GetPromptVersionUseCase } from './features/get-prompt-version/get-promp
 import { PromptBlock } from './domain/prompt-block.entity';
 import { PromptVersion } from './domain/prompt-version.entity';
 
+import { CreateGenerationProfileController } from './features/create-generation-profile/create-generation-profile.controller';
+import { UpdateGenerationProfileController } from './features/update-generation-profile/update-generation-profile.controller';
+import { DeleteGenerationProfileController } from './features/delete-generation-profile/delete-generation-profile.controller';
+import { CreateGenerationProfileUseCase } from './features/create-generation-profile/create-generation-profile.use-case';
+import { UpdateGenerationProfileUseCase } from './features/update-generation-profile/update-generation-profile.use-case';
+import { DeleteGenerationProfileUseCase } from './features/delete-generation-profile/delete-generation-profile.use-case';
+
+import { GenerationProfiles } from './domain/generation-profiles';
+
+import { GenerationProfile } from './domain/generation-profile.entity';
+
+import { ListGenerationProfilesController } from './features/list-generation-profiles/list-generation-profiles.controller';
+import { ListGenerationProfilesUseCase } from './features/list-generation-profiles/list-generation-profiles.use-case';
+
+import { GetGenerationProfileController } from './features/get-generation-profile/get-generation-profile.controller';
+import { GetGenerationProfileUseCase } from './features/get-generation-profile/get-generation-profile.use-case';
+
 @Module({
-  imports: [IdentityModule, EmbeddingModule, TestManagementModule, TypeOrmModule.forFeature([PromptBlock, PromptVersion])],
+  imports: [IdentityModule, EmbeddingModule, TestManagementModule, TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile])],
   controllers: [
+    GetGenerationProfileController,
+    ListGenerationProfilesController,
+    CreateGenerationProfileController, UpdateGenerationProfileController, DeleteGenerationProfileController,
     GetPromptVersionController,
     ListPromptVersionsController, ClonePromptVersionController, ActivatePromptVersionController, UpdatePromptBlockController, DeletePromptVersionController,
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    GetGenerationProfileUseCase,
+    ListGenerationProfilesUseCase,
+    GenerationProfiles,
+    CreateGenerationProfileUseCase, UpdateGenerationProfileUseCase, DeleteGenerationProfileUseCase,
     GetPromptVersionUseCase,
     PromptBlocks,
     ListPromptVersionsUseCase, ClonePromptVersionUseCase, ActivatePromptVersionUseCase, UpdatePromptBlockUseCase, DeletePromptVersionUseCase,
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [PromptBlocks],
+  exports: [PromptBlocks, GenerationProfiles],
 })
 export class IntelligenceModule {}

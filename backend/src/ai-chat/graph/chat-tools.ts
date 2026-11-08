@@ -4,7 +4,7 @@ import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { z } from 'zod';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../embedding/embedding.service';
-import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../jira/jira.service';
 import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
@@ -25,7 +25,7 @@ export interface ChatToolServices {
   knowledgeService: ProductKnowledgeService;
   aiGenerationService: AiGenerationService;
   foldersService: FolderCatalogFacade;
-  profilesService: GenerationProfilesService;
+  profilesService: GenerationProfiles;
   jiraService: JiraService;
   testCasesService: CatalogCasesFacade;
   resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;

@@ -2,7 +2,7 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { Logger } from '@nestjs/common';
 import { EmbeddingService } from '../../embedding/embedding.service';
-import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
@@ -22,7 +22,7 @@ export interface GenerationGraphServices {
   embeddingService: EmbeddingService;
   knowledgeService: ProductKnowledgeService;
   foldersService: FolderCatalogFacade;
-  profilesService: GenerationProfilesService;
+  profilesService: GenerationProfiles;
   resolveLlm: (state: GenerationState) => Promise<BaseChatModel>;
 }
 

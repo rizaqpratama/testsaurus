@@ -6,7 +6,7 @@ import { extname } from 'path';
 import { DataSource, Repository } from 'typeorm';
 import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../embedding/embedding.service';
-import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraService } from '../jira/jira.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
@@ -280,7 +280,7 @@ export class AiChatService {
     private readonly dataSource: DataSource,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,
-    private readonly profilesService: GenerationProfilesService,
+    private readonly profilesService: GenerationProfiles,
     private readonly jiraService: JiraService,
     private readonly usersService: IdentityFacade,
     private readonly appManualService: AppManualService,

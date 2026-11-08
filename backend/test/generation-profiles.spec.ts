@@ -2,11 +2,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { GenerationProfilesService } from '../../src/generation-profiles/generation-profiles.service';
-import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
+import { CreateGenerationProfileUseCase } from '../src/intelligence/features/create-generation-profile/create-generation-profile.use-case';
+import { UpdateGenerationProfileUseCase } from '../src/intelligence/features/update-generation-profile/update-generation-profile.use-case';
+import { DeleteGenerationProfileUseCase } from '../src/intelligence/features/delete-generation-profile/delete-generation-profile.use-case';
+import { GenerationProfiles } from '../src/intelligence/domain/generation-profiles';
+import { GenerationProfile } from '../src/intelligence/domain/generation-profile.entity';
 
-describe('GenerationProfilesService', () => {
-  let service: GenerationProfilesService;
+describe('Generation profiles', () => {
+  let profiles: GenerationProfiles;
+  let createGenerationProfile: CreateGenerationProfileUseCase;
+  let updateGenerationProfile: UpdateGenerationProfileUseCase;
+  let deleteGenerationProfile: DeleteGenerationProfileUseCase;
   let repo: Repository<GenerationProfile>;
 
   const mockProfile = {
@@ -30,7 +36,10 @@ describe('GenerationProfilesService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        GenerationProfilesService,
+        GenerationProfiles,
+        CreateGenerationProfileUseCase,
+        UpdateGenerationProfileUseCase,
+        DeleteGenerationProfileUseCase,
         {
           provide: getRepositoryToken(GenerationProfile),
           useValue: mockRepo,
@@ -38,7 +47,10 @@ describe('GenerationProfilesService', () => {
       ],
     }).compile();
 
-    service = module.get<GenerationProfilesService>(GenerationProfilesService);
+    profiles = module.get<GenerationProfiles>(GenerationProfiles);
+    createGenerationProfile = module.get(CreateGenerationProfileUseCase);
+    updateGenerationProfile = module.get(UpdateGenerationProfileUseCase);
+    deleteGenerationProfile = module.get(DeleteGenerationProfileUseCase);
     repo = module.get<Repository<GenerationProfile>>(getRepositoryToken(GenerationProfile));
   });
 
@@ -50,7 +62,7 @@ describe('GenerationProfilesService', () => {
     it('should return profiles for a project ordered by name', async () => {
       mockRepo.find.mockResolvedValue([mockProfile]);
 
-      const result = await service.findByProject(10);
+      const result = await profiles.findByProject(10);
 
       expect(result).toEqual([mockProfile]);
       expect(repo.find).toHaveBeenCalledWith({
@@ -65,14 +77,14 @@ describe('GenerationProfilesService', () => {
     it('should return a profile when found', async () => {
       mockRepo.findOne.mockResolvedValue(mockProfile);
 
-      await expect(service.findOne(1)).resolves.toEqual(mockProfile);
+      await expect(profiles.findOne(1)).resolves.toEqual(mockProfile);
       expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
     });
 
     it('should throw NotFoundException when the profile does not exist', async () => {
       mockRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+      await expect(profiles.findOne(999)).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -88,7 +100,7 @@ describe('GenerationProfilesService', () => {
       mockRepo.create.mockReturnValue(created);
       mockRepo.save.mockResolvedValue(saved);
 
-      const result = await service.create(10, dto);
+      const result = await createGenerationProfile.execute({ projectId: 10, dto });
 
       expect(result).toEqual(saved);
       expect(repo.create).toHaveBeenCalledWith({ projectId: 10, ...dto });
@@ -104,7 +116,7 @@ describe('GenerationProfilesService', () => {
       mockRepo.findOne.mockResolvedValue(existing);
       mockRepo.save.mockResolvedValue(updated);
 
-      const result = await service.update(1, dto);
+      const result = await updateGenerationProfile.execute({ id: 1, dto });
 
       expect(result).toEqual(updated);
       expect(repo.save).toHaveBeenCalledWith(updated);
@@ -113,7 +125,7 @@ describe('GenerationProfilesService', () => {
     it('should throw NotFoundException when updating a missing profile', async () => {
       mockRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.update(999, { name: 'Missing' })).rejects.toThrow(NotFoundException);
+      await expect(updateGenerationProfile.execute({ id: 999, dto: { name: 'Missing' } })).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -122,7 +134,7 @@ describe('GenerationProfilesService', () => {
       mockRepo.findOne.mockResolvedValue(mockProfile);
       mockRepo.remove.mockResolvedValue(mockProfile);
 
-      await service.remove(1);
+      await deleteGenerationProfile.execute({ id: 1 });
 
       expect(repo.remove).toHaveBeenCalledWith(mockProfile);
     });
@@ -130,7 +142,7 @@ describe('GenerationProfilesService', () => {
     it('should throw NotFoundException when removing a missing profile', async () => {
       mockRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+      await expect(deleteGenerationProfile.execute({ id: 999 })).rejects.toThrow(NotFoundException);
     });
   });
 });

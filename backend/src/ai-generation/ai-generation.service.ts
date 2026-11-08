@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { EmbeddingService } from '../embedding/embedding.service';
-import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { JiraService } from '../jira/jira.service';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
@@ -27,7 +27,7 @@ export class AiGenerationService implements OnModuleInit {
   constructor(
     private readonly embeddingService: EmbeddingService,
     private readonly jiraService: JiraService,
-    private readonly profilesService: GenerationProfilesService,
+    private readonly profilesService: GenerationProfiles,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly foldersService: FolderCatalogFacade,

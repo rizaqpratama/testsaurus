@@ -5,7 +5,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../embedding/embedding.service';
-import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../../llm-model-cards/llm-model-cards.service';
@@ -48,7 +48,7 @@ export class ParentChatGraphService implements OnModuleInit {
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,
-    private readonly profilesService: GenerationProfilesService,
+    private readonly profilesService: GenerationProfiles,
     private readonly jiraService: JiraService,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,

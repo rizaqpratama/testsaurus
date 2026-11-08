@@ -4,7 +4,6 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiGenerationModule } from '../ai-generation/ai-generation.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
-import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
@@ -34,7 +33,6 @@ import { IntentControllerService } from './intent-controller.service';
     ProductKnowledgeModule,
     AiGenerationModule,
     TestManagementModule,
-    GenerationProfilesModule,
     JiraModule,
     IdentityModule,
     IntelligenceModule,

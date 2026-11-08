@@ -1,8 +1,8 @@
+import { IntelligenceModule } from '../intelligence/intelligence.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { EmbeddingModule } from '../embedding/embedding.module';
-import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
@@ -16,7 +16,7 @@ import { AiGenerationService } from './ai-generation.service';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }]),
     EmbeddingModule,
     JiraModule,
-    GenerationProfilesModule,
+    IntelligenceModule,
     ProductKnowledgeModule,
     IdentityModule,
     TestManagementModule,

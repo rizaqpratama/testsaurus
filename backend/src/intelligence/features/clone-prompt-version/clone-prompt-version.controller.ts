@@ -8,10 +8,10 @@ import {
 } from '@nestjs/common';
 import { CreatePromptVersionDto } from './create-prompt-version.dto';
 import { SuperAdminGuard } from '../../../identity/public/super-admin.guard';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeController, ApiOperation } from '@nestjs/swagger';
 import { ClonePromptVersionUseCase } from './clone-prompt-version.use-case';
 
-@ApiTags('PromptTemplates')
+@ApiExcludeController()
 @Controller('admin/prompts')
 @UseGuards(SuperAdminGuard)
 export class ClonePromptVersionController {

@@ -7,7 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AiGenerationService } from '../../ai-generation/ai-generation.service';
 import { EmbeddingService } from '../../embedding/embedding.service';
-import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
@@ -38,7 +38,7 @@ export class ChatGraphService implements OnModuleInit {
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,
-    private readonly profilesService: GenerationProfilesService,
+    private readonly profilesService: GenerationProfiles,
     private readonly jiraService: JiraService,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCardsService,

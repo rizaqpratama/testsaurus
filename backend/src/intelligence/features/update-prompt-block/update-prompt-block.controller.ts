@@ -8,10 +8,10 @@ import {
 } from '@nestjs/common';
 import { UpdatePromptBlockDto } from './update-prompt-block.dto';
 import { SuperAdminGuard } from '../../../identity/public/super-admin.guard';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeController, ApiOperation } from '@nestjs/swagger';
 import { UpdatePromptBlockUseCase } from './update-prompt-block.use-case';
 
-@ApiTags('PromptTemplates')
+@ApiExcludeController()
 @Controller('admin/prompts')
 @UseGuards(SuperAdminGuard)
 export class UpdatePromptBlockController {
