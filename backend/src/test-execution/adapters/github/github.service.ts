@@ -1,7 +1,8 @@
 import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { githubApiBase } from './github-api-base';
+import { GithubWorkflowClient } from '../../domain/github-workflow.client';
 @Injectable()
-export class GithubService {
+export class GithubService extends GithubWorkflowClient {
   apiBase(token: string): string {
     return githubApiBase(token);
   }

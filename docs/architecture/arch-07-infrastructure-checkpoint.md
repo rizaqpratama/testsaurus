@@ -39,14 +39,27 @@ This checkpoint records the staged, behavior-preserving increments of
   perform their own persistence work under the opaque transaction scope.
   Knowledge restoration and embedding run after commit. Database snapshot reads
   complete before object storage and knowledge-content reads.
+- D-01 review queries and promotion now run in a Test Execution feature slice.
+  The existing repeatable-read snapshots, case/run locks, catalog public reads,
+  audit insert, and post-commit cache handling remain together. The flat review
+  root and its six legacy HTTP operation exceptions are retired.
+- GitHub workflow dispatch uses a Test Execution adapter behind a domain port;
+  Management retains its separate catalog client. Jira ticket reading belongs
+  to Intelligence, while comment and attachment transport belongs to Test
+  Execution. The flat GitHub and Jira modules and their import exceptions are
+  retired.
+- Execution schedule queries now use Platform's public scheduler facade. No
+  Execution repository directly reads Platform schedule or execution rows;
+  the archival policy's relation decorator remains a metadata-only exception.
 
 ## Remaining ARCH-07 work
 
-The PostgreSQL backup round-trip and rollback suite passes. The configured
-two-revision startup comparison also passes, including restart, 238 exact routes,
-OpenAPI, authentication, database, and storage checks. Review remaining legacy
-business roots for explicit ownership, retiring their exact exceptions as those
-migrations complete.
+The PostgreSQL backup round-trip and rollback suite passes. The prior configured
+two-revision startup comparison passed, including restart, 238 exact routes,
+OpenAPI, authentication, database, and storage checks. Run that comparison again
+for the review and transport relocation. The remaining exact exceptions are
+limited to test fixtures and TypeORM metadata; each is reviewed
+against its stated removal condition rather than cleared as a group.
 
 The root `shared/` workspace has not changed. Its backend, frontend, and MCP
 consumers therefore retain their existing exports.

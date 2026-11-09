@@ -11,7 +11,7 @@ import { isActiveGithubBuildStatus } from '@testsaurus/shared';
 import { DataSource, Repository } from 'typeorm';
 import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
 import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
-import { GithubService } from '../../../github/github.service';
+import { GithubWorkflowClient } from '../../domain/github-workflow.client';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { snapshotTestRun } from '../../domain/test-run-support';
@@ -26,7 +26,7 @@ export class RerunGithubBuildUseCase {
   constructor(
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly manualState: ManualExecutionState,

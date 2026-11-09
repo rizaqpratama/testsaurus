@@ -2,13 +2,13 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ReviewCase, ReviewCaseResponse, ReviewInvalidGherkinCase, ReviewInvalidGherkinResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import type { AuditActor } from '../identity/public/audit-record';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
-import { CatalogReviewFacade } from '../test-management/public/catalog-review.facade';
-import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
-import { getTestCaseGherkinValidationMessage } from '../test-management/public/gherkin';
-import { ReviewQueryDto } from './dto/review-query.dto';
+import type { AuditActor } from '../../../identity/public/audit-record';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogCasesFacade } from '../../../test-management/public/catalog-cases.facade';
+import { CatalogReviewFacade } from '../../../test-management/public/catalog-review.facade';
+import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
+import { getTestCaseGherkinValidationMessage } from '../../../test-management/public/gherkin';
+import { ReviewQueryDto } from './review-query.dto';
 import { AUTOMATED_REVIEW_MEMBERSHIP, MANUAL_REVIEW_MEMBERSHIP, MEASURED_REVIEW_MEMBERSHIP, STALE_REVIEW_PREDICATE } from './review.sql';
 
 @Injectable()

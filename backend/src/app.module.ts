@@ -5,13 +5,10 @@ import { AppController } from './app.controller';
 import { IdentityAuditActivityFacade } from './identity/public/identity-audit-activity.facade';
 import { IntelligenceProjectBackupFacade } from './intelligence/public/intelligence-project-backup.facade';
 import { DatabaseModule } from './platform/database/database.module';
-import { GithubModule } from './github/github.module';
 import { IdentityModule } from './identity/identity.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
-import { JiraModule } from './jira/jira.module';
 import { PlatformModule } from './platform/platform.module';
 import { ProjectBackupsModule } from './test-management/backup/project-backups.module';
-import { ReviewModule } from './review/review.module';
 import { SchedulerModule } from './platform/scheduling/scheduler.module';
 import { QaReportsStorageModule } from './platform/public/qa-reports-storage.module';
 import { ExecutionAutomationHealthFacade } from './test-execution/public/execution-automation-health.facade';
@@ -51,13 +48,10 @@ const BACKUP_PARTICIPANT_REGISTRATION = Symbol('BackupParticipantRegistration');
     CacheModule.register({ isGlobal: true }),
     QaReportsStorageModule,
     DatabaseModule,
-    JiraModule,
     SchedulerModule,
     AutomationHealthCheckModule,
     CoverageReportingModule,
-    ReviewModule,
     ProjectBackupsModule,
-    GithubModule,
   ],
 })
 export class AppModule {}

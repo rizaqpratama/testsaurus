@@ -1,5 +1,5 @@
-import { createCatalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
-import { ReviewQueryDto } from './dto/review-query.dto';
+import { createCatalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
+import { ReviewQueryDto } from './review-query.dto';
 import { ReviewService } from './review.service';
 
 describe('Review list filters', () => {

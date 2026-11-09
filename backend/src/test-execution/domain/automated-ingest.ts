@@ -21,7 +21,7 @@ import {
   Not,
   Repository,
 } from 'typeorm';
-import { GithubService } from '../../github/github.service';
+import { GithubWorkflowClient } from './github-workflow.client';
 import { IdentityFacade } from '../../identity/public/identity.facade';
 import { StorageService } from '../../platform/public/storage.service';
 import { QA_REPORTS_STORAGE } from '../../platform/public/storage.tokens';
@@ -84,7 +84,7 @@ export class AutomatedIngest {
     private readonly configuredTestCaseRepo: Repository<TestRunConfiguredTestCase>,
     private readonly catalog: ExecutionCatalogFacade,
     private readonly storage: StorageService,
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly githubBuilds: GithubBuilds,

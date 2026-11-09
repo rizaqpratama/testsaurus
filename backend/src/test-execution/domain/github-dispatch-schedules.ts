@@ -1,11 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { GITHUB_TEST_RUN_DISPATCH_JOB_TYPE, normalizeGithubTestRunDispatchPayload, validateGithubDispatchScheduleRecurrence } from '@testsaurus/shared';
-import { ScheduleExecution } from '../../platform/scheduling/entities/schedule-execution.entity';
-import { ScheduledTaskExecution } from '../../platform/public/scheduler-administration.facade';
-import { Schedule } from '../../platform/scheduling/entities/schedule.entity';
-import { SchedulerAdministrationFacade } from '../../platform/public/scheduler-administration.facade';
+import { SchedulerAdministrationFacade, ScheduledTaskExecution, ScheduledTaskRecord } from '../../platform/public/scheduler-administration.facade';
 import type { GithubDispatchSchedule, GithubDispatchScheduleExecution, GithubDispatchScheduleRecurrence } from '@testsaurus/shared';
 
 type StoredPayload = {
@@ -18,10 +13,6 @@ type StoredPayload = {
 @Injectable()
 export class GithubDispatchSchedules {
   constructor(
-    @InjectRepository(Schedule)
-    private readonly scheduleRepo: Repository<Schedule>,
-    @InjectRepository(ScheduleExecution)
-    private readonly executionRepo: Repository<ScheduleExecution>,
     private readonly schedulerService: SchedulerAdministrationFacade,
   ) {}
 
@@ -39,20 +30,15 @@ export class GithubDispatchSchedules {
     };
   }
 
-  async findScheduleForRun(testRunId: number, projectId?: number): Promise<Schedule | null> {
-    const qb = this.scheduleRepo
-      .createQueryBuilder('schedule')
-      .where('schedule.jobType = :jobType', { jobType: GITHUB_TEST_RUN_DISPATCH_JOB_TYPE })
-      .andWhere("schedule.payload ->> 'testRunId' = :testRunId", { testRunId: String(testRunId) });
-
-    if (projectId !== undefined) {
-      qb.andWhere('schedule.projectId = :projectId', { projectId });
-    }
-
-    return qb.orderBy('schedule.createdAt', 'DESC').getOne();
+  async findScheduleForRun(testRunId: number, projectId?: number): Promise<ScheduledTaskRecord | null> {
+    return this.schedulerService.findLatest({
+      jobType: GITHUB_TEST_RUN_DISPATCH_JOB_TYPE,
+      payloadEquals: { testRunId },
+      projectId,
+    });
   }
 
-  readStoredPayload(schedule: Schedule): StoredPayload {
+  readStoredPayload(schedule: ScheduledTaskRecord): StoredPayload {
     const raw = schedule.payload ?? {};
     const { projectId, testRunId, actorUserId } = normalizeGithubTestRunDispatchPayload(raw) as StoredPayload;
     const recurrence = raw.recurrence as GithubDispatchScheduleRecurrence | undefined;
@@ -62,12 +48,9 @@ export class GithubDispatchSchedules {
     return { projectId, testRunId, actorUserId, recurrence };
   }
 
-  async hydrateSchedule(schedule: Schedule): Promise<GithubDispatchSchedule> {
+  async hydrateSchedule(schedule: ScheduledTaskRecord): Promise<GithubDispatchSchedule> {
     const stored = this.readStoredPayload(schedule);
-    const latest = await this.executionRepo.findOne({
-      where: { scheduleId: schedule.id },
-      order: { startedAt: 'DESC' },
-    });
+    const latest = await this.schedulerService.latestExecution(schedule.id);
 
     return {
       scheduleId: schedule.id,

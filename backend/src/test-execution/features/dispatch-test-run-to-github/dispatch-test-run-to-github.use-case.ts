@@ -10,7 +10,7 @@ import { DataSource } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
 import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
-import { GithubService } from '../../../github/github.service';
+import { GithubWorkflowClient } from '../../domain/github-workflow.client';
 import { extractRawContent } from '../../../test-management/public/gherkin';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
@@ -26,7 +26,7 @@ import { ExecutionStarter } from '../../domain/execution-starter';
 @Injectable()
 export class DispatchTestRunToGithubUseCase {
   constructor(
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly planning: ExecutionPlanning,

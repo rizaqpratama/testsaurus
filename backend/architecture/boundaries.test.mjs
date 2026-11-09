@@ -1,5 +1,5 @@
 import { validateExceptionBaseline } from './exception-baseline.mjs';
-import { legacyOwner, isKnownSourcePath } from './legacy-ownership.mjs';
+import { legacyOwner, isKnownSourcePath, ownershipGates } from './legacy-ownership.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
@@ -334,7 +334,7 @@ test('an exact TypeORM metadata exception cannot authorize a repository lookup',
 test('new source roots cannot bypass ownership and the execution report owner is explicit', () => {
   assert.ok(lint('export const operation = 1;', 'unassigned-business/operation.ts').some(({ message }) => /ownership must be assigned/.test(message)));
   assert.equal(legacyOwner(path.join(sourceRoot, 'test-run-reports/test-run-reports.service.ts')), 'test-execution');
-  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'review/review.service.ts')), true);
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'review/review.service.ts')), false);
 });
 
 test('completed Identity and catalog migrations cannot reopen retired source roots', () => {
@@ -371,12 +371,11 @@ test('public contracts do not export persistence or SDK implementations', () => 
 });
 
 
-test('named unresolved ownership gates do not allow arbitrary new coupling', () => {
-  const incoming = lint("import { ReviewService } from '../../../review/review.service';", 'identity/features/create-user/create-user.use-case.ts');
-  assert.ok(incoming.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
-  const outgoing = lint("import { Project } from '../test-management/domain/project.entity';", 'review/new-operation.ts');
-  assert.ok(outgoing.some(({ message }) => /Unresolved ownership boundaries/.test(message)));
-  assert.deepEqual(lint("import { IdentityFacade } from '../identity/public/identity.facade';", 'review/new-operation.ts'), []);
+test('retired business roots cannot reopen ownership gates', () => {
+  assert.equal(ownershipGates.size, 0);
+  for (const root of ['review', 'github', 'jira', 'dashboards', 'audit-log', 'project-job-plans']) {
+    assert.equal(isKnownSourcePath(path.join(sourceRoot, root, 'new-operation.ts')), false);
+  }
 });
 
 test('use-case classes match their slice and request DTOs do not return to context-wide directories', () => {

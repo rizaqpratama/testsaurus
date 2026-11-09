@@ -1,9 +1,9 @@
 import { Reflector } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { REQUIRED_SCOPE_KEY } from '../identity/public/require-scope.decorator';
-import { Scope } from '../identity/public/scopes';
-import { PromoteReviewCasesDto, ReviewQueryDto } from './dto/review-query.dto';
+import { REQUIRED_SCOPE_KEY } from '../../../identity/public/require-scope.decorator';
+import { Scope } from '../../../identity/public/scopes';
+import { PromoteReviewCasesDto, ReviewQueryDto } from './review-query.dto';
 import { ReviewController } from './review.controller';
 
 describe('Review request boundaries', () => {

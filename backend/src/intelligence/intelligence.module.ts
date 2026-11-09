@@ -20,7 +20,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestCaseGeneration } from './domain/test-case-generation';
 import { TicketReader } from './domain/ticket-reader';
 import { JiraTicketReaderAdapter } from './adapters/jira-ticket-reader.adapter';
-import { JiraModule } from '../jira/jira.module';
+import { JiraService } from './adapters/jira.service';
 import { GetJiraTicketController } from './features/get-jira-ticket/get-jira-ticket.controller';
 import { GetJiraTicketUseCase } from './features/get-jira-ticket/get-jira-ticket.use-case';
 import { GenerateProfileSuggestionController } from './features/generate-profile-suggestion/generate-profile-suggestion.controller';
@@ -177,7 +177,7 @@ import { DeleteAiChatContextFileController } from './features/delete-ai-chat-con
 import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-context-file/delete-ai-chat-context-file.use-case';
 
 @Module({
-  imports: [ConfigModule, JiraModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
+  imports: [ConfigModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
   controllers: [
     StreamAiChatMessageController, ResumeAiChatSessionController,
     DeleteAiChatContextFileController,
@@ -238,7 +238,7 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     CreateAiChatSessionUseCase,
     TestCaseGeneration,
     AiChat, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService,
-    { provide: TicketReader, useClass: JiraTicketReaderAdapter },
+    JiraService, { provide: TicketReader, useClass: JiraTicketReaderAdapter },
     GetJiraTicketUseCase, GenerateProfileSuggestionUseCase,
     ProductKnowledge, IntelligenceProjectBackupFacade,
     GetKnowledgeDocumentUseCase,

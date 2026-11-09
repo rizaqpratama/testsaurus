@@ -1,8 +1,8 @@
 import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { catalogReviewDependencies } from '../../test/fixtures/catalog-review.fixture';
-import { ReviewQueryDto } from './dto/review-query.dto';
+import { catalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
+import { ReviewQueryDto } from './review-query.dto';
 import { ReviewService } from './review.service';
 
 /** Opt in with an isolated PostgreSQL URL. Only a uniquely named test schema is modified. */

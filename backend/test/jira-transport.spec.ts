@@ -1,8 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
-import { JiraService } from './jira.service';
+import { SystemIntegrationCredentialsFacade } from '../src/identity/public/system-integration-credentials.facade';
+import { JiraService } from '../src/intelligence/adapters/jira.service';
+import { JiraCommentClient } from '../src/test-execution/adapters/issue-tracker/jira-comment.client';
 
 describe('JiraService', () => {
   const buildService = async (envValues: Record<string, string | undefined>): Promise<JiraService> => {
@@ -39,7 +40,7 @@ describe('JiraService', () => {
     });
 
     it('never sends the Authorization header to a host other than the system JIRA_BASE_URL', async () => {
-      const service = await buildService({ JIRA_BASE_URL: 'https://trusted.atlassian.net' });
+      const service = new JiraCommentClient({ get: () => 'https://trusted.atlassian.net' } as any);
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,

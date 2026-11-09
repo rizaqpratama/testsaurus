@@ -2,7 +2,7 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { GithubService } from '../src/github/github.service';
+import { GithubService } from '../src/test-execution/adapters/github/github.service';
 import { GithubCatalogClient } from '../src/test-management/adapters/github-catalog.client';
 import { GithubDiscoveryAccessResolver } from '../src/test-management/domain/github-discovery-access';
 import { ListGithubBranchesUseCase } from '../src/test-management/features/list-github-branches/list-github-branches.use-case';
