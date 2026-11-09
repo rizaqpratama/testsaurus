@@ -4,11 +4,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import JSZip from 'jszip';
 import { extname } from 'path';
 import { DataSource, Repository } from 'typeorm';
-import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
+import { TestCaseGeneration, ProposedTestCase } from '../intelligence/domain/test-case-generation';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { IdentityFacade } from '../identity/public/identity.facade';
-import { JiraService } from '../jira/jira.service';
+import { TicketReader } from '../intelligence/domain/ticket-reader';
 import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
@@ -278,10 +278,10 @@ export class AiChatService {
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledge,
     private readonly dataSource: DataSource,
-    private readonly aiGenerationService: AiGenerationService,
+    private readonly aiGenerationService: TestCaseGeneration,
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfiles,
-    private readonly jiraService: JiraService,
+    private readonly jiraService: TicketReader,
     private readonly usersService: IdentityFacade,
     private readonly appManualService: AppManualService,
     private readonly testCasesService: CatalogCasesFacade,

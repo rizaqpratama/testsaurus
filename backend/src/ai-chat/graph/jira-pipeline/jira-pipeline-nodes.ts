@@ -1,9 +1,9 @@
 import { interrupt } from '@langchain/langgraph';
 import type { JiraQualityResult } from '@testsaurus/shared';
-import { AiGenerationService } from '../../../ai-generation/ai-generation.service';
+import { TestCaseGeneration } from '../../../intelligence/domain/test-case-generation';
 import { EmbeddingService } from '../../../embedding/embedding.service';
 import { GenerationProfiles } from '../../../intelligence/domain/generation-profiles';
-import { JiraService } from '../../../jira/jira.service';
+import { TicketReader } from '../../../intelligence/domain/ticket-reader';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCards } from '../../../intelligence/domain/llm-model-cards';
 import { CatalogCasesFacade } from '../../../test-management/public/catalog-cases.facade';
@@ -37,10 +37,10 @@ function parseProposalDecision(value: unknown): { action: 'approved' | 'rejected
 
 export interface JiraPipelineServices {
   jiraQualityEvaluation: JiraQualityEvaluationService;
-  jiraService: JiraService;
+  jiraService: TicketReader;
   embeddingService: EmbeddingService;
   profilesService: GenerationProfiles;
-  aiGenerationService: AiGenerationService;
+  aiGenerationService: TestCaseGeneration;
   testCasesService: CatalogCasesFacade;
   llmModelCards: LlmModelCards;
   llmFactory: LlmChatModelFactory;

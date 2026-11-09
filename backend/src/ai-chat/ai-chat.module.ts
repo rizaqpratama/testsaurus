@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AiGenerationModule } from '../ai-generation/ai-generation.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
@@ -29,7 +28,6 @@ import { IntentControllerService } from './intent-controller.service';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }]),
     TypeOrmModule.forFeature([AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile]),
     EmbeddingModule,
-    AiGenerationModule,
     TestManagementModule,
     JiraModule,
     IdentityModule,

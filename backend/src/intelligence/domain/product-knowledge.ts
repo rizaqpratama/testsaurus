@@ -150,7 +150,7 @@ export class ProductKnowledge implements OnModuleInit {
     await this.indexDocument(doc, content);
   }
 
-  // ── RAG retrieval (called by AiGenerationService) ─────────────────────────
+  // ── RAG retrieval (called by TestCaseGeneration) ─────────────────────────
 
   async searchChunks(
     projectId: number,

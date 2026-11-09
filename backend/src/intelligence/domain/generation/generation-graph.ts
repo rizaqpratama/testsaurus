@@ -1,12 +1,12 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { Logger } from '@nestjs/common';
-import { EmbeddingService } from '../../embedding/embedding.service';
-import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
-import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
-import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
-import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
-import type { ProposedTestCase } from '../ai-generation.service';
+import { EmbeddingService } from '../../../embedding/embedding.service';
+import { GenerationProfiles } from '../generation-profiles';
+import { summarizeLlmError } from '../../../llm-model-cards/llm-error-logging';
+import { ProductKnowledge } from '../product-knowledge';
+import { FolderCatalogFacade } from '../../../test-management/public/folder-catalog.facade';
+import type { ProposedTestCase } from '../test-case-generation';
 import { GenerationAnnotation, GenerationState } from './generation-state';
 import {
   buildPrompt,

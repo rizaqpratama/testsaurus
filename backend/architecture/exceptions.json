@@ -38,13 +38,6 @@
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
     },
     {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../identity/identity.module",
-      "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this legacy composition module migrates to its owning context."
-    },
-    {
       "from": "src/test-execution/domain/test-run-archival-policy.entity.ts",
       "import": "../../scheduler/entities/schedule.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
@@ -586,64 +579,8 @@
       "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/ai-chat/ai-chat.service.ts",
-      "import": "../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-chat/graph/chat-graph.service.ts",
-      "import": "../../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
       "from": "src/ai-chat/graph/chat-tools.ts",
       "import": "../../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts",
-      "import": "../../../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-chat/graph/parent-chat-graph.service.ts",
-      "import": "../../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-chat/graph/shared/jira-quality-evaluation.service.ts",
-      "import": "../../../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.controller.ts",
-      "import": "../jira/jira.service",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
-      "import": "../jira/jira.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.service.ts",
-      "import": "../jira/jira.service",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit jira ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1098,13 +1035,6 @@
     },
     {
       "from": "src/ai-chat/ai-chat.module.ts",
-      "import": "../test-management/test-management.module",
-      "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when the legacy consumer module migrates to its owning context root module."
-    },
-    {
-      "from": "src/ai-generation/ai-generation.module.ts",
       "import": "../test-management/test-management.module",
       "reason": "Replace the existing private catalog provider module with owner module composition; business access uses public catalog contracts.",
       "ownerIssue": "ARCH-04",
@@ -1753,6 +1683,20 @@
       "reason": "Project backups (D-02) compose the Intelligence module until backup participants own their data export and restore.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when ARCH-07 closes D-02 and Intelligence exposes a backup participant contract."
+    },
+    {
+      "from": "src/intelligence/adapters/jira-ticket-reader.adapter.ts",
+      "import": "../../jira/jira.service",
+      "reason": "The Jira adapter wraps the shared Jira transport until each owning context has its own adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the Jira transport is split into context-owned adapters (ARCH-05/06)."
+    },
+    {
+      "from": "src/intelligence/intelligence.module.ts",
+      "import": "../jira/jira.module",
+      "reason": "The Jira adapter wraps the shared Jira transport until each owning context has its own adapter.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when the Jira transport is split into context-owned adapters (ARCH-05/06)."
     }
   ]
 }

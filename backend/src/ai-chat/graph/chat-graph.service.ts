@@ -5,10 +5,10 @@ import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { AiGenerationService } from '../../ai-generation/ai-generation.service';
+import { TestCaseGeneration } from '../../intelligence/domain/test-case-generation';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
-import { JiraService } from '../../jira/jira.service';
+import { TicketReader } from '../../intelligence/domain/ticket-reader';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { LlmModelCards, ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
@@ -36,10 +36,10 @@ export class ChatGraphService implements OnModuleInit {
     private readonly dataSource: DataSource,
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledge,
-    private readonly aiGenerationService: AiGenerationService,
+    private readonly aiGenerationService: TestCaseGeneration,
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfiles,
-    private readonly jiraService: JiraService,
+    private readonly jiraService: TicketReader,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly llmModelCards: LlmModelCards,
     private readonly llmFactory: LlmChatModelFactory,

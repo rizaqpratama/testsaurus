@@ -1,15 +1,15 @@
 import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
-import { EmbeddingService } from '../embedding/embedding.service';
-import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
-import { JiraService } from '../jira/jira.service';
-import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
-import { LlmModelCards } from '../intelligence/domain/llm-model-cards';
-import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
-import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
-import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
-import { buildGenerationGraph, buildRefinementGraph, GenerationGraphServices } from './graph/generation-graph';
-import type { GenerationState } from './graph/generation-state';
-import type { RawProposal } from './graph/gherkin-utils';
+import { EmbeddingService } from '../../embedding/embedding.service';
+import { GenerationProfiles } from './generation-profiles';
+import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
+import { LlmModelCards } from './llm-model-cards';
+import { ProductKnowledge } from './product-knowledge';
+import { TicketReader } from './ticket-reader';
+import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
+import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
+import { buildGenerationGraph, buildRefinementGraph, GenerationGraphServices } from './generation/generation-graph';
+import type { GenerationState } from './generation/generation-state';
+import type { RawProposal } from './generation/gherkin-utils';
 
 export interface ProposedTestCase {
   title: string;
@@ -18,15 +18,16 @@ export interface ProposedTestCase {
   similarExisting: { id: number; refId: string; title: string; similarity: number }[];
 }
 
+/** Runs the generation graphs and the profile-suggestion prompt; shared by the chat tools and the suggestion slice. */
 @Injectable()
-export class AiGenerationService implements OnModuleInit {
-  private readonly logger = new Logger(AiGenerationService.name);
+export class TestCaseGeneration implements OnModuleInit {
+  private readonly logger = new Logger(TestCaseGeneration.name);
   private generationGraph!: ReturnType<typeof buildGenerationGraph>;
   private refinementGraph!: ReturnType<typeof buildRefinementGraph>;
 
   constructor(
     private readonly embeddingService: EmbeddingService,
-    private readonly jiraService: JiraService,
+    private readonly tickets: TicketReader,
     private readonly profilesService: GenerationProfiles,
     private readonly knowledgeService: ProductKnowledge,
     private readonly testCasesService: CatalogCasesFacade,
@@ -108,7 +109,7 @@ export class AiGenerationService implements OnModuleInit {
     modelCardId?: number;
     jiraCreds?: { token: string; userEmail?: string };
   }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
-    const ticket = await this.jiraService.getTicket(params.ticketId, params.jiraCreds);
+    const ticket = await this.tickets.getTicket(params.ticketId, params.jiraCreds);
     const acText = ticket.acceptanceCriteria || ticket.summary;
     const { proposals, suggestedBackground } = await this.generateFromAC({
       projectId: params.projectId,

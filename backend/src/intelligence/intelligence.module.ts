@@ -1,6 +1,15 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { TestCaseGeneration } from './domain/test-case-generation';
+import { TicketReader } from './domain/ticket-reader';
+import { JiraTicketReaderAdapter } from './adapters/jira-ticket-reader.adapter';
+import { JiraModule } from '../jira/jira.module';
+import { GetJiraTicketController } from './features/get-jira-ticket/get-jira-ticket.controller';
+import { GetJiraTicketUseCase } from './features/get-jira-ticket/get-jira-ticket.use-case';
+import { GenerateProfileSuggestionController } from './features/generate-profile-suggestion/generate-profile-suggestion.controller';
+import { GenerateProfileSuggestionUseCase } from './features/generate-profile-suggestion/generate-profile-suggestion.use-case';
 import { ProductKnowledge } from './domain/product-knowledge';
 import { StorageModule } from '../storage/storage.module';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
@@ -110,8 +119,9 @@ import { GetKnowledgeDocumentController } from './features/get-knowledge-documen
 import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/get-knowledge-document.use-case';
 
 @Module({
-  imports: [IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument])],
+  imports: [ConfigModule, JiraModule, IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument])],
   controllers: [
+    GetJiraTicketController, GenerateProfileSuggestionController,
     GetKnowledgeDocumentController,
     GetKnowledgeDocumentContentController,
     CreateKnowledgeDocumentFromTextController,
@@ -128,6 +138,9 @@ import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/g
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    TestCaseGeneration,
+    { provide: TicketReader, useClass: JiraTicketReaderAdapter },
+    GetJiraTicketUseCase, GenerateProfileSuggestionUseCase,
     ProductKnowledge,
     GetKnowledgeDocumentUseCase,
     GetKnowledgeDocumentContentUseCase,
@@ -149,6 +162,6 @@ import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/g
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
+  exports: [TestCaseGeneration, TicketReader, ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

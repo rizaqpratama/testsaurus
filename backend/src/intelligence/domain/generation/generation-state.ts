@@ -1,6 +1,6 @@
 import { Annotation } from '@langchain/langgraph';
 import type { RawProposal } from './gherkin-utils';
-import type { ProposedTestCase } from '../ai-generation.service';
+import type { ProposedTestCase } from '../test-case-generation';
 
 export const GenerationAnnotation = Annotation.Root({
   projectId: Annotation<number>(),

@@ -2,10 +2,10 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { tool } from '@langchain/core/tools';
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { z } from 'zod';
-import { AiGenerationService } from '../../ai-generation/ai-generation.service';
+import { TestCaseGeneration } from '../../intelligence/domain/test-case-generation';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
-import { JiraService } from '../../jira/jira.service';
+import { TicketReader } from '../../intelligence/domain/ticket-reader';
 import type { ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
 import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
@@ -23,10 +23,10 @@ import {
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
   knowledgeService: ProductKnowledge;
-  aiGenerationService: AiGenerationService;
+  aiGenerationService: TestCaseGeneration;
   foldersService: FolderCatalogFacade;
   profilesService: GenerationProfiles;
-  jiraService: JiraService;
+  jiraService: TicketReader;
   testCasesService: CatalogCasesFacade;
   resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;
 }
