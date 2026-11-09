@@ -95,7 +95,7 @@ async function fetchTestCaseById(
   projectId: number,
 ): Promise<{ id: number; refId: string; title: string; content: string } | null> {
   const rows = await dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-    `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+    `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false AND "deletedAt" IS NULL LIMIT 1`,
     [id, projectId],
   );
   return rows[0] ?? null;
@@ -107,7 +107,7 @@ async function fetchTestCaseByRefId(
   projectId: number,
 ): Promise<{ id: number; refId: string; title: string; content: string } | null> {
   const rows = await dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-    `SELECT id, "refId", title, content FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+    `SELECT id, "refId", title, content FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false AND "deletedAt" IS NULL LIMIT 1`,
     [refId, projectId],
   );
   return rows[0] ?? null;
@@ -268,7 +268,7 @@ export function makeChatTools(services: ChatToolServices) {
 
       const fetchFullById = async (tcId: number) => {
         const idRows = await dataSource.query<{ id: number }[]>(
-          `SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+          `SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false AND "deletedAt" IS NULL LIMIT 1`,
           [tcId, projectId],
         );
         if (!idRows[0]?.id) return null;
@@ -277,7 +277,7 @@ export function makeChatTools(services: ChatToolServices) {
 
       const fetchFullByRefId = async (rId: string) => {
         const rows = await dataSource.query<{ id: number }[]>(
-          `SELECT id FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+          `SELECT id FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false AND "deletedAt" IS NULL LIMIT 1`,
           [rId, projectId],
         );
         if (!rows[0]?.id) return null;

@@ -79,7 +79,7 @@ export async function fetchCoverageNode(
 ): Promise<Partial<CoveragePipelineState>> {
   const { coverageScope, projectId } = state;
 
-  const baseWhere: string[] = ['tc."projectId" = $1', 'tc."isEmbedded" = false', `tc."status" = 'active'`];
+  const baseWhere: string[] = ['tc."projectId" = $1', 'tc."isEmbedded" = false', 'tc."deletedAt" IS NULL', `tc."status" = 'active'`];
   const params: unknown[] = [projectId];
 
   if (coverageScope?.folderId) {

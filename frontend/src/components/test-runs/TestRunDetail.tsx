@@ -12,7 +12,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
+import { getTestCaseSourceState, TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -554,6 +554,10 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
+  // A trashed or purged source still shows its execution-time content; only the
+  // link to the live case is withheld, since that case is no longer browsable.
+  const sourceState = getTestCaseSourceState(item);
+  const sourceDeleted = sourceState !== 'live';
   const tc = item.testCase;
   const displayTitle = item.snapshotTitle || tc?.title || 'Untitled test case';
   const rowRefId = item.tcRefId ?? tc?.refId ?? null;
@@ -834,7 +838,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
     buildQuery ? buildQuery.replace(/^\?/, '') : '',
   ].filter(Boolean);
   const queryString = queryParts.length ? `?${queryParts.join('&')}` : '';
-  const executionPageHref = tc
+  const executionPageHref = tc && !sourceDeleted
     ? `/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}${queryString}`
     : null;
 
@@ -854,7 +858,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        {tc ? (
+        {tc && !sourceDeleted ? (
           <Link
             href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
             className="flex flex-1 min-w-0 group"
@@ -878,6 +882,17 @@ const handleStatusChange = async (status: ExecutionStatus) => {
               titleClassName="text-sm text-[var(--muted-foreground)]"
             />
           </div>
+        )}
+        {sourceDeleted && (
+          <Badge
+            variant="outline"
+            data-testid={`source-deleted-${item.id}`}
+            title={sourceState === 'trashed'
+              ? 'The source test case is in Trash. This item keeps the content it ran with.'
+              : 'The source test case was permanently deleted. This item keeps the content it ran with.'}
+          >
+            Source deleted
+          </Badge>
         )}
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0" data-testid={`step-progress-${item.id}`}>
@@ -1126,6 +1141,7 @@ function OutlineGroupRow({
   resultsLocked: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const sourceDeleted = getTestCaseSourceState(parent) !== 'live';
   const tc = parent.testCase;
   const displayTitle = parent.snapshotTitle || tc?.title || 'Untitled test case';
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === parent.executionStatus) ?? EXEC_OPTIONS[0];
@@ -1146,7 +1162,7 @@ function OutlineGroupRow({
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        {tc ? (
+        {tc && !sourceDeleted ? (
           <Link
             href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
             className="flex flex-1 min-w-0 group"

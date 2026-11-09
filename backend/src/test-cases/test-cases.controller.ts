@@ -243,8 +243,12 @@ export class TestCasesController {
   @Delete('test-cases/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('confirm') confirm: string | undefined,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null }, confirm);
   }
 
   @Get('test-cases/:id/metadata')

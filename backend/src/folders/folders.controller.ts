@@ -75,8 +75,18 @@ export class FoldersController {
   remove(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
+    @Query('confirm') confirm: string | undefined,
     @Req() req: { user?: User },
   ) {
-    return this.service.remove(projectId, id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.remove(projectId, id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null }, confirm);
+  }
+
+  @Get(':id/delete-impact')
+  @RequireScope(Scope.DELETE_FOLDERS)
+  deleteImpact(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.service.getDeleteImpact(projectId, id);
   }
 }

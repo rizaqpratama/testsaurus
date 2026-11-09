@@ -38,13 +38,12 @@ vi.mock('@/components/ui/Badge', () => ({
   Badge: ({ children, variant }: any) => <span data-variant={variant}>{children}</span>,
 }));
 
-vi.mock('@/components/ui/ConfirmDialog', () => ({
-  default: ({ open, title, onConfirm, onCancel, confirmLabel }: any) =>
-    open ? (
-      <div data-testid="confirm-dialog">
-        <h3>{title}</h3>
-        <button onClick={onCancel}>Cancel</button>
-        <button onClick={onConfirm}>{confirmLabel}</button>
+vi.mock('@/components/test-cases/DeleteTestCasesDialog', () => ({
+  default: ({ target, onClose, onDeleted }: any) =>
+    target ? (
+      <div data-testid="delete-dialog" data-target={JSON.stringify(target)}>
+        <button onClick={onClose}>Cancel</button>
+        <button onClick={() => onDeleted({ count: 1 })}>Confirm delete</button>
       </div>
     ) : null,
 }));
@@ -184,8 +183,7 @@ describe('EmbeddedScenariosPage', () => {
       const deleteBtn = screen.getByTitle('Delete');
       fireEvent.click(deleteBtn);
 
-      expect(screen.getByTestId('confirm-dialog')).toBeTruthy();
-      expect(screen.getByText('Delete Embedded Scenario')).toBeTruthy();
+      expect(JSON.parse(screen.getByTestId('delete-dialog').dataset.target!)).toEqual({ kind: 'cases', ids: [1] });
     });
 
     it('deletes scenario and removes from list on confirm', async () => {
@@ -193,10 +191,11 @@ describe('EmbeddedScenariosPage', () => {
       await screen.findByText('Login Flow');
 
       fireEvent.click(screen.getByTitle('Delete'));
-      fireEvent.click(screen.getByText('Delete'));
+      fireEvent.click(screen.getByText('Confirm delete'));
 
-      await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
+      // The dialog owns the API call; the page only drops the row once it reports success.
       await waitFor(() => expect(screen.queryByText('Login Flow')).toBeNull());
+      expect(mockDelete).not.toHaveBeenCalled();
     });
 
     it('closes dialog on cancel', async () => {
@@ -206,7 +205,7 @@ describe('EmbeddedScenariosPage', () => {
       fireEvent.click(screen.getByTitle('Delete'));
       fireEvent.click(screen.getByText('Cancel'));
 
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('delete-dialog')).toBeNull();
     });
   });
 

@@ -9,7 +9,7 @@ import {
 import { User } from '../users/user.entity';
 
 export type AuditEntityType = 'TestCase' | 'Folder' | 'TestRun' | 'TestRunItem' | 'ProjectAutomationReporting' | 'ProjectDashboard';
-export type AuditAction = 'created' | 'updated' | 'deleted';
+export type AuditAction = 'created' | 'updated' | 'deleted' | 'trashed' | 'restored' | 'purged';
 
 @Entity('audit_logs')
 export class AuditLog {

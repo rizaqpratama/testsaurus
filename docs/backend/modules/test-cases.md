@@ -57,7 +57,7 @@ Extra columns managed by raw SQL (EmbeddingService):
 | `POST` | `/test-cases/:id/duplicate` | `WRITE_TEST_CASES` | Copy a test case under a new title |
 | `PUT` | `/folders/:folderId/test-cases/order` | `WRITE_TEST_CASES` | Rewrite the folder's manual order (complete id list) |
 | `PATCH` | `/test-cases/:id` | `WRITE_TEST_CASES` | Update test case |
-| `DELETE` | `/test-cases/:id` | `DELETE_TEST_CASES` | Delete a test case |
+| `DELETE` | `/test-cases/:id?confirm=` | `DELETE_TEST_CASES` | Move a test case to Trash (`confirm` = its refId when a test run uses it) |
 | `GET` | `/test-cases/:id/metadata` | `READ_TEST_CASES` | Get metadata key-values |
 | `PUT` | `/test-cases/:id/metadata` | `WRITE_TEST_CASES` | Replace all metadata |
 | `DELETE` | `/test-cases/:id/metadata/:key` | `WRITE_TEST_CASES` | Delete a single metadata key |
@@ -68,6 +68,21 @@ Extra columns managed by raw SQL (EmbeddingService):
 | `POST` | `/projects/:projectId/test-cases/sync-ref-ids` | `WRITE_TEST_CASES` | Synchronize existing references to the saved prefix; report skipped conflicts |
 | `POST` | `/projects/:projectId/test-cases/reembed` | SuperAdmin | Reembed all TCs in a project |
 | `GET` | `/projects/:projectId/steps` | `READ_TEST_CASES` | Unique Gherkin steps for autocomplete |
+
+### Trash Endpoints
+
+All use `DELETE_TEST_CASES`: delete, restore and permanent delete share one permission.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/:projectId/test-cases/delete-impact` | Body `{ ids?, folderIds? }`. Which selected cases are used by test runs (or called by other cases, for embedded scenarios) and what the user must type to confirm |
+| `POST` | `/projects/:projectId/test-cases/trash` | Body `{ ids?, folderIds?, confirm? }`. Moves cases (and the cases of whole folder subtrees, which are then removed) to Trash; returns `{ trashBatchId, count }` |
+| `GET` | `/projects/:projectId/test-cases/trash` | Paginated, searchable Trash listing with days remaining |
+| `POST` | `/projects/:projectId/test-cases/trash/restore` | Body `{ ids }` or `{ batchId }` (Undo). Returns the restored cases and the future-scope removals awaiting review |
+| `POST` | `/projects/:projectId/test-cases/trash/pending-scope` | Unreviewed scope removals for cases |
+| `POST` | `/projects/:projectId/test-cases/trash/resolve-scope` | Body `{ removalIds, apply }`. Re-add (or dismiss) reviewed removals |
+| `POST` | `/projects/:projectId/test-cases/trash/purge` | Permanently delete cases that are in Trash |
+| `GET` | `/projects/:projectId/folders/:id/delete-impact` | Same impact check for deleting a folder |
 
 ### Embedded Scenario Endpoints
 
@@ -141,6 +156,24 @@ Extracts all unique Gherkin step lines (matching `Given|When|Then|And|But`) from
 ### `findSimilar(id, limit): SimilarTestCase[]`
 
 Delegates to `SemanticSearchService.findSimilar()` — uses hybrid vector+BM25+Jaccard scoring with MMR reranking. Returns empty array if embedding is disabled or unavailable.
+
+---
+
+## Trash and deletion
+
+Deleting never removes the row: `TestCaseTrashService` sets `deletedAt` (a TypeORM `@DeleteDateColumn`, so `find`/QueryBuilder hide trashed cases automatically). Hand-written SQL that reads `test_cases` filters `"deletedAt" IS NULL` itself — new raw queries must do the same. The `refId` stays reserved while a case is in Trash.
+
+**Retention.** Cases stay recoverable for `TEST_CASE_TRASH_RETENTION_DAYS` (30). The `test-case-trash-purge` schedule (created at startup, daily 01:30 Asia/Jakarta) permanently deletes older ones.
+
+**Confirmation.** A plain delete needs no typing. If any selected case appears in a test run (any status, including completed builds), or is an embedded scenario that other cases call via `call("title")`, `confirm` is required: the case's refId for a single case, otherwise the number of such cases. The check runs in the delete transaction, so a stale client fails with `409 DELETE_CONFIRMATION_REQUIRED` and the fresh impact.
+
+**Test runs keep their history.** `test_run_items.testCaseId` is `ON DELETE SET NULL`. Trashing stamps `sourceDeletedAt` on the items; a permanent purge leaves them with `testCaseId = NULL`. Items keep their snapshot, results, notes, assignees, artifacts, Jira links and attribution, and the UI shows a "Source deleted" state. Old builds are never rebuilt from surviving live cases.
+
+**Future scope.** Trashing removes the cases from each run's configured cases, outline selections and job assignments, bumps the configuration version (so a concurrent editor conflicts), and records each removal in `test_case_trash_removals`. Restoring a case **never** re-adds it; the run settings page lists the removals so the user can add them back or dismiss them. At dispatch, a job with no assignments is skipped (never treated as "run everything"), dispatch fails if no job is left, and a build whose captured cases were deleted mid-flight fails with `TEST_CASES_UNAVAILABLE` instead of running a smaller suite.
+
+**Folders.** Deleting a folder trashes the cases in its subtree (recording the folder path); `test_cases.folderId` is `ON DELETE SET NULL` so they survive. On restore a case returns to its folder if it still exists, otherwise the path is recreated, otherwise it goes to the project root.
+
+**Limits.** Cases hard-deleted before this feature are not in Trash; recover them from a project backup. Project backups do not include trashed cases, and restoring a backup keeps run items whose source case is not in the backup as "source deleted" items.
 
 ---
 

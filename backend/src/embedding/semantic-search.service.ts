@@ -211,6 +211,7 @@ export class SemanticSearchService {
       SELECT id, "refId", title
       FROM test_cases
       WHERE fingerprint = $1
+        AND "deletedAt" IS NULL
         AND "projectId" = $2
         ${excludeId != null ? 'AND id != $3' : ''}
       `,
@@ -253,7 +254,7 @@ export class SemanticSearchService {
     // but an explicit status filter replaces that default rather than being
     // silently ANDed with it — otherwise selecting "deprecated" would be a
     // visible control that can never match anything.
-    const conditions: string[] = [`tc."isEmbedded" = false`];
+    const conditions: string[] = [`tc."isEmbedded" = false`, `tc."deletedAt" IS NULL`];
     if (!status?.length) {
       conditions.push(`tc.status != 'deprecated'`);
     }

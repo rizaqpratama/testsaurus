@@ -1168,7 +1168,7 @@ if (routeDecision.lane === 'jira_pipeline') {
     projectId: number,
   ): Promise<{ id: number; refId: string; title: string; content: string } | null> {
     const rows = await this.dataSource.query<{ id: number; refId: string; title: string; content: string }[]>(
-      `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+      `SELECT id, "refId", title, content FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "isEmbedded" = false AND "deletedAt" IS NULL LIMIT 1`,
       [id, projectId],
     );
     return rows[0] ?? null;
