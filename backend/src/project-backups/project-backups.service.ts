@@ -330,15 +330,16 @@ export class ProjectBackupsService {
             (a, b) => Number(a.parentOutlineId != null) - Number(b.parentOutlineId != null),
           );
           for (const item of orderedItems) {
-            const caseId = testCaseMap.get(item.testCaseId);
-            if (!caseId) continue;
+            // A source case that is trashed, purged or missing from the backup must not
+            // cost the run its history: the item keeps its snapshot with no live source.
+            const caseId = item.testCaseId == null ? null : (testCaseMap.get(item.testCaseId) ?? null);
             const restoredParentId = item.parentOutlineId == null ? null : runItemMap.get(item.parentOutlineId);
             if (item.parentOutlineId != null && restoredParentId == null) {
               warnings.push(`Skipped outline row ${item.tcRefId ?? item.id} because its parent could not be restored.`);
               continue;
             }
             const itemInserted = await em.insert(TestRunItem, {
-              testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
+              testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, sourceDeletedAt: caseId == null ? new Date() : null, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
               notes: item.notes, stepStatuses: item.stepStatuses,
               parentOutlineId: restoredParentId,
               outlineIdx: item.outlineIdx ?? null,

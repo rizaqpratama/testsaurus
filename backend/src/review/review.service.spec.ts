@@ -70,7 +70,7 @@ describe('Run-scoped review promotion', () => {
     expect(await service.promote(1, [1, 1], actor, 10)).toEqual({ results: [{ id: 1, status: 'success' }] });
     expect(db.query).toHaveBeenCalledWith(expect.stringContaining('"projectId" = $2'), [10, 1]);
     expect(db.transaction).toHaveBeenCalledOnce();
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('"projectId" = $2 FOR UPDATE'), [1, 1]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('"projectId" = $2 AND "deletedAt" IS NULL FOR UPDATE'), [1, 1]);
     expect(query).toHaveBeenCalledWith(expect.stringContaining('"projectId" = $2 FOR SHARE'), [10, 1]);
     const [sql, params] = query.mock.calls.find(([sql]) => sql.includes('FOR SHARE OF'))!;
     expect(params).toEqual([1, 1, 10]);

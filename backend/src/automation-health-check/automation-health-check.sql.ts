@@ -43,6 +43,7 @@ export const STALE_TEST_CASES_QUERY = `
   WHERE tc."automationTestCoverage" = 'auto'
     AND tc.status = 'active'
     AND tc."isEmbedded" = false
+    AND tc."deletedAt" IS NULL
     AND GREATEST(
       COALESCE(le."lastAt", '-infinity'::timestamptz),
       COALESCE(lba."lastAt", '-infinity'::timestamptz),
@@ -59,4 +60,5 @@ export const COUNT_SCANNED_CANDIDATES_QUERY = `
   WHERE tc."automationTestCoverage" = 'auto'
     AND tc.status = 'active'
     AND tc."isEmbedded" = false
+    AND tc."deletedAt" IS NULL
 `;

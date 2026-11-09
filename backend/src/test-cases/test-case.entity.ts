@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  DeleteDateColumn,
   ManyToOne,
   OneToMany,
   ManyToMany,
@@ -40,7 +41,8 @@ export class TestCase {
   @Column({ nullable: true })
   folderId: number | null;
 
-  @ManyToOne(() => Folder, (f) => f.testCases, { onDelete: 'CASCADE', nullable: true })
+  // SET NULL, not CASCADE: trashed cases must survive their folder being deleted.
+  @ManyToOne(() => Folder, (f) => f.testCases, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'folderId' })
   folder: Folder | null;
 
@@ -81,6 +83,21 @@ export class TestCase {
     inverseJoinColumn: { name: 'tagId' },
   })
   tags: Tag[];
+
+  /** Set while the case sits in the project Trash; the row keeps its refId. */
+  @DeleteDateColumn({ type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
+
+  @Column({ type: 'int', nullable: true })
+  deletedById: number | null;
+
+  /** Folder breadcrumb at delete time, used to rebuild the folder on restore. */
+  @Column({ type: 'text', nullable: true })
+  deletedFolderPath: string | null;
+
+  /** Groups cases trashed by one bulk/folder action so Undo restores them together. */
+  @Column({ type: 'uuid', nullable: true })
+  trashBatchId: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

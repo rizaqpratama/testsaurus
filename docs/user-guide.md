@@ -113,7 +113,16 @@ The Test Cases page displays a **tree view** of all folders and test cases:
   - **Status** badge (active/draft/deprecated)
   - Last updated date
   - **Open in split view** button
-  - **Delete test case** button
+  - **Delete test case** button — moves the case to **Trash** for 30 days. If the case is used by a test run you are asked to type its ID (for example `TC-123`) first; after a plain delete, **Undo** appears for 10 seconds.
+
+### Trash and Restore
+Deleted test cases go to **Trash** (project navigation) and stay there for 30 days before being removed for good.
+- **Undo**: right after deleting, click **Undo** in the notification to bring the cases back.
+- **Restore**: open **Trash**, tick cases, click **Restore**. Cases return to their folder, or to a recreated folder, or to the project root if their folder path can't be rebuilt.
+- **Delete permanently**: removes cases from Trash after a confirmation. This can't be undone.
+- **Test runs are not affected.** Past builds keep their results, notes and attachments and show a **Source deleted** badge. Deleted cases are removed from upcoming builds and job assignments. Restoring a case does not add it back to upcoming builds; run settings lists what was removed so you can add it back or dismiss it.
+- **Typed confirmation**: deleting a case that appears in any test run asks you to type its ID. When deleting several cases or a folder, type the number of cases that are used by test runs.
+- Cases deleted before Trash existed can't be restored from here; use a project backup.
 
 ### Creating a Folder
 1. On the Test Cases page, click **New Folder** in the left panel.

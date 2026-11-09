@@ -66,12 +66,16 @@ export class TestRunItem {
   @Column({ nullable: true })
   tcRefId: string | null;
 
-  @Column()
-  testCaseId: number;
+  /** Null once the source case was permanently purged; the item keeps its snapshot. */
+  @Column({ type: 'int', nullable: true })
+  testCaseId: number | null;
 
-  @ManyToOne(() => TestCase, { onDelete: 'CASCADE', eager: false })
+  @ManyToOne(() => TestCase, { onDelete: 'SET NULL', eager: false, nullable: true })
   @JoinColumn({ name: 'testCaseId' })
-  testCase: TestCase;
+  testCase: TestCase | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  sourceDeletedAt: Date | null;
 
   @Column({ nullable: true })
   testRunSnapshotId: number | null;

@@ -21,6 +21,7 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import ScopeRemovalsBanner from './ScopeRemovalsBanner';
 import Button from '@/components/ui/Button';
 import {
   Dialog,
@@ -98,7 +99,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     };
   }, [configuration?.testCaseIds, selectedTestCaseIds]);
   const configuredIds = useMemo(() => new Set(configuration?.testCaseIds ?? []), [configuration?.testCaseIds]);
-  const executionIds = useMemo(() => new Set(run.items.map((item) => item.testCaseId)), [run.items]);
+  const executionIds = useMemo(() => new Set(run.items.map((item) => item.testCaseId).filter((id): id is number => id != null)), [run.items]);
   const addedCount = [...configuredIds].filter((id) => !executionIds.has(id)).length;
   const removedCount = [...executionIds].filter((id) => !configuredIds.has(id)).length;
   const workflowDiffers = Boolean(
@@ -323,6 +324,12 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           </div>
           {canEdit && <Button type="button" variant="outline" size="xs" onClick={() => setOpen(true)}><Settings2 data-icon="inline-start" />Edit settings</Button>}
         </div>
+        <ScopeRemovalsBanner
+          projectId={run.projectId}
+          removals={configuration.scopeRemovals ?? []}
+          emptyJobs={configuration.emptyJobs ?? []}
+          onChanged={() => { void loadConfiguration(); }}
+        />
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           <div><dt className="text-xs text-[var(--muted-foreground)]">Suite</dt><dd className="text-[var(--foreground)]">{configuration.testSuiteName}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Workflow</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.name ?? 'Not configured'}</dd></div>

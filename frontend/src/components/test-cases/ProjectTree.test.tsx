@@ -16,6 +16,13 @@ const { mockDelete, mockListByFolder, mockCreate, mockUpdate, mockSearch, mockRe
   mockReorderFolder: vi.fn(),
 }));
 
+const { mockGetDeleteImpact, mockTrash } = vi.hoisted(() => ({
+  mockGetDeleteImpact: vi.fn(),
+  mockTrash: vi.fn(),
+}));
+
+const noImpact = { data: { selectedCount: 0, referenced: [], confirmationRequired: null, confirmationKind: null } };
+
 const { mockFolderCreate, mockFolderDelete, mockFolderUpdate, mockGetTestCaseCounts } = vi.hoisted(() => ({
   mockFolderCreate: vi.fn(),
   mockFolderDelete: vi.fn(),
@@ -31,6 +38,8 @@ const { mockListByProject, mockTagCreate } = vi.hoisted(() => ({
 vi.mock('@/lib/api/test-cases', () => ({
   testCasesApi: {
     delete: mockDelete,
+    getDeleteImpact: mockGetDeleteImpact,
+    trash: mockTrash,
     listByFolder: mockListByFolder,
     create: mockCreate,
     update: mockUpdate,
@@ -231,7 +240,8 @@ describe('ProjectTree', () => {
       },
     ];
 
-    mockFolderDelete.mockResolvedValue(undefined);
+    mockGetDeleteImpact.mockResolvedValue(noImpact);
+    mockTrash.mockResolvedValue({ data: { trashBatchId: 'batch-1', count: 0 } });
 
     render(<ProjectTree folders={nestedFolders} counts={{}} projectId={1} onRefresh={mockOnRefresh} />);
 
@@ -240,10 +250,13 @@ describe('ProjectTree', () => {
     // selection lands, so the bar appears a tick later.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect((screen.getByTestId('confirm-dialog-confirm') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(mockFolderDelete).toHaveBeenCalledTimes(1);
+      // One request covers the branch root only; the nested folder rides along server-side.
+      expect(mockTrash).toHaveBeenCalledTimes(1);
+      expect(mockTrash).toHaveBeenCalledWith(1, [], undefined, [1]);
       expect(mockOnRefresh).toHaveBeenCalled();
       expect(screen.queryByTestId('confirm-dialog-confirm')).toBeNull();
     });
@@ -539,8 +552,8 @@ describe('ProjectTree', () => {
 
     it('demotes a folder when one of its test cases is unticked, sparing it from bulk delete', async () => {
       perFolder();
-      mockDelete.mockResolvedValue(undefined);
-      mockFolderDelete.mockResolvedValue(undefined);
+      mockGetDeleteImpact.mockResolvedValue(noImpact);
+      mockTrash.mockResolvedValue({ data: { trashBatchId: 'batch-1', count: 0 } });
       render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
       await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
@@ -552,13 +565,15 @@ describe('ProjectTree', () => {
       await waitFor(() => expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('mixed'));
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect((screen.getByTestId('confirm-dialog-confirm') as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
       // Folder 2 is still wholly selected and goes; folder 1 is only partial, so
       // deleting it would have taken the test case the user just excluded.
-      await waitFor(() => expect(mockFolderDelete).toHaveBeenCalledWith(1, 2));
-      expect(mockFolderDelete).not.toHaveBeenCalledWith(1, 1);
-      expect(mockDelete).not.toHaveBeenCalledWith(1);
+      await waitFor(() => expect(mockTrash).toHaveBeenCalledTimes(1));
+      const [, ids, , folderIds] = mockTrash.mock.calls[0];
+      expect(folderIds).toEqual([2]);
+      expect(ids).not.toContain(1);
     });
 
     it('disables the field editors when only folders are selected', async () => {

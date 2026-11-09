@@ -9,7 +9,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DeleteTestCasesDialog from '@/components/test-cases/DeleteTestCasesDialog';
 import { parseSteps } from '@/lib/gherkin';
 
 const STATUS_BADGE_VARIANT: Record<string, string> = {
@@ -53,11 +53,10 @@ export default function EmbeddedScenariosPage() {
     return scenarios.filter((s) => s.title.toLowerCase().includes(q));
   }, [scenarios, search]);
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    await testCasesApi.delete(deleteId);
+  const handleDeleted = () => {
+    const deletedId = deleteId;
     setDeleteId(null);
-    setScenarios((prev) => prev.filter((s) => s.id !== deleteId));
+    setScenarios((prev) => prev.filter((s) => s.id !== deletedId));
   };
 
   return (
@@ -157,13 +156,11 @@ export default function EmbeddedScenariosPage() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={deleteId !== null}
-        title="Delete Embedded Scenario"
-        description="This will permanently delete the embedded scenario. Any test cases that call it will show it as missing."
-        confirmLabel="Delete"
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteId(null)}
+      <DeleteTestCasesDialog
+        projectId={pid}
+        target={deleteId !== null ? { kind: 'cases', ids: [deleteId] } : null}
+        onClose={() => setDeleteId(null)}
+        onDeleted={handleDeleted}
       />
     </div>
   );

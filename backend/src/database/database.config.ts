@@ -1,3 +1,5 @@
+import { IndexTrashRemovalsByRun1793600000001 } from './migrations/1793600000001-IndexTrashRemovalsByRun';
+import { AddTestCaseTrash1793600000000 } from './migrations/1793600000000-AddTestCaseTrash';
 import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
 import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
 import { VersionCoverageSnapshots1793200000000 } from './migrations/1793200000000-VersionCoverageSnapshots';
@@ -27,6 +29,7 @@ import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestCaseTrashRemoval } from '../test-cases/test-case-trash-removal.entity';
 import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
 import { TestRunNotificationConfig } from '../test-runs/test-run-notification-config.entity';
 import { ProjectGoogleChatNotificationSettings } from '../test-runs/project-google-chat-notification-settings.entity';
@@ -139,6 +142,7 @@ export const DATABASE_ENTITIES = [
   TestRunExecution,
   TestRunAutomationConfig,
   TestRunConfiguredTestCase,
+  TestCaseTrashRemoval,
   TestRunNotificationConfig,
   ProjectGoogleChatNotificationSettings,
   User,
@@ -239,6 +243,8 @@ export const DATABASE_MIGRATIONS = [
   AddGithubDispatchAttempt1793300000000,
   CreateTestRunReports1793400000000,
   AddErrorRateBuildExclusions1793500000000,
+  AddTestCaseTrash1793600000000,
+  IndexTrashRemovalsByRun1793600000001,
 ];
 
 export function createDatabaseOptions(

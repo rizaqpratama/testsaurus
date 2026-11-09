@@ -16,7 +16,7 @@ import { parseFeatureFile } from '@/lib/gherkin';
 import { resolveImportTag } from '@/lib/import-tags';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DeleteTestCasesDialog from '@/components/test-cases/DeleteTestCasesDialog';
 import Modal from '@/components/ui/Modal';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
 import TestCaseSortControl from '@/components/test-cases/TestCaseSortControl';
@@ -277,7 +277,6 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   // Dragging a selected row drags the whole selection, matching the tree
@@ -395,16 +394,10 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
     await importFeatureFile(file);
   };
 
-  const handleDeleteFolder = async () => {
-    setDeleting(true);
-    try {
-      await foldersApi.delete(projectId, folder.id);
-      refreshFolders();
-      await onFolderDeleted(folder);
-    } finally {
-      setDeleting(false);
-      setConfirmDeleteOpen(false);
-    }
+  const handleFolderDeleted = async () => {
+    setConfirmDeleteOpen(false);
+    refreshFolders();
+    await onFolderDeleted(folder);
   };
 
   return (
@@ -792,13 +785,11 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
         excludeFolderId={folder.id}
       />
 
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        title="Delete folder?"
-        description={`"${folder.name}" and all nested folders and test cases will be permanently deleted.`}
-        loading={deleting}
-        onConfirm={handleDeleteFolder}
-        onCancel={() => setConfirmDeleteOpen(false)}
+      <DeleteTestCasesDialog
+        projectId={projectId}
+        target={confirmDeleteOpen ? { kind: 'folder', folderId: folder.id, folderName: folder.name } : null}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onDeleted={handleFolderDeleted}
       />
 
       <Modal
