@@ -238,16 +238,18 @@ for a missing workflow.
 - **`githubRunId`**: send it, or send `executionId`. Ingest routes results to that execution and
   rejects a payload that has neither, instead of attaching the report to the current build.
 
-Transport is a **reports zip** only. Post it as multipart `file=@reports.zip` with `runId` in the
+Normal transport is a **reports zip**. Post it as multipart `file=@reports.zip` with `runId` in the
 query string, or send a `qaReportsArtifact` storage key when the zip is already in object storage.
-The zip must contain at least one JUnit XML file with test results; a zip with no results is
-rejected. Optional Allure `*-result.json` files inside the zip are matched and attached to the same
-items.
+Recovery may send JSON `results` directly when there is no zip to retain.
+Set `workflowOutcome` to `success` or `failure` on the final callback. A failed workflow may
+submit an empty zip or JSON `results: []`; empty results without a failure outcome are rejected.
+Optional Allure `*-result.json` files inside the zip are matched and attached to the same items.
 
 | Transport | Request |
 |---|---|
 | Multipart upload | `file=@reports.zip` plus `runId` in the query |
 | Object storage | `qaReportsArtifact` field with the storage key of a reports zip |
+| Recovery JSON | `results` array (possibly empty) with `workflowOutcome: "failure"` |
 
 Valid result statuses inside the JUnit XML: `passed`, `failed`, `skipped`, `error`, `other`.
 
@@ -272,8 +274,15 @@ identify an expanded child; those children remain `not_executed`. Unselected row
 
 Managed builds use strict attempt matching: each result must identify exactly one selected
 `tcRefId`. Missing, duplicate, or unexpected refs remain diagnostics; previous outcomes are retained.
-A callback must upload the raw reports ZIP or identify a stored `qaReportsArtifact`, so cumulative
-reports can always be rebuilt from the accepted evidence.
+A callback with report bytes should upload the raw reports ZIP or identify a stored
+`qaReportsArtifact`, so cumulative reports can be rebuilt from accepted evidence. A zero-result
+failure callback can use JSON without inventing an empty JUnit testcase.
+
+For final callbacks with `workflowOutcome`, missing selected items remain `not_executed`, including
+selected outline rows. Preserve explicit pytest skips. Send the frozen `executionId`, `githubRunId`,
+`githubRunAttempt`, a stable `sourceDigest`, and an idempotency key tied to that execution and
+attempt. A failure outcome fails the execution and GitHub check without adding failed test cases.
+The Testsaurus check summarizes selected, executed, passed, failed, skipped, and not-executed cases.
 
 The latest ingest diagnostics are exposed on run/execution responses and the results page.
 GitHub and notifications explain unattributed outcomes separately from selected-item counts;

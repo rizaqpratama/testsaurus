@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { generateFingerprint, parseGherkin } from '../../embedding/gherkin-parser';
-import { SemanticSearchService } from '../../embedding/semantic-search.service';
+import { generateFingerprint, parseGherkin } from './embedding/gherkin-parser';
+import { SemanticSearchService } from './embedding/semantic-search.service';
 
 export function warnCatalogDuplicate(semantic: SemanticSearchService, logger: Logger, testCaseId: number, content: string, projectId: number): void {
   if (!semantic) return;

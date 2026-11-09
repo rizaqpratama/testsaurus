@@ -168,6 +168,7 @@ export function AutomatedBuildStatus({
     : TEST_RUN_STATUS_LABELS[effectiveStatus] ?? fallbackLabel;
   const attemptPrefix = githubAttemptStatusPrefix(execution, effectiveStatus, inFlight);
   const linkNotice = workflowLinkNotice(execution, effectiveStatus, inFlight);
+  const reportAttempt = reportedRunAttempt(execution);
   const statusTitle = inFlight
     ? lastCompletedResultsHint(execution, inFlight)
       ? 'GitHub is running again. Scenario results below stay from the last ingest until the new one lands. This page refreshes automatically.'
@@ -219,9 +220,17 @@ export function AutomatedBuildStatus({
           target="_blank"
           rel="noreferrer noopener"
           data-testid="view-allure-report"
+          title={reportAttempt == null ? undefined : inFlight
+            ? `Shows results from GitHub attempt ${reportAttempt}. It updates when the running re-run is ingested.`
+            : `Merged results as of GitHub attempt ${reportAttempt}.`}
           className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm py-1 text-xs text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
         >
           View Allure Report
+          {reportAttempt != null && (
+            <span data-testid="allure-report-attempt" className="text-[var(--muted-foreground)]">
+              · attempt {reportAttempt}{inFlight ? ', re-run in progress' : ''}
+            </span>
+          )}
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
       ) : execution && !inFlight && !executionHasAllureSource(execution) && (execution.hasAllureSource === false || Array.isArray(execution.ingestHistory)) ? (

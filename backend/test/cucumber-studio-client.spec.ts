@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 it('uses complete Identity user credentials at the fixed origin and retains raw-cache semantics', async () => {
   const { client, users, cache } = fixture();
@@ -75,4 +75,17 @@ it('retains upstream-status and unreachable error translation without caching fa
   await expect(client.fetch(path)).rejects.toThrow(`Cucumber Studio returned 503 for ${path}`);
   await expect(client.fetch(path)).rejects.toThrow('Cucumber Studio is unreachable');
   expect(cache.set).not.toHaveBeenCalled();
+});
+
+it('routes only the explicit Identity fixture credentials to the local source', async () => {
+  vi.stubEnv('E2E_CUCUMBER_FIXTURE', 'true');
+  const { client, users } = fixture({ accessToken: 'e2e-fixture-token', clientId: 'e2e-fixture-client', uid: 'e2e-fixture-user' });
+  const request = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
+  vi.stubGlobal('fetch', request);
+  await client.fetch(path);
+  expect(request.mock.calls[0][0]).toBe(`http://fake-cucumber:3903${path}`);
+  request.mockClear();
+  users.resolveCucumberCredentials.mockResolvedValue({ accessToken: 'personal-token', clientId: 'personal-client', uid: 'personal-user' });
+  await expect(client.fetch(path, 7)).rejects.toThrow(ServiceUnavailableException);
+  expect(request).not.toHaveBeenCalled();
 });

@@ -7,6 +7,7 @@
     "test": "playwright test",
     "test:ci": "playwright test --forbid-only",
     "test:headed": "playwright test --headed",
+    "test:smoke:jira": "playwright test -c playwright.smoke.config.ts",
     "install:browsers": "playwright install chromium",
     "typecheck": "tsc --noEmit"
   },

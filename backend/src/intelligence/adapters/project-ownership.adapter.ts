@@ -1,10 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ProjectOwnershipRegistry, ProjectResourceReference } from '../../identity/public/project-ownership.registry';
-import { GenerationProfile } from '../../generation-profiles/generation-profile.entity';
-import { KnowledgeDocument } from '../../product-knowledge/knowledge-document.entity';
-import { AiChatSession } from '../../ai-chat/ai-chat-session.entity';
-import { AiChatMessage } from '../../ai-chat/ai-chat-message.entity';
+import { GenerationProfile } from '../domain/generation-profile.entity';
+import { KnowledgeDocument } from '../domain/knowledge-document.entity';
+import { AiChatSession } from '../domain/ai-chat-session.entity';
+import { AiChatMessage } from '../domain/ai-chat-message.entity';
 
 @Injectable()
 export class IntelligenceProjectOwnershipAdapter implements OnModuleInit {

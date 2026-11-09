@@ -1,18 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { loadRuntimeState } from "../src/runtime-state";
-import { authenticate } from "../src/auth-fixture";
 
 /**
- * Release gate for native Reports (issue #184): protected report APIs and
- * deep-link routes for overview, suites, behaviors, packages, and scenario.
+ * J10 keeps anonymous refusal independent of J09's populated report lifecycle.
+ * The five unseeded route-load checks were replaced by report-lifecycle.spec.ts.
  */
 const REPORT_PATH = "/projects/1/test-runs/142/reports";
 const BUILD = "4";
 
 test.describe("native test-run reports gate", () => {
-  test("report read APIs reject unauthenticated callers", async ({ request }) => {
+  test("J10: report read APIs reject unauthenticated callers", async ({ request }) => {
     const apiURL = loadRuntimeState()?.apiURL;
-    test.skip(!apiURL, "no API URL in runtime state");
+    if (!apiURL) throw new Error('Isolated E2E API runtime state is required');
 
     const paths = [
       `${REPORT_PATH}?build=${BUILD}`,
@@ -27,20 +26,4 @@ test.describe("native test-run reports gate", () => {
     }
   });
 
-  const viewPaths = [
-    `${REPORT_PATH}?build=${BUILD}`,
-    `${REPORT_PATH}?build=${BUILD}&view=suites`,
-    `${REPORT_PATH}?build=${BUILD}&view=behaviors`,
-    `${REPORT_PATH}?build=${BUILD}&view=packages`,
-    `${REPORT_PATH}?build=${BUILD}&view=suites&scenario=00000000-0000-0000-0000-000000000001`,
-  ];
-
-  for (const path of viewPaths) {
-    test(`reports route loads without server error (${path})`, async ({ page, request, baseURL }) => {
-      await authenticate(page, request, baseURL!);
-      const response = await page.goto(new URL(path, baseURL!).toString(), { waitUntil: "domcontentloaded" });
-      expect(response?.status()).toBeLessThan(500);
-      await expect(page.locator("body")).toBeVisible();
-    });
-  }
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAutomationModeToDocument,
+  JOB_PLAN_PLAN_ENV_SUGGESTIONS,
+  JOB_PLAN_AUTOMATION_MODES,
+  buildDefaultExecutionLayout,
   normalizeJobPlanConcurrency,
   normalizeExecutionLayout,
   finalizeExecutionLayoutForSave,
@@ -14,6 +17,18 @@ import {
 } from './job-plan';
 
 describe('automation mode env templates', () => {
+  it.each(JOB_PLAN_AUTOMATION_MODES)('omits priority from new %s plans and editable settings', (mode) => {
+    const env = buildPlanEnvForMode(mode, '5');
+    expect(env.some((entry) => entry.key === 'NV_QA_PRIORITY')).toBe(false);
+    expect(buildDefaultExecutionLayout('5', mode, 'run-plan').planEnv).toEqual(expect.arrayContaining(env));
+    expect(planEnvSuggestionsForMode(mode)).not.toContain('NV_QA_PRIORITY');
+    expect(JOB_PLAN_PLAN_ENV_SUGGESTIONS).not.toContain('NV_QA_PRIORITY');
+    const legacy = [...env, { key: 'NV_QA_PRIORITY', value: 'P0' }];
+    expect(applyAutomationModeToPlanEnv(legacy, mode, { projectId: '5' })).toEqual(env);
+    expect(finalizePlanEnvForSave(legacy, mode, '5'))
+      .toEqual(finalizePlanEnvForSave(env, mode, '5'));
+  });
+
   it('builds api plan env defaults', () => {
     const env = buildPlanEnvForMode('api', '5');
     expect(env.find((entry) => entry.key === 'NV_QA_AUTOMATION_MODE')?.value).toBe('api');
@@ -26,6 +41,7 @@ describe('automation mode env templates', () => {
   it('builds mobile plan env defaults', () => {
     const env = buildPlanEnvForMode('mobile', '8');
     expect(env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeTruthy();
+    expect(env.find((entry) => entry.key === 'NV_QA_FORCE_RERUN')).toBeUndefined();
     expect(env.find((entry) => entry.key === 'MYSQL_HOST')).toBeUndefined();
   });
 
@@ -130,7 +146,6 @@ describe('automation mode env templates', () => {
     ], 'api')).toEqual([
       { key: 'NV_QA_BUILD_NAME', value: 'nightly' },
       { key: 'MAX_PARALLEL', value: '1' },
-      { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
       { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
     ]);
   });

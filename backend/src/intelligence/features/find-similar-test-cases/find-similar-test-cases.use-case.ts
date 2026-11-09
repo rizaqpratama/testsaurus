@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { SimilarTestCase } from '../../../embedding/embedding.service';
-import { SemanticSearchService } from '../../../embedding/semantic-search.service';
+import { SimilarTestCase } from '../../domain/embedding/embedding.service';
+import { SemanticSearchService } from '../../domain/embedding/semantic-search.service';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 
 @Injectable()

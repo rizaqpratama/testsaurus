@@ -1,5 +1,5 @@
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
@@ -47,6 +47,9 @@ export class UpdateTestCaseUseCase {
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
       if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
+      if (newFolder.projectId !== tc.projectId) {
+        throw new ForbiddenException('A test case cannot be moved to a folder in another project');
+      }
       d.projectId = newFolder.projectId;
       // Append to the target folder's end — the stale sequence from the old
       // folder would otherwise drop the case at an arbitrary mid-list spot.

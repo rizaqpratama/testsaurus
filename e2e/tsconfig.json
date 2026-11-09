@@ -18,7 +18,9 @@
   },
   "include": [
     "playwright.config.ts",
+    "playwright.smoke.config.ts",
     "src/**/*.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "smoke/**/*.ts"
   ]
 }

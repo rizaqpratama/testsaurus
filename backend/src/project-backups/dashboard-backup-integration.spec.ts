@@ -1,6 +1,6 @@
 import JSZip = require('jszip');
 import { randomUUID } from 'crypto';
-import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
 import { ProjectBackupsService } from './project-backups.service';
 import { DashboardAccessPolicy } from '../test-execution/dashboards/dashboard-access.policy';
 import { Dashboard } from '../test-execution/dashboards/dashboard.entity';
