@@ -52,14 +52,20 @@ This checkpoint records the staged, behavior-preserving increments of
   Execution repository directly reads Platform schedule or execution rows;
   the archival policy's relation decorator remains a metadata-only exception.
 
-## Remaining ARCH-07 work
+## Final validation and exceptions
 
-The PostgreSQL backup round-trip and rollback suite passes. The prior configured
-two-revision startup comparison passed, including restart, 238 exact routes,
-OpenAPI, authentication, database, and storage checks. Run that comparison again
-for the review and transport relocation. The remaining exact exceptions are
-limited to test fixtures and TypeORM metadata; each is reviewed
-against its stated removal condition rather than cleared as a group.
+The PostgreSQL backup round-trip and rollback suite passes. The configured
+two-revision startup comparison passes after the review and transport relocation,
+including restart, 238 exact routes, OpenAPI, authentication, database, and
+storage checks. The real PostgreSQL review
+suite passes all 28 tests, including concurrent promotion and audit rollback.
+Backend build, typecheck, full unit suite, architecture lint, boundary tests,
+and cycle check pass.
+
+There are no unresolved business ownership gates or legacy HTTP operation
+exceptions. The 72 remaining exact import exceptions comprise 66 TypeORM
+metadata entries and six disposable PostgreSQL test-fixture imports; they are
+retained under their narrow documented conditions.
 
 The root `shared/` workspace has not changed. Its backend, frontend, and MCP
 consumers therefore retain their existing exports.
