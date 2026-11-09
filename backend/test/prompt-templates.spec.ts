@@ -10,7 +10,7 @@ import { UpdatePromptBlockUseCase } from '../src/intelligence/features/update-pr
 import { DeletePromptVersionUseCase } from '../src/intelligence/features/delete-prompt-version/delete-prompt-version.use-case';
 import { PromptVersion } from '../src/intelligence/domain/prompt-version.entity';
 import { PromptBlock } from '../src/intelligence/domain/prompt-block.entity';
-import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../src/ai-chat/prompt-skills';
+import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../src/intelligence/domain/chat/prompt-skills';
 
 const makeVersion = (overrides: Partial<PromptVersion> = {}): PromptVersion =>
   ({ id: 1, label: PROMPT_VERSION, isActive: true, blocks: [], createdAt: new Date(), updatedAt: new Date(), ...overrides } as PromptVersion);

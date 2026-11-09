@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PromptVersion } from './prompt-version.entity';
 import { PromptBlock } from './prompt-block.entity';
-import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../../ai-chat/prompt-skills';
+import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from './chat/prompt-skills';
 
 const CACHE_TTL_MS = 60_000;
 

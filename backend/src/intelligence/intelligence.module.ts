@@ -1,3 +1,18 @@
+import { StreamAiChatMessageController } from './features/stream-ai-chat-message/stream-ai-chat-message.controller';
+import { StreamAiChatMessageUseCase } from './features/stream-ai-chat-message/stream-ai-chat-message.use-case';
+import { ResumeAiChatSessionController } from './features/resume-ai-chat-session/resume-ai-chat-session.controller';
+import { ResumeAiChatSessionUseCase } from './features/resume-ai-chat-session/resume-ai-chat-session.use-case';
+import { AiChat } from './domain/chat/ai-chat';
+import { AppManualService } from './domain/chat/app-manual.service';
+import { ChatGraphService } from './domain/chat/graph/chat-graph.service';
+import { PromptComposerService } from './domain/chat/prompt-composer.service';
+import { IntentControllerService } from './domain/chat/intent-controller.service';
+import { ParentChatGraphService } from './domain/chat/graph/parent-chat-graph.service';
+import { AiResponseGuardrailService } from './domain/ai-response-guardrail.service';
+import { AiChatContextFile } from './domain/ai-chat-context-file.entity';
+import { AiChatFeedback } from './domain/ai-chat-feedback.entity';
+import { AiChatMessage } from './domain/ai-chat-message.entity';
+import { AiChatSession } from './domain/ai-chat-session.entity';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -118,9 +133,58 @@ import { GetKnowledgeDocumentContentUseCase } from './features/get-knowledge-doc
 import { GetKnowledgeDocumentController } from './features/get-knowledge-document/get-knowledge-document.controller';
 import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/get-knowledge-document.use-case';
 
+import { CreateAiChatSessionController } from './features/create-ai-chat-session/create-ai-chat-session.controller';
+import { CreateAiChatSessionUseCase } from './features/create-ai-chat-session/create-ai-chat-session.use-case';
+
+import { ListAiChatSessionsController } from './features/list-ai-chat-sessions/list-ai-chat-sessions.controller';
+import { ListAiChatSessionsUseCase } from './features/list-ai-chat-sessions/list-ai-chat-sessions.use-case';
+
+import { GetAiChatSessionController } from './features/get-ai-chat-session/get-ai-chat-session.controller';
+import { GetAiChatSessionUseCase } from './features/get-ai-chat-session/get-ai-chat-session.use-case';
+
+import { UpdateAiChatSessionController } from './features/update-ai-chat-session/update-ai-chat-session.controller';
+import { UpdateAiChatSessionUseCase } from './features/update-ai-chat-session/update-ai-chat-session.use-case';
+
+import { DeleteAiChatSessionController } from './features/delete-ai-chat-session/delete-ai-chat-session.controller';
+import { DeleteAiChatSessionUseCase } from './features/delete-ai-chat-session/delete-ai-chat-session.use-case';
+
+import { SubmitAiMessageFeedbackController } from './features/submit-ai-message-feedback/submit-ai-message-feedback.controller';
+import { SubmitAiMessageFeedbackUseCase } from './features/submit-ai-message-feedback/submit-ai-message-feedback.use-case';
+
+import { RegenerateAiMessageController } from './features/regenerate-ai-message/regenerate-ai-message.controller';
+import { RegenerateAiMessageUseCase } from './features/regenerate-ai-message/regenerate-ai-message.use-case';
+
+import { GenerateFromJiraSubgraphController } from './features/generate-from-jira-subgraph/generate-from-jira-subgraph.controller';
+import { GenerateFromJiraSubgraphUseCase } from './features/generate-from-jira-subgraph/generate-from-jira-subgraph.use-case';
+
+import { ListAiChatContextFilesController } from './features/list-ai-chat-context-files/list-ai-chat-context-files.controller';
+import { ListAiChatContextFilesUseCase } from './features/list-ai-chat-context-files/list-ai-chat-context-files.use-case';
+
+import { UploadAiChatContextFileController } from './features/upload-ai-chat-context-file/upload-ai-chat-context-file.controller';
+import { UploadAiChatContextFileUseCase } from './features/upload-ai-chat-context-file/upload-ai-chat-context-file.use-case';
+
+import { PromoteAiChatContextFileController } from './features/promote-ai-chat-context-file/promote-ai-chat-context-file.controller';
+import { PromoteAiChatContextFileUseCase } from './features/promote-ai-chat-context-file/promote-ai-chat-context-file.use-case';
+
+import { DeleteAiChatContextFileController } from './features/delete-ai-chat-context-file/delete-ai-chat-context-file.controller';
+import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-context-file/delete-ai-chat-context-file.use-case';
+
 @Module({
-  imports: [ConfigModule, JiraModule, IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument])],
+  imports: [ConfigModule, JiraModule, IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
   controllers: [
+    StreamAiChatMessageController, ResumeAiChatSessionController,
+    DeleteAiChatContextFileController,
+    PromoteAiChatContextFileController,
+    UploadAiChatContextFileController,
+    ListAiChatContextFilesController,
+    GenerateFromJiraSubgraphController,
+    RegenerateAiMessageController,
+    SubmitAiMessageFeedbackController,
+    DeleteAiChatSessionController,
+    UpdateAiChatSessionController,
+    GetAiChatSessionController,
+    ListAiChatSessionsController,
+    CreateAiChatSessionController,
     GetJiraTicketController, GenerateProfileSuggestionController,
     GetKnowledgeDocumentController,
     GetKnowledgeDocumentContentController,
@@ -138,7 +202,21 @@ import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/g
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    StreamAiChatMessageUseCase, ResumeAiChatSessionUseCase,
+    DeleteAiChatContextFileUseCase,
+    PromoteAiChatContextFileUseCase,
+    UploadAiChatContextFileUseCase,
+    ListAiChatContextFilesUseCase,
+    GenerateFromJiraSubgraphUseCase,
+    RegenerateAiMessageUseCase,
+    SubmitAiMessageFeedbackUseCase,
+    DeleteAiChatSessionUseCase,
+    UpdateAiChatSessionUseCase,
+    GetAiChatSessionUseCase,
+    ListAiChatSessionsUseCase,
+    CreateAiChatSessionUseCase,
     TestCaseGeneration,
+    AiChat, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService,
     { provide: TicketReader, useClass: JiraTicketReaderAdapter },
     GetJiraTicketUseCase, GenerateProfileSuggestionUseCase,
     ProductKnowledge,

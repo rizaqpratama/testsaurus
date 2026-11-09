@@ -1,7 +1,6 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { AiChatModule } from './ai-chat/ai-chat.module';
 import { AppController } from './app.controller';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
@@ -54,7 +53,6 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     CoverageReportingModule,
     ReviewModule,
     ProjectBackupsModule,
-    AiChatModule,
     GithubModule,
   ],
 })
