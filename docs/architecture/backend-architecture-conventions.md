@@ -13,19 +13,24 @@ credentials; generic crypto is registered by Platform; Management owns catalog e
 Cucumber import, coverage/health orchestration, GitHub discovery and definition-format
 rules. Other contexts register their own resource authorization resolvers.
 D-01–03 coordinators now belong to their selected contexts, and the flat review,
-GitHub, and Jira roots are retired. Remaining exact exceptions cover TypeORM
-metadata and test fixtures; see the [ARCH-07 checkpoint](arch-07-infrastructure-checkpoint.md)
-for current ownership and [known gaps](arch-02-04-known-gaps.md) for earlier stages.
+GitHub, and Jira roots are retired. ARCH-08 completes the composition:
+`AppModule` imports only the five context modules, every HTTP operation is a feature
+slice, and the legacy ownership map is gone. Remaining exact exceptions cover TypeORM
+metadata and test fixtures, approved by the project owner in ARCH-08 review; see the
+[ARCH-08 progress record](arch-08-progress.md) for the final composition and
+exception inventory, the [ARCH-07 checkpoint](arch-07-infrastructure-checkpoint.md)
+for infrastructure ownership and [known gaps](arch-02-04-known-gaps.md) for earlier stages.
 See [migration progress](arch-02-04-progress.md) and
 [startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
 custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership, overview and job-plan definition/dispatch contracts. The foundation description below records ARCH-01's original state.
 
 ## Foundation and target layout
 
-The backend remains one NestJS application and one database. The five context modules
-are registered in `backend/src/app.module.ts` as empty composition boundaries. All
-legacy imports, controllers, providers, global guards, configuration, entity registration,
-and migrations remain in place. No business operation or endpoint moves in ARCH-01.
+The backend remains one NestJS application and one database. ARCH-01 registered the
+five context modules in `backend/src/app.module.ts` as empty composition boundaries and
+moved no business operation or endpoint. As of ARCH-08, `AppModule` imports exactly
+those five modules and declares no providers or controllers; configuration, cache,
+database, scheduler and storage infrastructure are composed by `PlatformModule`.
 
 ```text
 backend/src/
@@ -49,7 +54,7 @@ backend/src/
 Directory markers reserve space; they do not require placeholder abstractions.
 Platform's generic database, storage, scheduling, and HTTP mechanisms are relocated
 in the [ARCH-07 infrastructure checkpoint](arch-07-infrastructure-checkpoint.md).
-The remaining business coordination gates are still open. Platform may add
+The business coordination gates D-01 to D-05 below are resolved and implemented. Platform may add
 `crypto/`, `logging/`, and `observability/` subdirectories when a real mechanism
 needs them; empty placeholder layers are not required.
 Platform is not a business context; its uniform skeleton does not require inventing
@@ -80,7 +85,7 @@ controller, local persistence, and behavioral tests without adding a production 
 
 Paths below are relative to `backend/src/`. These are target owners, not claims that
 the existing implementation already satisfies the boundaries. Workstream ownership
-refers to issues, not developer assignments. Physical moves belong to those issues. Identity and catalog migrations now reside in `identity/` and `test-management/`, including entities, catalog language rules and scheduler adapters. The retired flat roots cannot accept new source. The table records the original areas; D-01–03 and the joined health evidence island retain exact temporary exceptions.
+refers to issues, not developer assignments. Physical moves belong to those issues. Identity and catalog migrations now reside in `identity/` and `test-management/`, including entities, catalog language rules and scheduler adapters. The retired flat roots cannot accept new source. The table records the original areas; every area now has its owner, and only the exact exceptions in the [ARCH-08 progress record](arch-08-progress.md) remain.
 
 | Current area | Target owner | Workstream and split |
 | --- | --- | --- |
@@ -105,11 +110,11 @@ refers to issues, not developer assignments. Physical moves belong to those issu
 | `common/gherkin.utils.ts` | Test Management | ARCH-04: catalog language behavior; execution consumers need an explicit capability/data contract, not a shared business helper |
 | `common/normalize-name.ts` | Review in ARCH-07 | Keep only genuinely generic string mechanics shared; entity-specific validation remains in slices |
 | `dashboards/`, `project-backups/`, `audit-log/` | Decision gates below | ARCH-07 coordinates; no blanket Platform relocation |
-| `app.controller.ts`, `main.ts` | Application composition pending ARCH-08 | Health/HTTP bootstrap is technical; semantic capability data must ultimately come from Intelligence's public contract |
+| `app.controller.ts`, `main.ts` | Retired (ARCH-08): health is Platform's technical controller, capabilities is the Intelligence `get-server-capabilities` slice; `main.ts` stays the entry point | `AppController` is gone. `main.ts` imports only `app.module`, `platform/public/**` and `identity/public/**`; the lint enforces it |
 
 ## Cross-cutting ownership decision gates
 
-These decisions are explicitly open. Their named issues own resolution, with the
+These decisions were explicitly open at ARCH-01 and are now implemented as recorded here. Their named issues own resolution, with the
 listed context owners required to coordinate. Unrelated slices can migrate first;
 affected relocation/contract PRs cannot merge until their gate is recorded here.
 No capability is ownerless for migration coordination, and none is assigned to
@@ -226,16 +231,17 @@ does not move or remove its existing types.
 4. ARCH-02 owns the precise violation baseline: each exception needs its affected
    imports/workflow, reason, owner issue and removal condition. The ownership map
    here is migration planning, not a blanket allowlist or an enforcement tool.
-5. ARCH-08 removes residual compatibility paths and legacy root imports after
-   ARCH-02–07 finish. It makes AppModule compose only the five context modules.
+5. ARCH-08 removed residual compatibility paths and legacy root imports after
+   ARCH-02–07 finished. AppModule composes only the five context modules.
 
-| Temporary surface | Removal owner / condition |
+| Temporary surface | Status |
 | --- | --- |
-| Existing flat business/technology modules in AppModule | ARCH-03–07 move their operations; ARCH-08 removes residual root wiring |
-| Guards/scopes under `common/` | ARCH-03 after Identity contracts and consumers are migrated, preserving guard order |
-| Cross-context repository/service use and TypeORM relation imports | Respective context issues with ARCH-02 exact exceptions; replace operations together with approved public contracts/metadata decisions |
-| Backup/dashboard/audit direct data access | ARCH-07 and participating contexts after D-01–03 close and transactional behavior is verified |
-| Legacy database registry and scheduler HTTP authorization | ARCH-07 with entity/job owners; retain metadata and task discovery; partial-failure results now use Platform PartialTaskFailureError and historical replay helpers are frozen locally |
+| Existing flat business/technology modules in AppModule | Removed in ARCH-08. `AppModule` imports only the five context modules; infrastructure is composed by `PlatformModule`, and scheduled, coverage and backup providers by `TestManagementModule` |
+| Guards/scopes under `common/` | Removed. Identity owns them; `common/` is no longer a valid source root |
+| Cross-context repository/service use and TypeORM relation imports | Service and repository use is gone. The remaining 21 TypeORM relation-callback imports and 45 central entity-registry imports are approved exact metadata exceptions; see the [ARCH-08 progress record](arch-08-progress.md) |
+| Backup/dashboard/audit direct data access | Closed. Backups are Management slices over participants that Execution and Intelligence register from their own modules, dashboards and review are Execution slices, and audit is an Identity slice |
+| Legacy database registry and scheduler HTTP authorization | The database registry remains as approved exact metadata exceptions. Scheduler authorization is Identity's; task discovery stays in Platform; partial-failure results use Platform `PartialTaskFailureError` and historical replay helpers are frozen locally |
+| Six disposable PostgreSQL fixture imports | Retained as approved exact exceptions, at the dashboard specs' current paths |
 
 ## Validation for migration PRs
 

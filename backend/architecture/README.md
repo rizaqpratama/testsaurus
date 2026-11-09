@@ -72,7 +72,8 @@ omits test-only edges; test imports still pass through the boundary rules.
 
 The remaining entries are TypeORM metadata and disposable PostgreSQL test
 fixtures. The project owner approved these exact entries in ARCH-08 review; that
-approval does not extend to new entries.
+approval does not extend to new entries. The grouped inventory is in
+[the ARCH-08 progress record](../../docs/architecture/arch-08-progress.md).
 
 ## Dependency cycles
 
