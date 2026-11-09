@@ -168,7 +168,7 @@ export default function TestRunJobSettings({ projectId, runId, jobId }: { projec
       </nav>
     </div>
     <Alert><AlertTitle>Future new builds</AlertTitle><AlertDescription>Saved changes apply to future new builds. Existing execution snapshots and reruns keep their original settings.</AlertDescription></Alert>
-    <ScopeRemovalsBanner projectId={projectId} removals={configuration.scopeRemovals ?? []} emptyJobs={configuration.emptyJobs ?? []} onChanged={reloadLatest} />
+    <ScopeRemovalsBanner projectId={projectId} jobName={originalJob?.name} removals={configuration.scopeRemovals ?? []} emptyJobs={configuration.emptyJobs ?? []} onChanged={reloadLatest} />
     {!canEdit && <p className="text-sm text-[var(--muted-foreground)]">Read-only job settings.</p>}
     {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Save failed'}</AlertTitle><AlertDescription>{error}{conflict && <Button variant="outline" onClick={reloadLatest}>Reload latest settings</Button>}</AlertDescription></Alert>}
     {saved && <p role="status" className="text-sm text-[var(--body)]">Saved. Changes apply to future new builds.</p>}
