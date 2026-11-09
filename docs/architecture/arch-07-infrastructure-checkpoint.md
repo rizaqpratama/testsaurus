@@ -42,9 +42,11 @@ This checkpoint records the staged, behavior-preserving increments of
 
 ## Remaining ARCH-07 work
 
-The PostgreSQL backup round-trip and rollback suite passes. Run the configured
-startup comparison and review remaining legacy business roots for explicit
-ownership, retiring their exact exceptions as those migrations complete.
+The PostgreSQL backup round-trip and rollback suite passes. The configured
+two-revision startup comparison also passes, including restart, 238 exact routes,
+OpenAPI, authentication, database, and storage checks. Review remaining legacy
+business roots for explicit ownership, retiring their exact exceptions as those
+migrations complete.
 
 The root `shared/` workspace has not changed. Its backend, frontend, and MCP
 consumers therefore retain their existing exports.
