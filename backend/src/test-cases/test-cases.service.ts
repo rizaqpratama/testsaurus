@@ -496,6 +496,21 @@ export class TestCasesService {
   }
 
   /**
+   * Title and content of every embedded scenario, trashed ones included, trashed
+   * first so a live scenario with the same title wins when callers key by title.
+   */
+  async listEmbeddedStepSource(projectId: number): Promise<{ title: string; content: string; deletedAt: Date | null }[]> {
+    const rows = await this.repo.find({
+      where: { projectId, isEmbedded: true },
+      select: ['id', 'title', 'content', 'deletedAt'],
+      withDeleted: true,
+    });
+    return rows
+      .sort((a, b) => Number(b.deletedAt != null) - Number(a.deletedAt != null))
+      .map(({ title, content, deletedAt }) => ({ title, content, deletedAt }));
+  }
+
+  /**
    * Deleting moves the case to the project Trash (see TestCaseTrashService);
    * `confirm` is required when the case is used by a test run.
    */

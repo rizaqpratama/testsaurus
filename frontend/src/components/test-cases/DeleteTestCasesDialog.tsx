@@ -191,6 +191,12 @@ export default function DeleteTestCasesDialog({ projectId, target, onClose, onDe
                     </li>
                   ))}
                 </ul>
+                {impact.referenced.some((item) => item.usedByCases.length > 0) && (
+                  <p className="text-[var(--muted-foreground)]">
+                    Test runs that use the cases calling an embedded scenario will not show its steps if it is
+                    permanently deleted. While it is in Trash they keep showing.
+                  </p>
+                )}
                 <label className="flex flex-col gap-1.5">
                   <span className="font-medium text-[var(--ink)]">{expectedLabel}</span>
                   <Input

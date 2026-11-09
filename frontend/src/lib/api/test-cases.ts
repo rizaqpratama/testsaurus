@@ -195,6 +195,12 @@ export const testCasesApi = {
   listEmbedded: (projectId: number) =>
     api.get<PaginatedResponse<TestCase>>(`/projects/${projectId}/embedded-scenarios`),
 
+  /** Embedded scenarios for expanding `call("...")` in run screens; includes ones in Trash. */
+  listEmbeddedStepSource: (projectId: number) =>
+    api.get<ApiResponse<{ title: string; content: string; deletedAt: string | null }[]>>(
+      `/projects/${projectId}/embedded-scenarios/step-source`,
+    ),
+
   getSteps: (projectId: number) =>
     api.get<ApiResponse<string[]>>(`/projects/${projectId}/steps`),
 

@@ -59,7 +59,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/api/projects', () => ({ projectsApi: { getAutomationReportingRuns: vi.fn().mockResolvedValue({ data: [] }) } }));
 
-vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
+vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbeddedStepSource: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
 vi.mock('@/lib/useProjectScope', () => ({
   useHasScope: vi.fn(() => true),

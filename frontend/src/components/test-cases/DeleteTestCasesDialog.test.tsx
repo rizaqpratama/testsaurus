@@ -115,6 +115,19 @@ describe('DeleteTestCasesDialog', () => {
     expect(onDeleted).not.toHaveBeenCalled();
   });
 
+  it('warns that runs lose an embedded scenario\'s steps if it is permanently deleted', async () => {
+    mockGetImpact.mockResolvedValue(referenced({
+      referenced: [{
+        id: 7, refId: 'TC-9', title: 'Login as admin', runs: [],
+        usedByCases: [{ id: 3, refId: 'TC-3', title: 'Uses it' }],
+      }],
+      confirmationRequired: 'TC-9',
+    }));
+    renderDialog();
+
+    expect(await screen.findByText(/will not show its steps if it is permanently deleted/i)).toBeTruthy();
+  });
+
   it('deletes a folder with the typed confirmation and tells the user where the cases went', async () => {
     mockFolderImpact.mockResolvedValue(referenced({ selectedCount: 12, confirmationRequired: '1', confirmationKind: 'count' }));
     mockFolderDelete.mockResolvedValue(undefined);

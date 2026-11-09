@@ -109,6 +109,16 @@ export class TestCasesController {
     return this.service.search({ ...query, projectId, isEmbedded: true }, null);
   }
 
+  /**
+   * Embedded scenarios for expanding `call("...")` steps in run screens. Includes
+   * ones in Trash: a build that is running or finished must keep its sub-steps.
+   */
+  @Get('projects/:projectId/embedded-scenarios/step-source')
+  @RequireScope(Scope.READ_EMBEDDED_SCENARIOS)
+  embeddedStepSource(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.listEmbeddedStepSource(projectId);
+  }
+
   // Literal suffixes before :projectId catch-all routes
   @Post('projects/:projectId/test-cases/search-semantic')
   @RequireScope(Scope.READ_TEST_CASES)

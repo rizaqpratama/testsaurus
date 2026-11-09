@@ -260,6 +260,21 @@ describePostgres('TestCaseTrashService (PostgreSQL)', () => {
     await expect(service.trash(projectId, [embedded.id], actor)).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('still offers trashed embedded scenarios to run screens, live ones last', async () => {
+    const trashed = await makeCase(null, { isEmbedded: true, title: 'Shared login' });
+    const live = await makeCase(null, { isEmbedded: true, title: 'Shared login', content: 'live version' });
+    await service.trash(projectId, [trashed.id], actor);
+
+    const testCases = new (await import('./test-cases.service')).TestCasesService(
+      ds.getRepository(TestCase), undefined as never, undefined as never, undefined as never, ds, cache,
+    );
+    const source = await testCases.listEmbeddedStepSource(projectId);
+
+    expect(source.map((entry) => entry.deletedAt != null)).toEqual([true, false]);
+    expect(source[1].content).toBe('live version');
+    expect(live.id).toBeGreaterThan(0);
+  });
+
   it('purges only cases past the 30-day retention', async () => {
     const old = await makeCase(null);
     const recent = await makeCase(null);

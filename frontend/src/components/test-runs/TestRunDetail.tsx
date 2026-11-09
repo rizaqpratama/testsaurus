@@ -1472,7 +1472,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   useEffect(() => {
-    testCasesApi.listEmbedded(run.projectId).then((r) => {
+    testCasesApi.listEmbeddedStepSource(run.projectId).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
   }, [run.projectId]);

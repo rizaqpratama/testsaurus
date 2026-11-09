@@ -173,6 +173,8 @@ Deleting never removes the row: `TestCaseTrashService` sets `deletedAt` (a TypeO
 
 **Folders.** Deleting a folder trashes the cases in its subtree (recording the folder path); `test_cases.folderId` is `ON DELETE SET NULL` so they survive. On restore a case returns to its folder if it still exists, otherwise the path is recreated, otherwise it goes to the project root.
 
+**Embedded scenarios in run screens.** Run screens expand `call("...")` steps from `GET /projects/:projectId/embedded-scenarios/step-source`, which includes scenarios in Trash (a live scenario with the same title wins). Once an embedded scenario is permanently deleted, builds that called it show the `call` line without its sub-steps.
+
 **Limits.** Cases hard-deleted before this feature are not in Trash; recover them from a project backup. Project backups do not include trashed cases, and restoring a backup keeps run items whose source case is not in the backup as "source deleted" items.
 
 ---
