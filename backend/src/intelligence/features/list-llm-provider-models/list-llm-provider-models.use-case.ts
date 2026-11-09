@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { type LlmModelOption, type LlmProviderId } from '../../../llm-model-cards/llm-provider';
-import { LlmProviderModelsService, type ResolveKeyOptions } from '../../../llm-model-cards/llm-provider-models.service';
+import { type LlmModelOption, type LlmProviderId } from '../../domain/llm/llm-provider';
+import { LlmProviderModelsService, type ResolveKeyOptions } from '../../domain/llm/llm-provider-models.service';
 
 @Injectable()
 export class ListLlmProviderModelsUseCase {

@@ -1,10 +1,10 @@
 import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { readCatalogSnapshot } from '../intelligence/adapters/catalog-read-snapshot';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
-import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
+import { readCatalogSnapshot } from '../catalog-read-snapshot';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../../../test-management/public/catalog-search.facade';
+import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../../../test-management/public/catalog-search.types';
 import { EMBEDDING_PROVIDER, EmbeddingProvider } from './embedding-provider.interface';
 import {
   buildActionHashes,
@@ -13,7 +13,6 @@ import {
   generateFingerprint,
   parseGherkin
 } from './gherkin-parser';
-import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
 
 export interface SimilarTestCase {
   id: number;
@@ -40,7 +39,7 @@ export class EmbeddingService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    if (!(this.provider as GeminiEmbeddingProvider).isReady) {
+    if (!this.provider.isReady) {
       this.logger.warn('Embedding provider not ready — semantic embedding disabled');
       return;
     }

@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { readCatalogSnapshot } from '../intelligence/adapters/catalog-read-snapshot';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
-import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../test-management/public/catalog-search.types';
+import { readCatalogSnapshot } from '../catalog-read-snapshot';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../../../test-management/public/catalog-search.facade';
+import { MAX_CATALOG_SEARCH_PAGE_SIZE } from '../../../test-management/public/catalog-search.types';
 import { EmbeddingService, SimilarTestCase } from './embedding.service';
 import { bagJaccardSimilarity, parseGherkin } from './gherkin-parser';
 import { maximalMarginalRelevance, MmrCandidate } from './mmr';

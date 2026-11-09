@@ -3,7 +3,7 @@ import { tool } from '@langchain/core/tools';
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { z } from 'zod';
 import { TestCaseGeneration } from '../../test-case-generation';
-import { EmbeddingService } from '../../../../embedding/embedding.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../generation-profiles';
 import { TicketReader } from '../../ticket-reader';
 import type { ResolvedLlmForChat } from '../../llm-model-cards';

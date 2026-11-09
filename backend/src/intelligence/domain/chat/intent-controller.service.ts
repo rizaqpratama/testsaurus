@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AiChatSession } from '../ai-chat-session.entity';
-import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
+import { LlmChatModelFactory } from '../llm/llm-chat-model.factory';
 import { LlmModelCards } from '../llm-model-cards';
 import { IntentDecision } from './graph/intent.types';
 

@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import { extname } from 'path';
 import { DataSource, Repository } from 'typeorm';
 import { TestCaseGeneration, ProposedTestCase } from '../test-case-generation';
-import { EmbeddingService } from '../../../embedding/embedding.service';
+import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfiles } from '../generation-profiles';
 import { IdentityFacade } from '../../../identity/public/identity.facade';
 import { TicketReader } from '../ticket-reader';

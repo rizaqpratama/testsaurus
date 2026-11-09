@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmModelCards } from '../../domain/llm-model-cards';
-import type { LlmProviderId } from '../../../llm-model-cards/llm-provider';
+import type { LlmProviderId } from '../../domain/llm/llm-provider';
 import type { LlmModelCardPublic } from '../../domain/llm-model-cards';
 
 @Injectable()

@@ -1,7 +1,7 @@
 import { OmitType } from '@nestjs/mapped-types';
 import { IsBoolean, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LLM_PROVIDERS } from '../../llm-model-cards/llm-provider';
+import { LLM_PROVIDERS } from './llm/llm-provider';
 
 const PROVIDER_LIST = [...LLM_PROVIDERS] as string[];
 

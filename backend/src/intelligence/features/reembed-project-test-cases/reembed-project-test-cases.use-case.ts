@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { EmbeddingService } from '../../../embedding/embedding.service';
+import { EmbeddingService } from '../../domain/embedding/embedding.service';
 
 @Injectable()
 export class ReembedProjectTestCasesUseCase {

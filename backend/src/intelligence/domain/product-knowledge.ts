@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { extname } from 'path';
 import { DataSource, Repository } from 'typeorm';
-import { EmbeddingService } from '../../embedding/embedding.service';
+import { EmbeddingService } from './embedding/embedding.service';
 import { SystemIntegrationCredentialsFacade } from '../../identity/public/system-integration-credentials.facade';
 import { StorageService } from '../../storage/storage.service';
 import { ConfluenceHtmlParser } from './confluence-html-parser';

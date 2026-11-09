@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TicketReader } from '../../../ticket-reader';
-import { LlmChatModelFactory } from '../../../../../llm-model-cards/llm-chat-model.factory';
+import { LlmChatModelFactory } from '../../../llm/llm-chat-model.factory';
 import { LlmModelCards } from '../../../llm-model-cards';
 import type { JiraQualityResult, JiraReadiness, GenerationMode, CanGenerateFlags } from '@testsaurus/shared';
 

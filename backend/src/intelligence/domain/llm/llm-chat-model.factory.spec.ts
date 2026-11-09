@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { modelCredentialsFixture } from '../../test/fixtures/model-credentials.fixture';
+import { modelCredentialsFixture } from '../../../../test/fixtures/model-credentials.fixture';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
-import type { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import type { LlmModelCard } from '../llm-model-card.entity';
 
 /**
  * Regression guard for the SSRF / API-key-leak finding (issue #85).

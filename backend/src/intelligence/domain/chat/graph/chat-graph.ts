@@ -7,7 +7,7 @@ import { Logger } from '@nestjs/common';
 import { ChatAnnotation, ChatState } from './chat-state';
 import { INTERRUPT_MARKER, ToolSideEffects } from './chat-tools';
 import { MessageReference, KnowledgeReference } from '../../ai-chat-message.entity';
-import { summarizeLlmError } from '../../../../llm-model-cards/llm-error-logging';
+import { summarizeLlmError } from '../../llm/llm-error-logging';
 import {
   FolderOption,
   PendingProposalsPayload,

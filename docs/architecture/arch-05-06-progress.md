@@ -95,6 +95,34 @@ All 68 legacy HTTP operations owned by ARCH-05 are now vertical slices under
   tied to the Platform contract that replaces each.
 - The Playwright journeys in `e2e/` were not run for this branch.
 
+## ARCH-06 status (Intelligence)
+
+All 47 legacy HTTP operations owned by ARCH-06 are vertical slices under
+`backend/src/intelligence/features/`. The `ai-chat/`, `ai-generation/`,
+`product-knowledge/`, `embedding/`, `generation-profiles/`, `prompt-templates/` and
+`llm-model-cards/` roots are retired and empty; `AppModule` reaches Intelligence only
+through `IntelligenceModule`, and no ARCH-06 legacy operation exceptions remain.
+
+- **Slices:** prompt versions (6), generation profiles (5), LLM model cards (11),
+  product knowledge (9), embedding and semantic search (4), AI generation (2),
+  AI chat (14, including the SSE `stream` and `resume` operations). Controllers keep the
+  original routes, scopes, guards, throttling, OpenAPI tags and operation ids.
+- **Domain collaborators:** `PromptBlocks`, `GenerationProfiles`, `LlmModelCards`,
+  `ProductKnowledge`, `TestCaseGeneration`, `AiChat` (with the chat graphs, tools and
+  prompt composer under `domain/chat/`), `EmbeddingService`, `SemanticSearchService`,
+  the provider factory and model-list service under `domain/llm/`.
+  Chat operations are thin use cases over `AiChat`; splitting its streaming core further
+  is a follow-up, not a parity requirement.
+- **Ports and adapters:** `TicketReader` (Jira adapter) replaces direct `JiraService`
+  use in generation and chat; `EmbeddingProvider` (Gemini adapter).
+- **Remaining exceptions (ARCH-06):** entity relations to Test Management and Identity
+  entities, and `StorageService` in `AiChat` and `ProductKnowledge`
+  (resolved by the ARCH-07 storage contract). The Jira adapter wraps the shared
+  `JiraService` until the transport is split.
+- **Verification (every step):** same gate as ARCH-05, including the real-boot comparison
+  against `d33874e`.
+- **Not done:** the Playwright journeys in `e2e/` have not been run against this branch.
+
 ## PR log
 
 | Step | Scope | Status |
@@ -105,3 +133,5 @@ All 68 legacy HTTP operations owned by ARCH-05 are now vertical slices under
 | A3 | Issue-tracker and run-notifier ports with Jira and Google Chat adapters | done (CI and artifact transports remain direct, see above) |
 | A4-A8 | Reads, manual flows, artifacts, ingestion, dispatch, rerun, stop, sync, schedules | done |
 | A9 | Service, controllers and legacy modules deleted, roots retired | done (backup participant deferred to ARCH-07) |
+| B1-B2 | Prompt templates, generation profiles, LLM model cards, product knowledge | done |
+| C1-C3 | AI generation, AI chat, embedding and LLM provider code; roots retired | done |

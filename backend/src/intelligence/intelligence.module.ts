@@ -27,9 +27,15 @@ import { GenerateProfileSuggestionController } from './features/generate-profile
 import { GenerateProfileSuggestionUseCase } from './features/generate-profile-suggestion/generate-profile-suggestion.use-case';
 import { ProductKnowledge } from './domain/product-knowledge';
 import { StorageModule } from '../storage/storage.module';
-import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
-import { LlmProviderModelsService } from '../llm-model-cards/llm-provider-models.service';
-import { EmbeddingModule } from '../embedding/embedding.module';
+import { LlmChatModelFactory } from './domain/llm/llm-chat-model.factory';
+import { LlmProviderModelsService } from './domain/llm/llm-provider-models.service';
+import { Logger } from '@nestjs/common';
+import { warnCatalogDuplicate } from './domain/catalog-duplicate-warning';
+import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
+import { EMBEDDING_PROVIDER } from './domain/embedding/embedding-provider.interface';
+import { EmbeddingService } from './domain/embedding/embedding.service';
+import { SemanticSearchService } from './domain/embedding/semantic-search.service';
+import { GeminiEmbeddingProvider } from './adapters/embedding/gemini-embedding.provider';
 import { IdentityModule } from '../identity/identity.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { IntelligenceProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -170,7 +176,7 @@ import { DeleteAiChatContextFileController } from './features/delete-ai-chat-con
 import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-context-file/delete-ai-chat-context-file.use-case';
 
 @Module({
-  imports: [ConfigModule, JiraModule, IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
+  imports: [ConfigModule, JiraModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
   controllers: [
     StreamAiChatMessageController, ResumeAiChatSessionController,
     DeleteAiChatContextFileController,
@@ -202,6 +208,20 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    GeminiEmbeddingProvider,
+    { provide: EMBEDDING_PROVIDER, useExisting: GeminiEmbeddingProvider },
+    EmbeddingService,
+    SemanticSearchService,
+    {
+      provide: 'CatalogEnrichmentRegistration',
+      inject: [CatalogEnrichmentRegistry, EmbeddingService, SemanticSearchService],
+      useFactory: (registry: CatalogEnrichmentRegistry, embedding: EmbeddingService, semantic: SemanticSearchService) => ({
+        onModuleInit: () => registry.register({
+          scheduleEmbed: (id) => embedding.scheduleEmbed(id),
+          warnDuplicate: (id, content, projectId) => warnCatalogDuplicate(semantic, new Logger('TestCasesService'), id, content, projectId),
+        }),
+      }),
+    },
     StreamAiChatMessageUseCase, ResumeAiChatSessionUseCase,
     DeleteAiChatContextFileUseCase,
     PromoteAiChatContextFileUseCase,
@@ -240,6 +260,6 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [TestCaseGeneration, TicketReader, ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
+  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

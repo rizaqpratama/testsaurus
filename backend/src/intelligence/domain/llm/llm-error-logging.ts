@@ -1,4 +1,4 @@
-import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import { LlmModelCard } from '../llm-model-card.entity';
 
 type UnknownRecord = Record<string, unknown>;
 

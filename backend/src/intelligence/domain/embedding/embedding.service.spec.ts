@@ -1,8 +1,8 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope } from '../platform/public/database-transaction-scopes';
-import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope } from '../../../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../../../test-management/public/catalog-search.facade';
 import { EMBEDDING_PROVIDER } from './embedding-provider.interface';
 import { EmbeddingService } from './embedding.service';
 

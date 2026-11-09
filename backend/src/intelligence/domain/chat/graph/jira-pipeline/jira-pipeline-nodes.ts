@@ -1,10 +1,10 @@
 import { interrupt } from '@langchain/langgraph';
 import type { JiraQualityResult } from '@testsaurus/shared';
 import { TestCaseGeneration } from '../../../test-case-generation';
-import { EmbeddingService } from '../../../../../embedding/embedding.service';
+import { EmbeddingService } from '../../../embedding/embedding.service';
 import { GenerationProfiles } from '../../../generation-profiles';
 import { TicketReader } from '../../../ticket-reader';
-import { LlmChatModelFactory } from '../../../../../llm-model-cards/llm-chat-model.factory';
+import { LlmChatModelFactory } from '../../../llm/llm-chat-model.factory';
 import { LlmModelCards } from '../../../llm-model-cards';
 import { CatalogCasesFacade } from '../../../../../test-management/public/catalog-cases.facade';
 import { JiraQualityEvaluationService } from '../shared/jira-quality-evaluation.service';

@@ -7,9 +7,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
 import { Repository } from 'typeorm';
-import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
+import { ModelCredentialsFacade } from '../../../identity/public/model-credentials.facade';
 import { sanitizeValue } from './llm-error-logging';
-import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import { LlmModelCard } from '../llm-model-card.entity';
 import {
   LLM_PROVIDER_LABELS,
   type LlmModelOption,

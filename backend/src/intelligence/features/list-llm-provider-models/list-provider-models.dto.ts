@@ -1,6 +1,6 @@
 import { IsIn, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LLM_PROVIDERS } from '../../../llm-model-cards/llm-provider';
+import { LLM_PROVIDERS } from '../../domain/llm/llm-provider';
 
 const PROVIDER_LIST = [...LLM_PROVIDERS] as string[];
 

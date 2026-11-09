@@ -8,7 +8,6 @@ import { AuditLog } from '../audit-log/audit-log.entity';
 import { ProjectAutomationReportingSettings } from '../test-execution/domain/project-automation-reporting-settings.entity';
 import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
 import { DashboardsModule } from '../dashboards/dashboards.module';
-import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
 import { StorageModule } from '../storage/storage.module';
@@ -47,7 +46,6 @@ import { ProjectBackupsService } from './project-backups.service';
     ]),
     StorageModule,
     IntelligenceModule,
-    EmbeddingModule,
   ],
   controllers: [ProjectBackupsController],
   providers: [ProjectBackupsService, ProjectBackupExecutor],

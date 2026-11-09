@@ -3,8 +3,8 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatOpenAI } from '@langchain/openai';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ModelCredentialsFacade } from '../identity/public/model-credentials.facade';
-import { LlmModelCard } from '../intelligence/domain/llm-model-card.entity';
+import { ModelCredentialsFacade } from '../../../identity/public/model-credentials.facade';
+import { LlmModelCard } from '../llm-model-card.entity';
 import { modelCredentialAccess } from './model-credential-access';
 
 

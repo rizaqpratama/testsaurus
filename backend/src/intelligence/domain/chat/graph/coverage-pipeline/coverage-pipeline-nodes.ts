@@ -1,5 +1,5 @@
-import { EmbeddingService } from '../../../../../embedding/embedding.service';
-import { LlmChatModelFactory } from '../../../../../llm-model-cards/llm-chat-model.factory';
+import { EmbeddingService } from '../../../embedding/embedding.service';
+import { LlmChatModelFactory } from '../../../llm/llm-chat-model.factory';
 import { LlmModelCards } from '../../../llm-model-cards';
 import { summarizeCoverage } from '../../../../../test-management/public/coverage-summary';
 import { CoverageFacade } from '../../../../../test-management/public/coverage.facade';

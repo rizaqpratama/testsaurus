@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ModelCredentialsFacade } from '../../identity/public/model-credentials.facade';
-import { EmbeddingProvider } from '../embedding-provider.interface';
+import { ModelCredentialsFacade } from '../../../identity/public/model-credentials.facade';
+import { EmbeddingProvider } from '../../domain/embedding/embedding-provider.interface';
 
 @Injectable()
 export class GeminiEmbeddingProvider implements EmbeddingProvider, OnModuleInit {

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
-import { modelCredentialsFixture } from '../../test/fixtures/model-credentials.fixture';
+import { modelCredentialsFixture } from '../../../../test/fixtures/model-credentials.fixture';
 import { LlmProviderModelsService } from './llm-provider-models.service';
 
 type FetchStub = ReturnType<typeof vi.fn>;

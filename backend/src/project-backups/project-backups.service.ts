@@ -18,7 +18,7 @@ import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/proj
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { WidgetRegistry } from '../dashboards/widget.registry';
-import { EmbeddingService } from '../embedding/embedding.service';
+import { EmbeddingService } from '../intelligence/domain/embedding/embedding.service';
 import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
-import { EmbeddingService } from '../../embedding/embedding.service';
+import { EmbeddingService } from './embedding/embedding.service';
 import { GenerationProfiles } from './generation-profiles';
-import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
+import { LlmChatModelFactory } from './llm/llm-chat-model.factory';
 import { LlmModelCards } from './llm-model-cards';
 import { ProductKnowledge } from './product-knowledge';
 import { TicketReader } from './ticket-reader';

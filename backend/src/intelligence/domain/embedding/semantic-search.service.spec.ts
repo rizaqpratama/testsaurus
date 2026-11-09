@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { catalogSearchFixture } from '../../test/fixtures/catalog-search.fixture';
-import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope } from '../platform/public/database-transaction-scopes';
-import { CatalogSearchFacade } from '../test-management/public/catalog-search.facade';
+import { catalogSearchFixture } from '../../../../test/fixtures/catalog-search.fixture';
+import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScope } from '../../../platform/public/database-transaction-scopes';
+import { CatalogSearchFacade } from '../../../test-management/public/catalog-search.facade';
 import { EmbeddingService } from './embedding.service';
 import { SemanticSearchService } from './semantic-search.service';
 

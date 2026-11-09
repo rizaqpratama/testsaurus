@@ -5,7 +5,7 @@ import { ModelCredentialsFacade } from '../../../identity/public/model-credentia
 import { CreateLlmModelCardDto } from '../../domain/create-llm-model-card.dto';
 import { LlmModelCard } from '../../domain/llm-model-card.entity';
 import { LlmModelCards } from '../../domain/llm-model-cards';
-import type { LlmProviderId } from '../../../llm-model-cards/llm-provider';
+import type { LlmProviderId } from '../../domain/llm/llm-provider';
 import type { LlmModelCardPublic } from '../../domain/llm-model-cards';
 
 @Injectable()

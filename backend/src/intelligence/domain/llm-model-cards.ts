@@ -12,8 +12,8 @@ import { ModelCredentialsFacade } from '../../identity/public/model-credentials.
 import { UpdateLlmModelCardDto } from './update-llm-model-card.dto';
 import { LlmModelCard } from './llm-model-card.entity';
 import { LlmPlatformSettings } from './llm-platform-settings.entity';
-import { LlmProviderModelsService } from '../../llm-model-cards/llm-provider-models.service';
-import type { LlmProviderId } from '../../llm-model-cards/llm-provider';
+import { LlmProviderModelsService } from './llm/llm-provider-models.service';
+import type { LlmProviderId } from './llm/llm-provider';
 
 export interface LlmResolutionSnapshot {
   modelCardId: number | null;
