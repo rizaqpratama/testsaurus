@@ -19,7 +19,7 @@ import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { ProjectBackupExecutor } from './project-backup-executor';
-import { ProjectBackup } from './project-backup.entity';
+import { ProjectBackup } from '../test-management/domain/project-backup.entity';
 import { ProjectBackupsController } from './project-backups.controller';
 import { ProjectBackupsService } from './project-backups.service';
 

@@ -34,7 +34,7 @@ import { User } from '../../identity/domain/user.entity';
 import { LlmModelCard } from '../../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../../llm-model-cards/llm-platform-settings.entity';
 import { KnowledgeDocument } from '../../product-knowledge/knowledge-document.entity';
-import { ProjectBackup } from '../../project-backups/project-backup.entity';
+import { ProjectBackup } from '../../test-management/domain/project-backup.entity';
 import { PromptBlock } from '../../prompt-templates/prompt-block.entity';
 import { PromptVersion } from '../../prompt-templates/prompt-version.entity';
 import { ScheduleExecution } from '../scheduling/entities/schedule-execution.entity';

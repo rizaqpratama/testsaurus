@@ -1,8 +1,7 @@
 # ARCH-07 infrastructure checkpoint
 
-This checkpoint covers the first behavior-preserving increment of
-[ARCH-07](https://github.com/rizaqpratama/testsaurus/issues/168). It does not close
-the D-01–D-03 business ownership gates.
+This checkpoint records the staged, behavior-preserving increments of
+[ARCH-07](https://github.com/rizaqpratama/testsaurus/issues/168).
 
 ## Platform responsibilities now in place
 
@@ -24,15 +23,27 @@ the D-01–D-03 business ownership gates.
   and formats. The AI guardrail and name-normalization policies have moved from
   `common/` to Intelligence and Test Management respectively.
 
+## Business ownership now in place
+
+- D-01 dashboard layout, preferences, metrics, and backup participation are in
+  Test Execution. Its controller and service use public Management and Identity
+  contracts for cross-context operations.
+- D-03 audit ledger persistence, actor projection, query endpoints, and sink
+  operations are in Identity. Callers retain control of which business events to
+  emit; transactional and best-effort writes remain distinct.
+- The D-02 project backup entity now belongs to Test Management, retaining the
+  `project_backups` table and its relation to Project. The legacy coordinator,
+  controller, and scheduled executor still live in `project-backups/` and access
+  foreign repositories directly. Their relocation requires owner-side export and
+  restore participants while preserving one restore transaction, ID remapping,
+  storage compensation, and post-commit knowledge work.
+
 ## Remaining ARCH-07 work
 
-The D-01 dashboard, D-02 backup/restore, and D-03 audit coordinators remain at
-their legacy roots. Their participant contracts from ARCH-02–04 are present, but
-final coordinator ownership and dependency direction must be recorded with the
-affected context owners before relocation. Preserve dashboard locks and snapshot
-reads, the single backup restore database transaction and storage compensation,
-and transactional versus best-effort audit behavior. These are separate review
-increments and must not be moved into Platform as a shortcut.
+Move the D-02 coordinator and API into Test Management and replace direct
+Execution and Intelligence persistence access with public participant contracts.
+Remove the corresponding exact architecture exceptions as each dependency is
+replaced. Review remaining legacy business roots for explicit ownership.
 
 The root `shared/` workspace has not changed. Its backend, frontend, and MCP
 consumers therefore retain their existing exports.

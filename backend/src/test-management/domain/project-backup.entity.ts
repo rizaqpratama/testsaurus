@@ -8,7 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Project } from '../test-management/domain/project.entity';
+import { Project } from './project.entity';
 
 @Entity('project_backups')
 export class ProjectBackup {

@@ -13,8 +13,10 @@ dispatch. Business contexts register their own task executors and payload polici
 
 Business schedule consumers use SchedulerAdministrationFacade for reads and writes.
 The archival policy entity retains its TypeORM relation to Schedule as a narrow
-metadata exception. The named dashboard, backup, and audit ownership gates remain
-open; those workflows do not move into Platform.
+metadata exception. Dashboard ownership is in Test Execution, audit ownership is
+in Identity, and the project backup record is in Test Management. The backup
+coordinator remains in its legacy root pending participant extraction. None of
+those business workflows belongs in Platform.
 
 See ../../../docs/architecture/backend-architecture-conventions.md and
 ../../../docs/architecture/arch-07-infrastructure-checkpoint.md.

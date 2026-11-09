@@ -659,7 +659,7 @@
     },
     {
       "from": "src/platform/database/database.config.ts",
-      "import": "../../project-backups/project-backup.entity",
+      "import": "../../test-management/domain/project-backup.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition.",
@@ -673,12 +673,18 @@
       "removalCondition": "Remove when the jira gate records its owner and replaces this exact dependency with the approved public contract or composition."
     },
     {
-      "from": "src/project-backups/project-backup.entity.ts",
-      "import": "../test-management/domain/project.entity",
+      "from": "src/project-backups/project-backups.module.ts",
+      "import": "../test-management/domain/project-backup.entity",
       "ownerIssue": "ARCH-07",
-      "reason": "Existing TypeORM relation/registration across a named ownership gate; metadata use only.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition.",
-      "kind": "metadata"
+      "reason": "Existing backup module registration now points to the Test Management-owned entity while the coordinator relocates.",
+      "removalCondition": "Remove when ProjectBackupsModule relocates to Test Management and registers its own entity internally."
+    },
+    {
+      "from": "src/project-backups/project-backups.service.ts",
+      "import": "../test-management/domain/project-backup.entity",
+      "ownerIssue": "ARCH-07",
+      "reason": "Existing backup coordinator repository access to its own record is retained during its staged relocation to Test Management.",
+      "removalCondition": "Remove when ProjectBackupsService relocates to Test Management and accesses its own entity internally."
     },
     {
       "from": "src/project-backups/project-backups.module.ts",

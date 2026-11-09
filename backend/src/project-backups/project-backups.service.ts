@@ -33,7 +33,7 @@ import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRun } from '../test-runs/test-run.entity';
-import { ProjectBackup } from './project-backup.entity';
+import { ProjectBackup } from '../test-management/domain/project-backup.entity';
 import JSZip = require('jszip');
 
 const SCHEMA_VERSION = 1;
