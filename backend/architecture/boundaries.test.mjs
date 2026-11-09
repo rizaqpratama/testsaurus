@@ -161,8 +161,8 @@ test('allows explicit Nest module composition and rejects business imports from 
 
 test('allows an exact legacy baseline exception and rejects a new legacy cross-owner import', () => {
   const baseline = lint(
-    "import { Project } from '../test-management/domain/project.entity';",
-    'ai-chat/ai-chat-session.entity.ts',
+    "import { Project } from '../../test-management/domain/project.entity';",
+    'intelligence/domain/ai-chat-session.entity.ts',
   );
   assert.equal(baseline.length, 0);
 
@@ -322,8 +322,8 @@ test('migrated context cycles cannot use the legacy cycle baseline', () => {
 
 
 test('an exact TypeORM metadata exception cannot authorize a repository lookup', () => {
-  const importer = 'ai-chat/ai-chat-session.entity.ts';
-  const specifier = '../test-management/domain/project.entity';
+  const importer = 'intelligence/domain/ai-chat-session.entity.ts';
+  const specifier = '../../test-management/domain/project.entity';
   assert.deepEqual(lint(`import { Project } from '${specifier}'; class Session { @ManyToOne(() => Project) project: Project; }`, importer), []);
   assert.ok(lint(`import { Project } from '${specifier}'; const repo = dataSource.getRepository(Project);`, importer).some(({ message }) => /metadata exceptions cannot be used/.test(message)));
   assert.ok(lint(`const entity = require('${specifier}');`, importer).some(({ message }) => /only to static entity imports/.test(message)));

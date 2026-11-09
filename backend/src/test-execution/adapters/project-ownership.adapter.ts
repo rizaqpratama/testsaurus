@@ -1,10 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ProjectOwnershipRegistry, ProjectResourceReference } from '../../identity/public/project-ownership.registry';
-import { TestRun } from '../../test-runs/test-run.entity';
-import { TestRunItem } from '../../test-runs/test-run-item.entity';
-import { TestRunArtifact } from '../../test-runs/test-run-artifact.entity';
-import { canonicalArtifactStorageKey } from '../../test-runs/artifact-storage-key';
+import { TestRun } from '../domain/test-run.entity';
+import { TestRunItem } from '../domain/test-run-item.entity';
+import { TestRunArtifact } from '../domain/test-run-artifact.entity';
+import { canonicalArtifactStorageKey } from '../domain/artifact-storage-key';
 
 @Injectable()
 export class ExecutionProjectOwnershipAdapter implements OnModuleInit {

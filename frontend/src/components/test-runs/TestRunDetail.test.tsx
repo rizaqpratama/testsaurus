@@ -423,6 +423,20 @@ describe('TestRunDetail automated result locking', () => {
     return { ...makeRun(), executionMode: 'automated' } as any;
   }
 
+  it('shows selected-case counts for a failed build even when it is the only build', () => {
+    const run = makeAutomatedRun();
+    run.status = 'failed';
+    run.items = [
+      { ...run.items[0], id: 10, executionStatus: 'passed' },
+      { ...run.items[0], id: 11, executionStatus: 'not_executed' },
+      { ...run.items[0], id: 12, executionStatus: 'not_executed' },
+    ];
+    render(<TestRunDetail run={run} />);
+    expect(screen.getByTestId('build-result-summary').textContent).toContain(
+      '1/3 executed · 1 passed · 0 failed · 0 skipped · 2 not executed',
+    );
+  });
+
   it('keeps automated item statuses locked without the redundant notice', () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
 
@@ -880,7 +894,8 @@ describe('TestRunDetail', () => {
     expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
     const controls = screen.getByRole('region', { name: 'Build controls' });
     const statusRow = screen.getByTestId('build-status-row');
-    expect(statusRow.className).toContain('flex-nowrap');
+    expect(statusRow.className).toContain('flex-wrap');
+    expect(statusRow.className).not.toContain('overflow-x-auto');
     expect(statusRow.contains(screen.getByTestId('execution-badge'))).toBe(true);
     expect(statusRow.contains(screen.getByTestId('run-status'))).toBe(true);
     expect(statusRow.contains(link)).toBe(true);

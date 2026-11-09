@@ -116,6 +116,27 @@ describe('validateExecutionLayoutAgainstSelection', () => {
 });
 
 describe('compileLayoutRefsForJob', () => {
+  it('keeps assigned refs and displayed counts consistent when removing legacy priority', () => {
+    const layout = normalizeExecutionLayout(baseLayout());
+    layout.planEnv.push({ key: 'NV_QA_PRIORITY', value: 'P0' });
+    const saved = finalizeExecutionLayoutForSave(layout, '5', 'api');
+    expect(saved.planEnv.some((entry) => entry.key === 'NV_QA_PRIORITY')).toBe(false);
+    expect(saved.jobs.map((job) => job.assignments)).toEqual(layout.jobs.map((job) => job.assignments));
+    const executables = [
+      { testCaseId: 10, tcRefId: 'POC-1#0', tagIds: [] },
+      { testCaseId: 10, tcRefId: 'POC-1#1', tagIds: [] },
+      { testCaseId: 20, tcRefId: 'POC-2', tagIds: [] },
+    ];
+    const refs = Object.fromEntries(saved.jobs.map((job) => [job.name, compileLayoutRefsForJob(job.assignments, executables, [])]));
+    expect(refs).toEqual({ Smoke: 'POC-1#0,POC-2', 'Follow-up': 'POC-1#1' });
+    expect(buildExecutionPlanSummaryFromLayout({ layout: saved, branch: 'master', compiledRefsByJobName: refs }))
+      .toEqual(buildExecutionPlanSummaryFromLayout({ layout, branch: 'master', compiledRefsByJobName: refs }));
+    expect(validateExecutionLayoutAgainstSelection({
+      layout: saved, testCaseIds: [10, 20],
+      outlineSelections: [{ testCaseId: 10, rowIndexes: [0, 1] }], outlineRowCountByCase,
+    })).toEqual([]);
+  });
+
   it('compiles outline refs from explicit assignments', () => {
     const executables = [
       { testCaseId: 10, tcRefId: 'POC-1#0', tagIds: [] },

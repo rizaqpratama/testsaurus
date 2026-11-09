@@ -9,31 +9,31 @@ import type {
 import { createHash, randomUUID } from 'crypto';
 import { extname } from 'path';
 import { DataSource, In, Repository } from 'typeorm';
-import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
-import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
-import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { AiChatFeedback } from '../intelligence/domain/ai-chat-feedback.entity';
+import { AiChatMessage } from '../intelligence/domain/ai-chat-message.entity';
+import { AiChatSession } from '../intelligence/domain/ai-chat-session.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
-import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
-import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../test-execution/domain/project-automation-reporting-settings.entity';
+import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { WidgetRegistry } from '../dashboards/widget.registry';
-import { EmbeddingService } from '../embedding/embedding.service';
-import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
+import { EmbeddingService } from '../intelligence/domain/embedding/embedding.service';
+import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
-import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
-import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
+import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
 import { StorageService } from '../storage/storage.service';
 import { CatalogBackupFacade } from '../test-management/public/catalog-backup.facade';
 import { CatalogBackupCase, CatalogBackupFolder, CatalogBackupTag, CatalogProjectRestoreSettings } from '../test-management/public/catalog-backup.types';
 import { ExecutionCatalogFacade } from '../test-management/public/execution-catalog.facade';
-import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
-import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
-import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
-import { TestRunExecution } from '../test-runs/test-run-execution.entity';
-import { TestRunItem } from '../test-runs/test-run-item.entity';
-import { TestRun } from '../test-runs/test-run.entity';
+import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
+import { TestRunAutomationConfig } from '../test-execution/domain/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-execution/domain/test-run-configured-test-case.entity';
+import { TestRunExecution } from '../test-execution/domain/test-run-execution.entity';
+import { TestRunItem } from '../test-execution/domain/test-run-item.entity';
+import { TestRun } from '../test-execution/domain/test-run.entity';
 import { ProjectBackup } from './project-backup.entity';
 import JSZip = require('jszip');
 
@@ -76,7 +76,7 @@ export class ProjectBackupsService {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly dataSource: DataSource,
     private readonly storage: StorageService,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly embeddingService: EmbeddingService,
     private readonly widgetRegistry: WidgetRegistry,
   ) {}

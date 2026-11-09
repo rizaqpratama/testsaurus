@@ -24,7 +24,7 @@ describe('Error Rate metric registration and adaptation', () => {
   beforeEach(() => {
     registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
     reader = {
-      history: vi.fn().mockResolvedValue({
+      errorRateHistory: vi.fn().mockResolvedValue({
         latest: snapshot,
         latestOverall: snapshot,
         points: [{ ...snapshot, snapshotId: 1, failureRate: 50 }, snapshot],
@@ -34,7 +34,7 @@ describe('Error Rate metric registration and adaptation', () => {
     metric.onModuleInit();
   });
   it('adapts the latest overall snapshot independently of the selected period', async () => {
-    reader.history.mockResolvedValue({
+    reader.errorRateHistory.mockResolvedValue({
       latest: null,
       points: [],
       latestOverall: { ...snapshot, snapshotId: 9, failureRate: 42 },
@@ -69,18 +69,18 @@ describe('Error Rate metric registration and adaptation', () => {
       viewKey,
     }));
     const results = await registry.batch(widgets, 7, access);
-    expect(reader.history).toHaveBeenCalledTimes(1);
+    expect(reader.errorRateHistory).toHaveBeenCalledTimes(1);
     expect(Object.values(results).every((r) => r.status === 'ready')).toBe(
       true,
     );
-    reader.history.mockClear();
+    reader.errorRateHistory.mockClear();
     expect(registry.catalog({ ...access, scopes: new Set() })).toEqual([]);
     const denied = await registry.batch([widgets[0]], 7, {
       ...access,
       scopes: new Set(),
     });
     expect(denied[widgets[0].id].status).toBe('forbidden');
-    expect(reader.history).not.toHaveBeenCalled();
+    expect(reader.errorRateHistory).not.toHaveBeenCalled();
   });
   it('makes starter layouts explicit, fresh, and compatible with saved period config', () => {
     const first = registry.starterWidgets(),

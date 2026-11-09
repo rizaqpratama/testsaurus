@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller';
-import { SemanticSearchService } from './embedding/semantic-search.service';
+import { SemanticSearchService } from './intelligence/domain/embedding/semantic-search.service';
 
 describe('AppController', () => {
   let controller: AppController;

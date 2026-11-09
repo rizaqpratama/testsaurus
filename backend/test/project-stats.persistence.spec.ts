@@ -9,9 +9,9 @@ import { TestCase } from '../src/test-management/domain/test-case.entity';
 import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { GetProjectOverviewUseCase } from '../src/test-management/features/get-project-overview/get-project-overview.use-case';
 import { ProjectExecutionOverviewRegistry } from '../src/test-management/public/project-execution-overview.registry';
-import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
-import { TestRunItem } from '../src/test-runs/test-run-item.entity';
-import { TestRun } from '../src/test-runs/test-run.entity';
+import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
+import { TestRunItem } from '../src/test-execution/domain/test-run-item.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
 import { coverageSliceFixture } from './fixtures/coverage-slices.fixture';
 
 // Opt in only against a dedicated disposable PostgreSQL instance, never app data.

@@ -3,9 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { TEST_RUN_STATUSES, TestRunStatus } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
 import { ProjectExecutionOverview } from '../../../test-management/public/project-execution-overview.registry';
-import { TestRunExecution } from '../../../test-runs/test-run-execution.entity';
-import { TestRunItem } from '../../../test-runs/test-run-item.entity';
-import { TestRun } from '../../../test-runs/test-run.entity';
+import { TestRunExecution } from '../../domain/test-run-execution.entity';
+import { TestRunItem } from '../../domain/test-run-item.entity';
+import { TestRun } from '../../domain/test-run.entity';
 
 // Outline parents summarize their example children and are not separate results.
 const LEAF_RESULT_SQL = `NOT EXISTS (

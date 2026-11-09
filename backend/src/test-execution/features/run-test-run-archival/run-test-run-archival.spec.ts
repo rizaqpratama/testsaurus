@@ -1,0 +1,111 @@
+import { NotFoundException } from '@nestjs/common';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { RunTestRunArchivalUseCase } from './run-test-run-archival.use-case';
+
+function makeQueryBuilder() {
+  return {
+    select: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    getRawMany: vi.fn(),
+  };
+}
+
+describe('RunTestRunArchivalUseCase', () => {
+  let policyRepo: { findOne: ReturnType<typeof vi.fn> };
+  let runRepo: { createQueryBuilder: ReturnType<typeof vi.fn> };
+  let removal: { remove: ReturnType<typeof vi.fn> };
+  let useCase: RunTestRunArchivalUseCase;
+  let qb: ReturnType<typeof makeQueryBuilder>;
+
+  beforeEach(() => {
+    qb = makeQueryBuilder();
+    policyRepo = {
+      findOne: vi.fn(),
+    };
+    runRepo = {
+      createQueryBuilder: vi.fn(() => qb),
+    };
+    removal = {
+      remove: vi.fn(),
+    };
+
+    useCase = new RunTestRunArchivalUseCase(policyRepo as never, runRepo as never, removal as never);
+  });
+
+  it('builds the expected AND filter set and records execution counts', async () => {
+    policyRepo.findOne.mockResolvedValue({
+      id: 'policy-1',
+      projectId: 9,
+      olderThanDays: 30,
+      statusMode: 'in',
+      statuses: ['completed', 'failed'],
+      nameMode: 'matches',
+      namePattern: 'nightly',
+      executionMode: 'manual',
+    });
+    qb.getRawMany
+      .mockResolvedValueOnce([{ run_id: 10 }, { run_id: 11 }])
+      .mockResolvedValueOnce([]);
+
+    const result = await useCase.execute({ payload: { policyId: 'policy-1', projectId: 9 }, executionId: 'execution-1' });
+
+    expect(qb.where).toHaveBeenCalledWith('run.projectId = :projectId', { projectId: 9 });
+    expect(qb.andWhere).toHaveBeenCalledWith('run.createdAt < :cutoff', expect.objectContaining({ cutoff: expect.any(Date) }));
+    expect(qb.andWhere).toHaveBeenCalledWith('run.status IN (:...statuses)', { statuses: ['completed', 'failed'] });
+    expect(qb.andWhere).toHaveBeenCalledWith('run.name ~* :namePattern', { namePattern: 'nightly' });
+    expect(qb.andWhere).toHaveBeenCalledWith('run.executionMode = :executionMode', { executionMode: 'manual' });
+    expect(removal.remove).toHaveBeenNthCalledWith(1, 10);
+    expect(removal.remove).toHaveBeenNthCalledWith(2, 11);
+    expect(result).toEqual({
+      matchedCount: 2,
+      deletedCount: 2,
+      skippedCount: 0,
+      policyId: 'policy-1',
+      projectId: 9,
+    });
+  });
+
+  it('respects not_in status mode and not_matches name mode', async () => {
+    policyRepo.findOne.mockResolvedValue({
+      id: 'policy-2',
+      projectId: 7,
+      olderThanDays: 14,
+      statusMode: 'not_in',
+      statuses: ['running'],
+      nameMode: 'not_matches',
+      namePattern: 'keep',
+      executionMode: null,
+    });
+    qb.getRawMany.mockResolvedValueOnce([]);
+
+    await useCase.execute({ payload: { policyId: 'policy-2', projectId: 7 }, executionId: 'execution-2' });
+
+    expect(qb.andWhere).toHaveBeenCalledWith('run.status NOT IN (:...statuses)', { statuses: ['running'] });
+    expect(qb.andWhere).toHaveBeenCalledWith('NOT (run.name ~* :namePattern)', { namePattern: 'keep' });
+  });
+
+  it('counts missing runs as skipped when removal races with another delete', async () => {
+    policyRepo.findOne.mockResolvedValue({
+      id: 'policy-3',
+      projectId: 5,
+      olderThanDays: 60,
+      statusMode: null,
+      statuses: [],
+      nameMode: null,
+      namePattern: null,
+      executionMode: null,
+    });
+    qb.getRawMany
+      .mockResolvedValueOnce([{ run_id: 10 }, { run_id: 11 }])
+      .mockResolvedValueOnce([]);
+    removal.remove.mockRejectedValueOnce(new NotFoundException('gone')).mockResolvedValueOnce(undefined);
+
+    const result = await useCase.execute({ payload: { policyId: 'policy-3', projectId: 5 }, executionId: 'execution-3' });
+
+    expect(result.skippedCount).toBe(1);
+    expect(result.deletedCount).toBe(1);
+  });
+});

@@ -19,9 +19,9 @@ import { Project } from '../src/test-management/domain/project.entity';
 import { Tag } from '../src/test-management/domain/tag.entity';
 import { TestCase } from '../src/test-management/domain/test-case.entity';
 import { TestSuite } from '../src/test-management/domain/test-suite.entity';
-import { TestRunExecution } from '../src/test-runs/test-run-execution.entity';
-import { TestRunItem } from '../src/test-runs/test-run-item.entity';
-import { TestRun } from '../src/test-runs/test-run.entity';
+import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
+import { TestRunItem } from '../src/test-execution/domain/test-run-item.entity';
+import { TestRun } from '../src/test-execution/domain/test-run.entity';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
 

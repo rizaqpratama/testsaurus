@@ -233,9 +233,11 @@ creating an automated run that cannot dispatch.
 
 ### `ingestGithubResults` / zip ingest
 
-`POST /runs/ingest` accepts a reports zip via multipart `file=@reports.zip` or a `qaReportsArtifact`
-storage key. The zip must contain JUnit XML with at least one result; a zip with no results is
-rejected. Optional Allure `*-result.json` files are attached to matched items.
+`POST /runs/ingest` accepts JSON results, a reports zip via multipart `file=@reports.zip`, or a
+`qaReportsArtifact` storage key. Final callbacks should set `workflowOutcome` to `success` or
+`failure`. A failed workflow may send `results: []` or an empty reports zip. Empty results without
+`workflowOutcome: "failure"` are rejected. Optional Allure `*-result.json` files are attached to
+matched items.
 
 Explicit `tcRefId` values are authoritative (the optional leading `@` is stripped).
 Malformed, foreign, duplicated, or ambiguous explicit refs never fall through to a case ID or title.
@@ -248,11 +250,12 @@ that fallback regardless of report order; the competing row remains unattributed
 strong claims never overwrite an item. Duplicate refs and unresolved drift keep the execution and
 GitHub check failed even when all ambiguous results passed.
 
-A selected item becomes a synthetic `skipped` only when there is no reported evidence for its
-identity. Explicit JUnit skips stay skipped. Unreported children become skipped when only sibling
-rows were reported; an unindexed family result cannot identify an expanded child, so those children
-remain `not_executed`. Structural outline parents derive their status from their children and are
-excluded from counts.
+With `workflowOutcome`, an unmatched selected item remains `not_executed`, including an outline row.
+Explicit JUnit skips stay `skipped`. A workflow failure marks the execution failed even when all
+reported cases passed or no cases ran. A success outcome with missing selected cases also fails the
+execution. Failed-case counts continue to reflect test results only. Legacy callbacks without
+`workflowOutcome` retain the synthetic skip behavior. Structural outline parents derive their
+status from their children and are excluded from counts.
 
 Each execution saves `ingestDiagnostics` (nullable JSONB) with its outcome, so polling cannot
 finish before the warning is available while attachments upload. Each completed ingest also stores
