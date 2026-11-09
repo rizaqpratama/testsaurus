@@ -16,8 +16,20 @@ import { TestCaseHealthService } from './dashboards/metrics/test-case-health.ser
 import { TestCoverageMetric } from './dashboards/metrics/test-coverage.metric';
 import { WidgetRegistry } from './dashboards/widget.registry';
 import { DashboardsController } from './features/manage-dashboards/manage-dashboards.controller';
-import { ReviewController } from './features/manage-review/review.controller';
-import { ReviewService } from './features/manage-review/review.service';
+import { ReviewCases } from './domain/review/review-cases';
+import { ReviewPromotion } from './domain/review/review-promotion';
+import { ListReviewAnomalyCaseRunsController } from './features/list-review-anomaly-case-runs/list-review-anomaly-case-runs.controller';
+import { ListReviewAnomalyCaseRunsUseCase } from './features/list-review-anomaly-case-runs/list-review-anomaly-case-runs.use-case';
+import { ListReviewAnomalyCasesController } from './features/list-review-anomaly-cases/list-review-anomaly-cases.controller';
+import { ListReviewAnomalyCasesUseCase } from './features/list-review-anomaly-cases/list-review-anomaly-cases.use-case';
+import { ListTestRunInvalidGherkinCasesController } from './features/list-test-run-invalid-gherkin-cases/list-test-run-invalid-gherkin-cases.controller';
+import { ListTestRunInvalidGherkinCasesUseCase } from './features/list-test-run-invalid-gherkin-cases/list-test-run-invalid-gherkin-cases.use-case';
+import { ListTestRunReviewCasesController } from './features/list-test-run-review-cases/list-test-run-review-cases.controller';
+import { ListTestRunReviewCasesUseCase } from './features/list-test-run-review-cases/list-test-run-review-cases.use-case';
+import { PromoteStaleReviewCasesController } from './features/promote-stale-review-cases/promote-stale-review-cases.controller';
+import { PromoteStaleReviewCasesUseCase } from './features/promote-stale-review-cases/promote-stale-review-cases.use-case';
+import { PromoteTestRunReviewCasesController } from './features/promote-test-run-review-cases/promote-test-run-review-cases.controller';
+import { PromoteTestRunReviewCasesUseCase } from './features/promote-test-run-review-cases/promote-test-run-review-cases.use-case';
 import { ExecutionDashboardBackupFacade } from './public/execution-dashboard-backup.facade';
 import { ExecutionProjectBackupFacade } from './public/execution-project-backup.facade';
 import { TestManagementModule } from '../test-management/test-management.module';
@@ -251,7 +263,8 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
     ])],
   controllers: [
     DashboardsController,
-    ReviewController,
+    ListTestRunReviewCasesController, ListTestRunInvalidGherkinCasesController, PromoteTestRunReviewCasesController,
+    ListReviewAnomalyCasesController, ListReviewAnomalyCaseRunsController, PromoteStaleReviewCasesController,
     IngestGithubTestRunResultsController,
     StartTestRunExecutionController,
     UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
@@ -273,7 +286,10 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
     GithubService, { provide: GithubWorkflowClient, useExisting: GithubService },
     GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy,
     ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric,
-    TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, ReviewService,
+    TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService,
+    ReviewCases, ReviewPromotion,
+    ListTestRunReviewCasesUseCase, ListTestRunInvalidGherkinCasesUseCase, PromoteTestRunReviewCasesUseCase,
+    ListReviewAnomalyCasesUseCase, ListReviewAnomalyCaseRunsUseCase, PromoteStaleReviewCasesUseCase,
     DashboardAccessPolicy, WidgetRegistry, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade,
     TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
     GithubTestRunDispatchExecutor,

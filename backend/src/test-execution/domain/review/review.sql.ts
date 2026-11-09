@@ -21,3 +21,12 @@ export const MEASURED_REVIEW_MEMBERSHIP = `
       SELECT 1 FROM project_dashboard_automation_test_runs measured
       WHERE measured."projectId" = tc."projectId" AND measured."testRunId" = run.id
     )`;
+
+/** Run columns shared by the queue's bounded previews and the per-case run listing. */
+export function reviewRunColumns(caseId: string): string {
+  return `run.id, run.name, run."executionMode",
+      (SELECT config.branch FROM test_run_automation_configs config WHERE config."testRunId" = run.id) AS branch,
+      (SELECT selection->'rowIndexes' FROM test_run_automation_configs config,
+        LATERAL jsonb_array_elements(config."outlineSelections") selection
+        WHERE config."testRunId" = run.id AND (selection->>'testCaseId')::int = ${caseId} LIMIT 1) AS "outlineRowIndexes"`;
+}

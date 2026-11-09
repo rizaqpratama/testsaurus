@@ -1,15 +1,30 @@
 import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { catalogReviewDependencies } from '../../../../test/fixtures/catalog-review.fixture';
-import { ReviewQueryDto } from './review-query.dto';
-import { ReviewService } from './review.service';
+import { ReviewCases } from '../src/test-execution/domain/review/review-cases';
+import { ReviewPromotion } from '../src/test-execution/domain/review/review-promotion';
+import { ReviewQueryDto } from '../src/test-execution/domain/review/review-query.dto';
+import { ListReviewAnomalyCaseRunsUseCase } from '../src/test-execution/features/list-review-anomaly-case-runs/list-review-anomaly-case-runs.use-case';
+import { catalogReviewDependencies } from './fixtures/catalog-review.fixture';
+
+/** The review operations over one database handle, each built from the production collaborator it runs on. */
+function reviewService(database: unknown, testCases: unknown, cacheStore: unknown, source: DataSource) {
+  const [catalog, scopes] = catalogReviewDependencies(source);
+  const cases = new ReviewCases(database as DataSource, catalog, scopes);
+  const promotion = new ReviewPromotion(database as DataSource, testCases as any, cacheStore as any, catalog, scopes);
+  const caseRuns = new ListReviewAnomalyCaseRunsUseCase(database as DataSource, catalog, scopes);
+  return {
+    list: (projectId: number, queue: Parameters<ReviewCases['list']>[1], query: ReviewQueryDto, runId?: number) => cases.list(projectId, queue, query, runId),
+    listRuns: (projectId: number, caseId: number, queue: Parameters<ReviewCases['list']>[1], query: ReviewQueryDto) => caseRuns.execute({ projectId, caseId, queue, query }),
+    promote: (projectId: number, ids: number[], actor: { id: number; sub: string }, runId?: number) => promotion.promote(projectId, ids, actor, runId),
+  };
+}
 
 /** Opt in with an isolated PostgreSQL URL. Only a uniquely named test schema is modified. */
 describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries and promotion', () => {
   const schema = `review_test_${randomUUID().replaceAll('-', '')}`;
   let db: DataSource;
-  let service: ReviewService;
+  let service: ReturnType<typeof reviewService>;
   const invalidate = vi.fn().mockResolvedValue(undefined);
   const cache = { del: vi.fn().mockResolvedValue(undefined) };
   const actor = { id: 42, sub: 'auth0|reviewer' };
@@ -34,7 +49,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
       PRIMARY KEY ("projectId", "testRunId"))`);
     await db.query(`CREATE TABLE audit_logs (id serial PRIMARY KEY, "entityType" text, "entityId" int, "projectId" int,
       action text, "actorId" int, "actorSub" text, diff jsonb, "createdAt" timestamp DEFAULT now())`);
-    service = new ReviewService(db, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db), {} as any);
+    service = reviewService(db, { invalidateProjectCaches: invalidate }, cache, db);
   });
 
   afterAll(async () => {
@@ -248,7 +263,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
         if (sql.startsWith('SELECT "executionMode"') && sql.includes('FOR SHARE')) observed();
         return em.query(sql, params);
       } })) };
-      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db), {} as any).promote(1, [3], actor, 13);
+      const checking = reviewService(wrapped, { invalidateProjectCaches: invalidate }, cache, db).promote(1, [3], actor, 13);
       await reached;
       await advancing.commitTransaction();
       expect((await checking).results[0].status).toBe('skipped');
@@ -286,7 +301,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
         if (sql.includes('FOR SHARE OF membership')) observed();
         return em.query(sql, params);
       } })) };
-      const checking = new ReviewService(wrapped as any, { invalidateProjectCaches: invalidate } as any, cache as any, ...catalogReviewDependencies(db), {} as any).promote(1, [5], actor);
+      const checking = reviewService(wrapped, { invalidateProjectCaches: invalidate }, cache, db).promote(1, [5], actor);
       await reached;
       await remover.commitTransaction();
       expect((await checking).results[0].status).toBe('skipped');
