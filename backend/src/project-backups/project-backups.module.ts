@@ -1,3 +1,4 @@
+import { IntelligenceModule } from '../intelligence/intelligence.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiChatFeedback } from '../intelligence/domain/ai-chat-feedback.entity';
@@ -10,7 +11,6 @@ import { DashboardsModule } from '../dashboards/dashboards.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { GenerationProfile } from '../intelligence/domain/generation-profile.entity';
 import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { StorageModule } from '../storage/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { TestRunArtifact } from '../test-execution/domain/test-run-artifact.entity';
@@ -46,7 +46,7 @@ import { ProjectBackupsService } from './project-backups.service';
       ProjectAutomationReportingSettings,
     ]),
     StorageModule,
-    ProductKnowledgeModule,
+    IntelligenceModule,
     EmbeddingModule,
   ],
   controllers: [ProjectBackupsController],

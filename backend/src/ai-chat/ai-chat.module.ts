@@ -6,7 +6,6 @@ import { AiGenerationModule } from '../ai-generation/ai-generation.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { IntelligenceModule } from '../intelligence/intelligence.module';
 import { StorageModule } from '../storage/storage.module';
 import { TestManagementModule } from '../test-management/test-management.module';
@@ -30,7 +29,6 @@ import { IntentControllerService } from './intent-controller.service';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }]),
     TypeOrmModule.forFeature([AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile]),
     EmbeddingModule,
-    ProductKnowledgeModule,
     AiGenerationModule,
     TestManagementModule,
     JiraModule,

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ProductKnowledge } from './domain/product-knowledge';
+import { StorageModule } from '../storage/storage.module';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
 import { LlmProviderModelsService } from '../llm-model-cards/llm-provider-models.service';
 import { EmbeddingModule } from '../embedding/embedding.module';
@@ -83,9 +85,37 @@ import { ListLlmModelCardCatalogUseCase } from './features/list-llm-model-card-c
 import { ListLlmProviderModelsController } from './features/list-llm-provider-models/list-llm-provider-models.controller';
 import { ListLlmProviderModelsUseCase } from './features/list-llm-provider-models/list-llm-provider-models.use-case';
 
+import { ListKnowledgeDocumentsController } from './features/list-knowledge-documents/list-knowledge-documents.controller';
+import { CreateKnowledgeDocumentFromFileController } from './features/create-knowledge-document-from-file/create-knowledge-document-from-file.controller';
+import { CreateKnowledgeDocumentFromConfluenceController } from './features/create-knowledge-document-from-confluence/create-knowledge-document-from-confluence.controller';
+import { UpdateKnowledgeDocumentController } from './features/update-knowledge-document/update-knowledge-document.controller';
+import { DeleteKnowledgeDocumentController } from './features/delete-knowledge-document/delete-knowledge-document.controller';
+import { ReindexKnowledgeDocumentController } from './features/reindex-knowledge-document/reindex-knowledge-document.controller';
+import { ListKnowledgeDocumentsUseCase } from './features/list-knowledge-documents/list-knowledge-documents.use-case';
+import { CreateKnowledgeDocumentFromFileUseCase } from './features/create-knowledge-document-from-file/create-knowledge-document-from-file.use-case';
+import { CreateKnowledgeDocumentFromConfluenceUseCase } from './features/create-knowledge-document-from-confluence/create-knowledge-document-from-confluence.use-case';
+import { UpdateKnowledgeDocumentUseCase } from './features/update-knowledge-document/update-knowledge-document.use-case';
+import { DeleteKnowledgeDocumentUseCase } from './features/delete-knowledge-document/delete-knowledge-document.use-case';
+import { ReindexKnowledgeDocumentUseCase } from './features/reindex-knowledge-document/reindex-knowledge-document.use-case';
+
+import { KnowledgeDocument } from './domain/knowledge-document.entity';
+
+import { CreateKnowledgeDocumentFromTextController } from './features/create-knowledge-document-from-text/create-knowledge-document-from-text.controller';
+import { CreateKnowledgeDocumentFromTextUseCase } from './features/create-knowledge-document-from-text/create-knowledge-document-from-text.use-case';
+
+import { GetKnowledgeDocumentContentController } from './features/get-knowledge-document-content/get-knowledge-document-content.controller';
+import { GetKnowledgeDocumentContentUseCase } from './features/get-knowledge-document-content/get-knowledge-document-content.use-case';
+
+import { GetKnowledgeDocumentController } from './features/get-knowledge-document/get-knowledge-document.controller';
+import { GetKnowledgeDocumentUseCase } from './features/get-knowledge-document/get-knowledge-document.use-case';
+
 @Module({
-  imports: [IdentityModule, EmbeddingModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings])],
+  imports: [IdentityModule, EmbeddingModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument])],
   controllers: [
+    GetKnowledgeDocumentController,
+    GetKnowledgeDocumentContentController,
+    CreateKnowledgeDocumentFromTextController,
+    ListKnowledgeDocumentsController, CreateKnowledgeDocumentFromFileController, CreateKnowledgeDocumentFromConfluenceController, UpdateKnowledgeDocumentController, DeleteKnowledgeDocumentController, ReindexKnowledgeDocumentController,
     ListLlmProviderModelsController,
     ListLlmModelCardCatalogController,
     ListPersonalLlmModelCardsController, CreatePersonalLlmModelCardController, UpdatePersonalLlmModelCardController, DeletePersonalLlmModelCardController,
@@ -98,6 +128,11 @@ import { ListLlmProviderModelsUseCase } from './features/list-llm-provider-model
     FindSimilarTestCasesController, SearchSemanticTestCasesController, ReembedProjectTestCasesController, EmbedMissingProjectTestCasesController,
   ],
   providers: [
+    ProductKnowledge,
+    GetKnowledgeDocumentUseCase,
+    GetKnowledgeDocumentContentUseCase,
+    CreateKnowledgeDocumentFromTextUseCase,
+    ListKnowledgeDocumentsUseCase, CreateKnowledgeDocumentFromFileUseCase, CreateKnowledgeDocumentFromConfluenceUseCase, UpdateKnowledgeDocumentUseCase, DeleteKnowledgeDocumentUseCase, ReindexKnowledgeDocumentUseCase,
     LlmChatModelFactory, LlmProviderModelsService,
     ListLlmProviderModelsUseCase,
     ListLlmModelCardCatalogUseCase,
@@ -114,6 +149,6 @@ import { ListLlmProviderModelsUseCase } from './features/list-llm-provider-model
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
+  exports: [ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

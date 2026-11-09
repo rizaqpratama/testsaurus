@@ -23,7 +23,7 @@ import { GenerationProfile } from '../intelligence/domain/generation-profile.ent
 import { IdentityDirectoryFacade } from '../identity/public/identity-directory.facade';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../platform/public/database-transaction-scopes';
 import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
-import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
 import { StorageService } from '../storage/storage.service';
 import { CatalogBackupFacade } from '../test-management/public/catalog-backup.facade';
 import { CatalogBackupCase, CatalogBackupFolder, CatalogBackupTag, CatalogProjectRestoreSettings } from '../test-management/public/catalog-backup.types';
@@ -76,7 +76,7 @@ export class ProjectBackupsService {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly dataSource: DataSource,
     private readonly storage: StorageService,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly embeddingService: EmbeddingService,
     private readonly widgetRegistry: WidgetRegistry,
   ) {}

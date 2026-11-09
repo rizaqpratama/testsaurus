@@ -4,7 +4,7 @@ import { Logger } from '@nestjs/common';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import type { ProposedTestCase } from '../ai-generation.service';
 import { GenerationAnnotation, GenerationState } from './generation-state';
@@ -20,7 +20,7 @@ import {
 
 export interface GenerationGraphServices {
   embeddingService: EmbeddingService;
-  knowledgeService: ProductKnowledgeService;
+  knowledgeService: ProductKnowledge;
   foldersService: FolderCatalogFacade;
   profilesService: GenerationProfiles;
   resolveLlm: (state: GenerationState) => Promise<BaseChatModel>;

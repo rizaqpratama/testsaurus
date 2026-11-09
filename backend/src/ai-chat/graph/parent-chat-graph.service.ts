@@ -9,7 +9,7 @@ import { GenerationProfiles } from '../../intelligence/domain/generation-profile
 import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCards } from '../../intelligence/domain/llm-model-cards';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { CoverageFacade } from '../../test-management/public/coverage.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
@@ -45,7 +45,7 @@ export class ParentChatGraphService implements OnModuleInit {
     private readonly coverageCatalog: CoverageFacade,
     private readonly intentController: IntentControllerService,
     private readonly embeddingService: EmbeddingService,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfiles,

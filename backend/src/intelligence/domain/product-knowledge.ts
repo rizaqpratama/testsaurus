@@ -10,14 +10,12 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { extname } from 'path';
 import { DataSource, Repository } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
-import { EmbeddingService } from '../embedding/embedding.service';
-import { SystemIntegrationCredentialsFacade } from '../identity/public/system-integration-credentials.facade';
-import { StorageService } from '../storage/storage.service';
+import { EmbeddingService } from '../../embedding/embedding.service';
+import { SystemIntegrationCredentialsFacade } from '../../identity/public/system-integration-credentials.facade';
+import { StorageService } from '../../storage/storage.service';
 import { ConfluenceHtmlParser } from './confluence-html-parser';
-import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
-import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
-import { KnowledgeDocument } from '../intelligence/domain/knowledge-document.entity';
+import { CreateKnowledgeDocumentDto } from './create-knowledge-document.dto';
+import { KnowledgeDocument } from './knowledge-document.entity';
 // pdf-parse v1 exports its function as module.exports directly
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
@@ -34,8 +32,8 @@ export interface KnowledgeChunkResult {
 }
 
 @Injectable()
-export class ProductKnowledgeService implements OnModuleInit {
-  private readonly logger = new Logger(ProductKnowledgeService.name);
+export class ProductKnowledge implements OnModuleInit {
+  private readonly logger = new Logger(ProductKnowledge.name);
   private readonly confluenceBaseUrl: string | null;
   private readonly confluenceAuthHeader: string | null;
   private readonly confluenceParser = new ConfluenceHtmlParser();
@@ -46,7 +44,6 @@ export class ProductKnowledgeService implements OnModuleInit {
     private readonly dataSource: DataSource,
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
-    private readonly storage: StorageService,
     private readonly credentials: SystemIntegrationCredentialsFacade,
   ) {
     const base =
@@ -56,7 +53,6 @@ export class ProductKnowledgeService implements OnModuleInit {
     const bot = this.credentials.atlassianBot();
     const email = bot.email || null;
     const token = bot.token || null;
-
     this.confluenceBaseUrl = base ? base.replace(/\/$/, '') : null;
     this.confluenceAuthHeader =
       email && token
@@ -90,14 +86,6 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   // ── CRUD ──────────────────────────────────────────────────────────────────
 
-  async findByProject(projectId: number): Promise<KnowledgeDocument[]> {
-    return this.docRepo.find({
-      where: { projectId },
-      select: ['id', 'projectId', 'name', 'description', 'sourceType', 'sourceUrl', 'contentLength', 'chunkCount', 'indexedAt', 'createdAt', 'updatedAt'],
-      order: { createdAt: 'DESC' },
-    });
-  }
-
   async findOne(id: number): Promise<KnowledgeDocument> {
     const doc = await this.docRepo.findOne({
       where: { id },
@@ -127,136 +115,6 @@ export class ProductKnowledgeService implements OnModuleInit {
     );
     await this.indexDocument(doc, dto.content.trim());
     return this.findOne(doc.id);
-  }
-
-  async createFromFile(
-    projectId: number,
-    name: string,
-    description: string | undefined,
-    file: Express.Multer.File,
-  ): Promise<KnowledgeDocument> {
-    const text = await this.extractTextFromBuffer(file.buffer, file.mimetype, file.originalname);
-    const key = `knowledge/${uuidv4()}${extname(file.originalname)}`;
-    await this.storage.upload(file.buffer, key, file.mimetype);
-
-    const doc = await this.docRepo.save(
-      this.docRepo.create({
-        projectId,
-        name,
-        description: description ?? null,
-        sourceType: 'file',
-        sourceUrl: file.originalname,
-        storedFileKey: key,
-        contentLength: 0,
-        chunkCount: 0,
-        indexedAt: null,
-      }),
-    );
-    await this.indexDocument(doc, text);
-    return this.findOne(doc.id);
-  }
-
-  async createFromConfluence(
-    projectId: number,
-    name: string,
-    description: string | undefined,
-    url: string,
-    userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null },
-  ): Promise<KnowledgeDocument> {
-    const { baseUrl, authHeader } = this.resolveConfluenceCreds(userCreds);
-    if (!baseUrl || !authHeader) {
-      throw new BadRequestException(
-        'Confluence is not configured. Set your Confluence Base URL and Personal Access Token in Settings → Integrations.',
-      );
-    }
-    const pageId = this.parseConfluencePageId(url);
-    const text = await this.fetchConfluencePage(pageId, baseUrl, authHeader);
-
-    const doc = await this.docRepo.save(
-      this.docRepo.create({
-        projectId,
-        name,
-        description: description ?? null,
-        sourceType: 'confluence',
-        sourceUrl: url,
-        storedFileKey: null,
-        contentLength: 0,
-        chunkCount: 0,
-        indexedAt: null,
-      }),
-    );
-    await this.indexDocument(doc, text);
-    return this.findOne(doc.id);
-  }
-
-  async update(id: number, dto: UpdateKnowledgeDocumentDto): Promise<KnowledgeDocument> {
-    const doc = await this.docRepo.findOne({ where: { id } });
-    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
-
-    if (dto.name !== undefined) doc.name = dto.name;
-    if (dto.description !== undefined) doc.description = dto.description;
-    await this.docRepo.save(doc);
-
-    // Re-index when content is provided for manual documents
-    if (dto.content && doc.sourceType === 'manual') {
-      await this.indexDocument(doc, dto.content.trim());
-    }
-
-    return this.findOne(id);
-  }
-
-  async remove(id: number): Promise<void> {
-    const doc = await this.docRepo.findOne({ where: { id } });
-    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
-    if (doc.storedFileKey) {
-      await this.storage.delete(doc.storedFileKey).catch((err) =>
-        this.logger.warn(`Failed to delete S3 file ${doc.storedFileKey}: ${err.message}`),
-      );
-    }
-    await this.docRepo.remove(doc);
-  }
-
-  async reindex(id: number, userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null }): Promise<{ documentId: number; chunksCreated: number; contentLength: number; indexedAt: string }> {
-    const doc = await this.docRepo.findOne({ where: { id } });
-    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
-
-    let text: string;
-
-    if (doc.sourceType === 'manual') {
-      // Re-assemble text from existing chunks
-      const rows = await this.dataSource.query<{ content: string }[]>(
-        `SELECT content FROM knowledge_chunks WHERE document_id = $1 ORDER BY chunk_index`,
-        [id],
-      );
-      if (!rows.length) throw new BadRequestException('No content to reindex — document has no chunks');
-      text = rows.map((r) => r.content).join('\n\n');
-    } else if (doc.sourceType === 'file') {
-      if (!doc.storedFileKey) throw new BadRequestException('No stored file found for reindex');
-      // Re-download from S3 and re-extract
-      const url = await this.storage.getPresignedUrl(doc.storedFileKey);
-      const res = await fetch(url);
-      if (!res.ok) throw new ServiceUnavailableException('Failed to retrieve file from storage');
-      const buffer = Buffer.from(await res.arrayBuffer());
-      const mime = doc.storedFileKey.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
-      text = await this.extractTextFromBuffer(buffer, mime, doc.storedFileKey);
-    } else {
-      // confluence: re-fetch live
-      const { baseUrl, authHeader } = this.resolveConfluenceCreds(userCreds);
-      if (!baseUrl || !authHeader) {
-        throw new BadRequestException('Confluence not configured — set your Confluence credentials in Settings → Integrations.');
-      }
-      const pageId = this.parseConfluencePageId(doc.sourceUrl!);
-      text = await this.fetchConfluencePage(pageId, baseUrl, authHeader);
-    }
-
-    await this.indexDocument(doc, text);
-    const updated = await this.findOne(id);
-    return {
-      documentId: updated.id,
-      chunksCreated: updated.chunkCount,
-      contentLength: updated.contentLength,
-      indexedAt: updated.indexedAt!.toISOString(),
-    };
   }
 
   async getContent(id: number): Promise<{ content: string }> {
@@ -338,7 +196,7 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   // ── Indexing pipeline ─────────────────────────────────────────────────────
 
-  private async indexDocument(doc: KnowledgeDocument, text: string): Promise<void> {
+  async indexDocument(doc: KnowledgeDocument, text: string): Promise<void> {
     const chunks = this.chunkText(text);
 
     // Delete existing chunks for this document
@@ -420,7 +278,7 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   // ── File extraction ───────────────────────────────────────────────────────
 
-  private async extractTextFromBuffer(
+  async extractTextFromBuffer(
     buffer: Buffer,
     mimeType: string,
     filename: string,
@@ -460,7 +318,7 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   // ── Confluence ────────────────────────────────────────────────────────────
 
-  private resolveConfluenceCreds(userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null }): { baseUrl: string | null; authHeader: string | null } {
+  resolveConfluenceCreds(userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null }): { baseUrl: string | null; authHeader: string | null } {
     if (userCreds?.confluenceToken && userCreds?.confluenceBaseUrl) {
       const base = userCreds.confluenceBaseUrl.replace(/\/$/, '');
       const isCloud = base.includes('.atlassian.net');
@@ -472,7 +330,7 @@ export class ProductKnowledgeService implements OnModuleInit {
     return { baseUrl: this.confluenceBaseUrl, authHeader: this.confluenceAuthHeader };
   }
 
-  private parseConfluencePageId(url: string): string {
+  parseConfluencePageId(url: string): string {
     const newFormat = url.match(/\/pages\/(\d+)/);
     if (newFormat) return newFormat[1];
 
@@ -489,7 +347,7 @@ export class ProductKnowledgeService implements OnModuleInit {
     );
   }
 
-  private async fetchConfluencePage(pageId: string, baseUrl: string, authHeader: string): Promise<string> {
+  async fetchConfluencePage(pageId: string, baseUrl: string, authHeader: string): Promise<string> {
     const url = `${baseUrl}/wiki/rest/api/content/${pageId}?expand=body.storage`;
     let res: Response;
     try {

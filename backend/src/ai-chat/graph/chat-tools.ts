@@ -7,7 +7,7 @@ import { EmbeddingService } from '../../embedding/embedding.service';
 import { GenerationProfiles } from '../../intelligence/domain/generation-profiles';
 import { JiraService } from '../../jira/jira.service';
 import type { ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../../test-management/public/folder-catalog.types';
@@ -22,7 +22,7 @@ import {
 
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
-  knowledgeService: ProductKnowledgeService;
+  knowledgeService: ProductKnowledge;
   aiGenerationService: AiGenerationService;
   foldersService: FolderCatalogFacade;
   profilesService: GenerationProfiles;

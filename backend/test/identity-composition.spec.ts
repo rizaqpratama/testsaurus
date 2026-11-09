@@ -11,6 +11,9 @@ import { IntelligenceModule } from '../src/intelligence/intelligence.module';
 import { TestExecutionModule } from '../src/test-execution/test-execution.module';
 import { TestManagementModule } from '../src/test-management/test-management.module';
 
+// The composition only wires providers; HTML conversion is not exercised and the parser's CommonJS namespace import cannot be constructed by vitest.
+vi.mock('../src/intelligence/domain/confluence-html-parser', () => ({ ConfluenceHtmlParser: class {} }));
+
 const repository = {
   find: vi.fn().mockResolvedValue([]),
   count: vi.fn().mockResolvedValue(1),

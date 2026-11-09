@@ -5,7 +5,6 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { IdentityModule } from '../identity/identity.module';
 import { JiraModule } from '../jira/jira.module';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { AiGenerationController } from './ai-generation.controller';
 import { AiGenerationService } from './ai-generation.service';
@@ -17,7 +16,6 @@ import { AiGenerationService } from './ai-generation.service';
     EmbeddingModule,
     JiraModule,
     IntelligenceModule,
-    ProductKnowledgeModule,
     IdentityModule,
     TestManagementModule,
   ],

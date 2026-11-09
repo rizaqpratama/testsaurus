@@ -455,22 +455,8 @@
       "kind": "metadata"
     },
     {
-      "from": "src/product-knowledge/product-knowledge.module.ts",
-      "import": "../storage/storage.module",
-      "reason": "Pre-existing intelligence legacy code imports platform implementation before the contexts expose their public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.module.ts",
-      "import": "../identity/identity.module",
-      "reason": "Temporary legacy module composition of IdentityModule; provider access uses Identity public contracts.",
-      "ownerIssue": "ARCH-06",
-      "removalCondition": "Remove when this legacy composition module migrates to its owning context."
-    },
-    {
-      "from": "src/product-knowledge/product-knowledge.service.ts",
-      "import": "../storage/storage.service",
+      "from": "src/intelligence/domain/product-knowledge.ts",
+      "import": "../../storage/storage.service",
       "reason": "Pre-existing intelligence legacy code imports platform implementation before the contexts expose their public contracts.",
       "ownerIssue": "ARCH-06",
       "removalCondition": "Remove when this importer migrates under ARCH-06 and consumes the owning context public contract."
@@ -902,13 +888,6 @@
     },
     {
       "from": "src/project-backups/project-backups.module.ts",
-      "import": "../product-knowledge/product-knowledge.module",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
-      "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
-    },
-    {
-      "from": "src/project-backups/project-backups.module.ts",
       "import": "../embedding/embedding.module",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
@@ -1042,7 +1021,7 @@
     },
     {
       "from": "src/project-backups/project-backups.service.ts",
-      "import": "../product-knowledge/product-knowledge.service",
+      "import": "../intelligence/domain/product-knowledge",
       "ownerIssue": "ARCH-07",
       "reason": "Existing dependency crossing the explicit project-backups ownership gate; this does not authorize new imports to or from unresolved business ownership.",
       "removalCondition": "Remove when the project-backups gate records its owner and replaces this exact dependency with the approved public contract or composition."
@@ -1739,6 +1718,41 @@
       "reason": "Execution scheduled jobs use the Platform scheduler implementation until the context-neutral scheduling contract exists.",
       "ownerIssue": "ARCH-05",
       "removalCondition": "Remove when ARCH-07 exposes the Platform scheduling public contract and this importer consumes it."
+    },
+    {
+      "from": "src/intelligence/features/create-knowledge-document-from-file/create-knowledge-document-from-file.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/intelligence/features/delete-knowledge-document/delete-knowledge-document.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/intelligence/features/reindex-knowledge-document/reindex-knowledge-document.use-case.ts",
+      "import": "../../../storage/storage.service",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/intelligence/intelligence.module.ts",
+      "import": "../storage/storage.module",
+      "reason": "Execution artifact handling uses the Platform storage implementation until storage mechanics are exposed as a Platform contract.",
+      "ownerIssue": "ARCH-05",
+      "removalCondition": "Remove when ARCH-07 exposes the Platform object-storage public contract and this importer consumes it."
+    },
+    {
+      "from": "src/project-backups/project-backups.module.ts",
+      "import": "../intelligence/intelligence.module",
+      "reason": "Project backups (D-02) compose the Intelligence module until backup participants own their data export and restore.",
+      "ownerIssue": "ARCH-07",
+      "removalCondition": "Remove when ARCH-07 closes D-02 and Intelligence exposes a backup participant contract."
     }
   ]
 }

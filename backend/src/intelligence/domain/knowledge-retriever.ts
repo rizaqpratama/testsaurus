@@ -1,7 +1,7 @@
 import { Document } from '@langchain/core/documents';
 import { BaseRetriever, BaseRetrieverInput } from '@langchain/core/retrievers';
 import { CallbackManagerForRetrieverRun } from '@langchain/core/callbacks/manager';
-import { ProductKnowledgeService } from './product-knowledge.service';
+import { ProductKnowledge } from './product-knowledge';
 
 export interface KnowledgeRetrieverInput extends BaseRetrieverInput {
   projectId: number;
@@ -11,12 +11,12 @@ export interface KnowledgeRetrieverInput extends BaseRetrieverInput {
 export class KnowledgeRetriever extends BaseRetriever {
   lc_namespace = ['testsaurus', 'retrievers', 'knowledge'];
 
-  private readonly knowledgeService: ProductKnowledgeService;
+  private readonly knowledgeService: ProductKnowledge;
   private readonly projectId: number;
   private readonly limit: number;
 
   constructor(
-    fields: KnowledgeRetrieverInput & { knowledgeService: ProductKnowledgeService },
+    fields: KnowledgeRetrieverInput & { knowledgeService: ProductKnowledge },
   ) {
     super(fields);
     this.knowledgeService = fields.knowledgeService;

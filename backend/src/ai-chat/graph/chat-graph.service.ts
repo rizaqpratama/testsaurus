@@ -12,7 +12,7 @@ import { JiraService } from '../../jira/jira.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { LlmModelCards, ResolvedLlmForChat } from '../../intelligence/domain/llm-model-cards';
-import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../../test-management/public/folder-catalog.facade';
 import { AiChatMessage } from '../../intelligence/domain/ai-chat-message.entity';
@@ -35,7 +35,7 @@ export class ChatGraphService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly dataSource: DataSource,
     private readonly embeddingService: EmbeddingService,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,
     private readonly profilesService: GenerationProfiles,

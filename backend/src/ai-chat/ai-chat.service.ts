@@ -9,7 +9,7 @@ import { EmbeddingService } from '../embedding/embedding.service';
 import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { IdentityFacade } from '../identity/public/identity.facade';
 import { JiraService } from '../jira/jira.service';
-import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { FolderNode } from '../test-management/public/folder-catalog.types';
@@ -276,7 +276,7 @@ export class AiChatService {
   constructor(
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly dataSource: DataSource,
     private readonly aiGenerationService: AiGenerationService,
     private readonly foldersService: FolderCatalogFacade,

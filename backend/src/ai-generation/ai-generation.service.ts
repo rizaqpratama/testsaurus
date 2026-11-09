@@ -4,7 +4,7 @@ import { GenerationProfiles } from '../intelligence/domain/generation-profiles';
 import { JiraService } from '../jira/jira.service';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCards } from '../intelligence/domain/llm-model-cards';
-import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { ProductKnowledge } from '../intelligence/domain/product-knowledge';
 import { CatalogCasesFacade } from '../test-management/public/catalog-cases.facade';
 import { FolderCatalogFacade } from '../test-management/public/folder-catalog.facade';
 import { buildGenerationGraph, buildRefinementGraph, GenerationGraphServices } from './graph/generation-graph';
@@ -28,7 +28,7 @@ export class AiGenerationService implements OnModuleInit {
     private readonly embeddingService: EmbeddingService,
     private readonly jiraService: JiraService,
     private readonly profilesService: GenerationProfiles,
-    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly knowledgeService: ProductKnowledge,
     private readonly testCasesService: CatalogCasesFacade,
     private readonly foldersService: FolderCatalogFacade,
     private readonly llmModelCards: LlmModelCards,
