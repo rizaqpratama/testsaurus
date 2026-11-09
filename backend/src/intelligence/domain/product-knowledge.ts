@@ -61,6 +61,8 @@ export class ProductKnowledge implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    // The vector column type is created by the embedding service's extension setup.
+    await this.embeddingService.ready();
     try {
       await this.dataSource.query(`
         CREATE TABLE IF NOT EXISTS knowledge_chunks (

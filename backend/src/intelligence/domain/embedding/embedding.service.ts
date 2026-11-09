@@ -38,7 +38,18 @@ export class EmbeddingService implements OnModuleInit {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
   ) {}
 
-  async onModuleInit(): Promise<void> {
+  private initialization?: Promise<void>;
+
+  /** Resolves once the pgvector extension and embedding tables are set up; safe to await from other initializers. */
+  ready(): Promise<void> {
+    return (this.initialization ??= this.initialize());
+  }
+
+  onModuleInit(): Promise<void> {
+    return this.ready();
+  }
+
+  private async initialize(): Promise<void> {
     if (!this.provider.isReady) {
       this.logger.warn('Embedding provider not ready — semantic embedding disabled');
       return;
