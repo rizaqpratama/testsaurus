@@ -789,11 +789,14 @@ export class TestRunsService {
     executionId: number,
     outlineSelections?: Map<number, Set<number>>,
   ): Promise<TestRunItem[]> {
+    const definitions = testCases.some(testCase => /\bcall\s*\(/i.test(testCase.content ?? ''))
+      ? await this.catalog.embeddedDefinitions(testCases[0].projectId)
+      : [];
     const saved: TestRunItem[] = [];
     for (const testCase of testCases) {
       const snapshot = snapshotsByCaseId.get(testCase.id);
       if (!snapshot) throw new BadRequestException(`Snapshot was not created for test case #${testCase.id}`);
-      const blueprint = buildTestRunItemBlueprint(testRunId, executionId, testCase, snapshot);
+      const blueprint = buildTestRunItemBlueprint(testRunId, executionId, testCase, snapshot, Array.isArray(definitions) ? definitions : []);
       const parent = await saveOne(create(blueprint.parent));
       saved.push(parent);
       if (blueprint.children.length) {
@@ -3204,7 +3207,7 @@ export class TestRunsService {
       inputs.testsaurusJobConfigKey = ctx.jobPlanKey;
     }
     const dispatchResponse = await fetch(
-      `https://api.github.com/repos/${ctx.repoOwner}/${ctx.repoName}/actions/workflows/${encodeURIComponent(ctx.workflowPath)}/dispatches`,
+      `${this.githubService.apiBase(ctx.githubToken)}/repos/${ctx.repoOwner}/${ctx.repoName}/actions/workflows/${encodeURIComponent(ctx.workflowPath)}/dispatches`,
       {
         method: 'POST',
         headers: this.githubService.headers(ctx.githubToken),
@@ -4408,8 +4411,8 @@ export class TestRunsService {
   ): Promise<{ id?: number } | null> {
     const method = existingCheckRunId ? 'PATCH' : 'POST';
     const url = existingCheckRunId
-      ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
-      : `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs`;
+      ? `${this.githubService.apiBase(target.token)}/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
+      : `${this.githubService.apiBase(target.token)}/repos/${target.owner}/${target.repo}/check-runs`;
     const payload = {
       name: 'Testsaurus',
       ...(!existingCheckRunId ? { head_sha: target.headSha } : {}),
@@ -4454,7 +4457,7 @@ export class TestRunsService {
     const notBeforeMs = Math.floor(criteria.notBefore.getTime() / 1000) * 1000;
     for (let page = 1; page <= GITHUB_RUN_LIST_MAX_PAGES; page++) {
       const res = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=${GITHUB_RUN_LIST_PAGE_SIZE}&page=${page}`,
+        `${this.githubService.apiBase(token)}/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=${GITHUB_RUN_LIST_PAGE_SIZE}&page=${page}`,
         { headers: this.githubService.headers(token) },
       );
       if (!res.ok) return null;

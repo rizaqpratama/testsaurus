@@ -57,6 +57,12 @@ function openAiReasoningParams(
 export class LlmChatModelFactory {
   constructor(private readonly credentials: ModelCredentialsFacade) {}
 
+  private fixtureGoogleBaseUrl(apiKey: string): string | undefined {
+    return process.env.E2E_LLM_FIXTURE === 'true' && apiKey === 'e2e-fixture-key'
+      ? 'http://fake-llm:3904'
+      : undefined;
+  }
+
   createChatModel(card: LlmModelCard, actingUserId: number, opts?: ChatModelOptions): BaseChatModel {
     const apiKey = this.credentials.forChat(modelCredentialAccess(card), actingUserId);
 
@@ -87,6 +93,7 @@ export class LlmChatModelFactory {
         return new ChatGoogleGenerativeAI({
           model: card.model,
           apiKey,
+          ...(this.fixtureGoogleBaseUrl(apiKey) ? { baseUrl: this.fixtureGoogleBaseUrl(apiKey) } : {}),
           temperature,
           maxOutputTokens: maxTokens,
           ...(reasoningEffort
@@ -113,6 +120,7 @@ export class LlmChatModelFactory {
     return new ChatGoogleGenerativeAI({
       model: 'gemini-3.6-flash',
       apiKey,
+      ...(this.fixtureGoogleBaseUrl(apiKey) ? { baseUrl: this.fixtureGoogleBaseUrl(apiKey) } : {}),
       ...(opts?.reasoningEffort
         ? { thinkingConfig: { thinkingLevel: opts.reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
         : {}),

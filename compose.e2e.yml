@@ -50,17 +50,48 @@ services:
   fake-jira:
     image: node:24-alpine
     working_dir: /app
-    command:
-      - sh
-      - -c
-      - >
-        node -e "const http=require('http');
-        http.createServer((req,res)=>{if((req.url||'/')==='/health'){res.writeHead(200);res.end('ok');return;}
-        res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true,path:req.url||'/'}));}).listen(3901,'0.0.0.0');"
+    command: ["node", "/fixtures/fake-jira.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-jira.cjs:/fixtures/fake-jira.cjs:ro
     ports:
       - "127.0.0.1:3901:3901"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3901/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-github:
+    image: node:24-alpine
+    command: ["node", "/fixtures/fake-github.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-github.cjs:/fixtures/fake-github.cjs:ro
+    ports:
+      - "127.0.0.1:3905:3905"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3905/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-cucumber:
+    image: node:24-alpine
+    command: ["node", "/fixtures/fake-cucumber.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-cucumber.cjs:/fixtures/fake-cucumber.cjs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3903/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-llm:
+    image: node:24-alpine
+    command: ["node", "/fixtures/fake-llm.cjs"]
+    volumes:
+      - ./e2e/fixtures/fake-llm.cjs:/fixtures/fake-llm.cjs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3904/health > /dev/null"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -85,8 +116,10 @@ services:
       S3_SECRET_KEY: testsaurus123
       S3_BUCKET: testsaurus-e2e
       S3_REGION: us-east-1
-      GOOGLE_API_KEY: e2e-placeholder
-      JIRA_BASE_URL: http://fake-jira:3901
+      GOOGLE_API_KEY: e2e-fixture-key
+      E2E_LLM_FIXTURE: "true"
+      # Ordinary runs use the fixture; the opt-in live smoke config overrides this.
+      JIRA_BASE_URL: ${E2E_JIRA_BASE_URL:-http://fake-jira:3901}
       JIRA_USER_EMAIL: e2e@example.com
       JIRA_API_TOKEN: e2e-placeholder
       CONFLUENCE_BASE_URL: http://fake-jira:3901
@@ -97,9 +130,12 @@ services:
       LANGSMITH_ENDPOINT: ""
       LANGSMITH_API_KEY: ""
       LANGSMITH_PROJECT: testsaurus-e2e
-      CUCUMBER_ACCESS_TOKEN: ""
-      CUCUMBER_CLIENT_ID: ""
-      CUCUMBER_UID: ""
+      E2E_CUCUMBER_FIXTURE: "true"
+      # Only a request carrying the exact sentinel token is routed to fake-github.
+      E2E_GITHUB_FIXTURE: "true"
+      CUCUMBER_ACCESS_TOKEN: e2e-fixture-token
+      CUCUMBER_CLIENT_ID: e2e-fixture-client
+      CUCUMBER_UID: e2e-fixture-user
       LLM_CREDENTIALS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       INTEGRATION_TOKENS_MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       OPENAI_API_KEY: ""
@@ -114,6 +150,12 @@ services:
       fake-auth:
         condition: service_healthy
       fake-jira:
+        condition: service_healthy
+      fake-github:
+        condition: service_healthy
+      fake-cucumber:
+        condition: service_healthy
+      fake-llm:
         condition: service_healthy
     healthcheck:
       # /health sits outside the /api/v1 global prefix.

@@ -10,8 +10,9 @@ export default defineConfig({
   globalTeardown: "./src/global-teardown.ts",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 2 : 1,
+  // The suite is validated serially on one shared stack with no blanket retries.
+  retries: 0,
+  workers: 1,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,

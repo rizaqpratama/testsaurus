@@ -1,6 +1,7 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DEFAULT_GITHUB_BRANCH, sortTestDataProfileNames, type TestDataProfileSummary } from '@testsaurus/shared';
 import { GithubCatalogSource, GithubDiscoveryAccess } from '../domain/github-catalog-source';
+import { githubApiBase } from './github-api-base';
 const TEST_DATA_YML_PATTERN = /^tests\/data\/(.+)\.yml$/;
 const GITHUB_WORKFLOW_FILE_PATTERN = /^\.github\/workflows\/[^/]+\.(ya?ml)$/i;
 @Injectable()
@@ -28,7 +29,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
 
     const res = await this.ghFetch(
       token,
-      'https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator,organization_member',
+      `${githubApiBase(token)}/user/repos?per_page=100&affiliation=owner,collaborator,organization_member`,
     );
     const data = (await res.json()) as GithubRepoPayload[];
     const ownerLower = owner.toLowerCase();
@@ -46,7 +47,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
     ref?: string,
   ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
     const { owner, token, projectId } = access;
-    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+    const repoBase = `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
     const branchRef = await this.resolveWorkflowListingRef(token, repoBase, ref);
     const workflows = await this.listWorkflowFilesAtRef(token, repoBase, branchRef);
     workflows.sort((left, right) => left.path.localeCompare(right.path));
@@ -108,7 +109,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
     for (let page = 1;;page += 1) {
       const res = await this.ghFetch(
         token,
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/branches?per_page=100&page=${page}`,
+        `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/branches?per_page=100&page=${page}`,
       );
       const data = (await res.json()) as GithubBranchPayload[];
       branches.push(...data.map((branch) => ({
@@ -129,7 +130,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
     const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
 
     const { owner, token, projectId } = access;
-    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+    const repoBase = `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
 
     let commitSha: string;
     try {
@@ -212,7 +213,7 @@ export class GithubCatalogClient implements GithubCatalogSource {
     owner: string,
   ): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }> | null> {
     const res = await fetch(
-      `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?per_page=100&type=all`,
+      `${githubApiBase(token)}/orgs/${encodeURIComponent(owner)}/repos?per_page=100&type=all`,
       { headers: this.headers(token) },
     );
     if (res.status === 404) return null;

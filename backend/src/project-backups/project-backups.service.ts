@@ -601,11 +601,20 @@ export class ProjectBackupsService {
   }
 
   private async loadBundle(buffer: Buffer): Promise<BackupBundle> {
-    const zip = await JSZip.loadAsync(buffer);
+    let zip: JSZip;
+    try {
+      zip = await JSZip.loadAsync(buffer);
+    } catch {
+      throw new BadRequestException('Invalid backup ZIP archive');
+    }
     const read = async <T>(path: string): Promise<T> => {
       const file = zip.file(path);
       if (!file) throw new BadRequestException(`Backup ZIP is missing ${path}`);
-      return JSON.parse(await file.async('string')) as T;
+      try {
+        return JSON.parse(await file.async('string')) as T;
+      } catch {
+        throw new BadRequestException(`Backup ZIP contains invalid JSON in ${path}`);
+      }
     };
     const manifest = await read<ProjectBackupManifest>('manifest.json');
     if (manifest.schemaVersion !== SCHEMA_VERSION) throw new BadRequestException(`Unsupported backup schema version: ${manifest.schemaVersion}`);

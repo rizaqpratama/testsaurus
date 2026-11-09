@@ -27,7 +27,10 @@ function toCompleteCredentials(
 @Injectable()
 export class CucumberStudioClient implements CucumberSource {
   private readonly logger = new Logger('CucumberImportService');
-  private readonly baseUrl = 'https://studio.cucumberstudio.com';
+  // The local E2E stack may fake only the remote source boundary. Require the
+  // explicit fixture switch and all three fixture credentials so real user or
+  // platform credentials can never be sent to the local fixture service.
+  private readonly baseUrl: string;
   private readonly fallbackAccessToken: string | null;
   private readonly fallbackClientId: string | null;
   private readonly fallbackUid: string | null;
@@ -37,6 +40,12 @@ export class CucumberStudioClient implements CucumberSource {
     @Inject(CACHE_MANAGER) private readonly cache: Cache
   ) {
     const fallback = this.systemCredentials.cucumber();
+    this.baseUrl = process.env.E2E_CUCUMBER_FIXTURE === 'true' &&
+      fallback.accessToken === 'e2e-fixture-token' &&
+      fallback.clientId === 'e2e-fixture-client' &&
+      fallback.uid === 'e2e-fixture-user'
+        ? 'http://fake-cucumber:3903'
+        : 'https://studio.cucumberstudio.com';
     this.fallbackAccessToken = fallback.accessToken;
     this.fallbackClientId = fallback.clientId;
     this.fallbackUid = fallback.uid;
@@ -84,6 +93,10 @@ export class CucumberStudioClient implements CucumberSource {
 
   private async authHeaders(userId?: number): Promise<Record<string, string>> {
     const creds = await this.resolveCredentials(userId);
+    if (this.baseUrl === 'http://fake-cucumber:3903' &&
+      (creds?.accessToken !== 'e2e-fixture-token' || creds.clientId !== 'e2e-fixture-client' || creds.uid !== 'e2e-fixture-user')) {
+      throw new ServiceUnavailableException('Cucumber fixture accepts only fixture credentials');
+    }
     return {
       'access-token': creds?.accessToken ?? '',
       client: creds?.clientId ?? '',

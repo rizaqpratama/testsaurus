@@ -18,7 +18,12 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider, OnModuleInit 
       this.logger.warn('GOOGLE_API_KEY not set — Gemini embedding provider inactive');
       return;
     }
-    this.genAI = new GoogleGenAI({ apiKey });
+    this.genAI = new GoogleGenAI({
+      apiKey,
+      ...(process.env.E2E_LLM_FIXTURE === 'true' && apiKey === 'e2e-fixture-key'
+        ? { httpOptions: { baseUrl: 'http://fake-llm:3904' } }
+        : {}),
+    });
   }
 
   get isReady(): boolean {

@@ -201,7 +201,8 @@ export class LlmProviderModelsService {
     let pageToken: string | undefined;
 
     for (let page = 0; page < 10; page++) {
-      const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+      const fixture = process.env.E2E_LLM_FIXTURE === 'true' && apiKey === 'e2e-fixture-key';
+      const url = new URL(fixture ? 'http://fake-llm:3904/v1beta/models' : 'https://generativelanguage.googleapis.com/v1beta/models');
       url.searchParams.set('pageSize', '200');
       if (pageToken) url.searchParams.set('pageToken', pageToken);
 

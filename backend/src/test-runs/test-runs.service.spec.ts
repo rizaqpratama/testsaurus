@@ -208,7 +208,7 @@ describe('TestRunsService', () => {
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
-  let githubService: { headers: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; getWorkflowRunAttempt: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
+  let githubService: { headers: vi.Mock; apiBase: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; getWorkflowRunAttempt: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(async () => {
@@ -248,6 +248,7 @@ describe('TestRunsService', () => {
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
     usersService = { resolveJiraCredentials: vi.fn(), resolveGithubToken: vi.fn() };
     githubService = {
+      apiBase: vi.fn().mockReturnValue('https://api.github.com'),
       headers: vi.fn().mockReturnValue({
         Authorization: 'Bearer test-token',
         Accept: 'application/vnd.github+json',

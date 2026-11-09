@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { DockerComposeEnvironment, type StartedDockerComposeEnvironment, Wait } from "testcontainers";
 import { saveRuntimeState } from "./runtime-state";
+import { request } from '@playwright/test';
+import { createActor } from './auth-fixture';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -25,6 +27,8 @@ export default async function globalSetup() {
     environment = await new DockerComposeEnvironment(composeDir, path.basename(composeFile))
       .withProjectName(composeName)
       .withBuild()
+      // Empty keeps the compose default (the Jira fixture).
+      .withEnvironment({ E2E_JIRA_BASE_URL: process.env.E2E_JIRA_BASE_URL ?? '' })
       .withStartupTimeout(180_000)
       .withWaitStrategy("backend-1", Wait.forHealthCheck())
       .withWaitStrategy("frontend-1", Wait.forHealthCheck())
@@ -59,4 +63,21 @@ export default async function globalSetup() {
     projectName: composeName,
     authURL: `https://${environment.getContainer("fake-auth-1").getHost()}:${environment.getContainer("fake-auth-1").getMappedPort(443)}`,
   });
+
+  // The first synced user becomes admin. Bootstrap explicitly so spec order and
+  // worker scheduling cannot accidentally give an outsider administrative access.
+  const client = await request.newContext();
+  try {
+    const admin = await createActor(client);
+    if (!admin.user.isSuperAdmin) throw new Error('E2E bootstrap identity must be the first user and a super admin');
+  } catch (error) {
+    await environment.down();
+    globalThis.__TESTSAURUS_E2E_ENV__ = undefined;
+    const { clearRuntimeState } = await import('./runtime-state');
+    clearRuntimeState();
+    fs.rmSync(tls, { recursive: true, force: true });
+    throw error;
+  } finally {
+    await client.dispose();
+  }
 }
