@@ -1,12 +1,11 @@
 import JSZip = require('jszip');
 import { randomUUID } from 'crypto';
-import { ProjectBackupsService } from '../src/test-management/backup/project-backups.service';
+import { ProjectBackupArchive } from '../src/test-management/domain/backup/project-backup-archive';
 import { DashboardAccessPolicy } from '../src/test-execution/dashboards/dashboard-access.policy';
 import { TestCaseFilterPieMetric } from '../src/test-execution/dashboards/metrics/test-case-filter-pie.metric';
 import { WidgetRegistry } from '../src/test-execution/dashboards/widget.registry';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
-    const service = Object.create(ProjectBackupsService.prototype) as any;
     const project = { id: 1, name: 'Project', slug: 'project' };
     const registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
     new TestCaseFilterPieMetric(registry, {} as any, {} as any, {} as any).onModuleInit();
@@ -23,20 +22,20 @@ describe('Dashboard project backup section', () => {
       schemaVersion: 1,
       widgets,
     });
-    Object.assign(service, {
-      logger: { log: vi.fn() },
-      catalog: { project: vi.fn().mockResolvedValue(project), exportCatalog: vi.fn().mockResolvedValue({ folders: [], tags: [], testCases: [] }) },
-      transactions: { current: () => ({}), within: (_scope: unknown, work: () => Promise<any>) => work() },
-      identity: { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) },
-      auditLedger: { exportProject: vi.fn().mockResolvedValue([]) },
-      participants: {
+    const service = new ProjectBackupArchive(
+      { exportProject: vi.fn().mockResolvedValue([]) } as any,
+      { project: vi.fn().mockResolvedValue(project), exportCatalog: vi.fn().mockResolvedValue({ folders: [], tags: [], testCases: [] }) } as any,
+      { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) } as any,
+      { current: () => ({}), within: (_scope: unknown, work: () => Promise<any>) => work() } as any,
+      {} as any,
+      {
         executionParticipant: { exportProject: async () => {
           const row = await findDefault({ where: { projectId: 1, kind: 'project_default' } });
           return { testRuns: [], reportingTestRunIds: [], dashboard: row ? { name: row.name, schemaVersion: row.schemaVersion, widgets: row.widgets } : null };
         }, attachFiles: async () => new Map() },
         intelligenceParticipant: { exportProject: async () => ({ profiles: [], knowledgeDocuments: [], sessions: [], feedback: [] }), attachFiles: async () => new Map() },
-      },
-    });
+      } as any,
+    );
     const { buffer } = await service.buildZip(1);
     expect(findDefault).toHaveBeenCalledWith({
       where: { projectId: 1, kind: 'project_default' },
