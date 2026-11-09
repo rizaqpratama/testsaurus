@@ -4,18 +4,41 @@ import { IdentityModule } from '../identity/identity.module';
 import { AutomationHealthEvidenceRegistry } from '../test-management/public/automation-health-evidence.registry';
 import { ProjectBackupParticipants } from '../test-management/public/project-backup-participants';
 import { ProjectExecutionOverviewRegistry } from '../test-management/public/project-execution-overview.registry';
-import { DashboardAccessPolicy } from './dashboards/dashboard-access.policy';
-import { Dashboard, DashboardPreference } from './dashboards/dashboard.entity';
-import { DashboardsService } from './dashboards/dashboards.service';
-import { ErrorRateMetric } from './dashboards/metrics/error-rate.metric';
-import { FailureTrendsMetric } from './dashboards/metrics/failure-trends.metric';
-import { FailureTrendsService } from './dashboards/metrics/failure-trends.service';
-import { TestCaseFilterPieMetric } from './dashboards/metrics/test-case-filter-pie.metric';
-import { TestCaseHealthMetric } from './dashboards/metrics/test-case-health.metric';
-import { TestCaseHealthService } from './dashboards/metrics/test-case-health.service';
-import { TestCoverageMetric } from './dashboards/metrics/test-coverage.metric';
-import { WidgetRegistry } from './dashboards/widget.registry';
-import { DashboardsController } from './features/manage-dashboards/manage-dashboards.controller';
+import { DashboardAccessPolicy } from './domain/dashboards/dashboard-access.policy';
+import { Dashboard, DashboardPreference } from './domain/dashboards/dashboard.entity';
+import { DashboardRecords } from './domain/dashboards/dashboard-records';
+import { ErrorRateMetric } from './domain/dashboards/metrics/error-rate.metric';
+import { FailureTrendsMetric } from './domain/dashboards/metrics/failure-trends.metric';
+import { FailureTrendsService } from './domain/dashboards/metrics/failure-trends.service';
+import { TestCaseFilterPieMetric } from './domain/dashboards/metrics/test-case-filter-pie.metric';
+import { TestCaseHealthMetric } from './domain/dashboards/metrics/test-case-health.metric';
+import { TestCaseHealthService } from './domain/dashboards/metrics/test-case-health.service';
+import { TestCoverageMetric } from './domain/dashboards/metrics/test-coverage.metric';
+import { WidgetRegistry } from './domain/dashboards/widget.registry';
+import { CreateDashboardController } from './features/create-dashboard/create-dashboard.controller';
+import { CreateDashboardUseCase } from './features/create-dashboard/create-dashboard.use-case';
+import { DeleteDashboardController } from './features/delete-dashboard/delete-dashboard.controller';
+import { DeleteDashboardUseCase } from './features/delete-dashboard/delete-dashboard.use-case';
+import { GetDashboardWidgetDataController } from './features/get-dashboard-widget-data/get-dashboard-widget-data.controller';
+import { GetDashboardWidgetDataUseCase } from './features/get-dashboard-widget-data/get-dashboard-widget-data.use-case';
+import { GetDashboardController } from './features/get-dashboard/get-dashboard.controller';
+import { GetDashboardUseCase } from './features/get-dashboard/get-dashboard.use-case';
+import { ListDashboardWidgetCatalogController } from './features/list-dashboard-widget-catalog/list-dashboard-widget-catalog.controller';
+import { ListDashboardWidgetCatalogUseCase } from './features/list-dashboard-widget-catalog/list-dashboard-widget-catalog.use-case';
+import { ListDashboardsController } from './features/list-dashboards/list-dashboards.controller';
+import { ListDashboardsUseCase } from './features/list-dashboards/list-dashboards.use-case';
+import { ListFailureTrendContributorsController } from './features/list-failure-trend-contributors/list-failure-trend-contributors.controller';
+import { ListFailureTrendContributorsUseCase } from './features/list-failure-trend-contributors/list-failure-trend-contributors.use-case';
+import { ListFailureTrendRankingController } from './features/list-failure-trend-ranking/list-failure-trend-ranking.controller';
+import { ListFailureTrendRankingUseCase } from './features/list-failure-trend-ranking/list-failure-trend-ranking.use-case';
+import { ListTestCaseHealthScenariosController } from './features/list-test-case-health-scenarios/list-test-case-health-scenarios.controller';
+import { ListTestCaseHealthScenariosUseCase } from './features/list-test-case-health-scenarios/list-test-case-health-scenarios.use-case';
+import { ResetDashboardController } from './features/reset-dashboard/reset-dashboard.controller';
+import { ResetDashboardUseCase } from './features/reset-dashboard/reset-dashboard.use-case';
+import { SaveDashboardController } from './features/save-dashboard/save-dashboard.controller';
+import { SaveDashboardUseCase } from './features/save-dashboard/save-dashboard.use-case';
+import { SelectDashboardController } from './features/select-dashboard/select-dashboard.controller';
+import { SelectDashboardUseCase } from './features/select-dashboard/select-dashboard.use-case';
 import { ReviewCases } from './domain/review/review-cases';
 import { ReviewPromotion } from './domain/review/review-promotion';
 import { ListReviewAnomalyCaseRunsController } from './features/list-review-anomaly-case-runs/list-review-anomaly-case-runs.controller';
@@ -262,7 +285,8 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
       TestRunNotificationConfig,
     ])],
   controllers: [
-    DashboardsController,
+    ListDashboardsController, CreateDashboardController, GetDashboardController, SaveDashboardController, DeleteDashboardController, ResetDashboardController,
+    SelectDashboardController, ListDashboardWidgetCatalogController, GetDashboardWidgetDataController, ListTestCaseHealthScenariosController, ListFailureTrendRankingController, ListFailureTrendContributorsController,
     ListTestRunReviewCasesController, ListTestRunInvalidGherkinCasesController, PromoteTestRunReviewCasesController,
     ListReviewAnomalyCasesController, ListReviewAnomalyCaseRunsController, PromoteStaleReviewCasesController,
     IngestGithubTestRunResultsController,
@@ -286,7 +310,9 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
     GithubService, { provide: GithubWorkflowClient, useExisting: GithubService },
     GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy,
     ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric,
-    TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService,
+    TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardRecords,
+    ListDashboardsUseCase, CreateDashboardUseCase, GetDashboardUseCase, SaveDashboardUseCase, DeleteDashboardUseCase, ResetDashboardUseCase,
+    SelectDashboardUseCase, ListDashboardWidgetCatalogUseCase, GetDashboardWidgetDataUseCase, ListTestCaseHealthScenariosUseCase, ListFailureTrendRankingUseCase, ListFailureTrendContributorsUseCase,
     ReviewCases, ReviewPromotion,
     ListTestRunReviewCasesUseCase, ListTestRunInvalidGherkinCasesUseCase, PromoteTestRunReviewCasesUseCase,
     ListReviewAnomalyCasesUseCase, ListReviewAnomalyCaseRunsUseCase, PromoteStaleReviewCasesUseCase,

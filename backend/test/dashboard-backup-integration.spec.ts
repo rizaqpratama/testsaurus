@@ -1,9 +1,9 @@
 import JSZip = require('jszip');
 import { randomUUID } from 'crypto';
 import { ProjectBackupArchive } from '../src/test-management/domain/backup/project-backup-archive';
-import { DashboardAccessPolicy } from '../src/test-execution/dashboards/dashboard-access.policy';
-import { TestCaseFilterPieMetric } from '../src/test-execution/dashboards/metrics/test-case-filter-pie.metric';
-import { WidgetRegistry } from '../src/test-execution/dashboards/widget.registry';
+import { DashboardAccessPolicy } from '../src/test-execution/domain/dashboards/dashboard-access.policy';
+import { TestCaseFilterPieMetric } from '../src/test-execution/domain/dashboards/metrics/test-case-filter-pie.metric';
+import { WidgetRegistry } from '../src/test-execution/domain/dashboards/widget.registry';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
     const project = { id: 1, name: 'Project', slug: 'project' };
