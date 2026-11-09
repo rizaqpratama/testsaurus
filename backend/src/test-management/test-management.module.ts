@@ -184,6 +184,7 @@ import { CoverageFacade } from './public/coverage.facade';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
+import { ProjectBackupParticipants } from './public/project-backup-participants';
 
 @Module({
   imports: [
@@ -191,7 +192,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     IdentityModule,
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
-  providers: [AutomationHealthEvidenceRegistry,
+  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants,
     CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
     CatalogBackupFacade, GetBackupProjectUseCase, ExportBackupCatalogUseCase, ApplyBackupProjectSettingsUseCase, ClearBackupCatalogUseCase, PrepareBackupCatalogRestoreUseCase, RestoreBackupCasesUseCase, ResolveBackupWorkflowUseCase,
     GetCatalogCoverageAnalysisUseCase,
@@ -289,7 +290,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     UpdateTagUseCase,
     DeleteTagUseCase,
   ],
-  exports: [AutomationHealthEvidenceRegistry, CatalogReviewFacade,
+  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, CatalogReviewFacade,
     CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,

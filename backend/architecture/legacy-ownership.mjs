@@ -43,7 +43,7 @@ const legacyRoots = new Map([
 // Named legacy ownership gates remain visible; these are not blanket Platform assignments.
 export const ownershipGates = new Map([
   ['dashboards', 'D-01 / ARCH-07'], ['review', 'D-01 / ARCH-07 with ARCH-04/05'],
-  ['project-backups', 'D-02 / ARCH-07'], ['audit-log', 'D-03 / ARCH-07'],
+  ['audit-log', 'D-03 / ARCH-07'],
   ['project-job-plans', 'D-05 / ARCH-04/05'],
   ['github', 'ARCH-04/05/06 capability split'], ['jira', 'ARCH-04/05/06 capability split'],
 ]);

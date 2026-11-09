@@ -1,15 +1,12 @@
 import JSZip = require('jszip');
 import { randomUUID } from 'crypto';
-import { ProjectDashboardAutomationTestRun } from '../test-execution/domain/project-dashboard-automation-test-run.entity';
-import { ProjectBackupsService } from './project-backups.service';
-import { DashboardAccessPolicy } from '../test-execution/dashboards/dashboard-access.policy';
-import { Dashboard } from '../test-execution/dashboards/dashboard.entity';
-import { TestCaseFilterPieMetric } from '../test-execution/dashboards/metrics/test-case-filter-pie.metric';
-import { WidgetRegistry } from '../test-execution/dashboards/widget.registry';
+import { ProjectBackupsService } from '../src/test-management/backup/project-backups.service';
+import { DashboardAccessPolicy } from '../src/test-execution/dashboards/dashboard-access.policy';
+import { TestCaseFilterPieMetric } from '../src/test-execution/dashboards/metrics/test-case-filter-pie.metric';
+import { WidgetRegistry } from '../src/test-execution/dashboards/widget.registry';
 describe('Dashboard project backup section', () => {
   it('exports only the shared default and loads both new and old bundles', async () => {
     const service = Object.create(ProjectBackupsService.prototype) as any;
-    const emptyRepo = { find: vi.fn().mockResolvedValue([]) };
     const project = { id: 1, name: 'Project', slug: 'project' };
     const registry = new WidgetRegistry(new DashboardAccessPolicy({} as any));
     new TestCaseFilterPieMetric(registry, {} as any, {} as any, {} as any).onModuleInit();
@@ -29,26 +26,15 @@ describe('Dashboard project backup section', () => {
     Object.assign(service, {
       logger: { log: vi.fn() },
       catalog: { project: vi.fn().mockResolvedValue(project), exportCatalog: vi.fn().mockResolvedValue({ folders: [], tags: [], testCases: [] }) },
-      executionCatalog: { workflowDefinitions: vi.fn().mockResolvedValue([]) },
       transactions: { current: () => ({}), within: (_scope: unknown, work: () => Promise<any>) => work() },
-      profileRepo: emptyRepo,
-      testRunRepo: emptyRepo,
-      knowledgeDocRepo: emptyRepo,
-      sessionRepo: emptyRepo,
-      feedbackRepo: emptyRepo,
       identity: { exportMembers: vi.fn().mockResolvedValue([]), usersByIds: vi.fn().mockResolvedValue([]) },
       auditLedger: { exportProject: vi.fn().mockResolvedValue([]) },
-      dashboards: { exportDefault: async () => {
-        const row = await findDefault({ where: { projectId: 1, kind: 'project_default' } });
-        return row ? { name: row.name, schemaVersion: row.schemaVersion, widgets: row.widgets } : null;
-      } },
-      dataSource: {
-        getRepository: (entity: any) =>
-          entity === Dashboard
-            ? { findOne: findDefault }
-            : entity === ProjectDashboardAutomationTestRun
-              ? emptyRepo
-              : null,
+      participants: {
+        executionParticipant: { exportProject: async () => {
+          const row = await findDefault({ where: { projectId: 1, kind: 'project_default' } });
+          return { testRuns: [], reportingTestRunIds: [], dashboard: row ? { name: row.name, schemaVersion: row.schemaVersion, widgets: row.widgets } : null };
+        }, attachFiles: async () => new Map() },
+        intelligenceParticipant: { exportProject: async () => ({ profiles: [], knowledgeDocuments: [], sessions: [], feedback: [] }), attachFiles: async () => new Map() },
       },
     });
     const { buffer } = await service.buildZip(1);

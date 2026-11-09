@@ -1,54 +1,6 @@
 {
   "exceptions": [
     {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "list",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "create",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "remove",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "download",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "validate",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
-      "from": "src/project-backups/project-backups.controller.ts",
-      "controller": "ProjectBackupsController",
-      "method": "restore",
-      "ownerIssue": "ARCH-07",
-      "reason": "Existing legacy HTTP operation; new operations belong in a context feature slice.",
-      "removalCondition": "Remove this entry when the owning controller operation migrates to its context feature slice."
-    },
-    {
       "from": "src/review/review.controller.ts",
       "controller": "ReviewController",
       "method": "runReview",

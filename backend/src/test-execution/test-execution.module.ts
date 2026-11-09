@@ -17,6 +17,7 @@ import { TestCoverageMetric } from './dashboards/metrics/test-coverage.metric';
 import { WidgetRegistry } from './dashboards/widget.registry';
 import { DashboardsController } from './features/manage-dashboards/manage-dashboards.controller';
 import { ExecutionDashboardBackupFacade } from './public/execution-dashboard-backup.facade';
+import { ExecutionProjectBackupFacade } from './public/execution-project-backup.facade';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { IsValidRegexConstraint } from './domain/is-valid-regex.validator';
 import { TestRunArchivalPolicies } from './domain/test-run-archival-policies';
@@ -269,7 +270,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy,
     ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric,
     TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService,
-    DashboardAccessPolicy, WidgetRegistry, ExecutionDashboardBackupFacade,
+    DashboardAccessPolicy, WidgetRegistry, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade,
     TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
     GithubTestRunDispatchExecutor,
     IngestGithubTestRunResultsUseCase,
@@ -300,6 +301,6 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       useFactory: (registry: ProjectExecutionOverviewRegistry, query: GetProjectExecutionOverviewUseCase) => ({
         onModuleInit: () => registry.register((projectId) => query.execute({ projectId })),
       }),
-    }], exports: [ExecutionAutomationHealthFacade, AutomationErrorRateFacade, ExecutionDashboardBackupFacade]
+    }], exports: [ExecutionAutomationHealthFacade, AutomationErrorRateFacade, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade]
 })
 export class TestExecutionModule {}

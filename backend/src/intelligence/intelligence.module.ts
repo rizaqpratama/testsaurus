@@ -26,6 +26,7 @@ import { GetJiraTicketUseCase } from './features/get-jira-ticket/get-jira-ticket
 import { GenerateProfileSuggestionController } from './features/generate-profile-suggestion/generate-profile-suggestion.controller';
 import { GenerateProfileSuggestionUseCase } from './features/generate-profile-suggestion/generate-profile-suggestion.use-case';
 import { ProductKnowledge } from './domain/product-knowledge';
+import { IntelligenceProjectBackupFacade } from './public/intelligence-project-backup.facade';
 import { StorageModule } from '../platform/public/storage.module';
 import { LlmChatModelFactory } from './domain/llm/llm-chat-model.factory';
 import { LlmProviderModelsService } from './domain/llm/llm-provider-models.service';
@@ -239,7 +240,7 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     AiChat, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService,
     { provide: TicketReader, useClass: JiraTicketReaderAdapter },
     GetJiraTicketUseCase, GenerateProfileSuggestionUseCase,
-    ProductKnowledge,
+    ProductKnowledge, IntelligenceProjectBackupFacade,
     GetKnowledgeDocumentUseCase,
     GetKnowledgeDocumentContentUseCase,
     CreateKnowledgeDocumentFromTextUseCase,
@@ -260,6 +261,6 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
+  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, IntelligenceProjectBackupFacade, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

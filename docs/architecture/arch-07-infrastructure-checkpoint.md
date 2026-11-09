@@ -31,19 +31,20 @@ This checkpoint records the staged, behavior-preserving increments of
 - D-03 audit ledger persistence, actor projection, query endpoints, and sink
   operations are in Identity. Callers retain control of which business events to
   emit; transactional and best-effort writes remain distinct.
-- The D-02 project backup entity now belongs to Test Management, retaining the
-  `project_backups` table and its relation to Project. The legacy coordinator,
-  controller, and scheduled executor still live in `project-backups/` and access
-  foreign repositories directly. Their relocation requires owner-side export and
-  restore participants while preserving one restore transaction, ID remapping,
-  storage compensation, and post-commit knowledge work.
+- D-02 backup archive policy, restore ordering, API, scheduled executor, and
+  `project_backups` record now belong to Test Management. Execution and
+  Intelligence register owner-side export and restore participants through a
+  Management public registry at application composition. The coordinator holds
+  the one restore transaction and upload compensation list. Owner participants
+  perform their own persistence work under the opaque transaction scope.
+  Knowledge restoration and embedding run after commit. Database snapshot reads
+  complete before object storage and knowledge-content reads.
 
 ## Remaining ARCH-07 work
 
-Move the D-02 coordinator and API into Test Management and replace direct
-Execution and Intelligence persistence access with public participant contracts.
-Remove the corresponding exact architecture exceptions as each dependency is
-replaced. Review remaining legacy business roots for explicit ownership.
+The PostgreSQL backup round-trip and rollback suite passes. Run the configured
+startup comparison and review remaining legacy business roots for explicit
+ownership, retiring their exact exceptions as those migrations complete.
 
 The root `shared/` workspace has not changed. Its backend, frontend, and MCP
 consumers therefore retain their existing exports.

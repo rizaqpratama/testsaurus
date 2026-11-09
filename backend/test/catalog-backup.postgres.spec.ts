@@ -58,8 +58,8 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
       Case: 'test-management/domain/test-case.entity', Member: 'identity/domain/project-member.entity',
       User: 'identity/domain/user.entity', Role: 'identity/domain/role.entity',
       AuditLog: 'identity/domain/audit-log.entity',
-      Run: 'test-runs/test-run.entity', Execution: 'test-runs/test-run-execution.entity', Item: 'test-runs/test-run-item.entity',
-      Knowledge: 'product-knowledge/knowledge-document.entity',
+      Run: 'test-execution/domain/test-run.entity', Execution: 'test-execution/domain/test-run-execution.entity', Item: 'test-execution/domain/test-run-item.entity',
+      Knowledge: 'intelligence/domain/knowledge-document.entity',
     }).map(([name, file]) => [name, Object.values(load(file)).find(value => typeof value === 'function')]));
   });
   afterAll(async () => { scopes?.onModuleDestroy(); await source?.destroy(); });
@@ -81,10 +81,10 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     role = await source.getRepository(models.Role).save({ name: `Backup role ${key}` });
     member = await source.getRepository(models.Member).save({ projectId: project.id, userId: user.id, roles: [role] });
     run = await source.getRepository(models.Run).save({ projectId: project.id, name: 'Archived run', executionMode: 'manual' });
-    const execution = await source.getRepository(models.Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'manual', status: 'not_started' });
-    await source.getRepository(models.Run).update(run.id, { currentExecutionId: execution.id });
+    const runExecution = await source.getRepository(models.Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'manual', status: 'not_started' });
+    await source.getRepository(models.Run).update(run.id, { currentExecutionId: runExecution.id });
     await source.getRepository(models.Item).save({
-      testRunId: run.id, testRunExecutionId: execution.id, testCaseId: testCase.id,
+      testRunId: run.id, testRunExecutionId: runExecution.id, testCaseId: testCase.id,
       tcRefId: testCase.refId, snapshotTitle: 'Frozen title', snapshotFolderId: child.id
     });
     await source.getRepository(models.Knowledge).save({ projectId: project.id, name: 'Guide', sourceType: 'file', sourceUrl: 'guide.md', storedFileKey: oldFileKey });
@@ -96,24 +96,37 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     };
     knowledge = { getContent: vi.fn().mockResolvedValue({ content: 'backup facts' }), restoreContent: vi.fn().mockResolvedValue(undefined) };
     embedding = { reembedProject: vi.fn().mockResolvedValue({ total: 0, succeeded: 0, failed: 0 }) };
-    const Service = load('project-backups/project-backups.service').ProjectBackupsService;
+    const Service = load('test-management/backup/project-backups.service').ProjectBackupsService;
     const repo = (file: string, name: string) => source.getRepository(load(file)[name]);
+    const auditLedger = {
+      writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
+      insertRestored: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).insert(entry); }),
+      clearProject: (scope: any, projectId: number) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).delete({ projectId }); }),
+      exportProject: (scope: any, projectId: number) => scopes.within(scope, () => source.getRepository(models.AuditLog).find({ where: { projectId }, order: { createdAt: 'ASC' } })),
+    };
+    const dashboards = new (load('test-execution/public/execution-dashboard-backup.facade').ExecutionDashboardBackupFacade)(
+      source, scopes, { starterWidgets: () => [] }, auditLedger,
+    );
+    const executionCatalog = { workflowDefinitions: (ids: number[], scope: any) => op('test-management', 'get-catalog-workflows', 'GetCatalogWorkflowsUseCase').execute({ ids, scope }) };
+    const ExecutionParticipant = load('test-execution/public/execution-project-backup.facade').ExecutionProjectBackupFacade;
+    const execution = Object.assign(Object.create(ExecutionParticipant.prototype), {
+      logger: { warn: vi.fn() }, runs: source.getRepository(models.Run), dataSource: source, transactions: scopes,
+      catalog, executionCatalog, dashboards, storage,
+    });
+    const IntelligenceParticipant = load('intelligence/public/intelligence-project-backup.facade').IntelligenceProjectBackupFacade;
+    const intelligence = Object.assign(Object.create(IntelligenceParticipant.prototype), {
+      logger: { warn: vi.fn() }, profiles: repo('intelligence/domain/generation-profile.entity', 'GenerationProfile'),
+      documents: source.getRepository(models.Knowledge), sessions: repo('intelligence/domain/ai-chat-session.entity', 'AiChatSession'),
+      feedback: repo('intelligence/domain/ai-chat-feedback.entity', 'AiChatFeedback'), transactions: scopes,
+      dataSource: source, storage, knowledge, embeddings: embedding,
+    });
+    const Participants = load('test-management/public/project-backup-participants').ProjectBackupParticipants;
+    const participants = new Participants();
+    participants.register(execution, intelligence);
     service = Object.assign(Object.create(Service.prototype), {
       logger: { log: vi.fn(), warn: vi.fn() }, catalog, identity, dataSource: source, transactions: scopes, storage,
-      executionCatalog: { workflowDefinitions: (ids: number[], scope: any) => op('test-management', 'get-catalog-workflows', 'GetCatalogWorkflowsUseCase').execute({ ids, scope }) },
-      profileRepo: repo('generation-profiles/generation-profile.entity', 'GenerationProfile'), testRunRepo: source.getRepository(models.Run),
-      knowledgeDocRepo: source.getRepository(models.Knowledge),
-      sessionRepo: repo('ai-chat/ai-chat-session.entity', 'AiChatSession'), feedbackRepo: repo('ai-chat/ai-chat-feedback.entity', 'AiChatFeedback'),
-      auditLedger: {
-        writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
-        insertRestored: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).insert(entry); }),
-        clearProject: (scope: any, projectId: number) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).delete({ projectId }); }),
-        exportProject: (scope: any, projectId: number) => scopes.within(scope, () => source.getRepository(models.AuditLog).find({ where: { projectId }, order: { createdAt: 'ASC' } })),
-      }, knowledgeService: knowledge, embeddingService: embedding,
-      dashboards: new (load('test-execution/public/execution-dashboard-backup.facade').ExecutionDashboardBackupFacade)(
-        source, scopes, { starterWidgets: () => [] }, {
-          writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
-        }),
+      backupRepo: repo('test-management/domain/project-backup.entity', 'ProjectBackup'),
+      auditLedger, participants,
     });
     archive = (await service.buildZip(project.id)).buffer;
     await source.getRepository(models.Project).update(project.id, { name: `Changed ${key}` });
