@@ -23,14 +23,17 @@ interface ScopeRemovalsBannerProps {
 export default function ScopeRemovalsBanner({ projectId, removals, emptyJobs, onChanged }: ScopeRemovalsBannerProps) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (!removals.length && !emptyJobs.length) return null;
 
   const resolve = async (removal: TestRunScopeRemoval, apply: boolean) => {
     setBusyId(removal.id);
     try {
-      await testCasesApi.resolveScope(projectId, [removal.id], apply);
+      const res = await testCasesApi.resolveScope(projectId, [removal.id], apply);
       setError(null);
+      // The row is consumed even when it no longer fits, so say why nothing changed.
+      setNotice(res.data.skipped[0] ? `${removal.refId} could not be added back: ${res.data.skipped[0].reason}` : null);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the run.');
@@ -77,6 +80,7 @@ export default function ScopeRemovalsBanner({ projectId, removals, emptyJobs, on
               ))}
             </ul>
             {error && <p role="alert" className="mt-2 text-[var(--destructive)]">{error}</p>}
+            {notice && <p role="status" className="mt-2 text-[var(--muted-foreground)]">{notice}</p>}
           </AlertDescription>
         </Alert>
       )}

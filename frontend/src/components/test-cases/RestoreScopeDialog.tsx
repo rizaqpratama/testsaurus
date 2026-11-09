@@ -28,10 +28,13 @@ export default function RestoreScopeDialog({ projectId, removals, caseLabels, on
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Re-adds that no longer fit; shown instead of closing so they are not missed.
+  const [skippedNotes, setSkippedNotes] = useState<string[]>([]);
 
   useEffect(() => {
     setSelected(new Set(removals.map((removal) => removal.id)));
     setError(null);
+    setSkippedNotes([]);
   }, [removals]);
 
   if (!removals.length) return null;
@@ -48,16 +51,42 @@ export default function RestoreScopeDialog({ projectId, removals, caseLabels, on
       // Anything unchecked is dismissed so the question is not asked again.
       const chosen = removals.filter((removal) => selected.has(removal.id)).map((removal) => removal.id);
       const rest = removals.filter((removal) => !selected.has(removal.id)).map((removal) => removal.id);
-      if (apply && chosen.length) await testCasesApi.resolveScope(projectId, chosen, true);
+      let notes: string[] = [];
+      if (apply && chosen.length) {
+        const res = await testCasesApi.resolveScope(projectId, chosen, true);
+        notes = res.data.skipped.map((entry) => {
+          const removal = removals.find((candidate) => candidate.id === entry.id);
+          const label = removal ? caseLabels[removal.testCaseId] ?? `#${removal.testCaseId}` : 'Test case';
+          return `${label} — ${entry.reason}`;
+        });
+      }
       const dismissed = apply ? rest : removals.map((removal) => removal.id);
       if (dismissed.length) await testCasesApi.resolveScope(projectId, dismissed, false);
-      onClose();
+      if (notes.length) setSkippedNotes(notes); else onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the test runs.');
     } finally {
       setSaving(false);
     }
   };
+
+  if (skippedNotes.length) {
+    return (
+      <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Some test cases could not be added back</DialogTitle>
+          </DialogHeader>
+          <ul className="flex flex-col gap-2 text-[var(--body-sm)] text-[var(--body)]" data-testid="restore-scope-skipped">
+            {skippedNotes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+          <div className="flex justify-end pt-1">
+            <Button variant="cta" size="sm" onClick={onClose} data-testid="restore-scope-done">Close</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>

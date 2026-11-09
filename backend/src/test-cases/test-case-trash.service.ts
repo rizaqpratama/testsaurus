@@ -21,6 +21,7 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
 import { TestRunAutomationConfig, type StoredOutlineSelection } from '../test-runs/test-run-automation-config.entity';
 import { AuditActor, AuditLogService } from '../audit-log/audit-log.service';
+import { expandScenarioOutline } from '../common/gherkin.utils';
 
 const DAY_MS = 86_400_000;
 
@@ -208,11 +209,20 @@ export class TestCaseTrashService {
         });
       }
 
+      // One UPDATE per distinct folder, not per case: every case in a folder
+      // shares the same stored path, so a folder of thousands is a handful of queries.
       const now = new Date();
+      const paths = await this.captureFolderPaths(em, projectId, cases.map((testCase) => testCase.folderId));
+      const idsByFolder = new Map<number | null, number[]>();
       for (const testCase of cases) {
-        const folderPath = await this.captureFolderPath(em, testCase.folderId);
+        const group = idsByFolder.get(testCase.folderId) ?? [];
+        group.push(testCase.id);
+        idsByFolder.set(testCase.folderId, group);
+      }
+      for (const [folderId, groupIds] of idsByFolder) {
+        const folderPath = folderId == null ? null : paths.get(folderId) ?? null;
         if (folderPath) touchedSuites.add(folderPath.suiteId);
-        await em.update(TestCase, testCase.id, {
+        await em.update(TestCase, { id: In(groupIds) }, {
           deletedAt: now,
           deletedById: actor.id,
           trashBatchId,
@@ -248,19 +258,31 @@ export class TestCaseTrashService {
     return { trashBatchId, count: trashedCases.length };
   }
 
-  private async captureFolderPath(em: EntityManager, folderId: number | null): Promise<StoredFolderPath | null> {
-    if (folderId == null) return null;
-    const names: string[] = [];
-    let suiteId: number | null = null;
-    let cursor: number | null = folderId;
-    for (let depth = 0; cursor != null && depth < 64; depth++) {
-      const folder: Folder | null = await em.findOne(Folder, { where: { id: cursor } });
-      if (!folder) break;
-      names.unshift(folder.name);
-      suiteId ??= folder.testSuiteId;
-      cursor = folder.parentId ?? null;
+  /** Breadcrumb for each given folder, from one read of the project's folders. */
+  private async captureFolderPaths(
+    em: EntityManager,
+    projectId: number,
+    folderIds: (number | null)[],
+  ): Promise<Map<number, StoredFolderPath>> {
+    const wanted = [...new Set(folderIds.filter((id): id is number => id != null))];
+    const result = new Map<number, StoredFolderPath>();
+    if (!wanted.length) return result;
+    const folders = await em.find(Folder, { where: { projectId }, select: ['id', 'name', 'parentId', 'testSuiteId'] });
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    for (const folderId of wanted) {
+      const names: string[] = [];
+      let suiteId: number | null = null;
+      let cursor: number | null = folderId;
+      for (let depth = 0; cursor != null && depth < 64; depth++) {
+        const folder = byId.get(cursor);
+        if (!folder) break;
+        names.unshift(folder.name);
+        suiteId ??= folder.testSuiteId;
+        cursor = folder.parentId ?? null;
+      }
+      if (suiteId != null) result.set(folderId, { suiteId, names });
     }
-    return suiteId == null ? null : { suiteId, names };
+    return result;
   }
 
   /**
@@ -370,18 +392,27 @@ export class TestCaseTrashService {
       const trashed = (await em.find(TestCase, { where, withDeleted: true })).filter((c) => c.deletedAt != null);
       if (!trashed.length) throw new NotFoundException('No matching test cases in Trash');
 
+      // Cases deleted from the same folder share one stored location, so resolve
+      // (and possibly rebuild) it once per group and update the group in one query.
+      const groups = new Map<string, TestCase[]>();
       for (const testCase of trashed) {
-        const { folderId, folderResult } = await this.resolveRestoreFolder(em, projectId, testCase);
+        const key = `${testCase.folderId ?? ''}|${testCase.deletedFolderPath ?? ''}`;
+        groups.set(key, [...(groups.get(key) ?? []), testCase]);
+      }
+      for (const group of groups.values()) {
+        const { folderId, folderResult } = await this.resolveRestoreFolder(em, projectId, group[0]);
         if (folderId != null) {
           const folder = await em.findOne(Folder, { where: { id: folderId } });
           if (folder) touchedSuites.add(folder.testSuiteId);
         }
         await em.update(
           TestCase,
-          testCase.id,
+          { id: In(group.map((testCase) => testCase.id)) },
           { deletedAt: null, deletedById: null, deletedFolderPath: null, trashBatchId: null, folderId },
         );
-        result.restored.push({ id: testCase.id, refId: testCase.refId, title: testCase.title, folderResult });
+        for (const testCase of group) {
+          result.restored.push({ id: testCase.id, refId: testCase.refId, title: testCase.title, folderResult });
+        }
       }
       const ids = trashed.map((c) => c.id);
       await em.update(TestRunItem, { testCaseId: In(ids) }, { sourceDeletedAt: null });
@@ -458,59 +489,107 @@ export class TestCaseTrashService {
   /**
    * Re-applies reviewed removals (or discards them with `apply: false`). Each
    * applied run bumps its configuration version so a stale editor still conflicts.
+   *
+   * Re-adding goes through the same rules as saving run settings: the case must be
+   * a live, non-embedded case of the run's suite, job assignments need the case in
+   * the run's next build, and outline rows must still exist. Anything that no
+   * longer fits is skipped and reported — it is never half-applied. Every reviewed
+   * row is consumed either way, so the banner does not keep asking.
    */
-  async resolveScope(projectId: number, removalIds: number[], apply: boolean, actor: AuditActor): Promise<{ applied: number }> {
+  async resolveScope(
+    projectId: number,
+    removalIds: number[],
+    apply: boolean,
+    actor: AuditActor,
+  ): Promise<{ applied: number; skipped: { id: number; reason: string }[] }> {
     let applied = 0;
+    const skipped: { id: number; reason: string }[] = [];
     await this.dataSource.transaction(async (em) => {
       const removals = await em.find(TestCaseTrashRemoval, { where: { id: In(removalIds), projectId }, order: { id: 'ASC' } });
-      if (apply) {
+      if (apply && removals.length) {
         const caseIds = [...new Set(removals.map((r) => r.testCaseId))];
-        const live = new Set((await em.find(TestCase, { where: { id: In(caseIds), projectId }, select: ['id'] })).map((c) => c.id));
+        const runIds = [...new Set(removals.map((r) => r.testRunId).filter((id): id is number => id != null))];
+        const cases = new Map(
+          (await em.find(TestCase, { where: { id: In(caseIds), projectId }, relations: ['folder'] })).map((c) => [c.id, c]),
+        );
+        const runs = new Map((await em.find(TestRun, { where: { id: In(runIds), projectId } })).map((run) => [run.id, run]));
+        const configs = new Map(
+          (await em.find(TestRunAutomationConfig, { where: { testRunId: In(runIds) }, lock: { mode: 'pessimistic_write' } }))
+            .map((config) => [config.testRunId, config]),
+        );
+        const configured = new Map<number, Set<number>>();
+        for (const row of await em.find(TestRunConfiguredTestCase, { where: { testRunId: In(runIds) } })) {
+          configured.set(row.testRunId, (configured.get(row.testRunId) ?? new Set()).add(row.testCaseId));
+        }
         const touchedConfigs = new Set<number>();
+        const skip = (removal: TestCaseTrashRemoval, reason: string) => skipped.push({ id: removal.id, reason });
+
         for (const removal of removals) {
-          if (!live.has(removal.testCaseId) || removal.testRunId == null) continue;
-          const run = await em.findOne(TestRun, { where: { id: removal.testRunId, projectId } });
-          if (!run) continue;
+          const testCase = cases.get(removal.testCaseId);
+          const run = removal.testRunId != null ? runs.get(removal.testRunId) : undefined;
+          if (!testCase) { skip(removal, 'The test case is not restored.'); continue; }
+          if (!run) { skip(removal, 'The test run no longer exists.'); continue; }
+
           if (removal.kind === 'configured') {
+            if (testCase.isEmbedded || testCase.folder?.testSuiteId !== run.testSuiteId) {
+              skip(removal, 'The test case is no longer in this run\'s test suite (its folder may have been deleted).');
+              continue;
+            }
             await em.query(
               'INSERT INTO test_run_configured_test_cases ("testRunId", "testCaseId") VALUES ($1, $2) ON CONFLICT DO NOTHING',
-              [removal.testRunId, removal.testCaseId],
+              [run.id, testCase.id],
             );
+            configured.set(run.id, (configured.get(run.id) ?? new Set()).add(testCase.id));
             applied++;
             continue;
           }
-          const config = await em.findOne(TestRunAutomationConfig, { where: { testRunId: removal.testRunId }, lock: { mode: 'pessimistic_write' } });
-          if (!config) continue;
+
+          // Selections and job assignments only make sense for a case that is in the next build.
+          if (!configured.get(run.id)?.has(testCase.id)) {
+            skip(removal, 'Add the test case back to the next build first.');
+            continue;
+          }
+          const config = configs.get(run.id);
+          if (!config) { skip(removal, 'The run has no automation configuration.'); continue; }
           const rowIndexes = (removal.payload.rowIndexes as number[] | undefined) ?? [];
+
           if (removal.kind === 'outline_selection') {
+            const rowCount = expandScenarioOutline(testCase.content ?? '')?.rows.length ?? 0;
+            if (!rowCount || rowIndexes.some((index) => index >= rowCount)) {
+              skip(removal, 'The scenario outline no longer has those example rows.');
+              continue;
+            }
             config.outlineSelections = [
-              ...(config.outlineSelections ?? []).filter((s) => s.testCaseId !== removal.testCaseId),
-              { testCaseId: removal.testCaseId, rowIndexes },
+              ...(config.outlineSelections ?? []).filter((selection) => selection.testCaseId !== testCase.id),
+              { testCaseId: testCase.id, rowIndexes },
             ];
-          } else if (config.executionLayout) {
+          } else {
             const jobId = removal.payload.jobId as string | null;
             const jobName = removal.payload.jobName as string;
-            const job = config.executionLayout.jobs.find((j) => (jobId ? j.id === jobId : j.name === jobName));
-            if (!job) continue;
-            if (!job.assignments.some((a) => a.testCaseId === removal.testCaseId)) {
-              job.assignments.push({ testCaseId: removal.testCaseId, ...(rowIndexes.length ? { rowIndexes } : {}) });
+            const job = config.executionLayout?.jobs.find((j) => (jobId ? j.id === jobId : j.name === jobName));
+            if (!job) { skip(removal, `The job "${jobName}" no longer exists.`); continue; }
+            if (!job.assignments.some((a) => a.testCaseId === testCase.id)) {
+              job.assignments.push({ testCaseId: testCase.id, ...(rowIndexes.length ? { rowIndexes } : {}) });
             }
           }
-          touchedConfigs.add(config.testRunId);
-          await em.update(TestRunAutomationConfig, { testRunId: config.testRunId }, {
-            outlineSelections: config.outlineSelections,
-            executionLayout: config.executionLayout,
-          });
+          touchedConfigs.add(run.id);
           applied++;
         }
+
+        // One write and one version bump per run, however many rows changed in it.
         for (const runId of touchedConfigs) {
-          await em.increment(TestRunAutomationConfig, { testRunId: runId }, 'version', 1);
+          const config = configs.get(runId)!;
+          await em.update(TestRunAutomationConfig, { testRunId: runId }, {
+            outlineSelections: config.outlineSelections,
+            executionLayout: config.executionLayout,
+            version: config.version + 1,
+          });
         }
       }
       if (removals.length) await em.delete(TestCaseTrashRemoval, { id: In(removals.map((r) => r.id)) });
     });
     if (applied) this.auditLog?.log('TestCase', 0, projectId, 'updated', actor, { scopeRestored: applied });
-    return { applied };
+    return { applied, skipped };
   }
 
   // ── purge ─────────────────────────────────────────────────────────────────

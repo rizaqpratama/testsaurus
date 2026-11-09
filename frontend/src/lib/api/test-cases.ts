@@ -234,7 +234,7 @@ export const testCasesApi = {
   getPendingScope: (projectId: number, ids: number[]) =>
     api.post<ApiResponse<TestCaseTrashRemoval[]>>(`/projects/${projectId}/test-cases/trash/pending-scope`, { ids }),
   resolveScope: (projectId: number, removalIds: number[], apply: boolean) =>
-    api.post<ApiResponse<{ applied: number }>>(`/projects/${projectId}/test-cases/trash/resolve-scope`, { removalIds, apply }),
+    api.post<ApiResponse<{ applied: number; skipped: { id: number; reason: string }[] }>>(`/projects/${projectId}/test-cases/trash/resolve-scope`, { removalIds, apply }),
   purge: (projectId: number, ids: number[]) =>
     api.post<ApiResponse<{ count: number }>>(`/projects/${projectId}/test-cases/trash/purge`, { ids }),
 

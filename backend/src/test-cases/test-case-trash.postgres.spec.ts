@@ -136,8 +136,11 @@ describePostgres('TestCaseTrashService (PostgreSQL)', () => {
   });
 
   it('removes the case from future scope, records it, and only re-adds it after review', async () => {
-    const keep = await makeCase(null);
-    const gone = await makeCase(null);
+    const home = await makeFolder('Scope');
+    const keep = await makeCase(home.id);
+    const gone = await makeCase(home.id, {
+      content: 'Feature: f\n  Scenario Outline: o\n    Given I feed <food>\n    Examples:\n      | food |\n      | apple |\n      | pear |',
+    });
     const { run } = await makeRun([keep, gone], { automated: true });
     await ds.manager.insert(TestRunConfiguredTestCase, [
       { testRunId: run.id, testCaseId: keep.id }, { testRunId: run.id, testCaseId: gone.id },
@@ -171,6 +174,7 @@ describePostgres('TestCaseTrashService (PostgreSQL)', () => {
     expect(await ds.manager.count(TestRunConfiguredTestCase, { where: { testRunId: run.id } })).toBe(1);
 
     const applied = await service.resolveScope(projectId, restored.pendingScope.map((r) => r.id), true, actor);
+    expect(applied.skipped).toEqual([]);
     expect(applied.applied).toBe(4);
     expect(await ds.manager.count(TestRunConfiguredTestCase, { where: { testRunId: run.id } })).toBe(2);
     const after = await ds.manager.findOneOrFail(TestRunAutomationConfig, { where: { testRunId: run.id } });
@@ -275,11 +279,100 @@ describePostgres('TestCaseTrashService (PostgreSQL)', () => {
     expect(await ds.manager.count(TestCase, { where: { id: mine.id } })).toBe(1);
   });
 
+  it('re-adds scope only where it still fits, reporting what it skipped', async () => {
+    const home = await makeFolder('Scope2');
+    const testCase = await makeCase(home.id);
+    const { run } = await makeRun([testCase], { automated: true });
+    await ds.manager.insert(TestRunConfiguredTestCase, { testRunId: run.id, testCaseId: testCase.id });
+    await ds.manager.insert(TestRunAutomationConfig, {
+      testRunId: run.id, branch: 'main', version: 1, outlineSelections: [],
+      executionLayout: {
+        planKey: 'k', planEnv: [], phases: [{ id: 'p1', name: 'P1' }],
+        jobs: [{ id: 'j1', name: 'Job 1', phaseId: 'p1', phase: 'P1', env: [], assignments: [{ testCaseId: testCase.id }] }],
+      },
+    } as never);
+
+    await service.trash(projectId, [testCase.id], actor, testCase.refId);
+    // The folder is deleted while the case is in Trash, so it comes back at the project root,
+    // outside the run's suite, and the job disappears too.
+    await ds.manager.delete(Folder, { id: home.id });
+    const restored = await service.restore(projectId, { ids: [testCase.id] }, actor);
+    expect(restored.restored[0].folderResult).toBe('recreated'); // the path is rebuilt in the same suite
+    const rebuilt = await ds.manager.findOneOrFail(TestCase, { where: { id: testCase.id } });
+    expect(rebuilt.folderId).not.toBeNull();
+
+    await ds.manager.update(TestRunAutomationConfig, { testRunId: run.id }, { executionLayout: { planKey: 'k', planEnv: [], phases: [], jobs: [] } } as never);
+    const byKind = Object.fromEntries(restored.pendingScope.map((r) => [r.kind, r.id]));
+
+    // Only the layout row is chosen: the case is not in the next build, and the job is gone.
+    const first = await service.resolveScope(projectId, [byKind.layout_assignment], true, actor);
+    expect(first.applied).toBe(0);
+    expect(first.skipped[0].reason).toMatch(/next build first/i);
+
+    const second = await service.resolveScope(projectId, [byKind.configured], true, actor);
+    expect(second).toEqual({ applied: 1, skipped: [] });
+    // Rows are consumed either way, so nothing is left to ask about.
+    expect(await service.pendingScope(projectId, [testCase.id])).toEqual([]);
+  });
+
+  it('refuses to re-add a case that is outside the run\'s suite', async () => {
+    const home = await makeFolder('Scope3');
+    const testCase = await makeCase(home.id);
+    const { run } = await makeRun([testCase], { automated: true });
+    await ds.manager.insert(TestRunConfiguredTestCase, { testRunId: run.id, testCaseId: testCase.id });
+    await service.trash(projectId, [testCase.id], actor, testCase.refId);
+    const restored = await service.restore(projectId, { ids: [testCase.id] }, actor);
+    await ds.manager.update(TestCase, { id: testCase.id }, { folderId: null });
+
+    const result = await service.resolveScope(projectId, restored.pendingScope.map((r) => r.id), true, actor);
+    expect(result.applied).toBe(0);
+    expect(result.skipped[0].reason).toMatch(/test suite/i);
+    expect(await ds.manager.count(TestRunConfiguredTestCase, { where: { testRunId: run.id } })).toBe(0);
+  });
+
+  it('trashes and restores a few hundred cases in a handful of queries', async () => {
+    const folders = [await makeFolder('Bulk A'), await makeFolder('Bulk B'), await makeFolder('Bulk C')];
+    const rows = Array.from({ length: 300 }, (_, index) => {
+      seq += 1;
+      return {
+        refId: `TC-${projectId}-b${seq}`, title: `Bulk ${index}`, content: 'Feature: x', projectId,
+        folderId: folders[index % 3].id,
+      };
+    });
+    await ds.manager.insert(TestCase, rows);
+    const ids = (await ds.manager.find(TestCase, { where: { projectId }, select: ['id'] })).map((c) => c.id);
+
+    let queries = 0;
+    const original = ds.logger;
+    (ds as { logger: unknown }).logger = {
+      logQuery: () => { queries += 1; }, logQueryError: () => undefined, logQuerySlow: () => undefined,
+      logSchemaBuild: () => undefined, logMigration: () => undefined, log: () => undefined,
+    };
+    try {
+      const startedAt = Date.now();
+      await service.trash(projectId, ids, actor);
+      const trashQueries = queries;
+      queries = 0;
+      await service.restore(projectId, { ids }, actor);
+      const restoreQueries = queries;
+
+      // Per-case work would be 300+ queries each; per-folder work is a few dozen at most.
+      expect(trashQueries).toBeLessThan(40);
+      expect(restoreQueries).toBeLessThan(40);
+      expect(Date.now() - startedAt).toBeLessThan(5000);
+    } finally {
+      (ds as { logger: unknown }).logger = original;
+    }
+    expect(await ds.manager.count(TestCase, { where: { projectId } })).toBe(300);
+  });
+
   // Keep last: it reverts and re-applies the migration under the other tests' data.
   it('reverts and re-applies the migration cleanly', async () => {
     const live = await makeCase(null);
     const { run } = await makeRun([live]);
 
+    // The trash migration plus the follow-up index migration.
+    await ds.undoLastMigration();
     await ds.undoLastMigration();
     try {
       const columns = await ds.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'test_cases' AND column_name = 'deletedAt'`);

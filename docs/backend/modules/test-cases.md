@@ -80,7 +80,7 @@ All use `DELETE_TEST_CASES`: delete, restore and permanent delete share one perm
 | `GET` | `/projects/:projectId/test-cases/trash` | Paginated, searchable Trash listing with days remaining |
 | `POST` | `/projects/:projectId/test-cases/trash/restore` | Body `{ ids }` or `{ batchId }` (Undo). Returns the restored cases and the future-scope removals awaiting review |
 | `POST` | `/projects/:projectId/test-cases/trash/pending-scope` | Unreviewed scope removals for cases |
-| `POST` | `/projects/:projectId/test-cases/trash/resolve-scope` | Body `{ removalIds, apply }`. Re-add (or dismiss) reviewed removals |
+| `POST` | `/projects/:projectId/test-cases/trash/resolve-scope` | Body `{ removalIds, apply }`. Re-add (or dismiss) reviewed removals; returns `{ applied, skipped: [{ id, reason }] }` |
 | `POST` | `/projects/:projectId/test-cases/trash/purge` | Permanently delete cases that are in Trash |
 | `GET` | `/projects/:projectId/folders/:id/delete-impact` | Same impact check for deleting a folder |
 
@@ -169,7 +169,7 @@ Deleting never removes the row: `TestCaseTrashService` sets `deletedAt` (a TypeO
 
 **Test runs keep their history.** `test_run_items.testCaseId` is `ON DELETE SET NULL`. Trashing stamps `sourceDeletedAt` on the items; a permanent purge leaves them with `testCaseId = NULL`. Items keep their snapshot, results, notes, assignees, artifacts, Jira links and attribution, and the UI shows a "Source deleted" state. Old builds are never rebuilt from surviving live cases.
 
-**Future scope.** Trashing removes the cases from each run's configured cases, outline selections and job assignments, bumps the configuration version (so a concurrent editor conflicts), and records each removal in `test_case_trash_removals`. Restoring a case **never** re-adds it; the run settings page lists the removals so the user can add them back or dismiss them. At dispatch, a job with no assignments is skipped (never treated as "run everything"), dispatch fails if no job is left, and a build whose captured cases were deleted mid-flight fails with `TEST_CASES_UNAVAILABLE` instead of running a smaller suite.
+**Future scope.** Trashing removes the cases from each run's configured cases, outline selections and job assignments, bumps the configuration version (so a concurrent editor conflicts), and records each removal in `test_case_trash_removals`. Restoring a case **never** re-adds it; re-adding runs the same rules as saving run settings (live, non-embedded case of the run's suite; job assignments need the case in the next build; outline rows must still exist) and reports anything that no longer fits instead of applying it; the run settings page lists the removals so the user can add them back or dismiss them. At dispatch, a job with no assignments is skipped (never treated as "run everything"), dispatch fails if no job is left, and a build whose captured cases were deleted mid-flight fails with `TEST_CASES_UNAVAILABLE` instead of running a smaller suite.
 
 **Folders.** Deleting a folder trashes the cases in its subtree (recording the folder path); `test_cases.folderId` is `ON DELETE SET NULL` so they survive. On restore a case returns to its folder if it still exists, otherwise the path is recreated, otherwise it goes to the project root.
 

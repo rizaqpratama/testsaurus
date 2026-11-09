@@ -1,3 +1,4 @@
+import { IndexTrashRemovalsByRun1793600000001 } from './migrations/1793600000001-IndexTrashRemovalsByRun';
 import { AddTestCaseTrash1793600000000 } from './migrations/1793600000000-AddTestCaseTrash';
 import { AddErrorRateBuildExclusions1793500000000 } from './migrations/1793500000000-AddErrorRateBuildExclusions';
 import { AddGithubDispatchAttempt1793300000000 } from './migrations/1793300000000-AddGithubDispatchAttempt';
@@ -243,6 +244,7 @@ export const DATABASE_MIGRATIONS = [
   CreateTestRunReports1793400000000,
   AddErrorRateBuildExclusions1793500000000,
   AddTestCaseTrash1793600000000,
+  IndexTrashRemovalsByRun1793600000001,
 ];
 
 export function createDatabaseOptions(
