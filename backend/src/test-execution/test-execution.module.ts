@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdentityModule } from '../identity/identity.module';
+import { AutomationHealthEvidenceRegistry } from '../test-management/public/automation-health-evidence.registry';
+import { ProjectBackupParticipants } from '../test-management/public/project-backup-participants';
 import { ProjectExecutionOverviewRegistry } from '../test-management/public/project-execution-overview.registry';
 import { DashboardAccessPolicy } from './dashboards/dashboard-access.policy';
 import { Dashboard, DashboardPreference } from './dashboards/dashboard.entity';
@@ -219,6 +221,8 @@ import { GithubResultsIngestion } from './domain/github-results-ingestion';
 import { TestRunRemoval } from './domain/test-run-removal';
 
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
+const AUTOMATION_HEALTH_EXECUTION_REGISTRATION = Symbol('AutomationHealthExecutionRegistration');
+const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
 
 @Module({
   imports: [IdentityModule, TestManagementModule, StorageModule,
@@ -296,11 +300,25 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DeleteTestRunArchivalPolicyUseCase, TriggerTestRunArchivalPolicyUseCase, ListTestRunArchivalExecutionsUseCase,
     ExecutionAutomationHealthFacade, ListGithubAutomationProjectsUseCase, GetLatestAutomationActivityUseCase, ExecutionProjectOwnershipAdapter, GetProjectExecutionOverviewUseCase,
     {
+      provide: AUTOMATION_HEALTH_EXECUTION_REGISTRATION,
+      inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade],
+      useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade) => {
+        registry.registerExecution(execution); return true;
+      },
+    },
+    {
+      provide: BACKUP_EXECUTION_REGISTRATION,
+      inject: [ProjectBackupParticipants, ExecutionProjectBackupFacade],
+      useFactory: (registry: ProjectBackupParticipants, execution: ExecutionProjectBackupFacade) => {
+        registry.registerExecution(execution); return true;
+      },
+    },
+    {
       provide: PROJECT_OVERVIEW_REGISTRATION,
       inject: [ProjectExecutionOverviewRegistry, GetProjectExecutionOverviewUseCase],
       useFactory: (registry: ProjectExecutionOverviewRegistry, query: GetProjectExecutionOverviewUseCase) => ({
         onModuleInit: () => registry.register((projectId) => query.execute({ projectId })),
       }),
-    }], exports: [ExecutionAutomationHealthFacade, AutomationErrorRateFacade, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade]
+    }],
 })
 export class TestExecutionModule {}

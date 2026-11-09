@@ -1,8 +1,15 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdentityModule } from '../identity/identity.module';
+import { IdentityAuditActivityFacade } from '../identity/public/identity-audit-activity.facade';
 import { PlatformModule } from '../platform/platform.module';
+import { StorageModule } from '../platform/public/storage.module';
+import { AutomationHealthCheckScheduleBootstrapService } from './adapters/automation-health-check-schedule-bootstrap.service';
+import { AutomationHealthCheckExecutor } from './adapters/automation-health-check.executor';
 import { AutomationHealthEvidenceAdapter } from './adapters/automation-health-evidence.adapter';
+import { AutomationHealthSchedulePayloadPolicy } from './adapters/automation-health-schedule-payload.policy';
+import { CoverageReportingScheduleBootstrapService } from './adapters/coverage-reporting-schedule-bootstrap.service';
+import { CoverageReportingExecutor } from './adapters/coverage-reporting.executor';
 import { CucumberStudioClient } from './adapters/cucumber-studio.client';
 import { GithubCatalogClient } from './adapters/github-catalog.client';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
@@ -15,6 +22,10 @@ import { CucumberScenariosQuery } from './domain/cucumber-scenarios-query';
 import { CUCUMBER_SOURCE } from './domain/cucumber-source';
 import { CucumberSourceCatalog } from './domain/cucumber-source-catalog';
 import { Folder } from './domain/folder.entity';
+import { ProjectBackup } from './domain/project-backup.entity';
+import { ProjectBackupExecutor } from './backup/project-backup-executor';
+import { ProjectBackupsService } from './backup/project-backups.service';
+import { ProjectBackupsController } from './features/manage-project-backups/manage-project-backups.controller';
 import { GITHUB_CATALOG_SOURCE } from './domain/github-catalog-source';
 import { GithubDiscoveryAccessResolver } from './domain/github-discovery-access';
 import { ProjectCoverageCapture } from './domain/project-coverage-capture';
@@ -186,11 +197,14 @@ import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 import { ProjectBackupParticipants } from './public/project-backup-participants';
 
+const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegistration');
+
 @Module({
   imports: [
     PlatformModule,
     IdentityModule,
-    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
+    StorageModule,
+    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip, ProjectBackup]),
   ],
   providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants,
     CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
@@ -220,11 +234,21 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     CreateCucumberMigrationSkipUseCase,
     RemoveCucumberMigrationSkipUseCase,
     { provide: AUTOMATION_HEALTH_EVIDENCE, useClass: AutomationHealthEvidenceAdapter },
+    {
+      // Identity's audit reader is the one health evidence Management registers itself; Execution registers its own.
+      provide: AUTOMATION_HEALTH_AUDIT_REGISTRATION,
+      inject: [AutomationHealthEvidenceRegistry, IdentityAuditActivityFacade],
+      useFactory: (registry: AutomationHealthEvidenceRegistry, audit: IdentityAuditActivityFacade) => {
+        registry.registerAudit(audit); return true;
+      },
+    },
     RunAutomationHealthCheckUseCase,
+    AutomationHealthCheckExecutor, AutomationHealthSchedulePayloadPolicy, AutomationHealthCheckScheduleBootstrapService,
     CatalogMaintenanceFacade,
     ProjectCoverageCapture,
     CaptureProjectCoverageUseCase,
     CaptureAllProjectCoverageUseCase,
+    CoverageReportingExecutor, CoverageReportingScheduleBootstrapService,
     GetProjectCoverageHistoryUseCase,
     CoverageFacade,
     CatalogCasesFacade,
@@ -285,6 +309,7 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     UpdateSuiteWorkflowUseCase,
     DeleteSuiteWorkflowUseCase,
     CatalogProjectOwnershipAdapter,
+    ProjectBackupsService, ProjectBackupExecutor,
     ListTagsUseCase,
     CreateTagUseCase,
     UpdateTagUseCase,
@@ -294,7 +319,6 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,
-    CatalogMaintenanceFacade,
     CoverageFacade,
     CatalogCasesFacade,
     CatalogEnrichmentRegistry,
@@ -356,6 +380,7 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     CreateTagController,
     UpdateTagController,
     DeleteTagController,
+    ProjectBackupsController,
   ],
 })
 export class TestManagementModule {}

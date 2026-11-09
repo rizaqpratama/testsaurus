@@ -1,3 +1,4 @@
 import { SetMetadata } from '@nestjs/common';
-export const IS_PUBLIC_KEY = 'isPublic';
+import { IS_PUBLIC_KEY } from '../../platform/public/public-route';
+
 export const SkipAuth = (): ReturnType<typeof SetMetadata> => SetMetadata(IS_PUBLIC_KEY, true);

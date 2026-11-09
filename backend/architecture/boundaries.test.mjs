@@ -1,8 +1,11 @@
 import { validateExceptionBaseline } from './exception-baseline.mjs';
-import { legacyOwner, isKnownSourcePath, ownershipGates } from './legacy-ownership.mjs';
+import { contextOwner, isKnownSourcePath } from './source-ownership.mjs';
+import { misplacedHttpOperations } from './controller-operations.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
+import fs from 'node:fs';
+import ts from 'typescript';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import architecture from './eslint-plugin.mjs';
@@ -159,7 +162,7 @@ test('allows explicit Nest module composition and rejects business imports from 
   assert.match(shared[0]?.message ?? '', /shared must remain generic/);
 });
 
-test('allows an exact legacy baseline exception and rejects a new legacy cross-owner import', () => {
+test('allows an exact baseline exception and rejects a new cross-owner import', () => {
   const baseline = lint(
     "import { Project } from '../../test-management/domain/project.entity';",
     'intelligence/domain/ai-chat-session.entity.ts',
@@ -167,22 +170,22 @@ test('allows an exact legacy baseline exception and rejects a new legacy cross-o
   assert.equal(baseline.length, 0);
 
   const newImport = lint(
-    "import { User } from '../identity/domain/user.entity';",
-    'automation-health-check/new-operation.ts',
+    "import { User } from '../../identity/domain/user.entity';",
+    'intelligence/domain/new-operation.ts',
   );
   assert.match(newImport[0]?.message ?? '', /exact temporary exception/);
 
-  const genericCommon = lint(
-    "import { User } from '../../identity/domain/user.entity';",
-    'common/dto/pagination.dto.ts',
+  const sharedCode = lint(
+    "import { User } from '../identity/domain/user.entity';",
+    'shared/generic.ts',
   );
-  assert.match(genericCommon[0]?.message ?? '', /shared code cannot depend/);
+  assert.match(sharedCode[0]?.message ?? '', /shared must remain generic/);
 
-  const contextUsingCommon = lint(
-    "import { PaginationDto } from '../../../common/dto/pagination.dto';",
+  const contextUsingPlatform = lint(
+    "import { PaginationDto } from '../../../platform/public/pagination.dto';",
     'test-execution/features/list-runs/list-runs.use-case.ts',
   );
-  assert.equal(contextUsingCommon.length, 0);
+  assert.equal(contextUsingPlatform.length, 0);
 });
 
 test('enforces action-subject slice naming and execute(input) use-case entry points', () => {
@@ -331,10 +334,19 @@ test('an exact TypeORM metadata exception cannot authorize a repository lookup',
 });
 
 
-test('new source roots cannot bypass ownership and the execution report owner is explicit', () => {
+test('new source roots cannot bypass ownership; only contexts, shared and the named root files are sources', () => {
   assert.ok(lint('export const operation = 1;', 'unassigned-business/operation.ts').some(({ message }) => /ownership must be assigned/.test(message)));
-  assert.equal(legacyOwner(path.join(sourceRoot, 'test-run-reports/test-run-reports.service.ts')), 'test-execution');
-  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'review/review.service.ts')), false);
+  for (const context of ['identity', 'test-management', 'test-execution', 'intelligence', 'platform']) {
+    assert.equal(contextOwner(path.join(sourceRoot, context, 'domain/rule.ts')), context);
+    assert.equal(isKnownSourcePath(path.join(sourceRoot, context, 'domain/rule.ts')), true);
+  }
+  assert.equal(contextOwner(path.join(sourceRoot, 'shared/primitives.ts')), null);
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'shared/primitives.ts')), true);
+  for (const root of ['test-run-reports', 'review', 'automation-health-check', 'database', 'common']) {
+    assert.equal(contextOwner(path.join(sourceRoot, root, 'new-operation.ts')), null, root);
+    assert.equal(isKnownSourcePath(path.join(sourceRoot, root, 'new-operation.ts')), false, root);
+  }
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'unlisted-root.ts')), false);
 });
 
 test('completed Identity and catalog migrations cannot reopen retired source roots', () => {
@@ -371,10 +383,10 @@ test('public contracts do not export persistence or SDK implementations', () => 
 });
 
 
-test('retired business roots cannot reopen ownership gates', () => {
-  assert.equal(ownershipGates.size, 0);
-  for (const root of ['review', 'github', 'jira', 'dashboards', 'audit-log', 'project-job-plans']) {
-    assert.equal(isKnownSourcePath(path.join(sourceRoot, root, 'new-operation.ts')), false);
+test('retired flat business roots stay unknown and cannot reopen as sources', () => {
+  for (const root of ['review', 'github', 'jira', 'dashboards', 'audit-log', 'project-job-plans', 'users', 'test-runs', 'ai-chat', 'database', 'storage', 'scheduler', 'common']) {
+    assert.equal(isKnownSourcePath(path.join(sourceRoot, root, 'new-operation.ts')), false, root);
+    assert.ok(lint('export const operation = 1;', `${root}/new-operation.ts`).some(({ message }) => /ownership must be assigned/.test(message)), root);
   }
 });
 
@@ -383,15 +395,17 @@ test('use-case classes match their slice and request DTOs do not return to conte
   assert.ok(lint('export class CreateUserDto {}', 'identity/dto/create-user.dto.ts').some(({ message }) => /DTO directories/.test(message)));
 });
 
-test('new HTTP operations cannot be added to a grandfathered legacy controller', async () => {
-  const { legacyHttpOperations, compareLegacyOperations } = await import('./legacy-operations.mjs');
-  const file = path.join(sourceRoot, 'projects/projects.controller.ts');
-  const before = legacyHttpOperations("@Controller('projects') class ProjectsController { @Get() list() {} }", file);
-  assert.deepEqual(compareLegacyOperations(before, before), { added: [], stale: [] });
-  const after = legacyHttpOperations("@Controller('projects') class ProjectsController { @Get() list() {} @Post() create() {} }", file);
-  assert.equal(compareLegacyOperations(after, before).added[0].method, 'create');
-  assert.equal(compareLegacyOperations([], before).stale.length, 1);
-  assert.deepEqual(legacyHttpOperations("@Controller('projects') class ProjectsController { @Post() create() {} }", path.join(sourceRoot, 'test-management/features/create-project/create-project.controller.ts')), []);
+test('HTTP operations are accepted only inside a context feature slice or Platform health', () => {
+  const controller = "@Controller('projects') class ProjectsController { @Get() list() {} @Post() create() {} }";
+  assert.deepEqual(misplacedHttpOperations(controller, path.join(sourceRoot, 'test-management/features/create-project/create-project.controller.ts')), []);
+  assert.deepEqual(misplacedHttpOperations(controller, path.join(sourceRoot, 'platform/http/health.controller.ts')), []);
+  assert.deepEqual(misplacedHttpOperations(controller, path.join(sourceRoot, 'test-management/features/create-project/create-project.controller.spec.ts')), []);
+  for (const file of ['projects/projects.controller.ts', 'test-management/projects.controller.ts', 'test-management/domain/projects.controller.ts', 'test-management/features/create-project.controller.ts',
+    'platform/features/health/health.controller.ts', 'platform/database/health.controller.ts', 'shared/projects.controller.ts', 'app.module.ts']) {
+    assert.deepEqual(misplacedHttpOperations(controller, path.join(sourceRoot, file)).map(({ method }) => method), ['list', 'create'], file);
+  }
+  assert.deepEqual(misplacedHttpOperations("@Controller() class Worker { @Get() poll() {} }", path.join(sourceRoot, 'identity/domain/worker.ts')).map(({ controller: name }) => name), ['Worker']);
+  assert.deepEqual(misplacedHttpOperations('class Helper { list() {} }', path.join(sourceRoot, 'identity/domain/helper.ts')), []);
 });
 
 
@@ -412,4 +426,60 @@ test('business adapters cannot reintroduce direct model or integration credentia
   }
   assert.deepEqual(lint("config.get<string>('GOOGLE_API_KEY');", 'identity/domain/credential-policy.ts'), []);
   assert.deepEqual(lint("config.get<string>('DATABASE_PASSWORD');", 'platform/database/config.ts'), []);
+});
+
+
+test('AppModule composes exactly the five context modules and nothing else', () => {
+  const file = path.join(sourceRoot, 'app.module.ts');
+  const ast = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const modules = [];
+  ast.forEachChild(function visit(node) {
+    if (ts.isDecorator(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(ast) === 'Module') modules.push(node.expression.arguments[0]);
+    ts.forEachChild(node, visit);
+  });
+  assert.equal(modules.length, 1, 'app.module.ts declares exactly one @Module');
+  const metadata = modules[0];
+  assert.ok(ts.isObjectLiteralExpression(metadata));
+  assert.deepEqual(metadata.properties.map((property) => property.name.getText(ast)), ['imports'], 'AppModule has no providers, controllers or exports');
+  const imports = metadata.properties[0].initializer;
+  assert.ok(ts.isArrayLiteralExpression(imports));
+  assert.deepEqual(imports.elements.map((element) => element.getText(ast)).sort(),
+    ['IdentityModule', 'IntelligenceModule', 'PlatformModule', 'TestExecutionModule', 'TestManagementModule']);
+  const specifiers = ast.statements.filter(ts.isImportDeclaration).map((statement) => statement.moduleSpecifier.text).sort();
+  assert.deepEqual(specifiers, ['./identity/identity.module', './intelligence/intelligence.module', './platform/platform.module',
+    './test-execution/test-execution.module', './test-management/test-management.module', '@nestjs/common'], 'AppModule imports only Nest and the context root modules');
+});
+
+test('root files have an owner: AppModule imports only context root modules and main.ts only the public surfaces', () => {
+  for (const context of ['identity', 'test-management', 'test-execution', 'intelligence', 'platform']) {
+    assert.deepEqual(lint(`import { Module } from './${context}/${context}.module';`, 'app.module.ts'), [], context);
+  }
+  for (const specifier of ['./test-management/domain/project.entity', './platform/database/database.module', './platform/public/storage.module', './identity/public/auth.guard', './test-management/adapters/project-ownership.adapter']) {
+    assert.ok(lint(`import { Internal } from '${specifier}';`, 'app.module.ts').some(({ message }) => /AppModule composes only the five context root modules/.test(message)), specifier);
+  }
+  assert.ok(lint("export * from './test-execution/test-execution.module';", 'app.module.ts').length === 0);
+  assert.ok(lint("const lazy = await import('./test-execution/domain/test-run.entity');", 'app.module.ts').some(({ message }) => /AppModule composes only/.test(message)));
+
+  for (const specifier of ['./app.module', './platform/public/http-behavior', './identity/public/scopes']) {
+    assert.deepEqual(lint(`import { Thing } from '${specifier}';`, 'main.ts'), [], specifier);
+  }
+  for (const specifier of ['./platform/http/transform.interceptor', './platform/platform.module', './identity/identity.module', './identity/domain/user.entity', './test-management/public/catalog-cases.facade', './intelligence/domain/embedding/semantic-search.service']) {
+    assert.ok(lint(`import { Thing } from '${specifier}';`, 'main.ts').some(({ message }) => /main.ts may import only app.module/.test(message)), specifier);
+  }
+});
+
+test('retired root files and unknown root sources stay rejected', () => {
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'app.module.ts')), true);
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'main.ts')), true);
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'app.controller.ts')), false);
+  assert.equal(isKnownSourcePath(path.join(sourceRoot, 'app.controller.spec.ts')), false);
+  assert.ok(lint('export class AppController {}', 'app.controller.ts').some(({ message }) => /ownership must be assigned/.test(message)));
+});
+
+test('Platform may host technical controllers only beside its HTTP mechanisms', () => {
+  assert.deepEqual(lint('export class HealthController {}', 'platform/http/health.controller.ts'), []);
+  for (const file of ['platform/database/health.controller.ts', 'platform/public/health.controller.ts', 'platform/health.controller.ts']) {
+    assert.ok(lint('export class HealthController {}', file).some(({ message }) => /Controllers must live inside a feature slice/.test(message)), file);
+  }
+  assert.ok(lint('export class RebuildCacheController {}', 'platform/features/rebuild-cache/rebuild-cache.controller.ts').some(({ message }) => /cannot own business feature slices/.test(message)));
 });

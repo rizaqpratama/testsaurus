@@ -467,7 +467,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       new (load('test-execution/features/list-github-automation-projects/list-github-automation-projects.use-case').ListGithubAutomationProjectsUseCase)(source, scopes),
       new (load('test-execution/features/get-latest-automation-activity/get-latest-automation-activity.use-case').GetLatestAutomationActivityUseCase)(source, scopes));
     const auditReader = new (load('identity/adapters/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
-    registry.register(executionReader, auditReader);
+    registry.registerExecution(executionReader);
+    registry.registerAudit(auditReader);
     const evidence = new Evidence(source, scopes, registry);
     expect(await evidence.countScannedCandidates()).toBe(6);
     const staleIds = [rows[0].id, rows[2].id, rows[5].id];
@@ -500,7 +501,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     await writer.connect();
     try {
       const concurrentRegistry = new (load('test-management/public/automation-health-evidence.registry').AutomationHealthEvidenceRegistry)();
-      concurrentRegistry.register(executionReader, { latestBecameAutoTimes: async (scope: unknown) => {
+      concurrentRegistry.registerExecution(executionReader);
+      concurrentRegistry.registerAudit({ latestBecameAutoTimes: async (scope: unknown) => {
         await writer.query(`UPDATE test_cases SET "createdAt" = NOW() WHERE id = $1`, [rows[0].id]);
         return auditReader.latestBecameAutoTimes(scope);
       } });

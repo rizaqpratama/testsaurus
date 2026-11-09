@@ -3,11 +3,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { resolveLocalImport } from './eslint-plugin.mjs';
-import { legacyOwner } from './legacy-ownership.mjs';
+import { contextOwner, contextRoots } from './source-ownership.mjs';
 
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(backendRoot, 'src');
-export const contexts = ['identity', 'test-management', 'test-execution', 'intelligence', 'platform'];
+export const contexts = contextRoots;
 const metadataImports = new Set(JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture/exceptions.json'), 'utf8')).exceptions
   .filter((entry) => entry.kind === 'metadata').map((entry) => JSON.stringify([entry.from, entry.import])));
 
@@ -73,14 +73,14 @@ export function collectContextEdges(files = walk(sourceRoot)) {
   for (const importer of files) {
     // Test-only imports do not create runtime context dependencies; ESLint still checks their boundaries.
     if (/\.(?:spec|test)\.[cm]?tsx?$/.test(importer)) continue;
-    const sourceContext = legacyOwner(importer);
+    const sourceContext = contextOwner(importer);
     if (!contexts.includes(sourceContext)) continue;
     for (const specifier of importsFrom(importer)) {
       const relativeImporter = path.relative(backendRoot, importer).split(path.sep).join('/');
       if (metadataImports.has(JSON.stringify([relativeImporter, specifier]))) continue;
       const target = resolveLocalImport(importer, specifier);
       if (!target) continue;
-      const targetContext = legacyOwner(target);
+      const targetContext = contextOwner(target);
       if (targetContext === sourceContext || !contexts.includes(targetContext)) continue;
       edges.push({
         from: path.relative(backendRoot, importer).split(path.sep).join('/'),
@@ -178,6 +178,6 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     for (const cycle of newCycles) console.error(`  ${cycle.join(' -> ')}`);
     process.exitCode = 1;
   } else if (!process.exitCode) {
-    console.log(`Architecture dependency graph passed (${cycles.length} documented legacy cycle${cycles.length === 1 ? '' : 's'}).`);
+    console.log(`Architecture dependency graph passed (${cycles.length} documented cycle${cycles.length === 1 ? '' : 's'}).`);
   }
 }

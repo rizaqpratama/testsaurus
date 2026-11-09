@@ -122,7 +122,8 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     });
     const Participants = load('test-management/public/project-backup-participants').ProjectBackupParticipants;
     const participants = new Participants();
-    participants.register(execution, intelligence);
+    participants.registerExecution(execution);
+    participants.registerIntelligence(intelligence);
     service = Object.assign(Object.create(Service.prototype), {
       logger: { log: vi.fn(), warn: vi.fn() }, catalog, identity, dataSource: source, transactions: scopes, storage,
       backupRepo: repo('test-management/domain/project-backup.entity', 'ProjectBackup'),
