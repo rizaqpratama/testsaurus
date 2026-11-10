@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -125,7 +126,9 @@ export class ExecutionStarter {
         const sourceItems = run.currentExecutionId
           ? await em.find(TestRunItem, { where: { testRunExecutionId: run.currentExecutionId } })
           : await em.find(TestRunItem, { where: { testRunId: runId } });
-        caseIds = [...new Set(sourceItems.map((item) => item.testCaseId))];
+        // Items whose source was purged have no case left to snapshot; trashed
+        // sources drop out below, so a new execution reflects the live suite.
+        caseIds = [...new Set(sourceItems.map((item) => item.testCaseId).filter((id): id is number => id != null))];
       }
 
       if (!caseIds.length) throw new BadRequestException('At least one test case must be configured');
@@ -133,6 +136,23 @@ export class ExecutionStarter {
       const testCasesToValidate = caseIds.length
         ? await this.catalog.runnableDefinitions(caseIds, this.transactions.current())
         : [];
+      const availableIds = new Set(testCasesToValidate.map((testCase) => testCase.id));
+      const unavailableIds = caseIds.filter((id) => !availableIds.has(id));
+      if (run.executionMode === 'automated' && unavailableIds.length) {
+        // The scope was captured before these cases moved to Trash. Dispatching
+        // the remainder would silently shrink the suite, so stop and let the
+        // user review the run settings.
+        throw new ConflictException({
+          code: 'TEST_CASES_UNAVAILABLE',
+          message: `Test cases were deleted while this build was being prepared: ${unavailableIds.join(', ')}. Review the run settings and try again.`,
+          testCaseIds: unavailableIds,
+        });
+      }
+      if (!testCasesToValidate.length) {
+        throw new BadRequestException(
+          'None of this run\'s test cases are available any more (deleted or in Trash). Restore them or add test cases before starting a new execution.',
+        );
+      }
       this.planning.assertTestCasesRunnable(testCasesToValidate);
 
       const execution = await em.save(

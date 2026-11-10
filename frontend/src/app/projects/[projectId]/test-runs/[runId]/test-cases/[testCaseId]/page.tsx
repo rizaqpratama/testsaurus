@@ -60,7 +60,7 @@ export default function TestRunTestCaseExecutionPage() {
   }, [rid, buildIndex]);
 
   useEffect(() => {
-    testCasesApi.listEmbedded(pid).then((r) => {
+    testCasesApi.listEmbeddedStepSource(pid).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
   }, [pid]);

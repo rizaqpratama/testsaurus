@@ -8,14 +8,21 @@ export interface ExecutionAutomationHealthReader {
 export interface AuditAutomationHealthReader {
   latestBecameAutoTimes(scope: DatabaseTransactionScope): Promise<AutomationActivityTime[]>;
 }
-/** Owner readers register during application construction, before scheduled work can run. */
+/**
+ * Owner readers register during application construction, before scheduled work
+ * can run. Each owning context registers its own reader from its module.
+ */
 @Injectable()
 export class AutomationHealthEvidenceRegistry {
   private execution?: ExecutionAutomationHealthReader;
   private audit?: AuditAutomationHealthReader;
-  register(execution: ExecutionAutomationHealthReader, audit: AuditAutomationHealthReader): void {
-    if (this.execution || this.audit) throw new Error('Automation health evidence is already registered');
-    this.execution = execution; this.audit = audit;
+  registerExecution(execution: ExecutionAutomationHealthReader): void {
+    if (this.execution) throw new Error('Automation health execution evidence is already registered');
+    this.execution = execution;
+  }
+  registerAudit(audit: AuditAutomationHealthReader): void {
+    if (this.audit) throw new Error('Automation health audit evidence is already registered');
+    this.audit = audit;
   }
   readers(): { execution: ExecutionAutomationHealthReader; audit: AuditAutomationHealthReader } {
     if (!this.execution || !this.audit) throw new Error('Automation health evidence is not registered');

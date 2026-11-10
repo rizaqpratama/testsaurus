@@ -244,6 +244,25 @@ describe('TestRunList', () => {
     expect(screen.getByText('1 failed')).toBeTruthy();
   });
 
+  it('renders progress and badge directly from execution summary when items are omitted', () => {
+    const run = createRun({
+      items: [],
+      currentExecution: {
+        summary: {
+          total: 10,
+          executed: 8,
+          byExecutionStatus: { passed: 6, failed: 2, not_executed: 2 },
+        },
+      },
+    });
+    render(<TestRunList runs={[run]} projectId={7} onDelete={vi.fn()} />);
+
+    expect(screen.getByText('8/10 executed')).toBeTruthy();
+    expect(screen.getByText('6 passed')).toBeTruthy();
+    expect(screen.getByText('2 failed')).toBeTruthy();
+    expect(screen.getByText('10 TCs')).toBeTruthy();
+  });
+
   it('renders created date footer', () => {
     render(<TestRunList runs={[createRun()]} projectId={7} onDelete={vi.fn()} />);
     expect(screen.getByText(/Created/)).toBeTruthy();

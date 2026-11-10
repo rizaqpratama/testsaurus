@@ -1,8 +1,15 @@
 # Platform
 
-PlatformModule registers and exports integration-token encryption, LLM BYOK encryption,
-secret hashing, transaction scopes, and the generic scheduler. Their public contracts
-do not expose SDK clients or persistence handles.
+PlatformModule is the single home of application infrastructure. It imports global
+configuration, the in-memory cache, the TypeORM connection, the scheduler and the
+global QA-report storage bucket, and registers and exports integration-token encryption,
+LLM BYOK encryption, secret hashing and transaction scopes. Their public contracts
+do not expose SDK clients or persistence handles. AppModule imports only the five context
+modules; main.ts reaches Platform through public/ (http-behavior).
+
+The health endpoint (GET /health) is a technical controller in http/. It opts out of
+authentication through the metadata key Platform owns in public/public-route; Identity's
+SkipAuth writes the same key and its AuthGuard reads it.
 
 `database/` contains the unchanged TypeORM entity/migration registry and connection
 configuration. `storage/` contains the S3 adapter behind the public StorageService

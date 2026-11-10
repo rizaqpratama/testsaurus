@@ -8,7 +8,7 @@ export class ListCatalogIndexTargetsUseCase {
   async execute(input: { projectId?: number; scope?: DatabaseTransactionScope }): Promise<number[]> {
     return this.transactions.within(input.scope, async () => {
       const rows = await this.source.query<Array<{ id: number }>>(
-        'SELECT id FROM test_cases WHERE ($1::int IS NULL OR "projectId" = $1)', [input.projectId ?? null]);
+        'SELECT id FROM test_cases WHERE "deletedAt" IS NULL AND ($1::int IS NULL OR "projectId" = $1)', [input.projectId ?? null]);
       return rows.map(row => row.id);
     });
   }

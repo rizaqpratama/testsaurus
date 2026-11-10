@@ -196,7 +196,6 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
   ],
   exports: [
     IdentityAuditFacade, IdentityAuditActivityFacade,
-    IdentityAuditActorsFacade,
     IdentityDirectoryFacade,
     SystemIntegrationCredentialsFacade,
     GoogleChatCredentialsFacade,

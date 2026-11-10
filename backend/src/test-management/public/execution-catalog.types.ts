@@ -30,3 +30,14 @@ export interface CatalogWorkflow {
   updatedAt: Date;
 }
 export interface ProjectDispatchConfiguration { id: number; githubRepoOwner: string | null; }
+/** A case as Execution's Trash scope review sees it; `deletedAt` is set while the case is in Trash. */
+export interface ExecutionCaseState {
+  id: number;
+  refId: string;
+  title: string;
+  projectId: number;
+  isEmbedded: boolean;
+  deletedAt: Date | null;
+  testSuiteId: number | null;
+  content?: string;
+}

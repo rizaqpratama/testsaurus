@@ -1,4 +1,4 @@
-import { TestRunStatus } from '@testsaurus/shared';
+import { TestRunExecutionSummary, TestRunStatus } from '@testsaurus/shared';
 import {
   Column,
   CreateDateColumn,
@@ -96,6 +96,8 @@ export class TestRun {
   // run loaded with an older selected execution is saved). The service fills it
   // with the execution the payload represents — the current one by default.
   currentExecution?: TestRunExecution | null;
+
+  summary?: TestRunExecutionSummary;
 
   @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
   executions: TestRunExecution[];

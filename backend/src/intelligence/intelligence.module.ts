@@ -21,6 +21,8 @@ import { TestCaseGeneration } from './domain/test-case-generation';
 import { TicketReader } from './domain/ticket-reader';
 import { JiraTicketReaderAdapter } from './adapters/jira-ticket-reader.adapter';
 import { JiraService } from './adapters/jira.service';
+import { GetServerCapabilitiesController } from './features/get-server-capabilities/get-server-capabilities.controller';
+import { GetServerCapabilitiesUseCase } from './features/get-server-capabilities/get-server-capabilities.use-case';
 import { GetJiraTicketController } from './features/get-jira-ticket/get-jira-ticket.controller';
 import { GetJiraTicketUseCase } from './features/get-jira-ticket/get-jira-ticket.use-case';
 import { GenerateProfileSuggestionController } from './features/generate-profile-suggestion/generate-profile-suggestion.controller';
@@ -33,6 +35,7 @@ import { LlmProviderModelsService } from './domain/llm/llm-provider-models.servi
 import { Logger } from '@nestjs/common';
 import { warnCatalogDuplicate } from './domain/catalog-duplicate-warning';
 import { CatalogEnrichmentRegistry } from '../test-management/public/catalog-enrichment.registry';
+import { ProjectBackupParticipants } from '../test-management/public/project-backup-participants';
 import { EMBEDDING_PROVIDER } from './domain/embedding/embedding-provider.interface';
 import { EmbeddingService } from './domain/embedding/embedding.service';
 import { SemanticSearchService } from './domain/embedding/semantic-search.service';
@@ -179,6 +182,7 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
 @Module({
   imports: [ConfigModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
   controllers: [
+    GetServerCapabilitiesController,
     StreamAiChatMessageController, ResumeAiChatSessionController,
     DeleteAiChatContextFileController,
     PromoteAiChatContextFileController,
@@ -223,6 +227,14 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
         }),
       }),
     },
+    {
+      provide: 'BackupIntelligenceRegistration',
+      inject: [ProjectBackupParticipants, IntelligenceProjectBackupFacade],
+      useFactory: (registry: ProjectBackupParticipants, intelligence: IntelligenceProjectBackupFacade) => {
+        registry.registerIntelligence(intelligence); return true;
+      },
+    },
+    GetServerCapabilitiesUseCase,
     StreamAiChatMessageUseCase, ResumeAiChatSessionUseCase,
     DeleteAiChatContextFileUseCase,
     PromoteAiChatContextFileUseCase,
@@ -261,6 +273,5 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, IntelligenceProjectBackupFacade, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

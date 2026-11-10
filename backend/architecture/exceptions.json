@@ -138,66 +138,66 @@
     },
     {
       "from": "src/platform/database/database.config.ts",
-      "import": "../../test-execution/dashboards/dashboard.entity",
+      "import": "../../test-execution/domain/dashboards/dashboard.entity",
       "reason": "Central TypeORM entity registry requires an exact metadata import until registration is inverted.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/test-execution/dashboards/dashboard.entity.ts",
-      "import": "../../identity/domain/user.entity",
+      "from": "src/test-execution/domain/dashboards/dashboard.entity.ts",
+      "import": "../../../identity/domain/user.entity",
       "reason": "Existing TypeORM relation callback and type metadata for dashboard ownership.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/test-execution/dashboards/dashboard.entity.ts",
-      "import": "../../test-management/domain/project.entity",
+      "from": "src/test-execution/domain/dashboards/dashboard.entity.ts",
+      "import": "../../../test-management/domain/project.entity",
       "reason": "Existing TypeORM relation callback and type metadata for dashboard project FK.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract.",
       "kind": "metadata"
     },
     {
-      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
-      "import": "../../identity/domain/audit-log.entity",
+      "from": "src/test-execution/dashboards.persistence.spec.ts",
+      "import": "../identity/domain/audit-log.entity",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     },
     {
-      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
-      "import": "../../platform/database/migrations/1761400000000-CreateDashboards",
+      "from": "src/test-execution/dashboards.persistence.spec.ts",
+      "import": "../platform/database/migrations/1761400000000-CreateDashboards",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     },
     {
-      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
-      "import": "../../identity/domain/user.entity",
+      "from": "src/test-execution/dashboards.persistence.spec.ts",
+      "import": "../identity/domain/user.entity",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     },
     {
-      "from": "src/test-execution/dashboards/dashboards.persistence.spec.ts",
-      "import": "../../test-management/domain/project.entity",
+      "from": "src/test-execution/dashboards.persistence.spec.ts",
+      "import": "../test-management/domain/project.entity",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     },
     {
-      "from": "src/test-execution/dashboards/metrics/test-case-health.persistence.spec.ts",
-      "import": "../../../platform/database/migrations/1761600000000-IndexTestCaseHealthEvidence",
+      "from": "src/test-execution/domain/dashboards/metrics/test-case-health.persistence.spec.ts",
+      "import": "../../../../platform/database/migrations/1761600000000-IndexTestCaseHealthEvidence",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
     },
     {
-      "from": "src/test-execution/dashboards/metrics/test-case-health.persistence.spec.ts",
-      "import": "../../../test-management/domain/test-case.entity",
+      "from": "src/test-execution/domain/dashboards/metrics/test-case-health.persistence.spec.ts",
+      "import": "../../../../test-management/domain/test-case.entity",
       "reason": "Existing disposable PostgreSQL fixture imports production entities or migrations across owner boundaries.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this exact fixture or metadata registry dependency is replaced by an owner public contract."
@@ -480,6 +480,14 @@
       "ownerIssue": "ARCH-07",
       "reason": "Preexisting scheduler or backup integration moved by ARCH-05 while ARCH-07 consolidates Platform; this exact import needs its public contract migration.",
       "removalCondition": "Remove when this consumer uses the owning context public contract instead of an internal entity or module.",
+      "kind": "metadata"
+    },
+    {
+      "from": "src/platform/database/database.config.ts",
+      "import": "../../test-execution/domain/test-case-trash-removal.entity",
+      "ownerIssue": "ARCH-08",
+      "reason": "Central TypeORM entity registration of the #214 Trash removals entity, which Test Execution owns; restricted to the exact registry array.",
+      "removalCondition": "Remove with the other central registry entries when the registry array is replaced by per-context registration.",
       "kind": "metadata"
     },
     {

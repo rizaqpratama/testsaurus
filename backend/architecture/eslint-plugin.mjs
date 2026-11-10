@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { legacyOwner, isKnownSourcePath, ownershipGateRoot } from './legacy-ownership.mjs';
+import { contextOwner, contextRoots, isKnownSourcePath } from './source-ownership.mjs';
 import { validateExceptionBaseline } from './exception-baseline.mjs';
 
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,13 +13,7 @@ const compilerOptions = tsconfig.error
   ? {}
   : ts.parseJsonConfigFileContent(tsconfig.config, ts.sys, backendRoot, undefined, tsconfigPath).options;
 const moduleResolutionCache = ts.createModuleResolutionCache(backendRoot, (value) => value, compilerOptions);
-const contexts = [
-  'identity',
-  'test-management',
-  'test-execution',
-  'intelligence',
-  'platform',
-];
+const contexts = contextRoots;
 
 const businessCredentialEnvKeys = new Set(['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'JIRA_API_TOKEN', 'CUCUMBER_ACCESS_TOKEN']);
 const isInfrastructureSpecifier = (specifier) => /^(?:typeorm(?:\/|$)|@aws-sdk\/|@google\/(?:generative-ai|genai)(?:\/|$)|@langchain\/|@octokit\/|openai(?:\/|$)|@anthropic-ai\/)/.test(specifier);
@@ -91,13 +85,32 @@ function exceptionFor(importer, specifier) {
   return exceptions.find((exception) => exception.from === from && exception.import === specifier);
 }
 
+// Root files have no context owner, so they get their own narrow rule: AppModule
+// composes the five context modules and main.ts reaches only the public surfaces
+// it needs to start the application.
+function rootFileMessage(importer, target) {
+  const relativeImporter = path.relative(sourceRoot, importer);
+  if (relativeImporter !== 'app.module.ts' && relativeImporter !== 'main.ts') return undefined;
+  const relativeTarget = path.relative(sourceRoot, target).split(path.sep);
+  if (relativeTarget[0] === '..' || path.isAbsolute(relativeTarget[0])) return null;
+  if (relativeImporter === 'app.module.ts') {
+    const isContextModule = relativeTarget.length === 2 && contexts.some((context) => relativeTarget[0] === context && relativeTarget[1] === `${context}.module.ts`);
+    return isContextModule ? null : 'AppModule composes only the five context root modules; register providers and controllers in the owning context module.';
+  }
+  const isAllowed = relativeTarget.join('/') === 'app.module.ts' ||
+    (['platform', 'identity'].includes(relativeTarget[0]) && relativeTarget[1] === 'public' && relativeTarget.length > 2);
+  return isAllowed ? null : 'main.ts may import only app.module and the platform and identity public surfaces.';
+}
+
 function boundaryMessage(importer, specifier, target, isReexport = false) {
   const source = classify(importer);
   const destination = classify(target);
   if (exceptionFor(importer, specifier)) return null;
+  const rootMessage = rootFileMessage(importer, target);
+  if (rootMessage !== undefined) return rootMessage;
 
-  const destinationOwner = destination?.kind === 'context' ? destination.context : destination?.kind === 'shared' ? null : legacyOwner(target);
-  const sourceOwner = source?.kind === 'context' ? source.context : source?.kind === 'shared' ? null : legacyOwner(importer);
+  const destinationOwner = destination?.kind === 'context' ? destination.context : null;
+  const sourceOwner = source?.kind === 'context' ? source.context : null;
   if (isReexport && source?.kind === 'context' && isPublicPath(source.layers) && destinationOwner === source.context &&
       !(destination?.kind === 'context' && isPublicPath(destination.layers))) {
     return 'Public contracts cannot re-export context internals; define the contract in public/ and keep implementation imports inside its facade.';
@@ -112,14 +125,6 @@ function boundaryMessage(importer, specifier, target, isReexport = false) {
   }
   const relativeTarget = path.relative(sourceRoot, target);
   if (relativeTarget === '..' || relativeTarget.startsWith('..' + path.sep) || path.isAbsolute(relativeTarget)) return null;
-  const sourceGate = ownershipGateRoot(importer);
-  const destinationGate = ownershipGateRoot(target);
-  if (sourceGate || destinationGate) {
-    if (sourceGate && sourceGate === destinationGate) return null;
-    if (destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
-    if (importer === path.join(sourceRoot, 'app.module.ts') && target.endsWith('.module.ts')) return null;
-    return 'Unresolved ownership boundaries require an exact temporary exception with the accountable migration gate; foreign internals are not public contracts.';
-  }
 
   if (!sourceOwner || !destinationOwner) return null;
 
@@ -142,7 +147,7 @@ function boundaryMessage(importer, specifier, target, isReexport = false) {
   if (sourceOwner !== destinationOwner) {
     if (destinationOwner === 'shared' || (destination?.kind === 'context' && isPublicPath(destination.layers))) return null;
     if (source?.kind === 'context' && destination?.kind === 'context' && isRootModule(importer, sourceOwner) && isRootModule(target, destinationOwner)) return null;
-    return `Cross-context imports must use ${destinationOwner}/public or the owning context module for Nest composition; legacy internals require an exact temporary exception.`;
+    return `Cross-context imports must use ${destinationOwner}/public or the owning context module for Nest composition; any other import requires an exact temporary exception.`;
   }
 
   if (!source || !destination) return null;
@@ -238,7 +243,7 @@ const boundaries = {
       const target = resolveLocalImport(importer, sourceNode.value);
       if (!target) return;
       const destination = classify(target);
-      const destinationOwner = destination?.kind === 'context' ? destination.context : destination?.kind === 'shared' ? null : legacyOwner(target);
+      const destinationOwner = destination?.kind === 'context' ? destination.context : null;
       if (source?.kind !== 'context' || !isPublicPath(source.layers) || destinationOwner !== source.context ||
           (destination?.kind === 'context' && isPublicPath(destination.layers))) return;
       importedBindings.set(localName, { sourceNode, specifier: sourceNode.value, target });
@@ -343,7 +348,7 @@ const boundaries = {
       },
       Identifier: checkMetadataIdentifier,
       MemberExpression(node) {
-        const owner = legacyOwner(importer);
+        const owner = contextOwner(importer);
         if (['identity', 'platform'].includes(owner)) return;
         if (node.object?.type === 'MemberExpression' && node.object.object?.name === 'process' && node.object.property?.name === 'env') {
           const name = node.computed ? node.property?.value : node.property?.name;
@@ -352,7 +357,7 @@ const boundaries = {
       },
       ImportExpression(node) { check(node.source); },
       CallExpression(node) {
-        const owner = legacyOwner(importer);
+        const owner = contextOwner(importer);
         if (!['identity', 'platform'].includes(owner) && node.callee.type === 'MemberExpression' && node.callee.property?.name === 'get' &&
             node.arguments[0]?.type === 'Literal' && businessCredentialEnvKeys.has(node.arguments[0].value)) {
           context.report({ node, messageId: 'violation', data: { message: 'Business credential environment access belongs to Identity public capabilities', specifier: node.arguments[0].value } });
@@ -408,7 +413,9 @@ const verticalSlices = {
       },
       'ClassDeclaration:exit'(node) {
         const className = node.id?.name ?? '';
-        if (className.endsWith('Controller') && (!inFeatures || source.layers.length < 3) && !source.layers.includes('controllers')) {
+        // Platform has no business slices; its technical endpoints (health) live beside the HTTP mechanisms.
+        const platformTechnicalController = source.context === 'platform' && source.layers[0] === 'http' && basename.endsWith('.controller.ts');
+        if (className.endsWith('Controller') && !platformTechnicalController && (!inFeatures || source.layers.length < 3) && !source.layers.includes('controllers')) {
           context.report({ node, messageId: 'misplacedController' });
         }
         if (className.endsWith('UseCase')) {

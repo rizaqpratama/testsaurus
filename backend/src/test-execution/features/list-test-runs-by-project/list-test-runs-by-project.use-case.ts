@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { TestRunExecutionSummary } from '@testsaurus/shared';
+import { TestRunItem } from '../../domain/test-run-item.entity';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { QueryTestRunDto } from './query-test-run.dto';
@@ -12,6 +14,8 @@ export class ListTestRunsByProjectUseCase {
   constructor(
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
+    @InjectRepository(TestRunItem)
+    private readonly itemRepo: Repository<TestRunItem>,
     private readonly catalog: ExecutionCatalogFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly reader: TestRunReader,
@@ -31,7 +35,6 @@ export class ListTestRunsByProjectUseCase {
     const qb = this.runRepo
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
-      .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
 
     if (query?.q) {
@@ -75,9 +78,82 @@ export class ListTestRunsByProjectUseCase {
     const workflowsById = new Map(workflows.map(workflow => [workflow.id, workflow]));
     for (const run of data) {
       Object.assign(run, { testSuiteWorkflow: run.testSuiteWorkflowId == null ? null : workflowsById.get(run.testSuiteWorkflowId) ?? null });
-      const current = run.executions?.[0] ?? null;
+      const current = run.executions?.[0] ?? run.currentExecution ?? null;
       run.currentExecution = current;
+      run.items = [];
     }
+
+    const executionIds = data
+      .map((run) => run.currentExecutionId ?? run.currentExecution?.id)
+      .filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
+
+    if (executionIds.length > 0) {
+      const items = await this.itemRepo.find({
+        where: { testRunExecutionId: In(executionIds) },
+        select: ['id', 'testRunExecutionId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByExecution = new Map<number, TestRunExecutionSummary>();
+      for (const id of executionIds) {
+        summaryByExecution.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        if (!item.testRunExecutionId) continue;
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByExecution.get(item.testRunExecutionId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByExecution.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of data) {
+        const currentId = run.currentExecutionId ?? run.currentExecution?.id;
+        if (currentId) {
+          const summary = summaryByExecution.get(currentId);
+          if (summary) {
+            if (run.currentExecution) {
+              run.currentExecution.summary = summary;
+            }
+            run.summary = summary;
+          }
+        }
+      }
+    }
+
+    const runsWithoutExecution = data.filter((run) => !run.currentExecutionId);
+    if (runsWithoutExecution.length > 0) {
+      const runIds = runsWithoutExecution.map((run) => run.id);
+      const items = await this.itemRepo.find({
+        where: { testRunId: In(runIds) },
+        select: ['id', 'testRunId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByRun = new Map<number, TestRunExecutionSummary>();
+      for (const id of runIds) {
+        summaryByRun.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByRun.get(item.testRunId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByRun.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of runsWithoutExecution) {
+        const summary = summaryByRun.get(run.id);
+        if (summary) {
+          run.summary = summary;
+        }
+      }
+    }
+
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 }

@@ -96,7 +96,6 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     };
     knowledge = { getContent: vi.fn().mockResolvedValue({ content: 'backup facts' }), restoreContent: vi.fn().mockResolvedValue(undefined) };
     embedding = { reembedProject: vi.fn().mockResolvedValue({ total: 0, succeeded: 0, failed: 0 }) };
-    const Service = load('test-management/backup/project-backups.service').ProjectBackupsService;
     const repo = (file: string, name: string) => source.getRepository(load(file)[name]);
     const auditLedger = {
       writeTransactional: (scope: any, entry: any) => scopes.within(scope, async () => { await source.getRepository(models.AuditLog).save(entry); }),
@@ -122,13 +121,19 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     });
     const Participants = load('test-management/public/project-backup-participants').ProjectBackupParticipants;
     const participants = new Participants();
-    participants.register(execution, intelligence);
-    service = Object.assign(Object.create(Service.prototype), {
-      logger: { log: vi.fn(), warn: vi.fn() }, catalog, identity, dataSource: source, transactions: scopes, storage,
-      backupRepo: repo('test-management/domain/project-backup.entity', 'ProjectBackup'),
-      auditLedger, participants,
-    });
-    archive = (await service.buildZip(project.id)).buffer;
+    participants.registerExecution(execution);
+    participants.registerIntelligence(intelligence);
+    const backupArchive = new (load('test-management/domain/backup/project-backup-archive').ProjectBackupArchive)(
+      auditLedger, catalog, identity, scopes, source, participants,
+    );
+    service = new (load('test-management/features/restore-project-backup/restore-project-backup.use-case').RestoreProjectBackupUseCase)(
+      catalog, scopes, backupArchive,
+      new (load('test-management/domain/backup/project-backup-validation').ProjectBackupValidation)(catalog, identity, scopes),
+      new (load('test-management/domain/backup/project-backup-restore').ProjectBackupRestoreCoordinator)(
+        auditLedger, catalog, identity, scopes, source, storage, participants,
+      ),
+    );
+    archive = (await backupArchive.buildZip(project.id)).buffer;
     await source.getRepository(models.Project).update(project.id, { name: `Changed ${key}` });
     await source.getRepository(models.Case).update(testCase.id, { title: 'Changed case' });
   });
@@ -139,7 +144,7 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
   });
 
   it('round-trips the real archive with catalog/member/run ID remapping and post-commit work', async () => {
-    const result = await service.restore(project.id, archive, user.id);
+    const result = await service.execute({ projectId: project.id, archive, actorUserId: user.id });
     expect(result.projectId).toBe(project.id);
     expect(result.warnings).toEqual([]);
     expect((await source.getRepository(models.Project).findOneBy({ id: project.id })).name).toBe(project.name);
@@ -168,7 +173,7 @@ describe.skipIf(!url)('Catalog backup participation (PostgreSQL)', () => {
     const failure = vi.spyOn(identity, 'restoreMembers').mockImplementationOnce(async (...args) => {
       await original(...args); throw new Error('late participant failure');
     });
-    try { await expect(service.restore(project.id, archive, user.id)).rejects.toThrow('late participant failure'); }
+    try { await expect(service.execute({ projectId: project.id, archive, actorUserId: user.id })).rejects.toThrow('late participant failure'); }
     finally { failure.mockRestore(); }
     expect((await source.getRepository(models.Project).findOneBy({ id: project.id })).name).toMatch(/^Changed /);
     expect((await source.getRepository(models.Case).findOneBy({ id: testCase.id })).title).toBe('Changed case');

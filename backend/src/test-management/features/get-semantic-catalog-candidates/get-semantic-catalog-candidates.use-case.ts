@@ -21,7 +21,7 @@ export class GetSemanticCatalogCandidatesUseCase {
       // but an explicit status filter replaces that default rather than being
       // silently ANDed with it — otherwise selecting "deprecated" would be a
       // visible control that can never match anything.
-      const conditions: string[] = [`tc."isEmbedded" = false`];
+      const conditions: string[] = [`tc."isEmbedded" = false`, `tc."deletedAt" IS NULL`];
       if (!status?.length && !includeDeprecated) {
         conditions.push(`tc.status != 'deprecated'`);
       }

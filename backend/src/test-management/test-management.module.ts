@@ -1,12 +1,24 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdentityModule } from '../identity/identity.module';
+import { IdentityAuditActivityFacade } from '../identity/public/identity-audit-activity.facade';
 import { PlatformModule } from '../platform/platform.module';
+import { StorageModule } from '../platform/public/storage.module';
+import { AutomationHealthCheckScheduleBootstrapService } from './adapters/automation-health-check-schedule-bootstrap.service';
+import { AutomationHealthCheckExecutor } from './adapters/automation-health-check.executor';
 import { AutomationHealthEvidenceAdapter } from './adapters/automation-health-evidence.adapter';
+import { AutomationHealthSchedulePayloadPolicy } from './adapters/automation-health-schedule-payload.policy';
+import { CoverageReportingScheduleBootstrapService } from './adapters/coverage-reporting-schedule-bootstrap.service';
+import { CoverageReportingExecutor } from './adapters/coverage-reporting.executor';
+import { ProjectBackupExecutor } from './adapters/project-backup.executor';
 import { CucumberStudioClient } from './adapters/cucumber-studio.client';
 import { GithubCatalogClient } from './adapters/github-catalog.client';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
 import { AUTOMATION_HEALTH_EVIDENCE } from './domain/automation-health-evidence';
+import { ProjectBackupArchive } from './domain/backup/project-backup-archive';
+import { ProjectBackupCreation } from './domain/backup/project-backup-creation';
+import { ProjectBackupRestoreCoordinator } from './domain/backup/project-backup-restore';
+import { ProjectBackupValidation } from './domain/backup/project-backup-validation';
 import { CucumberDestination } from './domain/cucumber-destination';
 import { CucumberMigrationSkip } from './domain/cucumber-migration-skip.entity';
 import { CucumberMigrationState } from './domain/cucumber-migration-state';
@@ -15,6 +27,7 @@ import { CucumberScenariosQuery } from './domain/cucumber-scenarios-query';
 import { CUCUMBER_SOURCE } from './domain/cucumber-source';
 import { CucumberSourceCatalog } from './domain/cucumber-source-catalog';
 import { Folder } from './domain/folder.entity';
+import { ProjectBackup } from './domain/project-backup.entity';
 import { GITHUB_CATALOG_SOURCE } from './domain/github-catalog-source';
 import { GithubDiscoveryAccessResolver } from './domain/github-discovery-access';
 import { ProjectCoverageCapture } from './domain/project-coverage-capture';
@@ -44,6 +57,8 @@ import { CreateEmbeddedScenarioController } from './features/create-embedded-sce
 import { CreateEmbeddedScenarioUseCase } from './features/create-embedded-scenario/create-embedded-scenario.use-case';
 import { CreateFolderController } from './features/create-folder/create-folder.controller';
 import { CreateFolderUseCase } from './features/create-folder/create-folder.use-case';
+import { CreateProjectBackupController } from './features/create-project-backup/create-project-backup.controller';
+import { CreateProjectBackupUseCase } from './features/create-project-backup/create-project-backup.use-case';
 import { CreateProjectController } from './features/create-project/create-project.controller';
 import { CreateProjectUseCase } from './features/create-project/create-project.use-case';
 import { CreateRootTestCaseUseCase } from './features/create-root-test-case/create-root-test-case.use-case';
@@ -57,6 +72,8 @@ import { CreateTestSuiteController } from './features/create-test-suite/create-t
 import { CreateTestSuiteUseCase } from './features/create-test-suite/create-test-suite.use-case';
 import { DeleteFolderController } from './features/delete-folder/delete-folder.controller';
 import { DeleteFolderUseCase } from './features/delete-folder/delete-folder.use-case';
+import { DeleteProjectBackupController } from './features/delete-project-backup/delete-project-backup.controller';
+import { DeleteProjectBackupUseCase } from './features/delete-project-backup/delete-project-backup.use-case';
 import { DeleteProjectController } from './features/delete-project/delete-project.controller';
 import { DeleteProjectUseCase } from './features/delete-project/delete-project.use-case';
 import { DeleteSuiteWorkflowController } from './features/delete-suite-workflow/delete-suite-workflow.controller';
@@ -69,6 +86,8 @@ import { DeleteTestCaseController } from './features/delete-test-case/delete-tes
 import { DeleteTestCaseUseCase } from './features/delete-test-case/delete-test-case.use-case';
 import { DeleteTestSuiteController } from './features/delete-test-suite/delete-test-suite.controller';
 import { DeleteTestSuiteUseCase } from './features/delete-test-suite/delete-test-suite.use-case';
+import { DownloadProjectBackupController } from './features/download-project-backup/download-project-backup.controller';
+import { DownloadProjectBackupUseCase } from './features/download-project-backup/download-project-backup.use-case';
 import { DuplicateTestCaseController } from './features/duplicate-test-case/duplicate-test-case.controller';
 import { DuplicateTestCaseUseCase } from './features/duplicate-test-case/duplicate-test-case.use-case';
 import { ExportBackupCatalogUseCase } from './features/export-backup-catalog/export-backup-catalog.use-case';
@@ -120,6 +139,8 @@ import { ListGithubTestDataProfilesController } from './features/list-github-tes
 import { ListGithubTestDataProfilesUseCase } from './features/list-github-test-data-profiles/list-github-test-data-profiles.use-case';
 import { ListGithubWorkflowsController } from './features/list-github-workflows/list-github-workflows.controller';
 import { ListGithubWorkflowsUseCase } from './features/list-github-workflows/list-github-workflows.use-case';
+import { ListProjectBackupsController } from './features/list-project-backups/list-project-backups.controller';
+import { ListProjectBackupsUseCase } from './features/list-project-backups/list-project-backups.use-case';
 import { ListProjectCatalogCaseIdsUseCase } from './features/list-project-catalog-case-ids/list-project-catalog-case-ids.use-case';
 import { ListProjectMetadataKeysController } from './features/list-project-metadata-keys/list-project-metadata-keys.controller';
 import { ListProjectMetadataKeysUseCase } from './features/list-project-metadata-keys/list-project-metadata-keys.use-case';
@@ -148,6 +169,8 @@ import { ResolveFolderUseCase } from './features/resolve-folder/resolve-folder.u
 import { ResolveSuiteWorkflowUseCase } from './features/resolve-suite-workflow/resolve-suite-workflow.use-case';
 import { ResolveTestSuiteUseCase } from './features/resolve-test-suite/resolve-test-suite.use-case';
 import { RestoreBackupCasesUseCase } from './features/restore-backup-cases/restore-backup-cases.use-case';
+import { RestoreProjectBackupController } from './features/restore-project-backup/restore-project-backup.controller';
+import { RestoreProjectBackupUseCase } from './features/restore-project-backup/restore-project-backup.use-case';
 import { RunAutomationHealthCheckUseCase } from './features/run-automation-health-check/run-automation-health-check.use-case';
 import { ScanTestCaseGherkinIssuesController } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.controller';
 import { ScanTestCaseGherkinIssuesUseCase } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
@@ -157,6 +180,8 @@ import { SyncCucumberFoldersController } from './features/sync-cucumber-folders/
 import { SyncCucumberFoldersUseCase } from './features/sync-cucumber-folders/sync-cucumber-folders.use-case';
 import { SyncTestCaseReferencesController } from './features/sync-test-case-references/sync-test-case-references.controller';
 import { SyncTestCaseReferencesUseCase } from './features/sync-test-case-references/sync-test-case-references.use-case';
+import { ValidateProjectBackupRestoreController } from './features/validate-project-backup-restore/validate-project-backup-restore.controller';
+import { ValidateProjectBackupRestoreUseCase } from './features/validate-project-backup-restore/validate-project-backup-restore.use-case';
 import { UpdateCatalogSearchDocumentUseCase } from './features/update-catalog-search-document/update-catalog-search-document.use-case';
 import { UpdateFolderController } from './features/update-folder/update-folder.controller';
 import { UpdateFolderUseCase } from './features/update-folder/update-folder.use-case';
@@ -185,14 +210,43 @@ import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 import { ProjectBackupParticipants } from './public/project-backup-participants';
+import { TestCaseTrashPurgeExecutor } from './adapters/test-case-trash-purge.executor';
+import { TestCaseTrashPurgeScheduleBootstrapService } from './adapters/test-case-trash-purge-schedule-bootstrap.service';
+import { TestCasePurge } from './domain/trash/test-case-purge';
+import { TestCaseTrashImpact } from './domain/trash/test-case-trash-impact';
+import { TestCaseTrasher } from './domain/trash/test-case-trasher';
+import { TrashSelection } from './domain/trash/trash-selection';
+import { GetEmbeddedScenarioStepSourceController } from './features/get-embedded-scenario-step-source/get-embedded-scenario-step-source.controller';
+import { GetEmbeddedScenarioStepSourceUseCase } from './features/get-embedded-scenario-step-source/get-embedded-scenario-step-source.use-case';
+import { GetExecutionCaseStatesUseCase } from './features/get-execution-case-states/get-execution-case-states.use-case';
+import { GetFolderDeleteImpactController } from './features/get-folder-delete-impact/get-folder-delete-impact.controller';
+import { GetFolderDeleteImpactUseCase } from './features/get-folder-delete-impact/get-folder-delete-impact.use-case';
+import { GetTestCaseDeleteImpactController } from './features/get-test-case-delete-impact/get-test-case-delete-impact.controller';
+import { GetTestCaseDeleteImpactUseCase } from './features/get-test-case-delete-impact/get-test-case-delete-impact.use-case';
+import { ListTrashedTestCasesController } from './features/list-trashed-test-cases/list-trashed-test-cases.controller';
+import { ListTrashedTestCasesUseCase } from './features/list-trashed-test-cases/list-trashed-test-cases.use-case';
+import { PurgeTrashedTestCasesController } from './features/purge-trashed-test-cases/purge-trashed-test-cases.controller';
+import { PurgeTrashedTestCasesUseCase } from './features/purge-trashed-test-cases/purge-trashed-test-cases.use-case';
+import { RestoreTrashedTestCasesController } from './features/restore-trashed-test-cases/restore-trashed-test-cases.controller';
+import { RestoreTrashedTestCasesUseCase } from './features/restore-trashed-test-cases/restore-trashed-test-cases.use-case';
+import { TrashTestCasesController } from './features/trash-test-cases/trash-test-cases.controller';
+import { TrashTestCasesUseCase } from './features/trash-test-cases/trash-test-cases.use-case';
+import { TestCaseTrashParticipants } from './public/test-case-trash-participants';
+
+const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegistration');
 
 @Module({
   imports: [
     PlatformModule,
     IdentityModule,
-    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
+    StorageModule,
+    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip, ProjectBackup]),
   ],
-  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants,
+  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, TestCaseTrashParticipants,
+    TrashSelection, TestCaseTrashImpact, TestCaseTrasher, TestCasePurge,
+    TestCaseTrashPurgeExecutor, TestCaseTrashPurgeScheduleBootstrapService,
+    GetTestCaseDeleteImpactUseCase, TrashTestCasesUseCase, ListTrashedTestCasesUseCase, RestoreTrashedTestCasesUseCase, PurgeTrashedTestCasesUseCase,
+    GetFolderDeleteImpactUseCase, GetEmbeddedScenarioStepSourceUseCase, GetExecutionCaseStatesUseCase,
     CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
     CatalogBackupFacade, GetBackupProjectUseCase, ExportBackupCatalogUseCase, ApplyBackupProjectSettingsUseCase, ClearBackupCatalogUseCase, PrepareBackupCatalogRestoreUseCase, RestoreBackupCasesUseCase, ResolveBackupWorkflowUseCase,
     GetCatalogCoverageAnalysisUseCase,
@@ -220,11 +274,21 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     CreateCucumberMigrationSkipUseCase,
     RemoveCucumberMigrationSkipUseCase,
     { provide: AUTOMATION_HEALTH_EVIDENCE, useClass: AutomationHealthEvidenceAdapter },
+    {
+      // Identity's audit reader is the one health evidence Management registers itself; Execution registers its own.
+      provide: AUTOMATION_HEALTH_AUDIT_REGISTRATION,
+      inject: [AutomationHealthEvidenceRegistry, IdentityAuditActivityFacade],
+      useFactory: (registry: AutomationHealthEvidenceRegistry, audit: IdentityAuditActivityFacade) => {
+        registry.registerAudit(audit); return true;
+      },
+    },
     RunAutomationHealthCheckUseCase,
+    AutomationHealthCheckExecutor, AutomationHealthSchedulePayloadPolicy, AutomationHealthCheckScheduleBootstrapService,
     CatalogMaintenanceFacade,
     ProjectCoverageCapture,
     CaptureProjectCoverageUseCase,
     CaptureAllProjectCoverageUseCase,
+    CoverageReportingExecutor, CoverageReportingScheduleBootstrapService,
     GetProjectCoverageHistoryUseCase,
     CoverageFacade,
     CatalogCasesFacade,
@@ -285,16 +349,18 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     UpdateSuiteWorkflowUseCase,
     DeleteSuiteWorkflowUseCase,
     CatalogProjectOwnershipAdapter,
+    ProjectBackupArchive, ProjectBackupValidation, ProjectBackupCreation, ProjectBackupRestoreCoordinator, ProjectBackupExecutor,
+    ListProjectBackupsUseCase, CreateProjectBackupUseCase, DeleteProjectBackupUseCase, DownloadProjectBackupUseCase,
+    ValidateProjectBackupRestoreUseCase, RestoreProjectBackupUseCase,
     ListTagsUseCase,
     CreateTagUseCase,
     UpdateTagUseCase,
     DeleteTagUseCase,
   ],
-  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, CatalogReviewFacade,
+  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, TestCaseTrashParticipants, CatalogReviewFacade,
     CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,
-    CatalogMaintenanceFacade,
     CoverageFacade,
     CatalogCasesFacade,
     CatalogEnrichmentRegistry,
@@ -356,6 +422,19 @@ import { ProjectBackupParticipants } from './public/project-backup-participants'
     CreateTagController,
     UpdateTagController,
     DeleteTagController,
+    ListProjectBackupsController,
+    CreateProjectBackupController,
+    DeleteProjectBackupController,
+    DownloadProjectBackupController,
+    ValidateProjectBackupRestoreController,
+    RestoreProjectBackupController,
+    GetTestCaseDeleteImpactController,
+    TrashTestCasesController,
+    ListTrashedTestCasesController,
+    RestoreTrashedTestCasesController,
+    PurgeTrashedTestCasesController,
+    GetFolderDeleteImpactController,
+    GetEmbeddedScenarioStepSourceController,
   ],
 })
 export class TestManagementModule {}

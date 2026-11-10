@@ -61,7 +61,7 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
       await page.locator('.cm-content[contenteditable=true]').fill('Scenario: checkout\n  Given a cart\n  When I pay\n  Then checkout succeeds');
       const created = page.waitForResponse(res => res.url().includes(`/folders/${folder.id}/test-cases`) && res.request().method() === 'POST');
       await page.getByRole('button', { name: 'Create Test Case', exact: true }).click();
-      const record = await data<{ id: number }>(await created);
+      const record = await data<{ id: number; refId: string }>(await created);
       await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
       return record;
     });
@@ -173,7 +173,7 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
       expect(persisted.status).toBe('completed');
     });
 
-    await test.step('Member cancels deletion, then confirms it through UI and reloads the empty folder', async () => {
+    await test.step('Member cancels deletion, then moves the case to Trash through UI and reloads the empty folder', async () => {
       await page.goto(`/projects/${projectId}/test-cases/${testCase.id}`);
       await page.getByRole('main').getByRole('button', { name: 'Delete', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'Delete test case?' });
@@ -182,7 +182,11 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
       await expect(dialog).not.toBeVisible();
       expect((await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers: member.headers })).status()).toBe(200);
       await page.getByRole('main').getByRole('button', { name: 'Delete', exact: true }).click();
-      const removed = page.waitForResponse(res => res.url().endsWith(`/test-cases/${testCase.id}`) && res.request().method() === 'DELETE');
+      // The case is in a test run, so #214 Trash requires typing its refId before the server accepts it.
+      await expect(dialog.getByTestId('delete-impact-warning')).toBeVisible();
+      await expect(dialog.getByTestId('confirm-dialog-confirm')).toBeDisabled();
+      await dialog.getByTestId('delete-confirm-input').fill(testCase.refId);
+      const removed = page.waitForResponse(res => res.url().endsWith(`/projects/${projectId}/test-cases/trash`) && res.request().method() === 'POST');
       await dialog.getByTestId('confirm-dialog-confirm').click();
       expect((await removed).ok()).toBeTruthy();
       await page.waitForURL(`**/projects/${projectId}/test-cases`);
@@ -190,7 +194,7 @@ test('J01: project setup, member catalog lifecycle and persisted manual executio
       await page.reload();
       await expect(page.getByRole('main').getByText('No test cases in this folder yet.', { exact: true })).toBeVisible();
       await expect(page.getByRole('main').getByText(title, { exact: true })).toHaveCount(0);
-      // A deleted case has no resolvable project, so authorization fails closed.
+      // A trashed case has no resolvable project, so authorization fails closed.
       expect((await request.get(`${apiURL}/test-cases/${testCase.id}`, { headers: member.headers })).status()).toBe(403);
     });
   } finally {

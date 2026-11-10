@@ -67,14 +67,12 @@ vi.mock('@/components/ui/Modal', () => ({
   default: ({ open, children }: any) => (open ? <div>{children}</div> : null),
 }));
 
-vi.mock('@/components/ui/ConfirmDialog', () => ({
-  default: ({ open, title, description, onConfirm, onCancel }: any) =>
-    open ? (
-      <div>
-        <div>{title}</div>
-        <div>{description}</div>
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button type="button" onClick={onConfirm}>Confirm delete</button>
+vi.mock('@/components/test-cases/DeleteTestCasesDialog', () => ({
+  default: ({ target, onClose, onDeleted }: any) =>
+    target ? (
+      <div data-testid="delete-dialog" data-target={JSON.stringify(target)}>
+        <button onClick={onClose}>Cancel</button>
+        <button onClick={() => onDeleted({ count: 1 })}>Confirm delete</button>
       </div>
     ) : null,
 }));
@@ -154,9 +152,11 @@ describe('FolderDetail', () => {
 
     fireEvent.click(screen.getAllByText('Actions')[0]);
     fireEvent.click(await screen.findByText('Delete'));
+    const dialog = await screen.findByTestId('delete-dialog');
+    expect(JSON.parse(dialog.dataset.target!)).toEqual({ kind: 'folder', folderId: 3321, folderName: folder.name });
     fireEvent.click(await screen.findByText('Confirm delete'));
 
-    await waitFor(() => expect(mockFoldersDelete).toHaveBeenCalledWith(6, 3321));
+    await waitFor(() => expect(onFolderDeleted).toHaveBeenCalledWith(folder));
     expect(mockRefreshFolders).toHaveBeenCalled();
     expect(onFolderDeleted).toHaveBeenCalledWith(folder);
   });

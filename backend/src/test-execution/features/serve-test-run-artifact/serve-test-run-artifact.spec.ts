@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
-import { IS_PUBLIC_KEY } from '../../../identity/public/skip-auth.decorator';
+import { IS_PUBLIC_KEY } from '../../../platform/public/public-route';
 import type { StorageService } from '../../../platform/public/storage.service';
 import { ServeTestRunArtifactController } from './serve-test-run-artifact.controller';
 

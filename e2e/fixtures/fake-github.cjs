@@ -180,6 +180,10 @@ http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && (url.pathname === '/user/repos' || (segments[0] === 'orgs' && segments[2] === 'repos'))) {
+    // A 'repos' rule on any of the owner's fixture repos fails the listing, like a provider outage would.
+    const owned = [...repos.values()].find((entry) => segments[0] === 'orgs' && entry.owner.toLowerCase() === segments[1].toLowerCase());
+    const rule = owned ? takeRule(owned, 'repos') : null;
+    if (rule) return json(res, rule.status, { message: rule.message });
     const list = [...repos.values()]
       .filter((entry) => segments[0] !== 'orgs' || entry.owner.toLowerCase() === segments[1].toLowerCase())
       .map((entry) => ({ name: entry.repo, full_name: `${entry.owner}/${entry.repo}`, owner: { login: entry.owner }, private: true }));

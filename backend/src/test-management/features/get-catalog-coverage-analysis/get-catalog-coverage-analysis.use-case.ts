@@ -6,7 +6,7 @@ import { CatalogCoverageAnalysisEvidence, CatalogCoverageAnalysisInput } from '.
 export class GetCatalogCoverageAnalysisUseCase {
   constructor(private readonly source: DataSource) { }
   async execute(input: CatalogCoverageAnalysisInput): Promise<CatalogCoverageAnalysisEvidence> {
-    const predicates = ['tc."projectId" = $1', 'tc."isEmbedded" = false', `tc."status" = 'active'`];
+    const predicates = ['tc."projectId" = $1', 'tc."isEmbedded" = false', 'tc."deletedAt" IS NULL', `tc."status" = 'active'`];
     const params: unknown[] = [input.projectId];
     if (input.folderId) {
       params.push(input.folderId);

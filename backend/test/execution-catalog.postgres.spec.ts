@@ -12,6 +12,7 @@ import type { TestSuiteWorkflow } from '../src/test-management/domain/test-suite
 import type { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import type { CreateSuiteWorkflowUseCase } from '../src/test-management/features/create-suite-workflow/create-suite-workflow.use-case';
 import type { DeleteTestSuiteUseCase } from '../src/test-management/features/delete-test-suite/delete-test-suite.use-case';
+import type { GetExecutionCaseStatesUseCase } from '../src/test-management/features/get-execution-case-states/get-execution-case-states.use-case';
 import type { GetCatalogWorkflowsUseCase } from '../src/test-management/features/get-catalog-workflows/get-catalog-workflows.use-case';
 import type { GetExecutionCaseContentsUseCase } from '../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
 import type { GetExecutionDefinitionsUseCase } from '../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
@@ -33,6 +34,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   const load = (module: string) => createRequire(path.resolve('package.json'))(path.resolve('dist/src', module));
   let production: {
     GetCatalogWorkflowsUseCase: typeof GetCatalogWorkflowsUseCase;
+    GetExecutionCaseStatesUseCase: typeof GetExecutionCaseStatesUseCase;
     GetLiveCatalogCasesUseCase: typeof GetLiveCatalogCasesUseCase;
     TestCaseMetadata: typeof TestCaseMetadata;
     GetProjectLabelUseCase: typeof GetProjectLabelUseCase;
@@ -69,6 +71,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
   beforeAll(async () => {
     production = {
       GetCatalogWorkflowsUseCase: load('test-management/features/get-catalog-workflows/get-catalog-workflows.use-case').GetCatalogWorkflowsUseCase,
+      GetExecutionCaseStatesUseCase: load('test-management/features/get-execution-case-states/get-execution-case-states.use-case').GetExecutionCaseStatesUseCase,
       GetLiveCatalogCasesUseCase: load('test-management/features/get-live-catalog-cases/get-live-catalog-cases.use-case').GetLiveCatalogCasesUseCase,
       TestCaseMetadata: load('test-management/domain/test-case-metadata.entity').TestCaseMetadata,
       GetProjectLabelUseCase: load('test-management/features/get-project-label/get-project-label.use-case').GetProjectLabelUseCase,
@@ -110,7 +113,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       new production.GetProjectLabelUseCase(source, scopes),
       new production.ListExecutionPlanTagsUseCase(source, scopes),
       new production.GetLiveCatalogCasesUseCase(source, scopes),
-      new production.GetCatalogWorkflowsUseCase(source, scopes)
+      new production.GetCatalogWorkflowsUseCase(source, scopes),
+      new production.GetExecutionCaseStatesUseCase(source, scopes)
     );
     project = await source.getRepository(production.Project).save({ name: 'Catalog contract', slug: 'catalog-contract', githubRepoOwner: 'catalog-owner' });
     suite = await source.getRepository(production.TestSuite).save({ name: 'Suite', projectId: project.id, isDefault: true });
@@ -467,7 +471,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       new (load('test-execution/features/list-github-automation-projects/list-github-automation-projects.use-case').ListGithubAutomationProjectsUseCase)(source, scopes),
       new (load('test-execution/features/get-latest-automation-activity/get-latest-automation-activity.use-case').GetLatestAutomationActivityUseCase)(source, scopes));
     const auditReader = new (load('identity/adapters/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
-    registry.register(executionReader, auditReader);
+    registry.registerExecution(executionReader);
+    registry.registerAudit(auditReader);
     const evidence = new Evidence(source, scopes, registry);
     expect(await evidence.countScannedCandidates()).toBe(6);
     const staleIds = [rows[0].id, rows[2].id, rows[5].id];
@@ -500,7 +505,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     await writer.connect();
     try {
       const concurrentRegistry = new (load('test-management/public/automation-health-evidence.registry').AutomationHealthEvidenceRegistry)();
-      concurrentRegistry.register(executionReader, { latestBecameAutoTimes: async (scope: unknown) => {
+      concurrentRegistry.registerExecution(executionReader);
+      concurrentRegistry.registerAudit({ latestBecameAutoTimes: async (scope: unknown) => {
         await writer.query(`UPDATE test_cases SET "createdAt" = NOW() WHERE id = $1`, [rows[0].id]);
         return auditReader.latestBecameAutoTimes(scope);
       } });

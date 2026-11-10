@@ -47,7 +47,7 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
   const [submitting, setSubmitting] = useState(false);
 
   const existingTestCaseIds = useMemo(
-    () => run.items.map((i) => i.testCaseId),
+    () => run.items.map((i) => i.testCaseId).filter((id): id is number => id != null),
     [run.items],
   );
 

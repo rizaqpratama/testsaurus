@@ -1,5 +1,5 @@
 export type AuditEntityType = 'TestCase' | 'Folder' | 'TestRun' | 'TestRunItem' | 'ProjectAutomationReporting' | 'ProjectDashboard';
-export type AuditAction = 'created' | 'updated' | 'deleted';
+export type AuditAction = 'created' | 'updated' | 'deleted' | 'trashed' | 'restored' | 'purged';
 
 export interface AuditActor {
   id: number | null;

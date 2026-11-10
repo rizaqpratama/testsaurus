@@ -51,14 +51,19 @@ export interface IntelligenceBackupParticipant {
   afterRestore(projectId: number, documents: Array<{ id: number; content: string }>): Promise<void>;
 }
 
+/** Each owning context registers its own participant from its module; the coordinator reads them by owner. */
 @Injectable()
 export class ProjectBackupParticipants {
   private execution?: ExecutionBackupParticipant;
   private intelligence?: IntelligenceBackupParticipant;
 
-  register(execution: ExecutionBackupParticipant, intelligence: IntelligenceBackupParticipant): void {
-    if (this.execution || this.intelligence) throw new Error('Project backup participants are already registered');
+  registerExecution(execution: ExecutionBackupParticipant): void {
+    if (this.execution) throw new Error('Execution backup participant is already registered');
     this.execution = execution;
+  }
+
+  registerIntelligence(intelligence: IntelligenceBackupParticipant): void {
+    if (this.intelligence) throw new Error('Intelligence backup participant is already registered');
     this.intelligence = intelligence;
   }
 

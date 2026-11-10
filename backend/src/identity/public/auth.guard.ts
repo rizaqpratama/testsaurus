@@ -6,7 +6,7 @@ import {
 import { AuthGuard as PassportAuthGuard } from '@nestjs/passport';
 import { Reflector } from '@nestjs/core';
 import { IdentityFacade } from './identity.facade';
-import { IS_PUBLIC_KEY } from './skip-auth.decorator';
+import { IS_PUBLIC_KEY } from '../../platform/public/public-route';
 import { ALLOW_NEW_USER_KEY } from './allow-new-user.decorator';
 import { JwtPayload } from './jwt-payload';
 import { API_KEY_AUTH_FLAG } from './api-key.guard';

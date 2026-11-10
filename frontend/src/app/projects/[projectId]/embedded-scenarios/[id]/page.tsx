@@ -9,7 +9,7 @@ import { parseSteps, expandEmbeddedCalls, colorizeStep as colorizeStepData } fro
 import type { ExpandedStep } from '@/lib/gherkin';
 import ColorBadge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DeleteTestCasesDialog from '@/components/test-cases/DeleteTestCasesDialog';
 import Spinner from '@/components/ui/Spinner';
 
 const KEYWORD_COLOR: Record<string, string> = {
@@ -60,7 +60,6 @@ export default function EmbeddedScenarioDetailPage() {
   const [scenario, setScenario] = useState<TestCase | null>(null);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -70,16 +69,10 @@ export default function EmbeddedScenarioDetailPage() {
     });
   }, [sid, pid]);
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      await testCasesApi.delete(sid);
-      router.push(`/projects/${pid}/embedded-scenarios`);
-      router.refresh();
-    } finally {
-      setDeleting(false);
-      setConfirmOpen(false);
-    }
+  const handleDeleted = () => {
+    setConfirmOpen(false);
+    router.push(`/projects/${pid}/embedded-scenarios`);
+    router.refresh();
   };
 
   if (!scenario) {
@@ -203,13 +196,11 @@ export default function EmbeddedScenarioDetailPage() {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        title="Delete Embedded Scenario"
-        description={`"${scenario.title}" will be permanently deleted. Any test cases that call it will show it as missing.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmOpen(false)}
+      <DeleteTestCasesDialog
+        projectId={pid}
+        target={confirmOpen ? { kind: 'cases', ids: [sid] } : null}
+        onClose={() => setConfirmOpen(false)}
+        onDeleted={handleDeleted}
       />
     </div>
   );

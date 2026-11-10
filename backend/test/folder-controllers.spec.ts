@@ -124,9 +124,9 @@ describe('Catalog folder controllers', () => {
       const id = 123;
       mockService.remove.mockResolvedValue(undefined);
 
-      await controller.remove(projectId, id, mockReq as any);
+      await controller.remove(projectId, id, 'TC-1', mockReq as any);
 
-      expect(mockService.remove).toHaveBeenCalledWith({ projectId, id, actor: { id: 1, sub: 'sub|123' } });
+      expect(mockService.remove).toHaveBeenCalledWith({ projectId, id, actor: { id: 1, sub: 'sub|123' }, confirm: 'TC-1' });
     });
   });
 });

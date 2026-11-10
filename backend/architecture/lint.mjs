@@ -1,4 +1,4 @@
-import { legacyHttpOperations, compareLegacyOperations } from './legacy-operations.mjs';
+import { misplacedHttpOperations } from './controller-operations.mjs';
 import { importSpecifiers } from './check-cycles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,12 +25,9 @@ for (const entry of baseline) {
 }
 
 const files = walk(sourceRoot);
-const operations = files.flatMap((file) => legacyHttpOperations(fs.readFileSync(file, 'utf8'), file));
-const operationBaseline = JSON.parse(fs.readFileSync(path.join(backendRoot, 'architecture/legacy-operation-exceptions.json'), 'utf8')).exceptions;
-const operationChanges = compareLegacyOperations(operations, operationBaseline);
-if (operationChanges.added.length || operationChanges.stale.length) {
-  for (const entry of operationChanges.added) console.error(`New legacy HTTP operation must be a context slice: ${entry.from} ${entry.controller}.${entry.method}`);
-  for (const entry of operationChanges.stale) console.error(`Remove stale legacy operation exception: ${entry.from} ${entry.controller}.${entry.method}`);
+const misplaced = files.flatMap((file) => misplacedHttpOperations(fs.readFileSync(file, 'utf8'), file));
+if (misplaced.length) {
+  for (const entry of misplaced) console.error(`HTTP operations must live in a context feature slice: ${entry.from} ${entry.controller}.${entry.method}`);
   process.exit(1);
 }
 
@@ -41,7 +38,7 @@ if (!files.length) {
 
 const eslint = new ESLint({ overrideConfigFile: path.join(backendRoot, 'eslint.config.mjs') });
 const results = await eslint.lintFiles(files.map((filePath) => path.relative(backendRoot, filePath)));
-// Existing legacy files carry unrelated eslint-disable comments. Boundary rules
+// Some files carry unrelated eslint-disable comments. Boundary rules
 // cannot be disabled because inline config is off; omit only ESLint's notices
 // that those unrelated comments are ignored.
 const relevantResults = results.map((result) => {

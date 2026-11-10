@@ -3,9 +3,9 @@ import { DataSource } from 'typeorm';
 import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
 import { DatabaseTransactionScope, DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
 import { Inject } from '@nestjs/common';
-import { restoreDashboardBackup } from '../dashboards/dashboard-backup';
-import { Dashboard } from '../dashboards/dashboard.entity';
-import { WidgetRegistry } from '../dashboards/widget.registry';
+import { restoreDashboardBackup } from '../domain/dashboards/dashboard-backup';
+import { Dashboard } from '../domain/dashboards/dashboard.entity';
+import { WidgetRegistry } from '../domain/dashboards/widget.registry';
 import { DashboardBackup, DashboardRestoreMaps } from './execution-dashboard-backup.types';
 
 /** Owns dashboard data participation in project backup and restore. */
