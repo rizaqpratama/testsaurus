@@ -1,13 +1,28 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLogModule } from '../audit-log/audit-log.module';
 import { IdentityModule } from '../identity/identity.module';
-import { SchedulerModule } from '../scheduler/scheduler.module';
-import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { ProjectExecutionOverviewRegistry } from '../test-management/public/project-execution-overview.registry';
+import { DashboardAccessPolicy } from './dashboards/dashboard-access.policy';
+import { Dashboard, DashboardPreference } from './dashboards/dashboard.entity';
+import { DashboardsService } from './dashboards/dashboards.service';
+import { ErrorRateMetric } from './dashboards/metrics/error-rate.metric';
+import { FailureTrendsMetric } from './dashboards/metrics/failure-trends.metric';
+import { FailureTrendsService } from './dashboards/metrics/failure-trends.service';
+import { TestCaseFilterPieMetric } from './dashboards/metrics/test-case-filter-pie.metric';
+import { TestCaseHealthMetric } from './dashboards/metrics/test-case-health.metric';
+import { TestCaseHealthService } from './dashboards/metrics/test-case-health.service';
+import { TestCoverageMetric } from './dashboards/metrics/test-coverage.metric';
+import { WidgetRegistry } from './dashboards/widget.registry';
+import { DashboardsController } from './features/manage-dashboards/manage-dashboards.controller';
+import { ReviewController } from './features/manage-review/review.controller';
+import { ReviewService } from './features/manage-review/review.service';
+import { ExecutionDashboardBackupFacade } from './public/execution-dashboard-backup.facade';
+import { ExecutionProjectBackupFacade } from './public/execution-project-backup.facade';
 import { TestManagementModule } from '../test-management/test-management.module';
 import { IsValidRegexConstraint } from './domain/is-valid-regex.validator';
 import { TestRunArchivalPolicies } from './domain/test-run-archival-policies';
+import { GithubDispatchSchedulePayloadPolicy } from './domain/github-dispatch-schedule-payload.policy';
+import { HungBuildCleanupSchedulePayloadPolicy } from './domain/hung-build-cleanup-schedule-payload.policy';
 import { TestRunArchivalPolicyEntity } from './domain/test-run-archival-policy.entity';
 import { TestRunExecution } from './domain/test-run-execution.entity';
 import { TestRunItem } from './domain/test-run-item.entity';
@@ -82,7 +97,7 @@ import { TestRunReportGeneration } from './domain/test-run-report-generation.ent
 import { TestRunReportScenario } from './domain/test-run-report-scenario.entity';
 import { TestRunReportSource } from './domain/test-run-report-source.entity';
 import { TestRunIngest } from './domain/test-run-ingest.entity';
-import { StorageModule } from '../storage/storage.module';
+import { StorageModule } from '../platform/public/storage.module';
 import { GetTestRunController } from './features/get-test-run/get-test-run.controller';
 import { GetTestRunUseCase } from './features/get-test-run/get-test-run.use-case';
 import { ListTestRunsByProjectController } from './features/list-test-runs-by-project/list-test-runs-by-project.controller';
@@ -107,7 +122,7 @@ import { TestRunArtifact } from './domain/test-run-artifact.entity';
 import { JiraIssueTrackerAdapter } from './adapters/issue-tracker/jira-issue-tracker.adapter';
 import { JiraCommentRenderer } from './adapters/issue-tracker/jira-comment-renderer';
 import { ISSUE_TRACKER } from './domain/issue-tracker';
-import { JiraModule } from '../jira/jira.module';
+import { JiraCommentClient } from './adapters/issue-tracker/jira-comment.client';
 import { GetGithubDispatchScheduleController } from './features/get-github-dispatch-schedule/get-github-dispatch-schedule.controller';
 import { UpsertGithubDispatchScheduleController } from './features/upsert-github-dispatch-schedule/upsert-github-dispatch-schedule.controller';
 import { UpdateGithubDispatchScheduleController } from './features/update-github-dispatch-schedule/update-github-dispatch-schedule.controller';
@@ -177,12 +192,12 @@ import { StartTestRunExecutionUseCase } from './features/start-test-run-executio
 import { IngestGithubTestRunResultsController } from './features/ingest-github-test-run-results/ingest-github-test-run-results.controller';
 import { IngestGithubTestRunResultsUseCase } from './features/ingest-github-test-run-results/ingest-github-test-run-results.use-case';
 import { GithubTestRunDispatchExecutor } from './features/dispatch-test-run-to-github/dispatch-test-run-to-github.executor';
-import { GithubModule } from '../github/github.module';
+import { GithubService } from './adapters/github/github.service';
+import { GithubWorkflowClient } from './domain/github-workflow.client';
 import { ExecutionAutomationHealthFacade } from './public/execution-automation-health.facade';
 
 import { ExecutionProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
 import { GetProjectExecutionOverviewUseCase } from './features/get-project-execution-overview/get-project-execution-overview.use-case';
-import { Schedule } from '../scheduler/entities/schedule.entity';
 import { TestRunReader } from './domain/test-run-reader';
 import { TestRunReportLifecycle } from './domain/test-run-report-lifecycle';
 import { RUN_NOTIFIER } from './domain/run-notifier';
@@ -206,14 +221,15 @@ import { TestRunRemoval } from './domain/test-run-removal';
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 
 @Module({
-  imports: [IdentityModule, TestManagementModule, SchedulerModule, AuditLogModule, StorageModule, JiraModule, GithubModule,
+  imports: [IdentityModule, TestManagementModule, StorageModule,
     TypeOrmModule.forFeature([
+      Dashboard,
+      DashboardPreference,
       TestRun,
       TestRunItem,
       TestRunExecution,
       TestRunIngest,
       TestRunArchivalPolicyEntity,
-      ScheduleExecution,
       TestRunReportSource,
       TestRunReportGeneration,
       TestRunReportScenario,
@@ -227,10 +243,11 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
       TestRunSnapshot,
-      Schedule,
       TestRunNotificationConfig,
     ])],
   controllers: [
+    DashboardsController,
+    ReviewController,
     IngestGithubTestRunResultsController,
     StartTestRunExecutionController,
     UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
@@ -249,6 +266,11 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     DownloadTestRunReportAttachmentController, GetTestRunReportCategoriesController, GetTestRunReportOverviewController, GetTestRunReportScenarioController, GetTestRunReportStatusController, GetTestRunReportTimelineController, ListTestRunReportTreeController, RegenerateTestRunReportController,
   ],
   providers: [
+    GithubService, { provide: GithubWorkflowClient, useExisting: GithubService },
+    GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy,
+    ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric,
+    TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, ReviewService,
+    DashboardAccessPolicy, WidgetRegistry, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade,
     TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
     GithubTestRunDispatchExecutor,
     IngestGithubTestRunResultsUseCase,
@@ -258,7 +280,7 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
     GetTestRunAutomationConfigurationUseCase,
     GetProjectGoogleChatNotificationsUseCase, UpsertProjectGoogleChatWebhookUseCase, ReplaceProjectGoogleChatTestRunsUseCase, ClearProjectGoogleChatWebhookUseCase, SendProjectGoogleChatTestMessageUseCase,
     GetGithubDispatchScheduleUseCase, UpsertGithubDispatchScheduleUseCase, UpdateGithubDispatchScheduleUseCase, DeleteGithubDispatchScheduleUseCase, TriggerGithubDispatchScheduleUseCase, ListGithubDispatchScheduleExecutionsUseCase,
-    JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
+    JiraCommentClient, JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
     ListTestRunsByProjectUseCase, ListTestRunsByTestCaseUseCase, GetTestRunCaseListUseCase, ListTestRunAutomationBranchesUseCase, UploadTestRunArtifactUseCase, PostTestRunItemJiraCommentUseCase, DeleteTestRunArtifactUseCase, BackfillSnapshotStepsListUseCase, ServeTestRunArtifactUseCase,
     GetTestRunUseCase,
     AutomationBuildExclusions, AutomationFailureRateQuality, DashboardAutomationSelections, AutomationErrorRateFacade,
@@ -279,6 +301,6 @@ const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
       useFactory: (registry: ProjectExecutionOverviewRegistry, query: GetProjectExecutionOverviewUseCase) => ({
         onModuleInit: () => registry.register((projectId) => query.execute({ projectId })),
       }),
-    }], exports: [ExecutionAutomationHealthFacade, AutomationErrorRateFacade]
+    }], exports: [ExecutionAutomationHealthFacade, AutomationErrorRateFacade, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade]
 })
 export class TestExecutionModule {}

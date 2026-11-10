@@ -5,7 +5,7 @@ import {
 } from '@testsaurus/shared';
 import { Transform, Type, plainToInstance } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { PaginationDto } from '../../../common/dto/pagination.dto';
+import { PaginationDto } from '../../../platform/public/pagination.dto';
 import {
   TEST_CASE_SORT_DIRS,
   TEST_CASE_SORT_FIELDS,

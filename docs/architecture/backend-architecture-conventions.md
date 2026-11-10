@@ -11,9 +11,11 @@ ARCH-02 enforcement and the scoped ARCH-03/04 implementation are consolidated on
 migration branch. Identity owns users, membership, roles, API keys and integration
 credentials; generic crypto is registered by Platform; Management owns catalog entities and operations,
 Cucumber import, coverage/health orchestration, GitHub discovery and definition-format
-rules. Other contexts register their own resource authorization resolvers. D-01–03
-and dependent ARCH-05/06 integrations retain the exact exceptions documented in
-[known gaps](arch-02-04-known-gaps.md).
+rules. Other contexts register their own resource authorization resolvers.
+D-01–03 coordinators now belong to their selected contexts, and the flat review,
+GitHub, and Jira roots are retired. Remaining exact exceptions cover TypeORM
+metadata and test fixtures; see the [ARCH-07 checkpoint](arch-07-infrastructure-checkpoint.md)
+for current ownership and [known gaps](arch-02-04-known-gaps.md) for earlier stages.
 See [migration progress](arch-02-04-progress.md) and
 [startup evidence](arch-02-04-startup-evidence.json). The [D-04 credential contract](credential-custody-contract.md) now records logical
 custody and existing-row persistence. [D-05 project composition](project-composition-contract.md) now selects membership, overview and job-plan definition/dispatch contracts. The foundation description below records ARCH-01's original state.
@@ -45,8 +47,11 @@ backend/src/
 ```
 
 Directory markers reserve space; they do not require placeholder abstractions.
-Platform's generic mechanisms grow under `database/`, `storage/`, `scheduling/`,
-`crypto/`, `http/`, `logging/`, and `observability/` when ARCH-07 relocates them.
+Platform's generic database, storage, scheduling, and HTTP mechanisms are relocated
+in the [ARCH-07 infrastructure checkpoint](arch-07-infrastructure-checkpoint.md).
+The remaining business coordination gates are still open. Platform may add
+`crypto/`, `logging/`, and `observability/` subdirectories when a real mechanism
+needs them; empty placeholder layers are not required.
 Platform is not a business context; its uniform skeleton does not require inventing
 business slices or domain models for infrastructure. Do not add a sixth context.
 

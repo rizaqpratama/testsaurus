@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { DEFAULT_GITHUB_BRANCH, type ExecutionLayout } from '@testsaurus/shared';
 import { DataSource } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { CreateTestRunDto } from './create-test-run.dto';
 import { TestRunAutomationConfig } from '../../domain/test-run-automation-config.entity';
@@ -27,7 +28,7 @@ export class CreateTestRunUseCase {
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly planning: ExecutionPlanning,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { projectId: number; dto: CreateTestRunDto; actor?: AuditActor }): Promise<TestRun> {

@@ -1,7 +1,8 @@
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DataSource, In, Not } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { Project } from '../../domain/project.entity';
 import { bumpTestCaseGeneration } from '../../domain/test-case-cache';
 import { TestCase } from '../../domain/test-case.entity';
@@ -11,7 +12,7 @@ export class SyncTestCaseReferencesUseCase {
   constructor(
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   async execute(input: { projectId: number; actor?: AuditActor }) {

@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { TestRunItem } from '../../domain/test-run-item.entity';
 import { normalizeSourceRefId } from '../../domain/test-run-reference';
@@ -27,7 +28,7 @@ export class AddTestRunItemsUseCase {
     private readonly reader: TestRunReader,
     private readonly manualState: ManualExecutionState,
     private readonly planning: ExecutionPlanning,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { testRunId: number; testCaseIds: number[]; actor?: AuditActor; executionId?: number }): Promise<TestRunItem[]> {
@@ -40,7 +41,7 @@ export class AddTestRunItemsUseCase {
     if (run.executionMode === 'automated') {
       throw new BadRequestException('Automated test-case membership is configured for the next execution and cannot modify execution history');
     }
-    
+
     // Check if test cases exist and belong to the same project
     const testCases = await this.catalog.snapshots(testCaseIds);
     const validIds = new Set(testCases.map((tc) => tc.id));
@@ -94,10 +95,10 @@ export class AddTestRunItemsUseCase {
 
     const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
     await this.manualState.reconcileManualExecutionState(run, execution, executionItems);
-    
+
     // Log audit
     const addedIds = newTestCases.map(tc => tc.id);
-    this.auditLog?.log('TestRun', run.id, run.projectId, 'updated', actor, { 
+    this.auditLog?.log('TestRun', run.id, run.projectId, 'updated', actor, {
       action: 'add_items',
       addedTestCaseIds: addedIds,
     });

@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { IdentityFacade } from '../../../identity/public/identity.facade';
 import { ISSUE_TRACKER, type IssueTracker, type IssueTrackerAttachment } from '../../domain/issue-tracker';
-import { StorageService } from '../../../storage/storage.service';
+import { StorageService } from '../../../platform/public/storage.service';
 import { PostJiraCommentDto } from './post-jira-comment.dto';
 import { TestRunItem } from '../../domain/test-run-item.entity';
 import { TestRunReader } from '../../domain/test-run-reader';

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GITHUB_TEST_RUN_DISPATCH_JOB_TYPE, compileGithubDispatchCronExpression } from '@testsaurus/shared';
-import { SchedulerService } from '../../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../../platform/public/scheduler-administration.facade';
 import { TestRun } from '../../domain/test-run.entity';
 import { GithubDispatchSchedules } from '../../domain/github-dispatch-schedules';
 import type { GithubDispatchSchedule, UpsertGithubDispatchSchedulePayload } from '@testsaurus/shared';
@@ -12,7 +12,7 @@ export class UpsertGithubDispatchScheduleUseCase {
   constructor(
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
-    private readonly schedulerService: SchedulerService,
+    private readonly schedulerService: SchedulerAdministrationFacade,
     private readonly schedules: GithubDispatchSchedules,
   ) {}
 

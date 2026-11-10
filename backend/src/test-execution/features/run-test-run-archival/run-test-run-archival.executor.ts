@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TestRunArchivalExecutionResult } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../../../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../../../platform/public/task-executor.interface';
 import { RunTestRunArchivalUseCase } from './run-test-run-archival.use-case';
 
 /** Scheduler adapter: runs an archival policy when its schedule fires. */

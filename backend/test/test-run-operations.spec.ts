@@ -32,11 +32,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import JSZip from 'jszip';
 import { DataSource } from 'typeorm';
 import { executionCatalogFixture } from './fixtures/execution-catalog.fixture';
-import { AuditLogService } from '../src/audit-log/audit-log.service';
-import { GithubService } from '../src/github/github.service';
+import { IdentityAuditFacade } from '../src/identity/public/identity-audit.facade';
+import { GithubWorkflowClient } from '../src/test-execution/domain/github-workflow.client';
 import { IdentityFacade } from '../src/identity/public/identity.facade';
 import { DATABASE_TRANSACTION_SCOPES } from '../src/platform/public/database-transaction-scopes';
-import { StorageService } from '../src/storage/storage.service';
+import { StorageService } from '../src/platform/public/storage.service';
 import { Project } from '../src/test-management/domain/project.entity';
 import { TestCase } from '../src/test-management/domain/test-case.entity';
 import { TestSuiteWorkflow } from '../src/test-management/domain/test-suite-workflow.entity';
@@ -262,7 +262,6 @@ describe('TestRunsService', () => {
   let dataSource: { transaction: vi.Mock };
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
-  let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
   let githubService: { headers: vi.Mock; apiBase: vi.Mock; listBranches: vi.Mock; getWorkflowRun: vi.Mock; getWorkflowRunAttempt: vi.Mock; rerunFailedJobs: vi.Mock; cancelWorkflowRun: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
@@ -301,7 +300,6 @@ describe('TestRunsService', () => {
     testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'TC-101', tags: [] }]);
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
-    jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
     usersService = { resolveJiraCredentials: vi.fn(), resolveGithubToken: vi.fn() };
     githubService = {
       apiBase: vi.fn().mockReturnValue('https://api.github.com'),
@@ -368,10 +366,9 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: DataSource, useValue: dataSource },
         { provide: StorageService, useValue: storage },
-        { provide: AuditLogService, useValue: auditLog },
-        { provide: 'JiraService', useValue: jira },
+        { provide: IdentityAuditFacade, useValue: auditLog },
         { provide: IdentityFacade, useValue: usersService },
-        { provide: GithubService, useValue: githubService },
+        { provide: GithubWorkflowClient, useValue: githubService },
         { provide: CatalogDiscoveryFacade, useValue: githubService },
       ],
     }).compile();

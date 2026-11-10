@@ -1,8 +1,9 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { StorageService } from '../../../storage/storage.service';
+import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
+import { StorageService } from '../../../platform/public/storage.service';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
@@ -27,7 +28,7 @@ export class SyncTestRunSnapshotsUseCase {
     private readonly storage: StorageService,
     private readonly reader: TestRunReader,
     private readonly manualState: ManualExecutionState,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { id: number; mode: 'all' | 'not_executed_only'; actor?: AuditActor; executionId?: number }): Promise<TestRun> {

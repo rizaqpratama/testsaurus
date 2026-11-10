@@ -9,8 +9,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { isActiveGithubBuildStatus } from '@testsaurus/shared';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { GithubService } from '../../../github/github.service';
+import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
+import { GithubWorkflowClient } from '../../domain/github-workflow.client';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { snapshotTestRun } from '../../domain/test-run-support';
@@ -25,14 +26,14 @@ export class RerunGithubBuildUseCase {
   constructor(
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly manualState: ManualExecutionState,
     private readonly planning: ExecutionPlanning,
     private readonly githubBuilds: GithubBuilds,
     private readonly dispatchPlanner: GithubDispatchPlanner,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   /** Retry only current failures via GitHub's native failed-jobs rerun API. */

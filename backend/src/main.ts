@@ -4,9 +4,9 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as yaml from 'js-yaml';
 import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { TransformInterceptor } from './common/interceptors/transform.interceptor';
-import { securityHeaders, swaggerUiSecurityHeaders } from './common/security-headers';
+import { HttpExceptionFilter } from './platform/http/http-exception.filter';
+import { TransformInterceptor } from './platform/http/transform.interceptor';
+import { securityHeaders, swaggerUiSecurityHeaders } from './platform/http/security-headers';
 import { Scope } from './identity/public/scopes';
 
 async function bootstrap() {

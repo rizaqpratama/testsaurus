@@ -13,7 +13,8 @@ import {
   type PlanDispatchOutlineSource,
 } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { AuditActor } from '../../audit-log/audit-log.service';
+import { } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
 import { IdentityFacade } from '../../identity/public/identity.facade';
 import { ExecutionCatalogFacade } from '../../test-management/public/execution-catalog.facade';
 import { expandScenarioOutline, extractRawContent } from '../../test-management/public/gherkin';

@@ -19,7 +19,7 @@ describe.skipIf(!url)('Semantic catalog owner integration (PostgreSQL)', () => {
   const vector = (index = 0) => Array.from({ length: 768 }, (_, i) => i === 0 ? 1 : i === 1 ? index / 10 : 0);
   const cache = { get: async () => undefined, del: async () => undefined, set: async () => undefined };
   beforeAll(async () => {
-    const config = load('database/database.config');
+    const config = load('platform/database/database.config');
     source = new DataSource({
       type: 'postgres', url, entities: config.DATABASE_ENTITIES,
       migrations: config.DATABASE_MIGRATIONS, migrationsRun: true

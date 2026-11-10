@@ -6,7 +6,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { expandScenarioOutline, extractRawContent, parseStepsWithTables } from '../../../test-management/public/gherkin';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
@@ -20,7 +21,7 @@ export class AddOutlineExecutionItemUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly planning: ExecutionPlanning,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { runId: number; executionId: number; rowRef: string; actor?: AuditActor }): Promise<{ itemId: number }> {

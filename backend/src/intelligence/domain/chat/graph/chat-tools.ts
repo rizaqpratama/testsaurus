@@ -685,8 +685,8 @@ TICKET_AC_TEXT:
       const urlMatch = raw.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? raw.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
       const resolvedId = urlMatch ? urlMatch[1].toUpperCase() : raw;
 
-      let parent: import('../../../../jira/jira.service').JiraTicket;
-      let subTasks: import('../../../../jira/jira.service').JiraTicket[];
+      let parent: import('../../ticket-reader').Ticket;
+      let subTasks: import('../../ticket-reader').Ticket[];
 
       try {
         const result = await jiraService.getTicketWithSubtasks(resolvedId, jiraCreds);

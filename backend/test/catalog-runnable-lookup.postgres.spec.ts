@@ -14,7 +14,7 @@ describe.skipIf(!url)('Runnable catalog lookup (PostgreSQL)', () => {
   let refId: string;
   const load = (name: string) => createRequire(path.resolve('package.json'))(path.resolve('dist/src', name));
   beforeAll(async () => {
-    const config = load('database/database.config');
+    const config = load('platform/database/database.config');
     source = new DataSource({ type: 'postgres', url, entities: config.DATABASE_ENTITIES,
       migrations: config.DATABASE_MIGRATIONS, migrationsRun: true });
     await source.initialize();

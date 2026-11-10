@@ -4,6 +4,9 @@ import { APP_GUARD } from '@nestjs/core';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PlatformModule } from '../platform/platform.module';
+import { AutomationHealthAuditReader } from './adapters/automation-health-audit.reader';
+import { AuditLog } from './domain/audit-log.entity';
+import { AuditLogService } from './domain/audit-log.service';
 import { JwtStrategy } from './adapters/auth0/jwt.strategy';
 import { ApiKeyUsageTracker } from './domain/api-key-usage-tracker';
 import { ApiKey } from './domain/api-key.entity';
@@ -31,6 +34,8 @@ import { ExportProjectMembersUseCase } from './features/export-project-members/e
 import { FindIdentityActorUseCase } from './features/find-identity-actor/find-identity-actor.use-case';
 import { FindUserBySubUseCase } from './features/find-user-by-sub/find-user-by-sub.use-case';
 import { GetAuditActorsUseCase } from './features/get-audit-actors/get-audit-actors.use-case';
+import { GetAuditLogActorsController } from './features/get-audit-log-actors/get-audit-log-actors.controller';
+import { GetAuditLogActorsUseCase } from './features/get-audit-log-actors/get-audit-log-actors.use-case';
 import { GetEffectiveScopesController } from './features/get-effective-scopes/get-effective-scopes.controller';
 import { GetEffectiveScopesUseCase } from './features/get-effective-scopes/get-effective-scopes.use-case';
 import { GetMemberProjectIdsUseCase } from './features/get-member-project-ids/get-member-project-ids.use-case';
@@ -42,6 +47,8 @@ import { GetRolesByIdsUseCase } from './features/get-roles-by-ids/get-roles-by-i
 import { GetUserProfileController } from './features/get-user-profile/get-user-profile.controller';
 import { GetUserProfileUseCase } from './features/get-user-profile/get-user-profile.use-case';
 import { ListApiKeysController } from './features/list-api-keys/list-api-keys.controller';
+import { ListAuditLogsController } from './features/list-audit-logs/audit-log.controller';
+import { ListAuditLogsUseCase } from './features/list-audit-logs/list-audit-logs.use-case';
 import { ListApiKeysUseCase } from './features/list-api-keys/list-api-keys.use-case';
 import { ListDirectoryUsersUseCase } from './features/list-directory-users/list-directory-users.use-case';
 import { ListGlobalScheduleExecutionsController } from './features/list-global-schedule-executions/list-global-schedule-executions.controller';
@@ -104,6 +111,8 @@ import { ApiKeyGuard } from './public/api-key.guard';
 import { AuthGuard } from './public/auth.guard';
 import { GoogleChatCredentialsFacade } from './public/google-chat-credentials.facade';
 import { IdentityAuditActorsFacade } from './public/identity-audit-actors.facade';
+import { IdentityAuditActivityFacade } from './public/identity-audit-activity.facade';
+import { IdentityAuditFacade } from './public/identity-audit.facade';
 import { IdentityDirectoryFacade } from './public/identity-directory.facade';
 import { IdentityFacade } from './public/identity.facade';
 import { ModelCredentialsFacade } from './public/model-credentials.facade';
@@ -114,8 +123,9 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
 
 @Global()
 @Module({
-  imports: [ ConfigModule, PassportModule.register({ defaultStrategy: 'jwt' }), PlatformModule, TypeOrmModule.forFeature([Role, User, ProjectMember, ApiKey])],
+  imports: [ ConfigModule, PassportModule.register({ defaultStrategy: 'jwt' }), PlatformModule, TypeOrmModule.forFeature([Role, User, ProjectMember, ApiKey, AuditLog])],
   controllers: [
+    ListAuditLogsController, GetAuditLogActorsController,
     ListGlobalSchedulesController, CreateGlobalSchedulesController, UpdateGlobalSchedulesController, RemoveGlobalSchedulesController, TriggerGlobalSchedulesController, ListGlobalScheduleExecutionsController, ListProjectSchedulesController, CreateProjectSchedulesController, UpdateProjectSchedulesController, RemoveProjectSchedulesController, TriggerProjectSchedulesController, ListProjectScheduleExecutionsController,
     CreateApiKeyController, ListApiKeysController, RevokeApiKeyController,
     SyncUserController,
@@ -139,6 +149,7 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     DeleteRoleController,
   ],
   providers: [
+    AuditLogService, IdentityAuditFacade, AutomationHealthAuditReader, IdentityAuditActivityFacade, ListAuditLogsUseCase, GetAuditLogActorsUseCase,
     IdentityAuditActorsFacade, GetAuditActorsUseCase,
     ListGlobalSchedulesUseCase, CreateGlobalSchedulesUseCase, UpdateGlobalSchedulesUseCase, RemoveGlobalSchedulesUseCase, TriggerGlobalSchedulesUseCase, ListGlobalScheduleExecutionsUseCase, ListProjectSchedulesUseCase, CreateProjectSchedulesUseCase, UpdateProjectSchedulesUseCase, RemoveProjectSchedulesUseCase, TriggerProjectSchedulesUseCase, ListProjectScheduleExecutionsUseCase,
     IdentityDirectoryFacade, ListDirectoryUsersUseCase, ListIdentityRoleNamesUseCase, ExportProjectMembersUseCase, ClearProjectMembersUseCase, RestoreProjectMembersUseCase,
@@ -184,6 +195,7 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     DeleteRoleUseCase,
   ],
   exports: [
+    IdentityAuditFacade, IdentityAuditActivityFacade,
     IdentityAuditActorsFacade,
     IdentityDirectoryFacade,
     SystemIntegrationCredentialsFacade,

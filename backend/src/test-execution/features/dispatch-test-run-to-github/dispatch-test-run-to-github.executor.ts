@@ -2,7 +2,7 @@ import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ACTIVE_GITHUB_BUILD_STATUSES, parseGithubTestRunDispatchPayload, type GithubTestRunDispatchExecutionResult } from '@testsaurus/shared';
-import { TaskExecutor, type ExecutionContext } from '../../../scheduler/task-executor.interface';
+import { TaskExecutor, type ExecutionContext } from '../../../platform/public/task-executor.interface';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
 import { DispatchTestRunToGithubUseCase } from './dispatch-test-run-to-github.use-case';

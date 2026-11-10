@@ -1,9 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../platform/public/scheduler-administration.facade';
 
 @Injectable()
 export class CoverageReportingScheduleBootstrapService implements OnModuleInit {
-  constructor(private readonly scheduler: SchedulerService) {}
+  constructor(private readonly scheduler: SchedulerAdministrationFacade) {}
   async onModuleInit(): Promise<void> {
     const schedules = await this.scheduler.list({ projectId: null });
     if (

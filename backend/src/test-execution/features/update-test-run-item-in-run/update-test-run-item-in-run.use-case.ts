@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor } from '../../../audit-log/audit-log.service';
+import { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { UpdateTestRunItemDto } from '../../domain/update-test-run-item.dto';
 import { TestRunItem } from '../../domain/test-run-item.entity';
 import { TestRunItemUpdateResult, ItemUpdateAuthContext, JWT_ITEM_UPDATE_CONTEXT } from '../../domain/test-run-support';

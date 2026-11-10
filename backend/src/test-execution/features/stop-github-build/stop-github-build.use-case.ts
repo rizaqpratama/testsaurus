@@ -8,8 +8,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { isActiveGithubBuildStatus } from '@testsaurus/shared';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
-import { GithubService } from '../../../github/github.service';
+import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
+import { GithubWorkflowClient } from '../../domain/github-workflow.client';
 import { IdentityFacade } from '../../../identity/public/identity.facade';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
@@ -24,11 +25,11 @@ export class StopGithubBuildUseCase {
     private readonly runRepo: Repository<TestRun>,
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly dataSource: DataSource,
     private readonly reader: TestRunReader,
     private readonly githubBuilds: GithubBuilds,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
     @Optional() private readonly usersService?: IdentityFacade,
   ) {}
 

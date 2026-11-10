@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
 import { UpdateTestRunDto } from './update-test-run.dto';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRun } from '../../domain/test-run.entity';
@@ -16,7 +17,7 @@ export class UpdateTestRunUseCase {
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
     private readonly reader: TestRunReader,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { id: number; dto: UpdateTestRunDto; actor?: AuditActor }): Promise<TestRun> {

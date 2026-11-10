@@ -1,8 +1,9 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
-import { StorageService } from '../../storage/storage.service';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
+import { StorageService } from '../../platform/public/storage.service';
 import { TestRunReportLifecycle } from './test-run-report-lifecycle';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRun } from './test-run.entity';
@@ -18,7 +19,7 @@ export class TestRunRemoval {
     private readonly artifactRepo: Repository<TestRunArtifact>,
     private readonly storage: StorageService,
     private readonly reader: TestRunReader,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
     @Optional() private readonly testRunReports?: TestRunReportLifecycle,
   ) {}
 

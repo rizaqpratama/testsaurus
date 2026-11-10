@@ -2,7 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { Folder } from '../../domain/folder.entity';
 import { Project } from '../../domain/project.entity';
 import { bumpTestCaseGeneration } from '../../domain/test-case-cache';
@@ -14,7 +15,7 @@ export class ReorderFolderTestCasesUseCase {
     @InjectRepository(Folder) private readonly folderRepo: Repository<Folder>,
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   /**

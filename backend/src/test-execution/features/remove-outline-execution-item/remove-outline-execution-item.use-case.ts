@@ -5,7 +5,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
 import { TestRun } from '../../domain/test-run.entity';
@@ -16,7 +17,7 @@ export class RemoveOutlineExecutionItemUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly planning: ExecutionPlanning,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { runId: number; executionId: number; itemId: number; actor?: AuditActor }): Promise<void> {

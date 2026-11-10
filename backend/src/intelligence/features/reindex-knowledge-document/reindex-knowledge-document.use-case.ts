@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { StorageService } from '../../../storage/storage.service';
+import { StorageService } from '../../../platform/public/storage.service';
 import { KnowledgeDocument } from '../../domain/knowledge-document.entity';
 import { ProductKnowledge } from '../../domain/product-knowledge';
 

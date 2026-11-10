@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
-import { StorageService } from '../../../storage/storage.service';
+import { StorageService } from '../../../platform/public/storage.service';
 import { TestRunItem } from '../../domain/test-run-item.entity';
 import {
   parseAllureZip,

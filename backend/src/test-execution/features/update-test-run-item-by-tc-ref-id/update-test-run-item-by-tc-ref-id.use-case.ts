@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AuditActor } from '../../../audit-log/audit-log.service';
+import { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { UpdateTestRunItemDto } from '../../domain/update-test-run-item.dto';
 import { TestRunItemUpdateResult, ItemUpdateAuthContext, JWT_ITEM_UPDATE_CONTEXT } from '../../domain/test-run-support';
 import { ManualExecutionState } from '../../domain/manual-execution-state';

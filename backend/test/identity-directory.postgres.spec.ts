@@ -19,7 +19,7 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
   let email: string;
 
   beforeAll(async () => {
-    const config = load('database/database.config');
+    const config = load('platform/database/database.config');
     source = new DataSource({ type: 'postgres', url, entities: config.DATABASE_ENTITIES,
       migrations: config.DATABASE_MIGRATIONS, migrationsRun: true });
     await source.initialize();
@@ -39,8 +39,8 @@ describe.skipIf(!url)('Identity directory consumers (PostgreSQL)', () => {
       operation('get-audit-actors', 'GetAuditActorsUseCase'),
     );
     cache = new Map();
-    audit = new (load('audit-log/audit-log.service').AuditLogService)(
-      source.getRepository(load('audit-log/audit-log.entity').AuditLog),
+    audit = new (load('identity/domain/audit-log.service').AuditLogService)(
+      source.getRepository(load('identity/domain/audit-log.entity').AuditLog),
       { get: async (key: string) => cache.get(key), set: async (key: string, value: any) => { cache.set(key, value); }, del: async (key: string) => { cache.delete(key); } },
       actors, source, scopes,
     );

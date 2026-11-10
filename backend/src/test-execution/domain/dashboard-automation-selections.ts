@@ -1,7 +1,8 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
-import { AuditLogService, type AuditActor } from '../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
 import { CatalogReviewFacade } from '../../test-management/public/catalog-review.facade';
 import { ProjectAutomationReportingSettings } from './project-automation-reporting-settings.entity';
@@ -14,7 +15,7 @@ export class DashboardAutomationSelections {
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(ProjectDashboardAutomationTestRun) private readonly selectionRepo: Repository<ProjectDashboardAutomationTestRun>,
-    private readonly auditLog: AuditLogService,
+    private readonly auditLog: IdentityAuditFacade,
     private readonly catalog: CatalogReviewFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly scopes: DatabaseTransactionScopes,
   ) {}

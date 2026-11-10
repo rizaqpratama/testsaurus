@@ -2,33 +2,38 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
-import { AuditLogModule } from './audit-log/audit-log.module';
-import { AuditAutomationHealthFacade } from './audit-log/public/audit-automation-health.facade';
-import { DashboardsModule } from './dashboards/dashboards.module';
-import { DatabaseModule } from './database/database.module';
-import { GithubModule } from './github/github.module';
+import { IdentityAuditActivityFacade } from './identity/public/identity-audit-activity.facade';
+import { IntelligenceProjectBackupFacade } from './intelligence/public/intelligence-project-backup.facade';
+import { DatabaseModule } from './platform/database/database.module';
 import { IdentityModule } from './identity/identity.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
-import { JiraModule } from './jira/jira.module';
 import { PlatformModule } from './platform/platform.module';
-import { ProjectBackupsModule } from './project-backups/project-backups.module';
-import { ReviewModule } from './review/review.module';
-import { SchedulerModule } from './scheduler/scheduler.module';
-import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { ProjectBackupsModule } from './test-management/backup/project-backups.module';
+import { SchedulerModule } from './platform/scheduling/scheduler.module';
+import { QaReportsStorageModule } from './platform/public/qa-reports-storage.module';
 import { ExecutionAutomationHealthFacade } from './test-execution/public/execution-automation-health.facade';
+import { ExecutionProjectBackupFacade } from './test-execution/public/execution-project-backup.facade';
 import { TestExecutionModule } from './test-execution/test-execution.module';
 import { AutomationHealthCheckModule } from './test-management/automation-health-check.module';
 import { CoverageReportingModule } from './test-management/coverage-reporting.module';
 import { AutomationHealthEvidenceRegistry } from './test-management/public/automation-health-evidence.registry';
 import { TestManagementModule } from './test-management/test-management.module';
+import { ProjectBackupParticipants } from './test-management/public/project-backup-participants';
 const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
+const BACKUP_PARTICIPANT_REGISTRATION = Symbol('BackupParticipantRegistration');
 
 @Module({
   providers: [{
     provide: AUTOMATION_HEALTH_REGISTRATION,
-    inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade, AuditAutomationHealthFacade],
-    useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade, audit: AuditAutomationHealthFacade) => {
+    inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade, IdentityAuditActivityFacade],
+    useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade, audit: IdentityAuditActivityFacade) => {
       registry.register(execution, audit); return true;
+    },
+  }, {
+    provide: BACKUP_PARTICIPANT_REGISTRATION,
+    inject: [ProjectBackupParticipants, ExecutionProjectBackupFacade, IntelligenceProjectBackupFacade],
+    useFactory: (registry: ProjectBackupParticipants, execution: ExecutionProjectBackupFacade, intelligence: IntelligenceProjectBackupFacade) => {
+      registry.register(execution, intelligence); return true;
     },
   }],
   controllers: [AppController],
@@ -43,15 +48,10 @@ const AUTOMATION_HEALTH_REGISTRATION = Symbol('AutomationHealthRegistration');
     CacheModule.register({ isGlobal: true }),
     QaReportsStorageModule,
     DatabaseModule,
-    DashboardsModule,
-    AuditLogModule,
-    JiraModule,
     SchedulerModule,
     AutomationHealthCheckModule,
     CoverageReportingModule,
-    ReviewModule,
     ProjectBackupsModule,
-    GithubModule,
   ],
 })
 export class AppModule {}

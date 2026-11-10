@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AuditActor } from '../../../audit-log/audit-log.service';
+import { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { TestRun } from '../../domain/test-run.entity';
 import { GithubBuilds } from '../../domain/github-builds';
 

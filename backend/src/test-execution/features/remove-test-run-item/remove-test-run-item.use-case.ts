@@ -6,8 +6,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
-import { StorageService } from '../../../storage/storage.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
+import { StorageService } from '../../../platform/public/storage.service';
 import { extractRawContent } from '../../../test-management/public/gherkin';
 import { TestRunExecution } from '../../domain/test-run-execution.entity';
 import { TestRunItem } from '../../domain/test-run-item.entity';
@@ -23,7 +24,7 @@ export class RemoveTestRunItemUseCase {
     private readonly executionRepo: Repository<TestRunExecution>,
     private readonly storage: StorageService,
     private readonly manualState: ManualExecutionState,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { itemId: number; actor?: AuditActor }): Promise<void> {
@@ -61,7 +62,7 @@ export class RemoveTestRunItemUseCase {
       }
     }
 
-    this.auditLog?.log('TestRun', testRunId, projectId, 'updated', actor, { 
+    this.auditLog?.log('TestRun', testRunId, projectId, 'updated', actor, {
       action: 'remove_item',
       removedTestCaseId: testCaseId,
     });

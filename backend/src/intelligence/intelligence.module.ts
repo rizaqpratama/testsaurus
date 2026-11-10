@@ -20,13 +20,14 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestCaseGeneration } from './domain/test-case-generation';
 import { TicketReader } from './domain/ticket-reader';
 import { JiraTicketReaderAdapter } from './adapters/jira-ticket-reader.adapter';
-import { JiraModule } from '../jira/jira.module';
+import { JiraService } from './adapters/jira.service';
 import { GetJiraTicketController } from './features/get-jira-ticket/get-jira-ticket.controller';
 import { GetJiraTicketUseCase } from './features/get-jira-ticket/get-jira-ticket.use-case';
 import { GenerateProfileSuggestionController } from './features/generate-profile-suggestion/generate-profile-suggestion.controller';
 import { GenerateProfileSuggestionUseCase } from './features/generate-profile-suggestion/generate-profile-suggestion.use-case';
 import { ProductKnowledge } from './domain/product-knowledge';
-import { StorageModule } from '../storage/storage.module';
+import { IntelligenceProjectBackupFacade } from './public/intelligence-project-backup.facade';
+import { StorageModule } from '../platform/public/storage.module';
 import { LlmChatModelFactory } from './domain/llm/llm-chat-model.factory';
 import { LlmProviderModelsService } from './domain/llm/llm-provider-models.service';
 import { Logger } from '@nestjs/common';
@@ -176,7 +177,7 @@ import { DeleteAiChatContextFileController } from './features/delete-ai-chat-con
 import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-context-file/delete-ai-chat-context-file.use-case';
 
 @Module({
-  imports: [ConfigModule, JiraModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
+  imports: [ConfigModule, IdentityModule, StorageModule, TestManagementModule, ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]), TypeOrmModule.forFeature([PromptBlock, PromptVersion, GenerationProfile, LlmModelCard, LlmPlatformSettings, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile])],
   controllers: [
     StreamAiChatMessageController, ResumeAiChatSessionController,
     DeleteAiChatContextFileController,
@@ -237,9 +238,9 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     CreateAiChatSessionUseCase,
     TestCaseGeneration,
     AiChat, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService,
-    { provide: TicketReader, useClass: JiraTicketReaderAdapter },
+    JiraService, { provide: TicketReader, useClass: JiraTicketReaderAdapter },
     GetJiraTicketUseCase, GenerateProfileSuggestionUseCase,
-    ProductKnowledge,
+    ProductKnowledge, IntelligenceProjectBackupFacade,
     GetKnowledgeDocumentUseCase,
     GetKnowledgeDocumentContentUseCase,
     CreateKnowledgeDocumentFromTextUseCase,
@@ -260,6 +261,6 @@ import { DeleteAiChatContextFileUseCase } from './features/delete-ai-chat-contex
     FindSimilarTestCasesUseCase, SearchSemanticTestCasesUseCase, ReembedProjectTestCasesUseCase, EmbedMissingProjectTestCasesUseCase,
     IntelligenceProjectOwnershipAdapter,
   ],
-  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
+  exports: [EmbeddingService, SemanticSearchService, EMBEDDING_PROVIDER, TestCaseGeneration, TicketReader, ProductKnowledge, IntelligenceProjectBackupFacade, PromptBlocks, GenerationProfiles, LlmModelCards, LlmChatModelFactory, LlmProviderModelsService],
 })
 export class IntelligenceModule {}

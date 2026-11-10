@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { TestRunArchivalExecution } from '@testsaurus/shared';
-import { SchedulerService } from '../../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../../platform/public/scheduler-administration.facade';
 import { TestRunArchivalPolicies } from '../../domain/test-run-archival-policies';
 
 @Injectable()
 export class ListTestRunArchivalExecutionsUseCase {
   constructor(
-    private readonly schedulerService: SchedulerService,
+    private readonly schedulerService: SchedulerAdministrationFacade,
     private readonly policies: TestRunArchivalPolicies,
   ) {}
 

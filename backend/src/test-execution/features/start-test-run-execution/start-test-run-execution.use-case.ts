@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TestRunExecutionTrigger } from '@testsaurus/shared';
-import { AuditActor } from '../../../audit-log/audit-log.service';
+import { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { TestRun } from '../../domain/test-run.entity';
 import { GithubDispatchContext } from '../../domain/test-run-support';
 import { ExecutionStarter } from '../../domain/execution-starter';

@@ -24,7 +24,7 @@ import { PROMPT_VERSION } from './prompt-skills';
 const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 
 import { LlmModelCards } from '../llm-model-cards';
-import { StorageService } from '../../../storage/storage.service';
+import { StorageService } from '../../../platform/public/storage.service';
 import { AiChatContextFile } from '../ai-chat-context-file.entity';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { IntentSessionState } from './intent-controller.service';

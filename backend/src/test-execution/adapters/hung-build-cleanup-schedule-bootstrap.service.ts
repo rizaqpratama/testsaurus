@@ -1,10 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DEFAULT_HUNG_BUILD_MAX_AGE_HOURS, HUNG_BUILD_CLEANUP_JOB_TYPE } from '@testsaurus/shared';
-import { SchedulerService } from '../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../platform/public/scheduler-administration.facade';
 
 @Injectable()
 export class HungBuildCleanupScheduleBootstrapService implements OnModuleInit {
-  constructor(private readonly scheduler: SchedulerService) {}
+  constructor(private readonly scheduler: SchedulerAdministrationFacade) {}
 
   async onModuleInit(): Promise<void> {
     const schedules = await this.scheduler.list({ projectId: null });

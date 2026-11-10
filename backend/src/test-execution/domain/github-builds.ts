@@ -12,8 +12,9 @@ import {
   Not,
   Repository,
 } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
-import { GithubService } from '../../github/github.service';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
+import { GithubWorkflowClient } from './github-workflow.client';
 import { IdentityFacade } from '../../identity/public/identity.facade';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRun } from './test-run.entity';
@@ -36,10 +37,10 @@ export class GithubBuilds {
     private readonly runRepo: Repository<TestRun>,
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
-    private readonly githubService: GithubService,
+    private readonly githubService: GithubWorkflowClient,
     private readonly reader: TestRunReader,
     private readonly manualState: ManualExecutionState,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
     @Optional() private readonly usersService?: IdentityFacade,
   ) {}
 

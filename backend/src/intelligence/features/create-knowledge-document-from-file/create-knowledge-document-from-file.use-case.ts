@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { extname } from 'path';
 import { Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import { StorageService } from '../../../storage/storage.service';
+import { StorageService } from '../../../platform/public/storage.service';
 import { KnowledgeDocument } from '../../domain/knowledge-document.entity';
 import { ProductKnowledge } from '../../domain/product-knowledge';
 

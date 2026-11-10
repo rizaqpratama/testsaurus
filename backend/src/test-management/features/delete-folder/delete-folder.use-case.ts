@@ -2,7 +2,8 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { snapshotFolder } from '../../domain/folder-snapshot';
 import { Folder } from '../../domain/folder.entity';
 import { TestCaseMetadata } from '../../domain/test-case-metadata.entity';
@@ -16,7 +17,7 @@ export class DeleteFolderUseCase {
     @InjectRepository(TestCase) private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestCaseMetadata) private readonly testCaseMetadataRepo: Repository<TestCaseMetadata>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
-    @Optional() private readonly auditLog?: AuditLogService
+    @Optional() private readonly auditLog?: IdentityAuditFacade
   ) {}
 
   async execute(input: { projectId: number; id: number; actor?: AuditActor }): Promise<void> {

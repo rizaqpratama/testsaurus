@@ -1,8 +1,8 @@
 import { DataSource, EntitySchema } from 'typeorm';
 import { catalogReviewDependencies } from './fixtures/catalog-review.fixture';
-import { ErrorRateMetric } from '../src/dashboards/metrics/error-rate.metric';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
-import { AddErrorRateBuildExclusions1793500000000 } from '../src/database/migrations/1793500000000-AddErrorRateBuildExclusions';
+import { ErrorRateMetric } from '../src/test-execution/dashboards/metrics/error-rate.metric';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/platform/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { AddErrorRateBuildExclusions1793500000000 } from '../src/platform/database/migrations/1793500000000-AddErrorRateBuildExclusions';
 import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
 import { TestRunItem } from '../src/test-execution/domain/test-run-item.entity';
 import { TestRun } from '../src/test-execution/domain/test-run.entity';

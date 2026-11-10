@@ -8,7 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type StepStatus } from '@testsaurus/shared';
 import { Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../audit-log/audit-log.service';
+import { IdentityAuditFacade, } from '../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../identity/public/audit-record';
 import { extractRawContent } from '../../test-management/public/gherkin';
 import { UpdateTestRunItemDto } from './update-test-run-item.dto';
 import { TestRunExecution } from './test-run-execution.entity';
@@ -35,7 +36,7 @@ export class ManualExecutionState {
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
     private readonly reader: TestRunReader,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   /**

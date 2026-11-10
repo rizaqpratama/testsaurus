@@ -4,7 +4,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../../../identity/public/require-scope.decorator';
 import { Scope } from '../../../identity/public/scopes';
 import { IS_PUBLIC_KEY } from '../../../identity/public/skip-auth.decorator';
-import type { StorageService } from '../../../storage/storage.service';
+import type { StorageService } from '../../../platform/public/storage.service';
 import { ServeTestRunArtifactController } from './serve-test-run-artifact.controller';
 
 describe('ServeTestRunArtifactController.serveFile', () => {

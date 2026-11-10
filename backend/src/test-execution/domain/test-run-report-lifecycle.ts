@@ -8,8 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { TestRunReportPollStatus } from '@testsaurus/shared';
-import { QA_REPORTS_STORAGE } from '../../storage/storage.tokens';
-import { StorageService } from '../../storage/storage.service';
+import { QA_REPORTS_STORAGE } from '../../platform/public/storage.tokens';
+import { StorageService } from '../../platform/public/storage.service';
 import { TestRun } from './test-run.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunIngest } from './test-run-ingest.entity';

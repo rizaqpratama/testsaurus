@@ -9,7 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { TestRunAutomationConfiguration, type ExecutionLayout } from '@testsaurus/shared';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService, computeDiff } from '../../../audit-log/audit-log.service';
+import { IdentityAuditFacade, } from '../../../identity/public/identity-audit.facade';
+import { AuditActor, computeDiff } from '../../../identity/public/audit-record';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../../platform/public/database-transaction-scopes';
 import { ExecutionCatalogFacade } from '../../../test-management/public/execution-catalog.facade';
 import { UpdateTestRunAutomationConfigurationDto } from './update-test-run-automation-configuration.dto';
@@ -27,7 +28,7 @@ export class UpdateTestRunAutomationConfigurationUseCase {
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly dataSource: DataSource,
     private readonly planning: ExecutionPlanning,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   async execute(input: { id: number; dto: UpdateTestRunAutomationConfigurationDto; actor?: AuditActor }): Promise<TestRunAutomationConfiguration> {

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLogModule } from '../audit-log/audit-log.module';
 import { IdentityModule } from '../identity/identity.module';
 import { PlatformModule } from '../platform/platform.module';
 import { AutomationHealthEvidenceAdapter } from './adapters/automation-health-evidence.adapter';
@@ -185,15 +184,15 @@ import { CoverageFacade } from './public/coverage.facade';
 import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
+import { ProjectBackupParticipants } from './public/project-backup-participants';
 
 @Module({
   imports: [
-    AuditLogModule,
     PlatformModule,
     IdentityModule,
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip]),
   ],
-  providers: [AutomationHealthEvidenceRegistry,
+  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants,
     CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
     CatalogBackupFacade, GetBackupProjectUseCase, ExportBackupCatalogUseCase, ApplyBackupProjectSettingsUseCase, ClearBackupCatalogUseCase, PrepareBackupCatalogRestoreUseCase, RestoreBackupCasesUseCase, ResolveBackupWorkflowUseCase,
     GetCatalogCoverageAnalysisUseCase,
@@ -291,7 +290,7 @@ import { ProjectExecutionOverviewRegistry } from './public/project-execution-ove
     UpdateTagUseCase,
     DeleteTagUseCase,
   ],
-  exports: [AutomationHealthEvidenceRegistry, CatalogReviewFacade,
+  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, CatalogReviewFacade,
     CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,

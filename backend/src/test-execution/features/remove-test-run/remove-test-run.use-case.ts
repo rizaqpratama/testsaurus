@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { AuditActor } from '../../../audit-log/audit-log.service';
+import type { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { TestRunRemoval } from '../../domain/test-run-removal';
 
 @Injectable()

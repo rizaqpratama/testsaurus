@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { StorageService } from '../../storage/storage.service';
+import { StorageService } from '../../platform/public/storage.service';
 import { TestRunReportLifecycle } from './test-run-report-lifecycle';
 import { IngestTestRunResultsDto } from './ingest-test-run-results.dto';
 import { TestRun } from './test-run.entity';

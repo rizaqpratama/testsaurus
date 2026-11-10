@@ -8,7 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { TestRunExecutionTrigger } from '@testsaurus/shared';
 import { DataSource, Repository } from 'typeorm';
-import { AuditActor, AuditLogService } from '../../audit-log/audit-log.service';
+import { IdentityAuditFacade } from '../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../identity/public/audit-record';
 import { DATABASE_TRANSACTION_SCOPES, DatabaseTransactionScopes } from '../../platform/public/database-transaction-scopes';
 import { ExecutionCatalogFacade } from '../../test-management/public/execution-catalog.facade';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
@@ -34,7 +35,7 @@ export class ExecutionStarter {
     private readonly reader: TestRunReader,
     private readonly planning: ExecutionPlanning,
     private readonly githubBuilds: GithubBuilds,
-    @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
   /**

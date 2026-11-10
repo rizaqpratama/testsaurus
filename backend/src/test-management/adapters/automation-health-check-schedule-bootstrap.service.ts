@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { SchedulerService } from '../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../platform/public/scheduler-administration.facade';
 import {
   AUTOMATION_HEALTH_CHECK_JOB_TYPE,
   AUTOMATION_HEALTH_CHECK_SCHEDULE_NAME,
@@ -8,7 +8,7 @@ import {
 
 @Injectable()
 export class AutomationHealthCheckScheduleBootstrapService implements OnModuleInit {
-  constructor(private readonly scheduler: SchedulerService) {}
+  constructor(private readonly scheduler: SchedulerAdministrationFacade) {}
 
   async onModuleInit(): Promise<void> {
     const schedules = await this.scheduler.list({ projectId: null });

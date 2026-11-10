@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { JiraService } from '../../../jira/jira.service';
+import { JiraCommentClient } from './jira-comment.client';
 import type { IssueTracker, IssueTrackerAttachment, IssueTrackerCredentials } from '../../domain/issue-tracker';
 import type { TestRunItem } from '../../domain/test-run-item.entity';
 import { JiraCommentRenderer } from './jira-comment-renderer';
@@ -8,7 +8,7 @@ import { JiraCommentRenderer } from './jira-comment-renderer';
 @Injectable()
 export class JiraIssueTrackerAdapter implements IssueTracker {
   constructor(
-    private readonly jira: JiraService,
+    private readonly jira: JiraCommentClient,
     private readonly comments: JiraCommentRenderer,
   ) {}
 

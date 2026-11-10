@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { JiraService } from '../../jira/jira.service';
+import { JiraService } from './jira.service';
 import { TicketReader, type TicketCredentials } from '../domain/ticket-reader';
 
 /** Jira implementation of the ticket reader port. */

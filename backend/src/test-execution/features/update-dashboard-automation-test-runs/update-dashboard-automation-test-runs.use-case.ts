@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { AuditActor } from '../../../audit-log/audit-log.service';
+import type { } from '../../../identity/public/identity-audit.facade';
+import { AuditActor } from '../../../identity/public/audit-record';
 import { DashboardAutomationSelections } from '../../domain/dashboard-automation-selections';
 
 @Injectable()

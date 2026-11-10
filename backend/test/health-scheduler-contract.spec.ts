@@ -1,5 +1,5 @@
 import { PartialTaskFailureError } from '../src/platform/public/partial-task-failure.error';
-import { ScheduleRunnerService } from '../src/scheduler/schedule-runner.service';
+import { ScheduleRunnerService } from '../src/platform/scheduling/schedule-runner.service';
 import { AutomationHealthCheckPartialFailureError } from '../src/test-management/public/automation-health-check.errors';
 
 it('keeps health partial failure identity, message, counts and failed scheduler persistence', async () => {

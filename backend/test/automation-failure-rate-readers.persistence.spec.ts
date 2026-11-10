@@ -1,5 +1,5 @@
 import { DataSource, EntitySchema } from 'typeorm';
-import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from '../src/platform/database/migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { TestRunExecution } from '../src/test-execution/domain/test-run-execution.entity';
 import { TestRun } from '../src/test-execution/domain/test-run.entity';
 import { automationReaders, automationReporting, buildExclusions } from './fixtures/automation-reporting.fixture';

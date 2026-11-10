@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DataSource } from 'typeorm';
-import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/database/database.config';
+import type { DATABASE_ENTITIES, DATABASE_MIGRATIONS } from '../src/platform/database/database.config';
 import type { TypeOrmTransactionScopes } from '../src/platform/database/typeorm-transaction-scopes';
 import type { Folder } from '../src/test-management/domain/folder.entity';
 import type { Project } from '../src/test-management/domain/project.entity';
@@ -80,8 +80,8 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
       GetSuiteDispatchWorkflowsUseCase: load('test-management/features/get-suite-dispatch-workflows/get-suite-dispatch-workflows.use-case').GetSuiteDispatchWorkflowsUseCase,
       GetProjectDispatchConfigurationUseCase: load('test-management/features/get-project-dispatch-configuration/get-project-dispatch-configuration.use-case').GetProjectDispatchConfigurationUseCase,
       ListExecutionPlanTagsUseCase: load('test-management/features/list-execution-plan-tags/list-execution-plan-tags.use-case').ListExecutionPlanTagsUseCase,
-      DATABASE_ENTITIES: load('database/database.config').DATABASE_ENTITIES,
-      DATABASE_MIGRATIONS: load('database/database.config').DATABASE_MIGRATIONS,
+      DATABASE_ENTITIES: load('platform/database/database.config').DATABASE_ENTITIES,
+      DATABASE_MIGRATIONS: load('platform/database/database.config').DATABASE_MIGRATIONS,
       TypeOrmTransactionScopes: load('platform/database/typeorm-transaction-scopes').TypeOrmTransactionScopes,
       ExecutionCatalogFacade: load('test-management/public/execution-catalog.facade').ExecutionCatalogFacade,
       Project: load('test-management/domain/project.entity').Project,
@@ -451,7 +451,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     const Run = load('test-runs/test-run.entity').TestRun;
     const Execution = load('test-runs/test-run-execution.entity').TestRunExecution;
     const Item = load('test-runs/test-run-item.entity').TestRunItem;
-    const Audit = load('audit-log/audit-log.entity').AuditLog;
+    const Audit = load('identity/domain/audit-log.entity').AuditLog;
     const run = await source.getRepository(Run).save({ name: 'Health GitHub run', projectId: cohort.id, executionMode: 'automated' });
     const execution = await source.getRepository(Execution).save({ testRunId: run.id, executionIndex: 1, trigger: 'github', status: 'completed', finishedAt: recent });
     await source.getRepository(Item).save([
@@ -466,7 +466,7 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     const executionReader = new (load('test-execution/public/execution-automation-health.facade').ExecutionAutomationHealthFacade)(
       new (load('test-execution/features/list-github-automation-projects/list-github-automation-projects.use-case').ListGithubAutomationProjectsUseCase)(source, scopes),
       new (load('test-execution/features/get-latest-automation-activity/get-latest-automation-activity.use-case').GetLatestAutomationActivityUseCase)(source, scopes));
-    const auditReader = new (load('audit-log/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
+    const auditReader = new (load('identity/adapters/automation-health-audit.reader').AutomationHealthAuditReader)(source, scopes);
     registry.register(executionReader, auditReader);
     const evidence = new Evidence(source, scopes, registry);
     expect(await evidence.countScannedCandidates()).toBe(6);

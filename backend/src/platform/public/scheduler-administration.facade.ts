@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SchedulerService } from '../../scheduler/scheduler.service';
+import { SchedulerService } from '../scheduling/scheduler.service';
 import { CreateScheduleDto } from './create-schedule.dto';
 import { UpdateScheduleDto } from './update-schedule.dto';
 
@@ -21,6 +21,24 @@ export class SchedulerAdministrationFacade {
   constructor(private readonly scheduler: SchedulerService) {}
   async list(options?: { projectId?: number | null }): Promise<ScheduledTaskRecord[]> {
     return (await this.scheduler.list(options)).map(row => ({ ...row }));
+  }
+  async findById(id: string): Promise<ScheduledTaskRecord> {
+    return { ...await this.scheduler.findById(id) };
+  }
+  async findLatest(options: {
+    jobType: string;
+    payloadEquals?: Record<string, string | number | boolean>;
+    projectId?: number;
+  }): Promise<ScheduledTaskRecord | null> {
+    const row = await this.scheduler.findLatest(options);
+    return row ? { ...row } : null;
+  }
+  async latestExecution(scheduleId: string): Promise<ScheduledTaskExecution | null> {
+    const row = await this.scheduler.latestExecution(scheduleId);
+    return row ? { ...row } : null;
+  }
+  async latestExecutions(scheduleIds: string[]): Promise<ScheduledTaskExecution[]> {
+    return (await this.scheduler.latestExecutions(scheduleIds)).map(row => ({ ...row }));
   }
   async create(input: CreateScheduleDto): Promise<ScheduledTaskRecord> {
     return { ...await this.scheduler.create(input) };

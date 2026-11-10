@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { SchedulerService } from '../../../scheduler/scheduler.service';
+import { SchedulerAdministrationFacade } from '../../../platform/public/scheduler-administration.facade';
 import { GithubDispatchSchedules } from '../../domain/github-dispatch-schedules';
 
 @Injectable()
 export class DeleteGithubDispatchScheduleUseCase {
   constructor(
-    private readonly schedulerService: SchedulerService,
+    private readonly schedulerService: SchedulerAdministrationFacade,
     private readonly schedules: GithubDispatchSchedules,
   ) {}
 

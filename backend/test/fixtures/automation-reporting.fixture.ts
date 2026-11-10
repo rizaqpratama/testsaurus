@@ -1,4 +1,5 @@
-import type { AuditActor } from '../../src/audit-log/audit-log.service';
+import type { } from '../../src/identity/public/identity-audit.facade';
+import { AuditActor } from '../../src/identity/public/audit-record';
 import type { CalculationBounds } from '@testsaurus/shared';
 import { AutomationBuildExclusions } from '../../src/test-execution/domain/automation-build-exclusions';
 import { AutomationFailureRateQuality } from '../../src/test-execution/domain/automation-failure-rate-quality';
