@@ -1,11 +1,7 @@
 # Release-gate browser suite (Playwright + Testcontainers). It starts its own isolated
 # stack with fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no
 # secrets and never touches a real integration. The opt-in live smoke tests are
-# never run here.
-#
-# Runs on GitHub-hosted runners. A self-hosted runner can take over through the
-# E2E_RUNS_ON repo variable (docs/ci/self-hosted-runner.md). PR runs are advisory:
-# the free plan has no required status checks.
+# never run here. PR runs are advisory: the free plan has no required status checks.
 name: E2E release gate
 
 on:
@@ -19,12 +15,20 @@ on:
       - "!**/*.md"
       # The backend serves docs/ as the in-app manual, so docs changes still run.
       - "docs/**"
+  # Runs on the base branches check the merged result and fill the layer cache that
+  # PRs into them can read; a PR cannot read another PR's cache.
+  push:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      - "docs/**"
 
-# A newer push to the same PR cancels the older run. On a self-hosted runner the
-# cleanup steps below handle what a cancelled run leaves behind.
+# A newer push to the same PR cancels the older run.
 concurrency:
   group: e2e-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -32,11 +36,10 @@ permissions:
 jobs:
   e2e:
     if: ${{ !github.event.pull_request.draft }}
-    # Repo variable E2E_RUNS_ON overrides the runner as JSON, e.g. ["testsaurus-e2e"].
-    runs-on: ${{ fromJSON(vars.E2E_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      E2E_TIMEOUT_FACTOR: ${{ vars.E2E_TIMEOUT_FACTOR || '2' }}
+      E2E_TIMEOUT_FACTOR: 2
     steps:
     - uses: actions/checkout@v4
     - name: Refuse live smoke configuration
@@ -45,8 +48,6 @@ jobs:
           echo "::error::e2e/.env.smoke is present; live smoke credentials must never reach CI." >&2
           exit 1
         fi
-    - name: Clean up after earlier runs
-      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover-before
     - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
@@ -59,20 +60,32 @@ jobs:
     - name: Typecheck
       working-directory: e2e
       run: npm run typecheck
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
     - name: Install Chromium
       working-directory: e2e
-      # System libraries need root; on the self-hosted runner they are installed once
-      # by the host admin (runbook), and the browser itself stays cached in ~/.cache.
-      run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      # The browser comes from the cache when the lockfile is unchanged; system
+      # libraries are installed every time.
+      run: npx playwright install --with-deps chromium
+    - name: Set up Buildx
+      uses: docker/setup-buildx-action@v3
+    - name: Expose the Actions cache to Buildx
+      # compose.e2e.ci.yml caches image layers with type=gha, which needs the runtime
+      # token that run steps do not get by default.
+      uses: crazy-max/ghaction-github-runtime@v3
     - name: Run the E2E suite
       working-directory: e2e
       run: npm run test:ci
       env:
-        # Keep runtime state inside this job; the runner wipes RUNNER_TEMP between jobs.
+        E2E_COMPOSE_OVERRIDE: compose.e2e.ci.yml
         E2E_STATE_DIR: ${{ runner.temp }}/testsaurus-e2e
-    - name: Remove the stack and per-run images
+    - name: Save logs of a stack the suite did not tear down
+      # A cancelled or timed-out run skips globalTeardown; this keeps its container logs.
       if: ${{ always() }}
-      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover-after
+      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover
     - name: Upload Playwright report, logs and failure evidence
       if: ${{ always() }}
       uses: actions/upload-artifact@v4

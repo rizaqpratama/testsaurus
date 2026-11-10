@@ -8,12 +8,22 @@ on:
     branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
   pull_request:
     branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    # Nothing here is built or tested by this workflow. docs/ is not listed: the
+    # fumadocs build compiles it. Branch pushes always run.
+    paths-ignore:
+      - "e2e/**"
+      - "compose.e2e*.yml"
+      - ".github/workflows/e2e.yml"
+      - "*.md"
+      - ".agents/**"
+      - ".claude/**"
+      - "dev-docs/**"
 
 permissions:
   contents: read
 
 # A newer push to the same PR replaces its queued or running build. Branch pushes are
-# never cancelled: the deploy job waits on them.
+# never cancelled, so every merged commit gets a result.
 concurrency:
   group: node-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -21,11 +31,8 @@ concurrency:
 jobs:
   build:
 
-    # Repo variable NODE_CI_RUNS_ON selects the runner as JSON, e.g. ["testsaurus-ci"]
-    # for the self-hosted runner (docs/ci/self-hosted-runner.md). Unset falls back to
-    # GitHub-hosted, which is also the way out when the runner host is down.
-    runs-on: ${{ fromJSON(vars.NODE_CI_RUNS_ON || '"ubuntu-latest"') }}
-    # A self-hosted job otherwise holds the only runner for up to 6 hours.
+    runs-on: ubuntu-latest
+    # A normal run takes about 6 minutes; a hung one should not burn 6 hours of minutes.
     timeout-minutes: 30
 
     strategy:

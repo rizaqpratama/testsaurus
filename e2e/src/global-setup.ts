@@ -22,9 +22,13 @@ export default async function globalSetup() {
     '-keyout', path.join(tls, 'key.pem'), '-out', path.join(tls, 'cert.pem'),
     '-subj', '/CN=fake-auth', '-addext', 'subjectAltName=DNS:fake-auth'], { stdio: 'ignore' });
 
+  // Extra compose files layered on top, comma-separated and relative to the repo root.
+  // CI adds compose.e2e.ci.yml to cache image layers between runs.
+  const overrides = (process.env.E2E_COMPOSE_OVERRIDE ?? '').split(',').map(f => f.trim()).filter(Boolean);
+
   let environment: StartedDockerComposeEnvironment;
   try {
-    environment = await new DockerComposeEnvironment(composeDir, path.basename(composeFile))
+    environment = await new DockerComposeEnvironment(composeDir, [path.basename(composeFile), ...overrides])
       .withProjectName(composeName)
       .withBuild()
       // Empty keeps the compose default (the Jira fixture).

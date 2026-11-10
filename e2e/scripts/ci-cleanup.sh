@@ -6,7 +6,8 @@
 #
 # A cancelled or killed run never reaches globalTeardown. Ryuk normally reaps its
 # containers about 10 s later, but not when Ryuk is disabled, the host crashed, or
-# the next job starts first. CI runs this before and after the suite.
+# the next job starts first. CI runs it after the suite to keep a leftover stack's
+# logs; locally it clears a host after a killed run.
 #
 # Every run is a compose project named testsaurus-e2e-<timestamp> and builds
 # testsaurus-e2e-<timestamp>-{backend,frontend} images (~1.3 GB). Ryuk removes them
@@ -57,7 +58,7 @@ for port in "${ports[@]}"; do
   fi
 done
 if [ "${#busy[@]}" -gt 0 ]; then
-  echo "::error::E2E host ports still in use after cleanup: ${busy[*]}. Something outside the harness holds them; see docs/ci/self-hosted-runner.md." >&2
+  echo "::error::E2E host ports still in use after cleanup: ${busy[*]}. Something outside the harness holds them (see e2e/README.md)." >&2
   exit 1
 fi
 echo "E2E host is clean; ports ${ports[*]} are free."
