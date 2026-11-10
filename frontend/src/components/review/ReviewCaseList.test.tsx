@@ -546,7 +546,7 @@ describe('Review case list', () => {
     expect(run).toHaveBeenCalledWith(1, 10, { ...emptyApiFilters, page: 1, limit: 100, q: '' }, expect.any(AbortSignal));
     expect(list).not.toHaveBeenCalled();
     expect(screen.getByTestId('test-run-tab-review').getAttribute('aria-current')).toBe('page');
-    expect(screen.getByTestId('test-run-tab-results').getAttribute('href')).toBe('/projects/1/test-runs/10?executionId=999');
+    expect(screen.getByTestId('test-run-tab-results').getAttribute('href')).toBe('/projects/1/test-runs/10');
     expect(screen.queryByTestId('result-filters')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Promote to Auto' })).toHaveLength(2);
   });

@@ -1,0 +1,52 @@
+{
+  "validatedAt": "2026-11-05T03:45:25.201476+00:00",
+  "node": "v24.22.0",
+  "playwright": "1.62.1",
+  "productionCodeCommit": "f360588582d755a1a22eae048127f2fd8a1c4370",
+  "command": "cd e2e && BUILDX_BUILDER=testsaurus-findings-final COMPOSE_BAKE=true COMPOSE_PARALLEL_LIMIT=1 corepack yarn test",
+  "browser": "Chromium",
+  "tests": {
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0
+  },
+  "lastRun": {
+    "status": "passed",
+    "failedTests": []
+  },
+  "sourceSha256": {
+    ".dockerignore": "74b6a90ceefff05558c440ec18ca26d30d2784246e907c698a6d310f513e1830",
+    "backend/package.json": "184a6e582825c8d7d1645cf467da31979c300cfc05f603c667c68b55fc453159",
+    "compose.e2e.yml": "21faf0267f4157f21c6f3244fa2e65d0dc883a87cf07668fe1a4004d7a8fd394",
+    "e2e/package.json": "47bbcb0e7bf85179cb7bdd221c5dd65693aebec9b6cb105dffc8031081af0f0c",
+    "e2e/playwright.config.ts": "0d63ff30f99eae2b17d7b4598129122660dfc33cf0872741a6d84722a4919514",
+    "e2e/tsconfig.json": "f4cabbc9145f52e287b5c6112f5d4860bc78d7458975ac1297c8c09c319234e3",
+    "e2e/src/global-setup.ts": "6c4044db39ded5987878fada5af9f2eb465088ab77ec597eeafd095f9de572cf",
+    "e2e/src/global-teardown.ts": "797d2c0174716baaeca8a4d3312d8cac3482fbaf56df2e64567f1a609738eaa1",
+    "e2e/src/runtime-state.ts": "0f39b6280059193290c6e259de358779893a4292da11fa3b138ec874e1a7dfb3",
+    "e2e/src/auth-fixture.ts": "a837040386ae534acea77857330e783e0a7ea42edc59f7fb88834d5700f50a60",
+    "e2e/fixtures/fake-auth.cjs": "e2653b1381b88c5c9ed49a7b374f8e172bbf963815d943eefd4b4fe500c7eeb8",
+    "e2e/tests/artifact-auth.spec.ts": "9837a0202e75989182fd0217b30dd687c3e4775eaa4575c1e9db6a269a494950",
+    "e2e/tests/native-reports-gate.spec.ts": "a51da07e824455b62a1761b36f8e8eeefb0cb2068cc7b1b3f40d345724759a32",
+    "e2e/tests/security-headers.spec.ts": "b40843a2f5d223c25a21ad790648e167e0beab2c3e773b49ea23d9fc7cee35a3",
+    "e2e/tests/source-maps.spec.ts": "7953dd6c359bc6e2569991ae437b3607a88227a63103c303d9710e901d5744e1",
+    "e2e/tests/smoke.spec.ts": "45151577e698365d0cbc9f2c09a1e47a62db8a4187e607e1db9012941760d396"
+  },
+  "coverage": [
+    "Authenticated project/case creation and case editing through UI",
+    "Persisted manual step evidence and explicit scenario verdict after reload",
+    "Non-member catalog denial, deletion and existing fail-closed missing-case policy",
+    "Native report protected APIs and authenticated deep-link rendering",
+    "Security headers/CSP, anonymous artifact refusal, source-map refusal and bundle checks"
+  ],
+  "limitations": [
+    "Test-owned Auth0 v4 session and HTTPS RSA/JWKS issuer; interactive provider OAuth login/callback/refresh not covered.",
+    "External integration/provider business workflows not exercised.",
+    "Folder/run fixture setup and cleanup use authenticated APIs; this is focused smoke coverage."
+  ],
+  "productionSourceTrees": {
+    "backend/src": "690277c376222bc7454efc9090a8bbc94d6c0b6b",
+    "frontend/src": "3e1440d22757e261f6465e1fa2dff1d2532ae9b8",
+    "shared/src": "861b6938ab9b836384ce1b02e41e44e37ee52897"
+  }
+}

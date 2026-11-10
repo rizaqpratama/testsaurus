@@ -2,7 +2,7 @@
   "name": "testsaurus",
   "version": "0.4.2",
   "private": true,
-  "packageManager": "npm@10.8.2",
+  "packageManager": "yarn@4.10.3",
   "workspaces": [
     "backend",
     "frontend",
@@ -15,17 +15,20 @@
     "build": "turbo build",
     "start": "turbo start",
     "test": "turbo test",
-    "dev:backend": "npm run start:dev --workspace=backend",
-    "dev:frontend": "npm run dev --workspace=frontend",
-    "dev:docs": "npm run dev --workspace=fumadocs",
-    "dev:fumadocs": "npm run dev --workspace=fumadocs",
-    "build:backend": "npm run build --workspace=backend",
-    "build:frontend": "npm run build --workspace=frontend",
-    "build:fumadocs": "npm run build --workspace=fumadocs",
-    "test:backend": "npm run test --workspace=backend",
-    "test:frontend": "npm run test --workspace=frontend",
-    "build:mcp": "npm run build --workspace=mcp-server",
-    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=shared && npm run typecheck --workspace=mcp-server"
+    "dev:backend": "yarn workspace testsaurus-backend start:dev",
+    "dev:frontend": "yarn workspace testsaurus-frontend dev",
+    "dev:docs": "yarn workspace fumadocs dev",
+    "dev:fumadocs": "yarn workspace fumadocs dev",
+    "build:backend": "yarn workspace testsaurus-backend build",
+    "build:frontend": "yarn workspace testsaurus-frontend build",
+    "build:fumadocs": "yarn workspace fumadocs build",
+    "test:backend": "yarn workspace testsaurus-backend test",
+    "architecture:check": "yarn workspace testsaurus-backend architecture:check",
+    "test:architecture": "yarn workspace testsaurus-backend test:architecture",
+    "test:frontend": "yarn workspace testsaurus-frontend test",
+    "build:mcp": "yarn workspace @testsaurus/mcp-server build",
+    "typecheck": "yarn workspace testsaurus-backend typecheck && yarn workspace testsaurus-frontend typecheck && yarn workspace @testsaurus/shared typecheck && yarn workspace @testsaurus/mcp-server typecheck",
+    "test:migration:persistence": "yarn workspace testsaurus-backend test:migration:persistence"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -35,7 +38,7 @@
     "@nestjs/core": "^11.0.0"
   },
   "devDependencies": {
-    "fumadocs-core": "^16.9.2",
+    "fumadocs-core": "16.9.2",
     "turbo": "^2.4.2"
   }
 }

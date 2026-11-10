@@ -6,14 +6,14 @@ Testsaurus is a web-based QA platform built around Gherkin/BDD workflows. It com
 
 | Layer | Current state |
 |---|---|
-| Monorepo | npm workspaces + Turbo |
+| Monorepo | Yarn workspaces + Turbo |
 | Runtime | Node.js 24+ |
 | Backend | NestJS 11 + TypeORM 0.3 + PostgreSQL + pgvector |
 | Frontend | Next.js 15 App Router + React 19 + Zustand + Tailwind CSS |
 | Shared types | `shared/` workspace package |
 | Docs site | Fumadocs in `fumadocs/` (Next.js 16) |
 | MCP server | `mcp-server/` (`@testsaurus/mcp-server`) |
-| E2E harness | `e2e/` (Playwright + Testcontainers; not an npm workspace) |
+| E2E harness | `e2e/` (Playwright + Testcontainers; separate Yarn project) |
 | Auth | Auth0 sessions on the frontend, Auth0 bearer JWT validation on the backend, API keys for automation |
 | AI | LangGraph orchestration + configurable LLM model cards (system + BYOK) |
 
@@ -38,29 +38,29 @@ testsaurus/
 Root scripts are Turbo-powered:
 
 ```bash
-npm run dev              # turbo dev
-npm run build            # turbo build
-npm run test             # turbo test
-npm run typecheck        # backend, frontend, shared, mcp-server
+yarn dev                  # turbo dev
+yarn build                # turbo build
+yarn test                 # turbo test
+yarn typecheck            # backend, frontend, shared, mcp-server
 
-npm run dev:backend
-npm run dev:frontend
-npm run dev:docs         # fumadocs dev server (port 3006)
+yarn dev:backend
+yarn dev:frontend
+yarn dev:docs             # fumadocs dev server (port 3006)
 
-npm run build:backend
-npm run build:frontend
-npm run build:fumadocs
-npm run build:mcp
+yarn build:backend
+yarn build:frontend
+yarn build:fumadocs
+yarn build:mcp
 
-npm run test:backend
-npm run test:frontend
+yarn test:backend
+yarn test:frontend
 
 # E2E (from e2e/ — requires Docker)
 cd e2e
-npm install
-npm run install:browsers
-npm test
-npm run test:ci          # forbid .only in CI
+yarn install --immutable
+yarn install:browsers
+yarn test
+yarn test:ci             # forbid .only in CI
 ```
 
 Default local URLs:

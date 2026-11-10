@@ -54,7 +54,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['src/**/*.postgres.spec.ts'],
+    include: ['src/**/*.postgres.spec.ts', 'test/test-case-trash.postgres.spec.ts'],
     testTimeout: 60_000,
     hookTimeout: 120_000,
   },

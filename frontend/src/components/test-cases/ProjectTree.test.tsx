@@ -124,7 +124,7 @@ describe('ProjectTree', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getByText('Search & Filter')).toBeTruthy();
     expect(screen.getByText('Test Cases')).toBeTruthy();
-    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' }));
   });
 
   it('renders folders', () => {
@@ -136,7 +136,7 @@ describe('ProjectTree', () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
 
-    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' });
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
   });
 
@@ -210,7 +210,10 @@ describe('ProjectTree', () => {
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[0]);
-    expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Edit' }).hasAttribute('disabled')).toBe(false);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Edit' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Coverage' }));
+    expect(screen.getByRole('heading', { name: 'Set coverage for 1 test case' })).toBeTruthy();
   });
 
   it('bulk delete only deletes the top-level selected folder when the branch is selected', async () => {
@@ -269,7 +272,10 @@ describe('ProjectTree', () => {
 
     const selectButtons = screen.getAllByRole('checkbox', { name: 'Select' });
     fireEvent.click(selectButtons[1]);
-    expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Edit' }).hasAttribute('disabled')).toBe(false);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Edit' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Coverage' }));
+    expect(screen.getByRole('heading', { name: 'Set coverage for 1 test case' })).toBeTruthy();
   });
 
   it('select-all only selects test cases from folders that are already loaded', async () => {
@@ -309,7 +315,7 @@ describe('ProjectTree', () => {
     // Only the depth-0 "Auth" folder auto-expands and loads; "Login" (depth 1) stays collapsed.
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
     expect(mockListByFolder).toHaveBeenCalledTimes(1);
-    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' });
 
     // Buttons in DOM order: [0] Auth folder checkbox, [1] Login folder checkbox, [2] Login Test tc checkbox.
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[2]);
@@ -463,7 +469,7 @@ describe('ProjectTree', () => {
     expect(login.closest('a')).toBeNull();
 
     // "Login" is depth 1, so it starts collapsed and has never loaded its test cases.
-    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' });
 
     fireEvent.click(login);
     await waitFor(() => expect(screen.getByText(/selected/i)).toBeTruthy());
@@ -482,7 +488,7 @@ describe('ProjectTree', () => {
     // Chevrons in DOM order: [0] Auth (expanded), [1] Login (collapsed).
     fireEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]);
 
-    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' }));
     expect(screen.queryByText(/selected/i)).toBeNull();
   });
 
@@ -514,13 +520,13 @@ describe('ProjectTree', () => {
       await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
       // "Login" is depth 1 — collapsed, never fetched.
-      expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+      expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' });
 
       fireEvent.click(screen.getByText('Auth'));
 
       // Selecting the branch must pull in the folder that was never opened,
       // or its test cases are silently missing from every bulk action.
-      await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
+      await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, page: 1, sortBy: 'sequence', sortDir: 'asc' }));
       await waitFor(() => expect(screen.getByText(/2 folders · 2 test cases selected/)).toBeTruthy());
     });
 
@@ -584,7 +590,7 @@ describe('ProjectTree', () => {
       fireEvent.click(screen.getByText('Auth'));
 
       await waitFor(() => expect(screen.getByText('2 folders selected')).toBeTruthy());
-      expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Edit' }).hasAttribute('disabled')).toBe(true);
       // Folder moves and deletes still work without any test cases.
       expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(false);
     });

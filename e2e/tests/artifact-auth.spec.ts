@@ -7,9 +7,9 @@ import { loadRuntimeState } from "../src/runtime-state";
  * check. The report reproduces it with curl and no credentials, which is what
  * these do.
  *
- * The authenticated half of the criteria (a member gets the file, a non-member
- * gets 403) is covered by the guard's unit specs; this stack has no real identity
- * provider to sign a usable token with.
+ * Artifact-specific member/non-member behavior remains covered by guard unit
+ * specs. This file checks anonymous refusal; the authenticated catalog smoke
+ * uses the isolated HTTPS issuer for real JWT/JWKS verification.
  */
 const REFUSED = [401, 403];
 

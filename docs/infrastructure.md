@@ -190,8 +190,8 @@ For standalone frontend development, `frontend/.env.local` still uses:
 Typical local usage:
 
 ```bash
-npm install
-npm run dev
+yarn install --immutable
+yarn dev
 ```
 
 If you want infrastructure from compose, start the pieces you need explicitly. The current compose file is closer to deployment wiring than to a minimal local dev stack.

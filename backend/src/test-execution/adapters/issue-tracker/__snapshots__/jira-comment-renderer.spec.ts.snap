@@ -1,0 +1,575 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Jira comment rendering > renders a full item with step and run level attachments as ADF 1`] = `
+{
+  "content": [
+    {
+      "attrs": {
+        "level": 2,
+      },
+      "content": [
+        {
+          "text": "TC-7 — Sign in",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "strong",
+            },
+          ],
+          "text": "Status: ",
+          "type": "text",
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "color": "#de350b",
+              },
+              "type": "textColor",
+            },
+          ],
+          "text": "FAILED",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "attrs": {
+        "level": 3,
+      },
+      "content": [
+        {
+          "text": "Steps",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "color": "#00875a",
+                      },
+                      "type": "textColor",
+                    },
+                  ],
+                  "text": "✓ ",
+                  "type": "text",
+                },
+                {
+                  "text": "Given a registered user",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "href": "https://jira/att/2",
+                      },
+                      "type": "link",
+                    },
+                  ],
+                  "text": "log.txt",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+          ],
+          "type": "listItem",
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "color": "#de350b",
+                      },
+                      "type": "textColor",
+                    },
+                  ],
+                  "text": "✗ ",
+                  "type": "text",
+                },
+                {
+                  "text": "When they submit these credentials",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+            {
+              "attrs": {
+                "isNumberColumnEnabled": false,
+                "layout": "default",
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "content": [
+                        {
+                          "content": [
+                            {
+                              "text": "user",
+                              "type": "text",
+                            },
+                          ],
+                          "type": "paragraph",
+                        },
+                      ],
+                      "type": "tableHeader",
+                    },
+                    {
+                      "content": [
+                        {
+                          "content": [
+                            {
+                              "text": "password",
+                              "type": "text",
+                            },
+                          ],
+                          "type": "paragraph",
+                        },
+                      ],
+                      "type": "tableHeader",
+                    },
+                  ],
+                  "type": "tableRow",
+                },
+                {
+                  "content": [
+                    {
+                      "content": [
+                        {
+                          "content": [
+                            {
+                              "text": "alice",
+                              "type": "text",
+                            },
+                          ],
+                          "type": "paragraph",
+                        },
+                      ],
+                      "type": "tableCell",
+                    },
+                    {
+                      "content": [
+                        {
+                          "content": [
+                            {
+                              "text": "secret",
+                              "type": "text",
+                            },
+                          ],
+                          "type": "paragraph",
+                        },
+                      ],
+                      "type": "tableCell",
+                    },
+                  ],
+                  "type": "tableRow",
+                },
+              ],
+              "type": "table",
+            },
+            {
+              "content": [
+                {
+                  "attrs": {
+                    "url": "https://jira/thumb/1",
+                  },
+                  "type": "inlineCard",
+                },
+              ],
+              "type": "paragraph",
+            },
+          ],
+          "type": "listItem",
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "color": "#ff991f",
+                      },
+                      "type": "textColor",
+                    },
+                  ],
+                  "text": "→ ",
+                  "type": "text",
+                },
+                {
+                  "text": "And the request body is",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "type": "em",
+                    },
+                  ],
+                  "text": "json",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+            {
+              "attrs": {
+                "language": "json",
+              },
+              "content": [
+                {
+                  "text": "      {"ok": true}",
+                  "type": "text",
+                },
+              ],
+              "type": "codeBlock",
+            },
+          ],
+          "type": "listItem",
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "color": "#6b778c",
+                      },
+                      "type": "textColor",
+                    },
+                  ],
+                  "text": "○ ",
+                  "type": "text",
+                },
+                {
+                  "text": "Then the dashboard is shown",
+                  "type": "text",
+                },
+              ],
+              "type": "paragraph",
+            },
+          ],
+          "type": "listItem",
+        },
+      ],
+      "type": "bulletList",
+    },
+    {
+      "attrs": {
+        "level": 3,
+      },
+      "content": [
+        {
+          "text": "Notes",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "text": "Flaky on the second step",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "attrs": {
+        "level": 3,
+      },
+      "content": [
+        {
+          "text": "Attachments",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://jira/att/3",
+              },
+              "type": "link",
+            },
+          ],
+          "text": "run.mp4",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "content": [
+        {
+          "attrs": {
+            "url": "https://jira/att/4",
+          },
+          "type": "inlineCard",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "type": "rule",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "em",
+            },
+          ],
+          "text": "Posted from Testsaurus · 2026-01-02T03:04:05.000Z",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+  ],
+  "type": "doc",
+  "version": 1,
+}
+`;
+
+exports[`Jira comment rendering > renders a full item with step and run level attachments as wiki text 1`] = `
+"*TC-7 — Sign in*
+Status: *FAILED*
+
+*Steps*
+✓ Given a registered user
+[log.txt|https://jira/att/2]
+✗ When they submit these credentials
+{code}
+| user | password |
+| alice | secret |
+{code}
+
+!step.png|thumbnail!
+→ And the request body is
+{code}
+      {"ok": true}
+{code}
+○ Then the dashboard is shown
+
+*Notes*
+Flaky on the second step
+
+*Attachments*
+[run.mp4|https://jira/att/3]
+!run.png|thumbnail!
+
+----
+_Posted from Testsaurus · 2026-01-02T03:04:05.000Z_"
+`;
+
+exports[`Jira comment rendering > renders an item with no steps or attachments as ADF 1`] = `
+{
+  "content": [
+    {
+      "attrs": {
+        "level": 2,
+      },
+      "content": [
+        {
+          "text": "TC-8 — Empty",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "strong",
+            },
+          ],
+          "text": "Status: ",
+          "type": "text",
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "color": "#de350b",
+              },
+              "type": "textColor",
+            },
+          ],
+          "text": "FAILED",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "type": "rule",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "em",
+            },
+          ],
+          "text": "Posted from Testsaurus · 2026-01-02T03:04:05.000Z",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+  ],
+  "type": "doc",
+  "version": 1,
+}
+`;
+
+exports[`Jira comment rendering > renders an item with no steps or attachments as wiki text 1`] = `
+"*TC-8 — Empty*
+Status: *FAILED*
+
+----
+_Posted from Testsaurus · 2026-01-02T03:04:05.000Z_"
+`;
+
+exports[`Jira comment rendering > renders an item without a loaded test case as ADF 1`] = `
+{
+  "content": [
+    {
+      "attrs": {
+        "level": 2,
+      },
+      "content": [
+        {
+          "text": " — ",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "strong",
+            },
+          ],
+          "text": "Status: ",
+          "type": "text",
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "color": "#6b778c",
+              },
+              "type": "textColor",
+            },
+          ],
+          "text": "NOT_EXECUTED",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "attrs": {
+        "level": 3,
+      },
+      "content": [
+        {
+          "text": "Notes",
+          "type": "text",
+        },
+      ],
+      "type": "heading",
+    },
+    {
+      "content": [
+        {
+          "text": "Flaky on the second step",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+    {
+      "type": "rule",
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "type": "em",
+            },
+          ],
+          "text": "Posted from Testsaurus · 2026-01-02T03:04:05.000Z",
+          "type": "text",
+        },
+      ],
+      "type": "paragraph",
+    },
+  ],
+  "type": "doc",
+  "version": 1,
+}
+`;
+
+exports[`Jira comment rendering > renders an item without a loaded test case as wiki text 1`] = `
+"* — *
+Status: *NOT_EXECUTED*
+
+*Notes*
+Flaky on the second step
+
+----
+_Posted from Testsaurus · 2026-01-02T03:04:05.000Z_"
+`;

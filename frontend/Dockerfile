@@ -10,19 +10,22 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Copy manifests first for layer caching
-COPY package*.json ./
-COPY shared/package*.json ./shared/
-COPY frontend/package*.json ./frontend/
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY backend/package.json ./backend/
+COPY frontend/package.json ./frontend/
+COPY shared/package.json ./shared/
+COPY fumadocs/package.json ./fumadocs/
+COPY mcp-server/package.json ./mcp-server/
 
-RUN npm install --workspace=shared --workspace=frontend
+RUN corepack enable && yarn install --immutable
 
 # Build @testsaurus/shared first — frontend depends on it
 COPY shared/ ./shared/
-RUN npm run build --workspace=shared
+RUN yarn workspace @testsaurus/shared build
 
 COPY frontend/ ./frontend/
 COPY backend/openapi.yaml ./backend/openapi.yaml
-RUN npm run build --workspace=frontend
+RUN yarn workspace testsaurus-frontend build
 
 # ---- Production stage ----
 FROM node:24-alpine AS runner

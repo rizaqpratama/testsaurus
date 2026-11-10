@@ -1,13 +1,16 @@
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, RequestMethod } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { AppModule } from './app.module';
-import { TransformInterceptor } from './common/interceptors/transform.interceptor';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as yaml from 'js-yaml';
-import { Scope } from './common/scopes';
-import { securityHeaders, swaggerUiSecurityHeaders } from './common/security-headers';
+import { AppModule } from './app.module';
+import {
+  createHttpExceptionFilter,
+  createResponseEnvelopeInterceptor,
+  createSecurityHeaders,
+  createSwaggerUiSecurityHeaders,
+} from './platform/public/http-behavior';
+import { Scope } from './identity/public/scopes';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -15,8 +18,8 @@ async function bootstrap() {
   // Issue #92: every response carries the security headers. Registered before
   // the routes so nothing can answer without them; /api/docs then layers its own
   // policy on top, because Swagger UI cannot boot under the API one.
-  app.use(securityHeaders());
-  app.use('/api/docs', swaggerUiSecurityHeaders());
+  app.use(createSecurityHeaders());
+  app.use('/api/docs', createSwaggerUiSecurityHeaders());
 
   app.useBodyParser('json', { limit: '100mb' });
   app.useBodyParser('urlencoded', { limit: '100mb', extended: true });
@@ -44,8 +47,8 @@ async function bootstrap() {
     }),
   );
 
-  app.useGlobalInterceptors(new TransformInterceptor());
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalInterceptors(createResponseEnvelopeInterceptor());
+  app.useGlobalFilters(createHttpExceptionFilter());
 
   const config = new DocumentBuilder()
     .setTitle('Testsaurus API')
