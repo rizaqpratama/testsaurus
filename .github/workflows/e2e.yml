@@ -1,14 +1,28 @@
-# Release-gate browser suite (Playwright + Testcontainers). Manual only: run it from
-# the Actions tab (Run workflow) on the branch you want to check. It starts its own isolated stack with
-# fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no secrets and
-# never touches a real integration. The opt-in live smoke tests are not run here.
+# Release-gate browser suite (Playwright + Testcontainers). It starts its own isolated
+# stack with fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no
+# secrets and never touches a real integration. The opt-in live smoke tests are
+# never run here.
+#
+# Runs on the self-hosted testsaurus-e2e runner; see docs/ci/self-hosted-runner.md.
+# PR runs are advisory: the free plan has no required status checks.
 name: E2E release gate
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      # The backend serves docs/ as the in-app manual, so docs changes still run.
+      - "docs/**"
 
+# A newer push to the same PR cancels the older run. The runner host runs one job
+# at a time, and the cleanup steps below handle what a cancelled run leaves behind.
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -16,10 +30,23 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    # PR runs start once the repo variable E2E_RUNS_ON names a runner as JSON, e.g.
+    # ["testsaurus-e2e"]. Until then only manual dispatch runs, on the self-hosted label.
+    if: github.event_name == 'workflow_dispatch' || (vars.E2E_RUNS_ON != '' && !github.event.pull_request.draft)
+    runs-on: ${{ fromJSON(vars.E2E_RUNS_ON || '["testsaurus-e2e"]') }}
     timeout-minutes: 60
+    env:
+      E2E_TIMEOUT_FACTOR: ${{ vars.E2E_TIMEOUT_FACTOR || '2' }}
     steps:
     - uses: actions/checkout@v4
+    - name: Refuse live smoke configuration
+      run: |
+        if [ -e e2e/.env.smoke ]; then
+          echo "::error::e2e/.env.smoke is present; live smoke credentials must never reach CI." >&2
+          exit 1
+        fi
+    - name: Clean up after earlier runs
+      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover-before
     - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
@@ -34,17 +61,25 @@ jobs:
       run: npm run typecheck
     - name: Install Chromium
       working-directory: e2e
-      run: npx playwright install --with-deps chromium
+      # System libraries need root; on the self-hosted runner they are installed once
+      # by the host admin (runbook), and the browser itself stays cached in ~/.cache.
+      run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
     - name: Run the E2E suite
       working-directory: e2e
       run: npm run test:ci
-    - name: Upload Playwright report and failure evidence
-      if: ${{ !cancelled() }}
+      env:
+        # Keep runtime state inside this job; the runner wipes RUNNER_TEMP between jobs.
+        E2E_STATE_DIR: ${{ runner.temp }}/testsaurus-e2e
+    - name: Remove the stack and per-run images
+      if: ${{ always() }}
+      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover-after
+    - name: Upload Playwright report, logs and failure evidence
+      if: ${{ always() }}
       uses: actions/upload-artifact@v4
       with:
-        name: e2e-results
+        name: e2e-results-${{ github.run_attempt }}
         path: |
           e2e/playwright-report
           e2e/artifacts
         if-no-files-found: ignore
-        retention-days: 7
+        retention-days: 14
