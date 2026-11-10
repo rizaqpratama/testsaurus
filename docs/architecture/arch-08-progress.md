@@ -507,3 +507,78 @@ first (`docker compose -f compose.e2e.yml build backend`, then `frontend`) avoid
   2026-11-09, and accepted the config timing, initialization order and route order notes above.
   A central-registry replacement remains a candidate follow-up PR, only with a proven
   entity-metadata equivalence test; removing relations is a schema change and out of scope.
+
+## Dev sync: #214 Trash and #234 merged into the hexagonal backend
+
+`git merge origin/dev` (`db640e46`, fork point `a57314e2`) is committed as one merge commit. The 30
+backend conflicts were resolved by porting dev's changes into the owning slices; every resurrected
+flat-root file (`folders/`, `review/`, `project-backups/`, `test-cases/`, `test-runs/`) was deleted.
+Frontend, `shared/` and docs merged as dev has them. The plan is
+[arch-08-dev-sync-plan.md](arch-08-dev-sync-plan.md).
+
+### Where each change landed
+
+| Change | Owner and location |
+| --- | --- |
+| `TestCase.deletedAt` and trash columns, folder FK `SET NULL` | Management `domain/test-case.entity.ts` |
+| Impact, trash, list, restore, purge, folder impact, embedded step source | Management slices `get-test-case-delete-impact`, `trash-test-cases`, `list-trashed-test-cases`, `restore-trashed-test-cases`, `purge-trashed-test-cases`, `get-folder-delete-impact`, `get-embedded-scenario-step-source`; shared logic in `domain/trash/` (`TestCaseTrasher`, `TestCaseTrashImpact`, `TestCasePurge`, `TrashSelection`) |
+| Delete test case / folder now trash | `delete-test-case`, `delete-folder` call `TestCaseTrasher`; both take `?confirm=` |
+| Purge job | `adapters/test-case-trash-purge.executor.ts` and `...-schedule-bootstrap.service.ts` |
+| Trashed cases hidden from catalog reads | `deletedAt IS NULL` in search SQL, health sources, project case ids, review candidates and lock, coverage analysis, semantic candidates, duplicates, index targets, metadata keys, automation-health evidence SQL. Intelligence is covered through these Management contracts; no Intelligence file needed new SQL |
+| `test_case_trash_removals` entity | Execution `domain/test-case-trash-removal.entity.ts` |
+| Future-scope removal, scope review | Execution `domain/trash-scope.ts`, slices `list-pending-trash-scope`, `resolve-trash-scope`, `ExecutionTrashParticipant` |
+| Management/Execution seam | `test-management/public/test-case-trash-participants.ts` (`TestCaseTrashParticipants`), registered from `TestExecutionModule`; runs inside Platform's `DatabaseTransactionScope` |
+| Run settings `scopeRemovals` and `emptyJobs` | Execution `ExecutionPlanning.getAutomationConfiguration` |
+| Emptied jobs skipped, `TEST_CASES_UNAVAILABLE`, purged-source items | `github-dispatch-planner.ts`, `execution-starter.ts`, `manual-execution-state.ts`, backup restore in `execution-project-backup.facade.ts` |
+| #234 run list summaries | `list-test-runs-by-project` |
+| Trashed sources still readable by run screens and ingest | `get-live-catalog-cases` (`withDeleted`, projection gained the four trash fields so it matches the entity JSON), `embeddedDefinitions(projectId, { includeTrashed })` |
+| Audit actions `trashed`, `restored`, `purged` | `identity/public/audit-record.ts`, written through `IdentityAuditFacade` as dev did (after commit) |
+| Migrations | `platform/database/migrations/`, names unchanged, registered last in `DATABASE_MIGRATIONS` |
+| Frozen fixture | `test/fixtures/legacy-automation-health-query.ts` reverted to ours; the live query change is in `automation-health-evidence.adapter.ts` |
+
+Migration name clash (decision 1): `1793600000000-AddTestCaseTrash` and
+`1793600000000-RepairCucumberMigrationSkips` share a timestamp on different tables. Both are
+registered; the registry array order is Repair (earlier in the list) and Trash last. The Trash spec
+reverts and re-applies both Trash migrations successfully.
+
+Architecture exceptions: 72 to 73. The only addition is the registry import of
+`test-execution/domain/test-case-trash-removal.entity` in `database.config.ts`.
+
+### Deviations from the plan
+
+- `TestCaseTrashParticipants` has a fourth method, `restoreCases(scope, caseIds)`. Restore must return
+  `pendingScope` and reset `sourceDeletedAt`, which are Execution data. The history stamp that dev wrote
+  from the trash transaction is folded into `removeFromFutureScope`; `purgeCases` stamps before delete.
+- Execution reads trashed/live case facts through a new Management read, `ExecutionCatalogFacade.caseStates`
+  (slice `get-execution-case-states`), rather than querying `test_cases`.
+- Hand-built `test_cases` tables in four PostgreSQL fixtures gained a `deletedAt` column.
+- `vitest.postgres.config.mts` also includes `test/test-case-trash.postgres.spec.ts`. Dev's spec was moved to
+  `backend/test/` because it drives both contexts.
+- `e2e` was not changed.
+
+### Route differences against `b442e61e` (238 routes)
+
+Candidate 247 routes: 9 added, 0 removed. Added: `GET|POST projects/:projectId/test-cases/trash`,
+`POST .../test-cases/delete-impact`, `POST .../trash/restore`, `.../trash/pending-scope`,
+`.../trash/resolve-scope`, `.../trash/purge`, `GET projects/:projectId/embedded-scenarios/step-source`,
+`GET projects/:projectId/folders/:id/delete-impact`. OpenAPI paths 159 to 167. Migrations added: the two
+Trash ones. Table added: `test_case_trash_removals`. Scheduled job and task executor added:
+`test-case-trash-purge`. The repository script asserts exact route equality, so it was run as a copy
+that dumps both results instead (`startup-compare.cjs` in the session scratchpad); the repository script
+is unchanged. Restart, JWKS auth, storage and database checks passed on both revisions. Method, auth,
+DTO and operationId metadata were copied from dev; OpenAPI parity with dev's own document was not diffed.
+
+### Validation
+
+| Gate | Result |
+| --- | --- |
+| `architecture:check` | pass, 1122 files, 0 cycles |
+| `test:architecture` | 34 of 34 |
+| shared build, backend `typecheck`, `build` | pass |
+| backend unit suite | 138 files passed, 21 skipped; 1315 passed, 152 skipped |
+| Trash PostgreSQL spec (ported, 15 tests) | 15 of 15, including migration revert and re-apply |
+| All PostgreSQL gates on (backup, review, dashboards, catalog, measurement, health, pie, trends, overview, migrations) | 155 files passed; 4 failed tests in 3 files, all pre-existing: `semantic-catalog` (stale `dist/src/embedding`), `execution-catalog` x2 (stale `dist/src/test-runs`), `dashboard-automation-selections` ambiguous deltas. Review suite 28 of 28 |
+| Frontend typecheck and tests | pass; 195 files, 1913 passed, 7 skipped |
+| Startup and route comparison | above |
+| e2e full suite (images built one at a time) | 49 of 52 passed. J18 invalid ZIP 500 is pre-existing. J20 failed on drag timing and passed on rerun (2 of 2). J01 fails: its delete step waits for `DELETE /test-cases/:id` after confirm, but dev's UI now asks for a typed refId because the case is in a run. This is a stale spec against dev's new dialog, not a backend change; not fixed here |
+| `mcp-server` typecheck, graphify update | not run |
