@@ -13,7 +13,7 @@ type RecordWithId = { id: number; name: string };
 export type LayoutJob = { name: string; phase: string; env: Array<{ key: string; value: string }>; assignments: Array<{ testCaseId: number }> };
 /** Env a job needs to pass layout validation; spread it into jobs built by a spec. */
 export const JOB_ENV = [{ key: 'NV_SYSTEM_ID', value: 'fixture' }, { key: 'NV_QA_TEST_DATA', value: 'fixture.yaml' }];
-export type FakeRule = { op: 'dispatch' | 'runs' | 'cancel' | 'rerun' | 'check-run'; status?: number; message?: string; times?: number };
+export type FakeRule = { op: 'dispatch' | 'runs' | 'cancel' | 'rerun' | 'check-run' | 'repos'; status?: number; message?: string; times?: number };
 export type FakeRequest = { method: string; path: string; query: Record<string, string>; authorized: boolean; body?: any; rejected?: number | string };
 export type FakeRun = { id: number; status: string; conclusion: string | null; run_attempt: number; head_branch: string; display_title: string; inputs: Record<string, string> };
 
