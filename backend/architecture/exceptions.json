@@ -484,6 +484,14 @@
     },
     {
       "from": "src/platform/database/database.config.ts",
+      "import": "../../test-execution/domain/test-case-trash-removal.entity",
+      "ownerIssue": "ARCH-08",
+      "reason": "Central TypeORM entity registration of the #214 Trash removals entity, which Test Execution owns; restricted to the exact registry array.",
+      "removalCondition": "Remove with the other central registry entries when the registry array is replaced by per-context registration.",
+      "kind": "metadata"
+    },
+    {
+      "from": "src/platform/database/database.config.ts",
       "import": "../../test-execution/domain/test-run-execution.entity",
       "ownerIssue": "ARCH-07",
       "reason": "Preexisting scheduler or backup integration moved by ARCH-05 while ARCH-07 consolidates Platform; this exact import needs its public contract migration.",

@@ -11,7 +11,7 @@ describe.skipIf(!process.env.FAILURE_TRENDS_TEST_POSTGRES)('Failure Trends Postg
     db = new DataSource({ type: 'postgres', host: '127.0.0.1', port: Number(process.env.MIGRATION_TEST_POSTGRES_PORT ?? 35442), username: 'postgres', password: 'trends_test', database: 'trends_test', entities: [], synchronize: false });
     await db.initialize();
     await db.query('DROP TABLE IF EXISTS test_run_items, test_run_executions, test_runs, test_cases CASCADE');
-    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "projectId" integer)');
+    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "projectId" integer, "deletedAt" timestamptz)');
     await db.query('CREATE TABLE test_runs (id integer PRIMARY KEY, name text, "projectId" integer, "executionMode" text)');
     await db.query('CREATE TABLE test_run_executions (id integer PRIMARY KEY, "testRunId" integer, "executionIndex" integer, "finishedAt" timestamp, status text, "githubWorkflowUrl" text)');
     await db.query('CREATE TABLE test_run_items (id integer PRIMARY KEY, "testCaseId" integer, "tcRefId" text, "snapshotTitle" text, "snapshotSteps" jsonb, "outlineIdx" integer, "parentOutlineId" integer, "testRunId" integer, "testRunExecutionId" integer, "executionStatus" text)');

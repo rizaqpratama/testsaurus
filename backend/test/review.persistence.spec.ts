@@ -35,7 +35,7 @@ describe.skipIf(!process.env.REVIEW_TEST_POSTGRES)('Review PostgreSQL queries an
     await db.initialize();
     await db.query(`CREATE SCHEMA "${schema}"`);
     await db.query(`CREATE TABLE test_cases (id int PRIMARY KEY, "refId" text, title text, "projectId" int,
-      "automationTestCoverage" text, status text DEFAULT 'draft', priority text DEFAULT 'medium', "updatedAt" timestamp DEFAULT now())`);
+      "automationTestCoverage" text, status text DEFAULT 'draft', priority text DEFAULT 'medium', "updatedAt" timestamp DEFAULT now(), "deletedAt" timestamptz)`);
     await db.query(`CREATE TABLE tags (id int PRIMARY KEY, name text)`);
     await db.query(`CREATE TABLE test_case_tags ("testCaseId" int, "tagId" int)`);
     await db.query(`CREATE TABLE test_case_metadata ("testCaseId" int, key text, value text)`);

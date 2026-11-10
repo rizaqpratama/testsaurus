@@ -8,6 +8,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import type { DeleteTarget } from '@/components/test-cases/DeleteTestCasesDialog';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
@@ -1109,27 +1110,31 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     }
   }, [selectedItems, moveItems, onRefresh, refreshLoadedFolders]);
 
-  const handleBulkDelete = useCallback(async () => {
+  // Folder deletes cascade server-side, so the selection is reduced to branch
+  // roots first; the dialog then confirms cases and folders as one action.
+  const getBulkDeleteTarget = useCallback((): DeleteTarget => {
+    const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
+    return {
+      kind: 'cases',
+      ids: deleteItems.filter((i) => i.type === 'tc').map((i) => i.id),
+      folderIds: deleteItems.filter((i) => i.type === 'folder').map((i) => i.id),
+    };
+  }, [selectedItems, folders]);
+
+  const handleBulkDeleted = useCallback(async () => {
     const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
     const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
     const tcFolderIds = deleteItems
       .filter((i) => i.type === 'tc')
       .map((i) => i.parentFolderId)
       .filter((id): id is number => id != null);
-    for (const item of deleteItems) {
-      if (item.type === 'tc') {
-        await testCasesApi.delete(item.id);
-      } else {
-        await foldersApi.delete(projectId, item.id);
-      }
-    }
     setSelectedItems(new Map());
     if (hasFolderDelete) {
       onRefresh();
     } else {
       await refreshLoadedFolders(tcFolderIds);
     }
-  }, [selectedItems, folders, projectId, onRefresh, refreshLoadedFolders]);
+  }, [selectedItems, folders, onRefresh, refreshLoadedFolders]);
 
   const handleSelectAll = useCallback(() => {
     // When filtering this is now the complete result set rather than the first
@@ -1331,7 +1336,8 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         onSelectAll={handleSelectAll}
         onRefresh={() => { void refreshLoadedFolders(); }}
         onBulkMove={handleMultiMove}
-        onBulkDelete={handleBulkDelete}
+        getDeleteTarget={getBulkDeleteTarget}
+        onBulkDeleted={handleBulkDeleted}
         projectId={projectId}
       />
       </div>

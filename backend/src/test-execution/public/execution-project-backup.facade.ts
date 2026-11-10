@@ -154,12 +154,13 @@ export class ExecutionProjectBackupFacade implements ExecutionBackupParticipant 
         }
         const orderedItems = [...(run.items ?? [])].sort((a, b) => Number(a.parentOutlineId != null) - Number(b.parentOutlineId != null));
         for (const item of orderedItems) {
-          const caseId = testCaseIds.get(item.testCaseId);
-          if (!caseId) continue;
+          // A source case that is trashed, purged or missing from the backup must not
+          // cost the run its history: the item keeps its snapshot with no live source.
+          const caseId = item.testCaseId == null ? null : (testCaseIds.get(item.testCaseId) ?? null);
           const parentId = item.parentOutlineId == null ? null : itemIds.get(item.parentOutlineId);
           if (item.parentOutlineId != null && parentId == null) { warnings.push(`Skipped outline row ${item.tcRefId ?? item.id} because its parent could not be restored.`); continue; }
           const itemInserted = await em.insert(TestRunItem, {
-            testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId,
+            testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, sourceDeletedAt: caseId == null ? new Date() : null,
             executionStatus: item.executionStatus, assignedTo: item.assignedTo, notes: item.notes,
             stepStatuses: item.stepStatuses, parentOutlineId: parentId, outlineIdx: item.outlineIdx ?? null,
             tcRefId: item.tcRefId ?? null, snapshotTitle: item.snapshotTitle ?? null,

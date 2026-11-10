@@ -1,4 +1,6 @@
 import { RepairCucumberMigrationSkips1793600000000 } from './migrations/1793600000000-RepairCucumberMigrationSkips';
+import { IndexTrashRemovalsByRun1793600000001 } from './migrations/1793600000001-IndexTrashRemovalsByRun';
+import { AddTestCaseTrash1793600000000 } from './migrations/1793600000000-AddTestCaseTrash';
 import type { DataSourceOptions } from 'typeorm';
 import { Dashboard, DashboardPreference } from '../../test-execution/domain/dashboards/dashboard.entity';
 import { ProjectTestCoverageSnapshot } from '../../test-management/domain/project-test-coverage-snapshot.entity';
@@ -51,6 +53,7 @@ import { ProjectGoogleChatNotificationSettings } from '../../test-execution/doma
 import { TestRunArtifact } from '../../test-execution/domain/test-run-artifact.entity';
 import { TestRunAutomationConfig } from '../../test-execution/domain/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../../test-execution/domain/test-run-configured-test-case.entity';
+import { TestCaseTrashRemoval } from '../../test-execution/domain/test-case-trash-removal.entity';
 import { TestRunExecution } from '../../test-execution/domain/test-run-execution.entity';
 import { TestRunIngest } from '../../test-execution/domain/test-run-ingest.entity';
 import { TestRunItem } from '../../test-execution/domain/test-run-item.entity';
@@ -140,6 +143,7 @@ export const DATABASE_ENTITIES = [
   TestRunExecution,
   TestRunAutomationConfig,
   TestRunConfiguredTestCase,
+  TestCaseTrashRemoval,
   TestRunNotificationConfig,
   ProjectGoogleChatNotificationSettings,
   User,
@@ -241,6 +245,8 @@ export const DATABASE_MIGRATIONS = [
   AddGithubDispatchAttempt1793300000000,
   CreateTestRunReports1793400000000,
   AddErrorRateBuildExclusions1793500000000,
+  AddTestCaseTrash1793600000000,
+  IndexTrashRemovalsByRun1793600000001,
 ];
 
 export function createDatabaseOptions(

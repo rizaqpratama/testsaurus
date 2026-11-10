@@ -582,7 +582,8 @@ export class AutomatedIngest {
   }
 
   private async loadAllureEmbeddedMap(projectId: number): Promise<Map<string, string[]>> {
-    const embeddedCases = await this.catalog.embeddedDefinitions(projectId);
+    // A trashed embedded scenario must still expand for results already in flight.
+    const embeddedCases = await this.catalog.embeddedDefinitions(projectId, { includeTrashed: true });
     const allureEmbeddedMap = new Map<string, string[]>();
     const embeddedByTitle = new Map<string, Array<{ title: string; content: string }>>();
     for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {

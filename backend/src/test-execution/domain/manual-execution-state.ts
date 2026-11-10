@@ -227,7 +227,8 @@ export class ManualExecutionState {
     const after = snapshotTestRunItem(saved);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
-      const projectId = item.testCase?.projectId ?? 0;
+      // A purged source leaves item.testCase null; the run still knows its project.
+      const projectId = run?.projectId ?? item.testCase?.projectId ?? 0;
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
     const summary = this.reader.computeExecutionSummary(executionItems.length ? executionItems : [saved]);

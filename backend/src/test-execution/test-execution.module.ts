@@ -3,6 +3,14 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdentityModule } from '../identity/identity.module';
 import { AutomationHealthEvidenceRegistry } from '../test-management/public/automation-health-evidence.registry';
 import { ProjectBackupParticipants } from '../test-management/public/project-backup-participants';
+import { TestCaseTrashParticipants } from '../test-management/public/test-case-trash-participants';
+import { TestCaseTrashRemoval } from './domain/test-case-trash-removal.entity';
+import { TrashScope } from './domain/trash-scope';
+import { ListPendingTrashScopeController } from './features/list-pending-trash-scope/list-pending-trash-scope.controller';
+import { ListPendingTrashScopeUseCase } from './features/list-pending-trash-scope/list-pending-trash-scope.use-case';
+import { ResolveTrashScopeController } from './features/resolve-trash-scope/resolve-trash-scope.controller';
+import { ResolveTrashScopeUseCase } from './features/resolve-trash-scope/resolve-trash-scope.use-case';
+import { ExecutionTrashParticipant } from './public/execution-trash.participant';
 import { ProjectExecutionOverviewRegistry } from '../test-management/public/project-execution-overview.registry';
 import { DashboardAccessPolicy } from './domain/dashboards/dashboard-access.policy';
 import { Dashboard, DashboardPreference } from './domain/dashboards/dashboard.entity';
@@ -258,6 +266,7 @@ import { TestRunRemoval } from './domain/test-run-removal';
 const PROJECT_OVERVIEW_REGISTRATION = Symbol('ProjectOverviewRegistration');
 const AUTOMATION_HEALTH_EXECUTION_REGISTRATION = Symbol('AutomationHealthExecutionRegistration');
 const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
+const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
 
 @Module({
   imports: [IdentityModule, TestManagementModule, StorageModule,
@@ -281,6 +290,7 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
       ProjectGoogleChatNotificationSettings,
       TestRunAutomationConfig,
       TestRunConfiguredTestCase,
+      TestCaseTrashRemoval,
       TestRunSnapshot,
       TestRunNotificationConfig,
     ])],
@@ -294,6 +304,7 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
     UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
     SyncGithubBuildController,
     GetTestRunAutomationConfigurationController,
+    ListPendingTrashScopeController, ResolveTrashScopeController,
     GetProjectGoogleChatNotificationsController, UpsertProjectGoogleChatWebhookController, ReplaceProjectGoogleChatTestRunsController, ClearProjectGoogleChatWebhookController, SendProjectGoogleChatTestMessageController,
     GetGithubDispatchScheduleController, UpsertGithubDispatchScheduleController, UpdateGithubDispatchScheduleController, DeleteGithubDispatchScheduleController, TriggerGithubDispatchScheduleController, ListGithubDispatchScheduleExecutionsController,
     ListTestRunsByProjectController, ListTestRunsByTestCaseController, GetTestRunCaseListController, ListTestRunAutomationBranchesController, UploadTestRunArtifactController, PostTestRunItemJiraCommentController, DeleteTestRunArtifactController, BackfillSnapshotStepsListController, ServeTestRunArtifactController,
@@ -324,6 +335,7 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
     UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
     SyncGithubBuildUseCase,
     GetTestRunAutomationConfigurationUseCase,
+    TrashScope, ExecutionTrashParticipant, ListPendingTrashScopeUseCase, ResolveTrashScopeUseCase,
     GetProjectGoogleChatNotificationsUseCase, UpsertProjectGoogleChatWebhookUseCase, ReplaceProjectGoogleChatTestRunsUseCase, ClearProjectGoogleChatWebhookUseCase, SendProjectGoogleChatTestMessageUseCase,
     GetGithubDispatchScheduleUseCase, UpsertGithubDispatchScheduleUseCase, UpdateGithubDispatchScheduleUseCase, DeleteGithubDispatchScheduleUseCase, TriggerGithubDispatchScheduleUseCase, ListGithubDispatchScheduleExecutionsUseCase,
     JiraCommentClient, JiraCommentRenderer, JiraIssueTrackerAdapter, { provide: ISSUE_TRACKER, useExisting: JiraIssueTrackerAdapter },
@@ -345,6 +357,13 @@ const BACKUP_EXECUTION_REGISTRATION = Symbol('BackupExecutionRegistration');
       provide: AUTOMATION_HEALTH_EXECUTION_REGISTRATION,
       inject: [AutomationHealthEvidenceRegistry, ExecutionAutomationHealthFacade],
       useFactory: (registry: AutomationHealthEvidenceRegistry, execution: ExecutionAutomationHealthFacade) => {
+        registry.registerExecution(execution); return true;
+      },
+    },
+    {
+      provide: TRASH_EXECUTION_REGISTRATION,
+      inject: [TestCaseTrashParticipants, ExecutionTrashParticipant],
+      useFactory: (registry: TestCaseTrashParticipants, execution: ExecutionTrashParticipant) => {
         registry.registerExecution(execution); return true;
       },
     },

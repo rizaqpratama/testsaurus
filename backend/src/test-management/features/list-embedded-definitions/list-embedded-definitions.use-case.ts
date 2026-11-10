@@ -7,9 +7,10 @@ import { TestCase } from '../../domain/test-case.entity';
 export class ListEmbeddedDefinitionsUseCase {
   constructor(private readonly source: DataSource, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes) {}
 
-  async execute(input: { projectId: number }): Promise<Array<{ title: string; content: string }>> {
+  /** `includeTrashed` keeps trashed scenarios so results already in flight still expand their sub-steps. */
+  async execute(input: { projectId: number; includeTrashed?: boolean }): Promise<Array<{ title: string; content: string }>> {
     return this.transactions.within(undefined, async () => {
-      const rows = await this.source.getRepository(TestCase).find({ where: { projectId: input.projectId, isEmbedded: true }, select: ['title', 'content'] });
+      const rows = await this.source.getRepository(TestCase).find({ where: { projectId: input.projectId, isEmbedded: true }, select: ['title', 'content'], withDeleted: input.includeTrashed === true });
       return (Array.isArray(rows) ? rows : []).map(({ title, content }) => ({ title, content }));
     });
   }

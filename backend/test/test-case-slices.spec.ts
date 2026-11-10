@@ -21,6 +21,7 @@ import { CreateEmbeddedScenarioUseCase } from '../src/test-management/features/c
 import { CreateRootTestCaseUseCase } from '../src/test-management/features/create-root-test-case/create-root-test-case.use-case';
 import { CreateTestCaseUseCase } from '../src/test-management/features/create-test-case/create-test-case.use-case';
 import { DeleteTestCaseMetadataKeyUseCase } from '../src/test-management/features/delete-test-case-metadata-key/delete-test-case-metadata-key.use-case';
+import { TestCaseTrasher } from '../src/test-management/domain/trash/test-case-trasher';
 import { DeleteTestCaseUseCase } from '../src/test-management/features/delete-test-case/delete-test-case.use-case';
 import { DuplicateTestCaseUseCase } from '../src/test-management/features/duplicate-test-case/duplicate-test-case.use-case';
 import { FindTestCaseTitleConflictsUseCase } from '../src/test-management/features/find-test-case-title-conflicts/find-test-case-title-conflicts.use-case';
@@ -96,6 +97,7 @@ describe('Catalog test-case slices', () => {
   let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
   let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
   let semanticSearchService: { isEnabled: vi.Mock };
+  let trasher: { trash: ReturnType<typeof vi.fn> };
   let auditLog: { log: vi.Mock };
   let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock; query: vi.Mock };
 
@@ -129,6 +131,7 @@ describe('Catalog test-case slices', () => {
     embeddingService = { scheduleEmbed: vi.fn(), isEnabled: vi.fn().mockReturnValue(false) };
     semanticSearchService = { isEnabled: vi.fn().mockReturnValue(false) };
     auditLog = { log: vi.fn() };
+    trasher = { trash: vi.fn().mockResolvedValue({ trashBatchId: 'b', count: 1 }) };
 
     const enrichment = new CatalogEnrichmentRegistry();
     enrichment.register({ scheduleEmbed: (id) => embeddingService.scheduleEmbed(id), warnDuplicate: vi.fn() });
@@ -146,6 +149,7 @@ describe('Catalog test-case slices', () => {
         { provide: 'EmbeddingService', useValue: embeddingService },
         { provide: 'SemanticSearchService', useValue: semanticSearchService },
         { provide: IdentityAuditFacade, useValue: auditLog },
+        { provide: TestCaseTrasher, useValue: trasher },
       ],
     }).compile();
 
@@ -163,7 +167,7 @@ describe('Catalog test-case slices', () => {
     service.createInProjectRoot = (projectId: any, dto: any, actor: any) => module.get(CreateRootTestCaseUseCase).execute({ projectId, dto, actor });
     service.duplicate = (id: any, dto: any, actor: any) => module.get(DuplicateTestCaseUseCase).execute({ id, dto, actor });
     service.update = (id: any, dto: any, actor: any, auditExtras: any) => module.get(UpdateTestCaseUseCase).execute({ id, dto, actor, auditExtras });
-    service.remove = (id: any, actor: any) => module.get(DeleteTestCaseUseCase).execute({ id, actor });
+    service.remove = (id: any, actor: any, confirm?: string) => module.get(DeleteTestCaseUseCase).execute({ id, actor, confirm });
     service.upsertMetadata = (id: any, items: any, actor: any) => module.get(UpsertTestCaseMetadataUseCase).execute({ id, items, actor });
     service.deleteMetadataKey = (id: any, key: any, actor: any) => module.get(DeleteTestCaseMetadataKeyUseCase).execute({ id, key, actor });
     service.addTag = (testCaseId: any, tagId: any, actor: any) => module.get(AddTestCaseTagUseCase).execute({ testCaseId, tagId, actor });
@@ -1113,6 +1117,16 @@ describe('Catalog test-case slices', () => {
       repo.findOne.mockResolvedValue(null);
 
       await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+      expect(trasher.trash).not.toHaveBeenCalled();
+    });
+
+    it('moves the case to Trash with the typed confirmation instead of removing the row', async () => {
+      repo.findOne.mockResolvedValue({ id: 7, projectId: 3, refId: 'TC-7' });
+
+      await service.remove(7, { id: 1, sub: 's' }, 'TC-7');
+
+      expect(trasher.trash).toHaveBeenCalledWith(3, [7], { id: 1, sub: 's' }, 'TC-7');
+      expect(repo.remove).not.toHaveBeenCalled();
     });
   });
 

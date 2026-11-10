@@ -31,6 +31,7 @@ import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRun } from './test-run.entity';
 import { TestRunReader } from './test-run-reader';
+import { TrashScope } from './trash-scope';
 
 @Injectable()
 export class ExecutionPlanning {
@@ -44,6 +45,7 @@ export class ExecutionPlanning {
     private readonly catalog: ExecutionCatalogFacade,
     @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes,
     private readonly reader: TestRunReader,
+    private readonly trashScope: TrashScope,
   ) {}
 
   assertTestCasesRunnable(testCases: ExecutionTestDefinition[]): void {
@@ -229,6 +231,10 @@ export class ExecutionPlanning {
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
       testCaseCount: configuredCases.length,
+      scopeRemovals: await this.trashScope.scopeRemovalsForRun(id),
+      emptyJobs: (config.executionLayout?.jobs ?? [])
+        .filter((job) => job.assignments.length === 0)
+        .map((job) => ({ id: job.id ?? null, name: job.name })),
       outlineSelections: config.outlineSelections ?? [],
       executableScenarioCount: configuredTestCases.reduce((count, testCase) => {
         const selected = (config.outlineSelections ?? []).find((selection) => selection.testCaseId === testCase.id);

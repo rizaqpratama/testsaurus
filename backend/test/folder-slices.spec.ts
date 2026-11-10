@@ -10,6 +10,7 @@ import { TestCase } from '../src/test-management/domain/test-case.entity';
 import { TestSuite } from '../src/test-management/domain/test-suite.entity';
 import { CountFolderTestCasesUseCase } from '../src/test-management/features/count-folder-test-cases/count-folder-test-cases.use-case';
 import { CreateFolderUseCase } from '../src/test-management/features/create-folder/create-folder.use-case';
+import { TestCaseTrasher } from '../src/test-management/domain/trash/test-case-trasher';
 import { DeleteFolderUseCase } from '../src/test-management/features/delete-folder/delete-folder.use-case';
 import { GetFolderUseCase } from '../src/test-management/features/get-folder/get-folder.use-case';
 import { ListFoldersUseCase } from '../src/test-management/features/list-folders/list-folders.use-case';
@@ -57,6 +58,8 @@ describe('Catalog folder slices', () => {
     del: vi.fn(),
   };
 
+  const mockTrasher = { trash: vi.fn() };
+
   const mockAuditLog = {
     log: vi.fn(),
   };
@@ -85,6 +88,7 @@ describe('Catalog folder slices', () => {
           provide: getRepositoryToken(TestCaseMetadata),
           useValue: mockTestCaseMetadataRepo,
         },
+        { provide: TestCaseTrasher, useValue: mockTrasher },
         {
           provide: CACHE_MANAGER,
           useValue: mockCache,
@@ -103,7 +107,7 @@ describe('Catalog folder slices', () => {
       findOneWithRelations: (projectId: any, id: any) => module.get(GetFolderUseCase).execute({ projectId, id }),
       create: (projectId: any, dto: any, actor: any) => module.get(CreateFolderUseCase).execute({ projectId, dto, actor }),
       update: (projectId: any, id: any, dto: any, actor: any) => module.get(UpdateFolderUseCase).execute({ projectId, id, dto, actor }),
-      remove: (projectId: any, id: any, actor: any) => module.get(DeleteFolderUseCase).execute({ projectId, id, actor }),
+      remove: (projectId: any, id: any, actor: any, confirm?: string) => module.get(DeleteFolderUseCase).execute({ projectId, id, actor, confirm }),
     };
     repo = module.get<Repository<Folder>>(getRepositoryToken(Folder));
     cache = module.get(CACHE_MANAGER);
@@ -245,7 +249,7 @@ describe('Catalog folder slices', () => {
       expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 1, 1, 'deleted', expect.any(Object), expect.any(Object));
     });
 
-    it('should delete descendant folders and their test cases before deleting the root folder', async () => {
+    it('should trash the subtree test cases before deleting the folders', async () => {
       mockRepo.findOne.mockResolvedValue({ ...mockFolder, testSuiteId: 10 });
       mockRepo.find.mockResolvedValue([
         { id: 1, name: 'Root', projectId: 1, testSuiteId: 10, parentId: null, position: 0 },
@@ -259,12 +263,8 @@ describe('Catalog folder slices', () => {
 
       await service.remove(1, 1);
 
-      expect(mockTestCaseMetadataRepo.delete).toHaveBeenCalledWith({ testCaseId: expect.anything() });
-      expect(mockTestCaseMetadataRepo.delete.mock.calls).toEqual([
-        [{ testCaseId: 11 }],
-        [{ testCaseId: 12 }],
-      ]);
-      expect(mockTestCaseRepo.delete).toHaveBeenCalledWith([11, 12]);
+      expect(mockTrasher.trash).toHaveBeenCalledWith(1, [11, 12], { id: null, sub: null }, undefined);
+      expect(mockTestCaseRepo.delete).not.toHaveBeenCalled();
       expect(mockRepo.delete).toHaveBeenCalledWith({ id: expect.any(Object), projectId: 1 });
     });
 

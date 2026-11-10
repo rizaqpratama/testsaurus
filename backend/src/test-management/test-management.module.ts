@@ -210,6 +210,28 @@ import { ExecutionCatalogFacade } from './public/execution-catalog.facade';
 import { FolderCatalogFacade } from './public/folder-catalog.facade';
 import { ProjectExecutionOverviewRegistry } from './public/project-execution-overview.registry';
 import { ProjectBackupParticipants } from './public/project-backup-participants';
+import { TestCaseTrashPurgeExecutor } from './adapters/test-case-trash-purge.executor';
+import { TestCaseTrashPurgeScheduleBootstrapService } from './adapters/test-case-trash-purge-schedule-bootstrap.service';
+import { TestCasePurge } from './domain/trash/test-case-purge';
+import { TestCaseTrashImpact } from './domain/trash/test-case-trash-impact';
+import { TestCaseTrasher } from './domain/trash/test-case-trasher';
+import { TrashSelection } from './domain/trash/trash-selection';
+import { GetEmbeddedScenarioStepSourceController } from './features/get-embedded-scenario-step-source/get-embedded-scenario-step-source.controller';
+import { GetEmbeddedScenarioStepSourceUseCase } from './features/get-embedded-scenario-step-source/get-embedded-scenario-step-source.use-case';
+import { GetExecutionCaseStatesUseCase } from './features/get-execution-case-states/get-execution-case-states.use-case';
+import { GetFolderDeleteImpactController } from './features/get-folder-delete-impact/get-folder-delete-impact.controller';
+import { GetFolderDeleteImpactUseCase } from './features/get-folder-delete-impact/get-folder-delete-impact.use-case';
+import { GetTestCaseDeleteImpactController } from './features/get-test-case-delete-impact/get-test-case-delete-impact.controller';
+import { GetTestCaseDeleteImpactUseCase } from './features/get-test-case-delete-impact/get-test-case-delete-impact.use-case';
+import { ListTrashedTestCasesController } from './features/list-trashed-test-cases/list-trashed-test-cases.controller';
+import { ListTrashedTestCasesUseCase } from './features/list-trashed-test-cases/list-trashed-test-cases.use-case';
+import { PurgeTrashedTestCasesController } from './features/purge-trashed-test-cases/purge-trashed-test-cases.controller';
+import { PurgeTrashedTestCasesUseCase } from './features/purge-trashed-test-cases/purge-trashed-test-cases.use-case';
+import { RestoreTrashedTestCasesController } from './features/restore-trashed-test-cases/restore-trashed-test-cases.controller';
+import { RestoreTrashedTestCasesUseCase } from './features/restore-trashed-test-cases/restore-trashed-test-cases.use-case';
+import { TrashTestCasesController } from './features/trash-test-cases/trash-test-cases.controller';
+import { TrashTestCasesUseCase } from './features/trash-test-cases/trash-test-cases.use-case';
+import { TestCaseTrashParticipants } from './public/test-case-trash-participants';
 
 const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegistration');
 
@@ -220,7 +242,11 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     StorageModule,
     TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip, ProjectBackup]),
   ],
-  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants,
+  providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, TestCaseTrashParticipants,
+    TrashSelection, TestCaseTrashImpact, TestCaseTrasher, TestCasePurge,
+    TestCaseTrashPurgeExecutor, TestCaseTrashPurgeScheduleBootstrapService,
+    GetTestCaseDeleteImpactUseCase, TrashTestCasesUseCase, ListTrashedTestCasesUseCase, RestoreTrashedTestCasesUseCase, PurgeTrashedTestCasesUseCase,
+    GetFolderDeleteImpactUseCase, GetEmbeddedScenarioStepSourceUseCase, GetExecutionCaseStatesUseCase,
     CatalogReviewFacade, LockCatalogProjectUseCase, CountFilteredCatalogCasesUseCase, GetCatalogHealthSourcesUseCase, ListProjectCatalogCaseIdsUseCase, GetCatalogReviewCandidatesUseCase, LockCatalogReviewCaseUseCase, PromoteReviewedCatalogCaseUseCase,
     CatalogBackupFacade, GetBackupProjectUseCase, ExportBackupCatalogUseCase, ApplyBackupProjectSettingsUseCase, ClearBackupCatalogUseCase, PrepareBackupCatalogRestoreUseCase, RestoreBackupCasesUseCase, ResolveBackupWorkflowUseCase,
     GetCatalogCoverageAnalysisUseCase,
@@ -331,7 +357,7 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     UpdateTagUseCase,
     DeleteTagUseCase,
   ],
-  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, CatalogReviewFacade,
+  exports: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, TestCaseTrashParticipants, CatalogReviewFacade,
     CatalogBackupFacade,
     CatalogSearchFacade,
     CatalogDiscoveryFacade,
@@ -402,6 +428,13 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     DownloadProjectBackupController,
     ValidateProjectBackupRestoreController,
     RestoreProjectBackupController,
+    GetTestCaseDeleteImpactController,
+    TrashTestCasesController,
+    ListTrashedTestCasesController,
+    RestoreTrashedTestCasesController,
+    PurgeTrashedTestCasesController,
+    GetFolderDeleteImpactController,
+    GetEmbeddedScenarioStepSourceController,
   ],
 })
 export class TestManagementModule {}

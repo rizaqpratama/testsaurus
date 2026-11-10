@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy, Pencil, Tags, ChevronDown, Check } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DeleteTestCasesDialog, { type DeleteTarget } from './DeleteTestCasesDialog';
 import {
   Select,
   SelectContent,
@@ -99,7 +99,13 @@ interface BulkActionBarProps {
    * alone, which is all `FolderDetail` ever selects.
    */
   onBulkMove?: (targetFolderId: number) => Promise<void>;
-  onBulkDelete?: () => Promise<void>;
+  /**
+   * What the delete dialog should cover when the selection includes folders.
+   * Without it the bar deletes the selected test case ids.
+   */
+  getDeleteTarget?: () => DeleteTarget;
+  /** Runs after the delete went through; replaces the default clear + refresh. */
+  onBulkDeleted?: () => void | Promise<void>;
   /**
    * Fired once a duplication finishes in full, with the folder the copies
    * landed in. Only callers showing a single folder need this — a screen that
@@ -117,14 +123,14 @@ export default function BulkActionBar({
   excludeFolderId,
   folderCount = 0,
   onBulkMove,
-  onBulkDelete,
+  getDeleteTarget,
+  onBulkDeleted,
   onDuplicated,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
-  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
   const [coverageSaving, setCoverageSaving] = useState(false);
   const [coverageValue, setCoverageValue] = useState('manual');
@@ -145,23 +151,15 @@ export default function BulkActionBar({
   const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
   const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
-  const handleBulkDelete = useCallback(async () => {
-    setBulkDeleting(true);
-    try {
-      if (onBulkDelete) {
-        await onBulkDelete();
-      } else {
-        for (const id of selectedIds) {
-          await testCasesApi.delete(id);
-        }
-        onClear();
-        onRefresh();
-      }
-      setBulkDeleteConfirmOpen(false);
-    } finally {
-      setBulkDeleting(false);
+  const handleBulkDeleted = useCallback(async () => {
+    setDeleteTarget(null);
+    if (onBulkDeleted) {
+      await onBulkDeleted();
+    } else {
+      onClear();
+      onRefresh();
     }
-  }, [selectedIds, onClear, onRefresh, onBulkDelete]);
+  }, [onClear, onRefresh, onBulkDeleted]);
 
   const handleBulkCoverageUpdate = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -328,7 +326,7 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="destructive"
-          onClick={() => setBulkDeleteConfirmOpen(true)}
+          onClick={() => setDeleteTarget(getDeleteTarget ? getDeleteTarget() : { kind: 'cases', ids: [...selectedIds] })}
         >
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
@@ -344,13 +342,11 @@ export default function BulkActionBar({
         </button>
       </div>
 
-      <ConfirmDialog
-        open={bulkDeleteConfirmOpen}
-        title={`Delete ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}?`}
-        description="Selected test cases will be permanently deleted. This action cannot be undone."
-        loading={bulkDeleting}
-        onConfirm={handleBulkDelete}
-        onCancel={() => setBulkDeleteConfirmOpen(false)}
+      <DeleteTestCasesDialog
+        projectId={projectId}
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleBulkDeleted}
       />
 
       <Modal

@@ -12,7 +12,7 @@ export class GetCatalogReviewCandidatesUseCase {
       const params: unknown[] = [input.projectId];
       const predicates = buildTestCaseFilterPredicates(input.filter, value => { params.push(value); return `$${params.length}`; });
       if (input.filter.q?.trim()) { params.push(input.filter.q.trim()); const p = `$${params.length}`; predicates.push(`(strpos(lower(tc.title), lower(${p})) > 0 OR strpos(lower(COALESCE(NULLIF(tc."refId", ''), tc.id::text)), lower(${p})) > 0)`); }
-      return this.source.query(`SELECT tc.id, tc."projectId", tc."refId", tc.title, tc."automationTestCoverage" FROM test_cases tc WHERE tc."projectId" = $1 ${predicates.length ? `AND ${predicates.join(' AND ')}` : ''}`, params);
+      return this.source.query(`SELECT tc.id, tc."projectId", tc."refId", tc.title, tc."automationTestCoverage" FROM test_cases tc WHERE tc."projectId" = $1 AND tc."deletedAt" IS NULL ${predicates.length ? `AND ${predicates.join(' AND ')}` : ''}`, params);
     });
   }
 }

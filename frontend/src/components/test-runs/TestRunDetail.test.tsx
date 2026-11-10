@@ -59,7 +59,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/api/projects', () => ({ projectsApi: { getAutomationReportingRuns: vi.fn().mockResolvedValue({ data: [] }) } }));
 
-vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
+vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbeddedStepSource: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
 vi.mock('@/lib/useProjectScope', () => ({
   useHasScope: vi.fn(() => true),
@@ -1473,6 +1473,38 @@ describe.skip('AutomationConfigurationPanel current-execution outline membership
 });
 
 describe('TestRunDetail UX polish', () => {
+  describe('deleted source test cases', () => {
+    const deletedSourceRun = (overrides: Record<string, unknown>) => {
+      const run = makeRun();
+      run.items[0] = {
+        ...run.items[0], testCaseId: 5, tcRefId: 'TC-1', snapshotTitle: 'Login at execution time', ...overrides,
+      };
+      return run;
+    };
+
+    it('shows the execution-time content with a Source deleted badge and no link to the trashed case', () => {
+      render(<TestRunDetail run={deletedSourceRun({ sourceDeletedAt: '2026-11-09T00:00:00Z' })} />);
+
+      expect(screen.getByTestId('source-deleted-10')).toBeTruthy();
+      expect(screen.getByText('Login at execution time')).toBeTruthy();
+      expect(screen.getByText('Login at execution time').closest('a')).toBeNull();
+    });
+
+    it('still renders a purged item whose source case link is gone', () => {
+      render(<TestRunDetail run={deletedSourceRun({ testCaseId: null, testCase: null, sourceDeletedAt: '2026-11-09T00:00:00Z' })} />);
+
+      expect(screen.getByTestId('source-deleted-10')).toBeTruthy();
+      expect(screen.getByText('Login at execution time')).toBeTruthy();
+    });
+
+    it('does not badge or unlink an item whose source is intact', () => {
+      render(<TestRunDetail run={deletedSourceRun({ sourceDeletedAt: null })} />);
+
+      expect(screen.queryByTestId('source-deleted-10')).toBeNull();
+      expect(screen.getByText('Login at execution time').closest('a')).not.toBeNull();
+    });
+  });
+
   it('renders In Progress for locked automated rows with in_progress status', () => {
     const run = {
       ...makeRun(),

@@ -12,6 +12,7 @@ export class FindCatalogDuplicatesUseCase {
       SELECT id, "refId", title
       FROM test_cases
       WHERE fingerprint = $1
+        AND "deletedAt" IS NULL
         AND "projectId" = $2
         ${input.excludeId != null ? 'AND id != $3' : ''}
       `,

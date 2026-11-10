@@ -18,13 +18,15 @@ export class GetLiveCatalogCasesUseCase {
   constructor(private readonly source: DataSource, @Inject(DATABASE_TRANSACTION_SCOPES) private readonly transactions: DatabaseTransactionScopes) {}
   async execute(input: { ids: number[]; parentDepth?: 0 | 2; scope?: DatabaseTransactionScope }): Promise<LiveCatalogCase[]> {
     return this.transactions.within(input.scope, async () => {
-      const rows = await this.source.getRepository(TestCase).find({ where: { id: In(input.ids) },
+      // Trashed sources stay readable: run items keep showing the case they were built from.
+      const rows = await this.source.getRepository(TestCase).find({ where: { id: In(input.ids) }, withDeleted: true,
         relations: input.parentDepth === 2 ? ['folder', 'folder.parent', 'folder.parent.parent'] : ['folder'] });
       return rows.map(row => ({ id: row.id, refId: row.refId, title: row.title, content: row.content,
         description: row.description, folderId: row.folderId, projectId: row.projectId,
         status: row.status, priority: row.priority, automationTestCoverage: row.automationTestCoverage,
         isEmbedded: row.isEmbedded, sequence: row.sequence, createdAt: row.createdAt,
-        updatedAt: row.updatedAt, folder: folderData(row.folder) }));
+        updatedAt: row.updatedAt, folder: folderData(row.folder),
+        deletedAt: row.deletedAt, deletedById: row.deletedById, deletedFolderPath: row.deletedFolderPath, trashBatchId: row.trashBatchId }));
     });
   }
 }

@@ -11,4 +11,6 @@ export interface LiveCatalogCase {
   folderId: number | null; projectId: number; status: TestCaseStatus; priority: TestCasePriority;
   automationTestCoverage: TestCaseAutomationCoverage; isEmbedded: boolean; sequence: number;
   createdAt: Date; updatedAt: Date; folder: LiveCatalogFolder | null;
+  /** Trash metadata, kept so the projection stays identical to the entity JSON the run screens receive. */
+  deletedAt: Date | null; deletedById: number | null; deletedFolderPath: string | null; trashBatchId: string | null;
 }

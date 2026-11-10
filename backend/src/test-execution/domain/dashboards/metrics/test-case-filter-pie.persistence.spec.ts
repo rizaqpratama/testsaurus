@@ -16,7 +16,7 @@ describe.skipIf(!process.env.FILTER_PIE_TEST_POSTGRES)('Pie Chart PostgreSQL cou
     await db.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');
     await db.query('DROP TABLE IF EXISTS test_case_metadata, test_case_tags, tags, test_cases, folders CASCADE');
     await db.query('CREATE TABLE folders (id integer PRIMARY KEY, name text)');
-    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "projectId" integer, "folderId" integer, "refId" text, title text, content text, status text, priority text, "automationTestCoverage" text, "isEmbedded" boolean)');
+    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "projectId" integer, "folderId" integer, "refId" text, title text, content text, status text, priority text, "automationTestCoverage" text, "isEmbedded" boolean, "deletedAt" timestamptz)');
     await db.query('CREATE TABLE tags (id integer PRIMARY KEY, name text)');
     await db.query('CREATE TABLE test_case_tags ("testCaseId" integer, "tagId" integer)');
     await db.query('CREATE TABLE test_case_metadata ("testCaseId" integer, key text, value text)');

@@ -27,7 +27,7 @@ export class ListProjectMetadataKeysUseCase {
       `SELECT m."key" AS key, m."value" AS value
        FROM "test_case_metadata" m
        JOIN "test_cases" tc ON tc."id" = m."testCaseId"
-       WHERE tc."projectId" = $1
+       WHERE tc."projectId" = $1 AND tc."deletedAt" IS NULL
        GROUP BY m."key", m."value"
        ORDER BY m."key" ASC, m."value" ASC`,
       [projectId],

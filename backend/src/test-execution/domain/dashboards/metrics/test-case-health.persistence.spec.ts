@@ -20,7 +20,7 @@ describe.skipIf(!process.env.HEALTH_TEST_POSTGRES)('Test Case Health PostgreSQL 
       } })], synchronize: false });
     await db.initialize();
     await db.query('DROP TABLE IF EXISTS test_run_items, test_run_executions, test_runs, test_cases CASCADE');
-    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "refId" text, title text, content text, "projectId" integer, "automationTestCoverage" text, status text, "isEmbedded" boolean)');
+    await db.query('CREATE TABLE test_cases (id integer PRIMARY KEY, "refId" text, title text, content text, "projectId" integer, "automationTestCoverage" text, status text, "isEmbedded" boolean, "deletedAt" timestamptz)');
     await db.query('CREATE TABLE test_runs (id integer PRIMARY KEY, name text, "projectId" integer, "executionMode" text)');
     await db.query('CREATE TABLE test_run_executions (id integer PRIMARY KEY, "testRunId" integer, "executionIndex" integer, "finishedAt" timestamp, status text, "githubWorkflowUrl" text)');
     await db.query('CREATE TABLE test_run_items (id integer PRIMARY KEY, "testCaseId" integer, "tcRefId" text, "snapshotSteps" jsonb, "testRunId" integer, "testRunExecutionId" integer, "executionStatus" text)');

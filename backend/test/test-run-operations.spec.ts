@@ -19,6 +19,7 @@ import { UpdateTestRunItemUseCase } from '../src/test-execution/features/update-
 import { AutomatedIngest } from '../src/test-execution/domain/automated-ingest';
 import { GithubDispatchPlanner } from '../src/test-execution/domain/github-dispatch-planner';
 import { GithubBuilds } from '../src/test-execution/domain/github-builds';
+import { TrashScope } from '../src/test-execution/domain/trash-scope';
 import { ExecutionPlanning } from '../src/test-execution/domain/execution-planning';
 import { ManualExecutionState } from '../src/test-execution/domain/manual-execution-state';
 import { IngestResultParsers } from '../src/test-execution/domain/ingest-result-parsers';
@@ -342,6 +343,7 @@ describe('TestRunsService', () => {
         UpdateTestRunItemUseCase,
         AutomatedIngest,
         GithubDispatchPlanner,
+        { provide: TrashScope, useValue: { scopeRemovalsForRun: vi.fn().mockResolvedValue([]) } },
         GithubBuilds,
         ExecutionPlanning,
         ManualExecutionState,
@@ -429,14 +431,32 @@ describe('TestRunsService', () => {
   });
 
   describe('findByProject()', () => {
-    it('returns runs ordered by createdAt DESC with items', async () => {
+    it('returns runs ordered by createdAt DESC with execution summary and without item blobs', async () => {
       const qb = runRepo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[mockRun()], 1]);
+      const run = mockRun({ currentExecutionId: 100 });
+      qb.getManyAndCount.mockResolvedValue([[run], 1]);
+      itemRepo.find.mockResolvedValue([
+        mockItem({ testRunExecutionId: 100, executionStatus: 'passed', parentOutlineId: null, tcRefId: 'REF-1' }),
+        mockItem({ testRunExecutionId: 100, executionStatus: 'failed', parentOutlineId: null, tcRefId: 'REF-2' }),
+        // Outline parent should be excluded from counts
+        mockItem({ testRunExecutionId: 100, executionStatus: 'in_progress', parentOutlineId: null, tcRefId: null }),
+      ]);
 
       const result = await listTestRunsByProject.execute({ projectId: 10 });
 
       expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
       expect(result.data).toHaveLength(1);
+      expect(result.data[0].items).toEqual([]);
+      expect(result.data[0].currentExecution?.summary).toEqual({
+        total: 2,
+        executed: 2,
+        byExecutionStatus: { passed: 1, failed: 1 },
+      });
+      expect(result.data[0].summary).toEqual({
+        total: 2,
+        executed: 2,
+        byExecutionStatus: { passed: 1, failed: 1 },
+      });
       expect(result.meta.total).toBe(1);
       expect(qb.andWhere.mock.calls.some((call: unknown[]) => String(call[0]).includes('project_dashboard_automation_test_runs'))).toBe(false);
       expect(qb.orderBy).toHaveBeenCalledWith('run.createdAt', 'DESC');
@@ -1266,6 +1286,73 @@ describe('TestRunsService', () => {
   });
 
   describe('GitHub dispatch', () => {
+    describe('cases deleted while a build is being prepared', () => {
+      const captured = {
+        testCaseIds: [5, 6], outlineSelections: [], branch: 'main', commit: null, configurationVersion: 1,
+        workflowId: 3, workflowName: 'wf', repoOwner: 'o', repoName: 'r', workflowPath: '.github/w.yml',
+      } as any;
+
+      it('stops an automated dispatch rather than silently running a smaller suite', async () => {
+        const run = triggeredRun({
+          id: 1, executionMode: 'automated', projectId: 10, testSuiteId: 2,
+          items: [dispatchMockItem({ id: 10, testCaseId: 5 })],
+        } as any);
+        mockDispatchFreezeTransaction(run);
+        // Case 6 moved to Trash after the scope was captured, so only 5 is found.
+        em.find.mockImplementation(async (entity: any) =>
+          entity === TestCase ? [{ id: 5, refId: 'TC-5', title: 't', content: '', tags: [], folderId: null, projectId: 10 }] : [],
+        );
+
+        await expect(starter.startNewExecution(1, { id: 7, sub: null }, { automationContext: captured }))
+          .rejects.toMatchObject({ response: { code: 'TEST_CASES_UNAVAILABLE', testCaseIds: [6] } });
+        expect(em.save).not.toHaveBeenCalled();
+      });
+
+      it('refuses a new manual execution when every source case is in Trash', async () => {
+        const run = triggeredRun({
+          id: 1, executionMode: 'manual', projectId: 10,
+          items: [dispatchMockItem({ id: 10, testCaseId: 5 })],
+        } as any);
+        em.findOne.mockImplementation(async (entity: any) => (entity === TestRun ? mockRun({ ...run, executionMode: 'manual' } as any) : null));
+        em.find.mockImplementation(async (entity: any) => (entity === TestRunItem ? run.items : []));
+
+        await expect(starter.startNewExecution(1, { id: 7, sub: null }))
+          .rejects.toThrow(/None of this run's test cases are available/);
+      });
+    });
+
+    describe('jobs emptied by test case deletion', () => {
+      const twoJobLayout = (second: Array<{ testCaseId: number }>) => {
+        const layout = mockExecutionLayout([{ testCaseId: 5 }]) as any;
+        layout.phases = [{ id: 'p2', name: 'P2' }, { id: 'p3', name: 'P3' }];
+        layout.jobs[0] = { ...layout.jobs[0], id: 'job-a', phaseId: 'p2' };
+        layout.jobs.push({ ...layout.jobs[0], id: 'job-b', name: 'Second', phase: 'P3', phaseId: 'p3', assignments: second });
+        return layout;
+      };
+      const items = () => [dispatchMockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', testCase: { refId: 'TC-101' } as any })];
+      const compile = (layout: any) =>
+        (dispatchPlanner as any).compileExecutionLayoutDispatchYaml(layout, 'main', 10, items()) as string;
+
+      it('skips a job with no assignments instead of letting it run every test', () => {
+        const yaml = compile(twoJobLayout([]));
+
+        expect(yaml).toContain('All cases');
+        expect(yaml).not.toContain('Second');
+        expect(yaml).toContain('TC-101');
+      });
+
+      it('refuses to dispatch when no job has any test case left', () => {
+        const layout = twoJobLayout([]);
+        layout.jobs[0].assignments = [];
+
+        expect(() => compile(layout)).toThrow(/No job has any test case assigned/);
+      });
+
+      it('refuses a job whose assignments match no scenario in the build', () => {
+        expect(() => compile(twoJobLayout([{ testCaseId: 999 }]))).toThrow(/would run every test/);
+      });
+    });
+
     const dispatchMockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem => {
       const refId = (overrides.testCase as { refId?: string } | undefined)?.refId ?? 'TC-101';
       return mockItem({
@@ -1299,6 +1386,12 @@ describe('TestRunsService', () => {
       });
       em.find.mockImplementation(async (entity: any) => {
         if (entity === TestRunItem) return run.items ?? [];
+        // The configured cases still exist, so the unavailable-case guard stays quiet.
+        if (entity === TestCase) {
+          return [...new Set((run.items ?? []).map((item: any) => item.testCaseId))].map((id) => ({
+            id, refId: `TC-${id}`, title: `Case ${id}`, content: '', tags: [], folderId: null, projectId: run.projectId,
+          }));
+        }
         return [];
       });
     };

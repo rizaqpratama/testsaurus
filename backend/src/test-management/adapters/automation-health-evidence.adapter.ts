@@ -20,7 +20,7 @@ export class AutomationHealthEvidenceAdapter implements AutomationHealthEvidence
     return this.snapshot(async scope => {
       const projects = await this.evidence.readers().execution.githubProjectIds(scope);
       const [row] = await this.source.query(`SELECT COUNT(*)::text AS count FROM test_cases tc
-    WHERE tc."projectId" = ANY($1::int[]) AND tc."automationTestCoverage" = 'auto' AND tc.status = 'active' AND tc."isEmbedded" = false`, [projects]);
+    WHERE tc."projectId" = ANY($1::int[]) AND tc."automationTestCoverage" = 'auto' AND tc.status = 'active' AND tc."isEmbedded" = false AND tc."deletedAt" IS NULL`, [projects]);
       return Number(row?.count ?? 0);
     });
   }
@@ -33,7 +33,7 @@ export class AutomationHealthEvidenceAdapter implements AutomationHealthEvidence
       const rows = await this.source.query(`SELECT tc.id FROM test_cases tc
     LEFT JOIN jsonb_to_recordset($3::jsonb) le("testCaseId" integer, "lastAt" timestamptz) ON le."testCaseId" = tc.id
     LEFT JOIN jsonb_to_recordset($4::jsonb) lba("testCaseId" integer, "lastAt" timestamptz) ON lba."testCaseId" = tc.id
-    WHERE tc."projectId" = ANY($2::int[]) AND tc."automationTestCoverage" = 'auto' AND tc.status = 'active' AND tc."isEmbedded" = false
+    WHERE tc."projectId" = ANY($2::int[]) AND tc."automationTestCoverage" = 'auto' AND tc.status = 'active' AND tc."isEmbedded" = false AND tc."deletedAt" IS NULL
     AND GREATEST(COALESCE(le."lastAt", '-infinity'::timestamptz), COALESCE(lba."lastAt", '-infinity'::timestamptz), tc."createdAt")
      < NOW() - ($1::int * INTERVAL '1 day') ORDER BY tc.id`, [inactivityDays, projects, JSON.stringify(executions), JSON.stringify(transitions)]);
       return rows.map((row: { id: number }) => row.id);

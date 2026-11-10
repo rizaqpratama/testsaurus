@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   DEFAULT_GITHUB_BRANCH,
@@ -29,6 +29,8 @@ import { GithubBuilds } from './github-builds';
 
 @Injectable()
 export class GithubDispatchPlanner {
+  private readonly logger = new Logger(GithubDispatchPlanner.name);
+
   constructor(
     @InjectRepository(TestRunAutomationConfig)
     private readonly automationConfigRepo: Repository<TestRunAutomationConfig>,
@@ -176,8 +178,26 @@ export class GithubDispatchPlanner {
     projectId: number,
     items: TestRunItem[],
   ): string {
+    // A job emptied by test case deletion compiles to an empty ref list, which the
+    // CI side would read as "run everything". Drop such jobs instead, and refuse
+    // to dispatch at all when nothing is left.
+    const dispatchableJobs = layout.jobs.filter((job) => job.assignments.length > 0);
+    const emptiedJobs = layout.jobs.filter((job) => job.assignments.length === 0).map((job) => job.name);
+    if (!dispatchableJobs.length) {
+      throw new BadRequestException(
+        `No job has any test case assigned (${emptiedJobs.join(', ') || 'no jobs'}). Assign test cases to a job before dispatching.`,
+      );
+    }
+    if (emptiedJobs.length) {
+      this.logger.warn(`Dispatching without empty job(s): ${emptiedJobs.join(', ')}`);
+    }
+    const usedPhaseIds = new Set(dispatchableJobs.map((job) => job.phaseId));
     const finalized = finalizeExecutionLayoutForSave(
-      layout,
+      {
+        ...layout,
+        jobs: dispatchableJobs,
+        phases: layout.phases?.filter((phase) => usedPhaseIds.has(phase.id)),
+      },
       String(projectId),
       readPlanAutomationMode(layout.planEnv),
     );
@@ -190,11 +210,13 @@ export class GithubDispatchPlanner {
     const outlineSources = this.buildPlanDispatchOutlineSources(items);
     const refsByJobName: Record<string, string> = {};
     for (const job of finalized.jobs) {
-      refsByJobName[job.name.trim()] = compileLayoutRefsForJob(
-        job.assignments,
-        executables,
-        outlineSources,
-      );
+      const refs = compileLayoutRefsForJob(job.assignments, executables, outlineSources);
+      if (!refs) {
+        throw new BadRequestException(
+          `Job "${job.name}" has assignments that match no scenario in this build, so it would run every test. Update the job's assignments.`,
+        );
+      }
+      refsByJobName[job.name.trim()] = refs;
     }
 
     const compiled = applyCompiledRefsToDocument(document, branchEntry.branchName, refsByJobName);

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseTransactionScope } from '../../src/platform/public/database-transaction-scopes';
+import { GetExecutionCaseStatesUseCase } from '../../src/test-management/features/get-execution-case-states/get-execution-case-states.use-case';
 import { GetCatalogWorkflowsUseCase } from '../../src/test-management/features/get-catalog-workflows/get-catalog-workflows.use-case';
 import { GetExecutionCaseContentsUseCase } from '../../src/test-management/features/get-execution-case-contents/get-execution-case-contents.use-case';
 import { GetExecutionDefinitionsUseCase } from '../../src/test-management/features/get-execution-definitions/get-execution-definitions.use-case';
@@ -40,7 +41,8 @@ export function executionCatalogFixture(repositories: Map<any, any>, dataSource:
     new GetProjectLabelUseCase(source as any, transactions),
     new ListExecutionPlanTagsUseCase(source as any, transactions),
     new GetLiveCatalogCasesUseCase(source as any, transactions),
-    new GetCatalogWorkflowsUseCase(source as any, transactions)
+    new GetCatalogWorkflowsUseCase(source as any, transactions),
+    new GetExecutionCaseStatesUseCase(source as any, transactions)
   );
   return { catalog, transactions };
 }
