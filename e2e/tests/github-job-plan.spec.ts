@@ -5,7 +5,7 @@ import { test, expect, JOB_ENV } from '../src/github-fixture';
 type Created = { id: number; refId: string };
 type Run = { currentExecution: { id: number; jobPlanKey: string | null } };
 
-test('J35: a multi-job, multi-phase plan dispatches every phase in order with each job holding only its own cases', async ({ page, request, baseURL, catalog, member, githubRun }) => {
+test('J41: a multi-job, multi-phase plan dispatches every phase in order with each job holding only its own cases', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(120_000);
   const { apiURL } = member;
   const create = (title: string) => request.post(`${apiURL}/folders/${catalog.folder.id}/test-cases`, {

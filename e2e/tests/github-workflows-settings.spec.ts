@@ -4,7 +4,7 @@ import { test, expect, registerFakeGithubRepo, saveFakeGithubToken, FAKE_WORKFLO
 
 type Workflow = { id: number; name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 
-test('J36: project owner connects the GitHub owner and manages suite workflows from Plans & Workflows settings', async ({ page, request, baseURL, catalog, admin }) => {
+test('J42: project owner connects the GitHub owner and manages suite workflows from Plans & Workflows settings', async ({ page, request, baseURL, catalog, admin }) => {
   test.setTimeout(120_000);
   const repo = await registerFakeGithubRepo(request);
   try {

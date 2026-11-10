@@ -14,7 +14,7 @@ type Run = { id: number; currentExecution: { id: number; githubRunId: string | n
 
 const CONTENT = (name: string) => `Scenario: ${name}\n  Given a cart\n  When I pay\n  Then ${name} succeeds`;
 
-test('J32: trashing a case in an automated run drops it from future builds, skips the emptied job and keeps past build history', async ({ page, request, baseURL, catalog, member, githubRun }) => {
+test('J37: trashing a case in an automated run drops it from future builds, skips the emptied job and keeps past build history', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(180_000);
   const { apiURL } = member;
   const extra = await data<{ id: number; refId: string; title: string }>(await request.post(`${apiURL}/folders/${catalog.folder.id}/test-cases`, {
@@ -105,7 +105,7 @@ test('J32: trashing a case in an automated run drops it from future builds, skip
   });
 });
 
-test('J33: restoring a trashed case never re-adds it; the removed scope is reviewed from the Trash dialog or the run settings', async ({ page, request, baseURL, catalog, member, githubRun }) => {
+test('J38: restoring a trashed case never re-adds it; the removed scope is reviewed from the Trash dialog or the run settings', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(120_000);
   const { apiURL } = member;
   const createCase = (title: string) => request.post(`${apiURL}/folders/${catalog.folder.id}/test-cases`, { headers: member.headers, data: { title, content: CONTENT(title) } }).then(response => data<{ id: number; refId: string; title: string }>(response));

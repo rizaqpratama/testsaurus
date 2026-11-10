@@ -11,7 +11,7 @@ type Schedule = {
 };
 type Execution = NonNullable<Schedule['lastExecution']>;
 
-test('J34: scheduled GitHub dispatch: create, pause, run now and delete a run schedule from the browser', async ({ page, request, baseURL, catalog, member, githubRun }) => {
+test('J39: scheduled GitHub dispatch: create, pause, run now and delete a run schedule from the browser', async ({ page, request, baseURL, catalog, member, githubRun }) => {
   test.setTimeout(180_000);
   const { apiURL } = member;
   const { repo, run } = await githubRun({ name: 'J34 scheduled dispatch' });
@@ -110,7 +110,7 @@ test('J34: scheduled GitHub dispatch: create, pause, run now and delete a run sc
   });
 });
 
-test('J34b: a reader may see the schedule but cannot change or trigger it', async ({ request, member, reader, githubRun }) => {
+test('J40: a reader may see the schedule but cannot change or trigger it', async ({ request, member, reader, githubRun }) => {
   const { repo, run } = await githubRun({ name: 'J34b schedule permissions' });
   const url = `${member.apiURL}/test-runs/${run.id}/github/schedule`;
   const recurrence = { frequency: 'daily', time: '10:00', timezone: 'Asia/Jakarta' };
