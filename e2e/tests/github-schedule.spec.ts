@@ -75,9 +75,9 @@ test('J39: scheduled GitHub dispatch: create, pause, run now and delete a run sc
 
   await test.step('Run now while that build is still in flight is skipped instead of piling up', async () => {
     await panel.getByRole('button', { name: 'Run now', exact: true }).click();
-    await expect.poll(async () => (await executions()).length, { timeout: 60_000, intervals: [500, 1000] }).toBe(2);
-    const latest = (await executions()).find(entry => entry.result?.skipped);
-    expect(latest?.result).toMatchObject({ skipped: true, reason: 'overlapping_in_flight' });
+    const skipped = () => executions().then(list => list.find(entry => entry.result?.skipped));
+    await expect.poll(async () => (await skipped())?.result, { timeout: 60_000, intervals: [500, 1000] }).toMatchObject({ skipped: true, reason: 'overlapping_in_flight' });
+    expect(await executions()).toHaveLength(2);
     expect(await dispatches()).toHaveLength(1);
   });
 
