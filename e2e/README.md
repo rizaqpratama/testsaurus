@@ -42,6 +42,11 @@ files or an existing database. Setup generates a short-lived self-signed test
 certificate; only the fixture containers trust it through NODE_EXTRA_CA_CERTS.
 Teardown removes the owned compose project and generated certificate material.
 Run one harness instance at a time; runtime-state and published ports are shared.
+`E2E_STATE_DIR` moves the runtime state (default `$TMPDIR/testsaurus-e2e`), and
+`E2E_TIMEOUT_FACTOR` (default 1) scales the default test and expect timeouts for slow
+hosts. Teardown saves every service's log to `artifacts/compose.log`. After a killed
+run, `scripts/ci-cleanup.sh` removes leftover `testsaurus-e2e-*` projects and per-run
+images and checks the ports are free. CI setup is in `docs/ci/self-hosted-runner.md`.
 
 The historical minio service name now uses the same pinned RustFS S3 fixture as the
 startup harness because the old MinIO image could not be pulled. The fixture uses

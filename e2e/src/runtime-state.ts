@@ -10,7 +10,9 @@ export type RuntimeState = {
   projectName: string;
 };
 
-const stateDir = path.join(os.tmpdir(), "testsaurus-e2e");
+// One file per machine by default. CI points E2E_STATE_DIR at the job's own temp
+// directory so a stale or concurrent run elsewhere on the host cannot be read.
+const stateDir = process.env.E2E_STATE_DIR || path.join(os.tmpdir(), "testsaurus-e2e");
 const stateFile = path.join(stateDir, "runtime-state.json");
 
 export function getStateFilePath() {
