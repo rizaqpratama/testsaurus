@@ -503,7 +503,10 @@ export class IngestResultParsers {
   }
 
   async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
-    const zip = await JSZip.loadAsync(buffer);
+    // A corrupt upload is a client error, not a server fault.
+    const zip = await JSZip.loadAsync(buffer).catch(() => {
+      throw new BadRequestException('The reports archive is not a valid ZIP file');
+    });
     const junitResults: NormalizedIngestResult[] = [];
     const allureBuffers: Buffer[] = [];
     const zipByBasename = new Map<string, ZipFileEntry>();
