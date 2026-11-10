@@ -34,8 +34,17 @@ code but was not reproduced; the dry run checks those.
 | 9 | Live smoke (`e2e/smoke/*`, `e2e/.env.smoke`) is outside `testDir` (observed). | Kept out. CI also refuses to run if `e2e/.env.smoke` exists. |
 | 10 | `CI` toggles `forbidOnly` and the reporter. `E2E_BASE_URL` changes the target, but fixtures still assume the local fakes (observed). | Fine. It is not a way to test a deployed environment. |
 
+## Where it runs
+
+GitHub-hosted (`ubuntu-latest`) by default, on every non-draft PR to `master`, `dev`
+and `release/refactor-hexagon-arch`, and by manual dispatch. The self-hosted runner in
+[self-hosted-runner.md](self-hosted-runner.md) is prepared but not in use: the only
+available host is the shared production VPS, and it was decided not to change it.
+
 ## Left open
 
 - Prebuilt images (a `build:`/`image:` switch in the harness) to cut cold runs.
 - Sharding across hosts.
 - Required checks need a paid plan; until then a red e2e run is a convention, not a block.
+- Hosted runs start cold (no Docker layer cache between runs). Caching layers in the
+  GitHub Actions cache, or a dedicated VM, would cut run time and minutes.

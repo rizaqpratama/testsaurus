@@ -1,8 +1,14 @@
 # Self-hosted CI runner
 
-Node CI (`build_and_test.yml`) and the E2E release gate (`e2e.yml`) run on one
-self-hosted runner on the VPS. The same VPS hosts the production and dev stacks, so
-this runner is built to be **less** privileged than the deploy user.
+> **Status: not in use.** Node CI and E2E run on GitHub-hosted runners. This page is the
+> plan for moving them to a self-hosted runner later, preferably on a separate small VM.
+> Running it on the shared VPS needs host changes (a new user, its own Docker, and
+> closing world-readable `.env` files and dumps first), which were not made.
+
+Node CI (`build_and_test.yml`) and the E2E release gate (`e2e.yml`) can run on one
+self-hosted runner. On the shared VPS, which also hosts the production and dev stacks,
+the runner is built to be **less** privileged than the deploy user. On a dedicated VM
+the same image and steps apply; skip the host-specific parts (steps 1, 5 and 7).
 
 ## The host
 
@@ -43,6 +49,11 @@ PR job gaining what the deploy user has:
 The E2E suite needs no secrets; never give this runner's jobs repository secrets.
 
 ## 1. Check before changing anything
+
+On the VPS (checked 2026-11-10) `/home/ubuntu` is world-traversable and prod and dev
+`.env` files and database dumps are world-readable, so a new user could read them. Close
+that first. Host nginx (`www-data`) serves two web roots under `/home/ubuntu`, so give it
+traverse-only access with an ACL instead of leaving the home directory open.
 
 As `ubuntu`:
 
