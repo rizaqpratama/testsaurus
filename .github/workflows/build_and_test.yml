@@ -8,11 +8,32 @@ on:
     branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
   pull_request:
     branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    # Nothing here is built or tested by this workflow. docs/ is not listed: the
+    # fumadocs build compiles it. Branch pushes always run.
+    paths-ignore:
+      - "e2e/**"
+      - "compose.e2e*.yml"
+      - ".github/workflows/e2e.yml"
+      - "*.md"
+      - ".agents/**"
+      - ".claude/**"
+      - "dev-docs/**"
+
+permissions:
+  contents: read
+
+# A newer push to the same PR replaces its queued or running build. Branch pushes are
+# never cancelled, so every merged commit gets a result.
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
 
     runs-on: ubuntu-latest
+    # A normal run takes about 6 minutes; a hung one should not burn 6 hours of minutes.
+    timeout-minutes: 30
 
     strategy:
       matrix:

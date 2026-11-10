@@ -1,0 +1,121 @@
+# Live smoke: the e2e/smoke specs against REAL GitHub and Jira. The stack is the same
+# isolated one as the e2e gate, but the backend talks to the real providers.
+#
+# GitHub: dispatches the branch-only smoke workflow in SMOKE_GITHUB_OWNER/REPO on
+# SMOKE_GITHUB_BRANCH (must start with e2e/), then stops and deletes only its own runs.
+# Jira: adds and removes marked comments/attachments on the one SMOKE_JIRA_ISSUE.
+#
+# Configure under Settings → Secrets and variables → Actions:
+#   secrets   SMOKE_GITHUB_PAT, SMOKE_JIRA_PAT
+#   variables SMOKE_GITHUB_OWNER, SMOKE_GITHUB_REPO, SMOKE_GITHUB_WORKFLOW,
+#             SMOKE_GITHUB_BRANCH, SMOKE_JIRA_BASE_URL, SMOKE_JIRA_VERSION, SMOKE_JIRA_ISSUE
+# A spec whose settings are empty is skipped, so either provider can be switched off by
+# clearing its variables. With neither SMOKE_GITHUB_REPO nor SMOKE_JIRA_ISSUE set, the
+# whole job is skipped.
+#
+# Runs on PRs by decision: every PR's code, and every package it installs, can read
+# both tokens. Keep them narrowly scoped (see docs/ci/e2e-ci-audit.md).
+name: Live smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      - "docs/**"
+  push:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      - "docs/**"
+
+# One live run at a time across the repo: the specs share one Jira issue and one
+# smoke branch. Never cancel a running one; it would leave its comment and run behind.
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    # Skipped until at least one provider is configured.
+    if: ${{ !github.event.pull_request.draft && (vars.SMOKE_GITHUB_REPO != '' || vars.SMOKE_JIRA_ISSUE != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      E2E_TIMEOUT_FACTOR: 2
+    steps:
+    - uses: actions/checkout@v4
+    - name: Check that each configured provider has its token
+      env:
+        HAS_GITHUB_PAT: ${{ secrets.SMOKE_GITHUB_PAT != '' }}
+        HAS_JIRA_PAT: ${{ secrets.SMOKE_JIRA_PAT != '' }}
+        GITHUB_REPO_SET: ${{ vars.SMOKE_GITHUB_REPO != '' }}
+        JIRA_ISSUE_SET: ${{ vars.SMOKE_JIRA_ISSUE != '' }}
+      # Without this a missing secret only shows up as a skipped spec.
+      run: |
+        ok=true
+        if [ "$GITHUB_REPO_SET" = true ] && [ "$HAS_GITHUB_PAT" != true ]; then echo "::error::SMOKE_GITHUB_REPO is set but the SMOKE_GITHUB_PAT secret is missing"; ok=false; fi
+        if [ "$JIRA_ISSUE_SET" = true ] && [ "$HAS_JIRA_PAT" != true ]; then echo "::error::SMOKE_JIRA_ISSUE is set but the SMOKE_JIRA_PAT secret is missing"; ok=false; fi
+        $ok
+    - name: Use Node.js 24.x
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+        cache: npm
+        cache-dependency-path: e2e/package-lock.json
+    - name: Install E2E dependencies
+      working-directory: e2e
+      run: npm ci
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+    - name: Install Chromium
+      working-directory: e2e
+      run: npx playwright install --with-deps chromium
+    - name: Set up Buildx
+      uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+    - name: Expose the Actions cache to Buildx
+      uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
+    - name: Run the live smoke specs
+      working-directory: e2e
+      run: npx playwright test -c playwright.smoke.config.ts
+      env:
+        # Same image layer cache as the e2e gate.
+        E2E_COMPOSE_OVERRIDE: compose.e2e.ci.yml
+        E2E_STATE_DIR: ${{ runner.temp }}/testsaurus-e2e
+        SMOKE_GITHUB_PAT: ${{ secrets.SMOKE_GITHUB_PAT }}
+        SMOKE_GITHUB_OWNER: ${{ vars.SMOKE_GITHUB_OWNER }}
+        SMOKE_GITHUB_REPO: ${{ vars.SMOKE_GITHUB_REPO }}
+        SMOKE_GITHUB_WORKFLOW: ${{ vars.SMOKE_GITHUB_WORKFLOW }}
+        SMOKE_GITHUB_BRANCH: ${{ vars.SMOKE_GITHUB_BRANCH }}
+        # The smoke workflow does not call back; ingest is covered by the fake specs.
+        SMOKE_CALLBACK_BASE_URL: ""
+        SMOKE_JIRA_PAT: ${{ secrets.SMOKE_JIRA_PAT }}
+        SMOKE_JIRA_BASE_URL: ${{ vars.SMOKE_JIRA_BASE_URL }}
+        SMOKE_JIRA_VERSION: ${{ vars.SMOKE_JIRA_VERSION }}
+        SMOKE_JIRA_ISSUE: ${{ vars.SMOKE_JIRA_ISSUE }}
+    - name: Save logs of a stack the suite did not tear down
+      if: ${{ always() }}
+      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover
+    - name: Upload logs and failure evidence
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: live-smoke-results-${{ github.run_attempt }}
+        # The ledger lists only the comment, attachment and run ids the specs created.
+        path: |
+          e2e/artifacts
+          e2e/.smoke-ledger.json
+        if-no-files-found: ignore
+        retention-days: 14

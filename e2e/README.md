@@ -42,6 +42,11 @@ files or an existing database. Setup generates a short-lived self-signed test
 certificate; only the fixture containers trust it through NODE_EXTRA_CA_CERTS.
 Teardown removes the owned compose project and generated certificate material.
 Run one harness instance at a time; runtime-state and published ports are shared.
+`E2E_STATE_DIR` moves the runtime state (default `$TMPDIR/testsaurus-e2e`), and
+`E2E_TIMEOUT_FACTOR` (default 1) scales the default test and expect timeouts for slow
+hosts. Teardown saves every service's log to `artifacts/compose.log`. After a killed
+run, `scripts/ci-cleanup.sh` removes leftover `testsaurus-e2e-*` projects and per-run
+images and checks the ports are free.
 
 The historical minio service name now uses the same pinned RustFS S3 fixture as the
 startup harness because the old MinIO image could not be pulled. The fixture uses
@@ -231,13 +236,17 @@ in Docker and must be able to reach the Jira host. A live GitHub smoke is not im
 
 ## CI
 
-`.github/workflows/e2e.yml` runs this suite (`npm run test:ci`) **manually only**: open
-the repository's Actions tab, choose "E2E release gate" and press Run workflow on the
-branch to check (or `gh workflow run e2e.yml --ref <branch>`). It has no push or pull
-request trigger. GitHub lists a manual workflow only once the file exists on the default
-branch, so it becomes runnable after it is merged there. It builds the same isolated Compose stack on an
-`ubuntu-latest` runner, needs no secrets, and runs with one worker and no retries, as
-validated locally. The Playwright report and failure evidence (traces, videos,
-screenshots, startup logs) are uploaded as the `e2e-results` artifact for seven days.
-The opt-in live smoke tests are never run in CI. The workflow has not yet run on GitHub;
-check its first run for Docker build time on a cold runner.
+`.github/workflows/e2e.yml` runs this suite (`npm run test:ci`) on GitHub-hosted
+`ubuntu-latest` for every non-draft PR to `master`, `dev` and
+`release/refactor-hexagon-arch`, on pushes to those branches, and by manual dispatch
+(Actions tab → "E2E release gate" → Run workflow, or `gh workflow run e2e.yml --ref
+<branch>`; GitHub lists it there once the file is on the default branch). It builds the
+same isolated Compose stack, needs no secrets, and runs with one worker and no retries.
+CI layers `compose.e2e.ci.yml` on top (`E2E_COMPOSE_OVERRIDE`) to reuse image layers
+through the Actions cache; a PR reads its own cache and its base branch's. The
+Playwright report, `compose.log` and failure evidence (traces, videos, screenshots) are
+uploaded as the `e2e-results-<attempt>` artifact for 14 days. The live smoke specs
+(`e2e/smoke/`, real GitHub and Jira) run separately in `.github/workflows/live-smoke.yml`
+with tokens from repo secrets; see `docs/ci/e2e-ci-audit.md`. The first hosted run (no cache) passed 66/66 in about 9
+minutes for the whole job. Results are advisory: the free plan has no required checks.
+See `docs/ci/e2e-ci-audit.md`.

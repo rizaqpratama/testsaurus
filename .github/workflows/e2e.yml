@@ -1,25 +1,54 @@
-# Release-gate browser suite (Playwright + Testcontainers). Manual only: run it from
-# the Actions tab (Run workflow) on the branch you want to check. It starts its own isolated stack with
-# fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no secrets and
-# never touches a real integration. The opt-in live smoke tests are not run here.
+# Release-gate browser suite (Playwright + Testcontainers). It starts its own isolated
+# stack with fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no
+# secrets and never touches a real integration. The live smoke specs against real
+# GitHub and Jira run in live-smoke.yml. PR runs are advisory: the free plan has no
+# required status checks.
 name: E2E release gate
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      # The backend serves docs/ as the in-app manual, so docs changes still run.
+      - "docs/**"
+  # Runs on the base branches check the merged result and fill the layer cache that
+  # PRs into them can read; a PR cannot read another PR's cache.
+  push:
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    paths:
+      - "**"
+      - "!fumadocs/**"
+      - "!**/*.md"
+      - "docs/**"
 
+# A newer push to the same PR cancels the older run.
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   e2e:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      E2E_TIMEOUT_FACTOR: 2
     steps:
     - uses: actions/checkout@v4
+    - name: Refuse a committed live smoke env file
+      run: |
+        if [ -e e2e/.env.smoke ]; then
+          echo "::error::e2e/.env.smoke is in the checkout. It holds personal tokens and must never be committed; CI uses repo secrets." >&2
+          exit 1
+        fi
     - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
@@ -32,19 +61,39 @@ jobs:
     - name: Typecheck
       working-directory: e2e
       run: npm run typecheck
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
     - name: Install Chromium
       working-directory: e2e
+      # The browser comes from the cache when the lockfile is unchanged; system
+      # libraries are installed every time.
       run: npx playwright install --with-deps chromium
+    - name: Set up Buildx
+      uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+    - name: Expose the Actions cache to Buildx
+      # compose.e2e.ci.yml caches image layers with type=gha, which needs the runtime
+      # token that run steps do not get by default.
+      uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
     - name: Run the E2E suite
       working-directory: e2e
       run: npm run test:ci
-    - name: Upload Playwright report and failure evidence
-      if: ${{ !cancelled() }}
+      env:
+        E2E_COMPOSE_OVERRIDE: compose.e2e.ci.yml
+        E2E_STATE_DIR: ${{ runner.temp }}/testsaurus-e2e
+    - name: Save logs of a stack the suite did not tear down
+      # A cancelled or timed-out run skips globalTeardown; this keeps its container logs.
+      if: ${{ always() }}
+      run: e2e/scripts/ci-cleanup.sh e2e/artifacts/leftover
+    - name: Upload Playwright report, logs and failure evidence
+      if: ${{ always() }}
       uses: actions/upload-artifact@v4
       with:
-        name: e2e-results
+        name: e2e-results-${{ github.run_attempt }}
         path: |
           e2e/playwright-report
           e2e/artifacts
         if-no-files-found: ignore
-        retention-days: 7
+        retention-days: 14

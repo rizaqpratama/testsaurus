@@ -6,7 +6,9 @@ type Folder = { id: number; name: string; children?: Folder[] };
 type Case = { id: number; title: string; folderId: number; sequence?: number };
 const flatten = (folders: Folder[]): Folder[] => folders.flatMap(folder => [folder, ...flatten(folder.children ?? [])]);
 
-test('J20: create and rename suite/folder hierarchy, move cases and persist drag ordering through UI', async ({ page, request, baseURL, catalog, member }) => {
+test('J20: create and rename suite/folder hierarchy and move cases through UI', async ({ page, request, baseURL, catalog, member }) => {
+  // Many UI round trips: the 60s default is too tight on a loaded stack.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1600, height: 1000 });
   const base = `${member.apiURL}/projects/${catalog.project.id}`;
   await authenticate(page, request, baseURL!, member.sub);
@@ -70,21 +72,42 @@ test('J20: create and rename suite/folder hierarchy, move cases and persist drag
     }
     expect(await data<Case[]>(await request.get(`${member.apiURL}/folders/${nested.id}/test-cases`, { headers: member.headers }))).toHaveLength(0);
   });
-  await test.step('Drag cases into reverse order, reload and verify persisted order and suite scope', async () => {
-    await page.goto(`/projects/${catalog.project.id}/folders/${destination.id}?suiteId=${suite.id}`);
+  await test.step('The renamed suite, the folder hierarchy and the moved cases persist', async () => {
+    await page.reload();
+    const inDestination = await data<Case[]>(await request.get(`${member.apiURL}/folders/${destination.id}/test-cases`, { headers: member.headers }));
+    expect(inDestination.map(item => item.id).sort()).toEqual(created.map(item => item.id).sort());
+    expect(await data<Suite[]>(await request.get(`${base}/test-suites`, { headers: member.headers }))).toEqual(expect.arrayContaining([expect.objectContaining({ id: suite.id, name: 'QA migration suite reviewed' })]));
+    const hierarchy = flatten(await data<Folder[]>(await request.get(`${base}/folders?testSuiteId=${suite.id}`, { headers: member.headers })));
+    expect(hierarchy.map(folder => folder.name)).toEqual(expect.arrayContaining(['Migration reviewed', 'Migration nested', 'Migration ordered']));
+  });
+});
+
+test('J50: dragging cases into a new manual order persists it after reload', async ({ page, request, baseURL, catalog, member }) => {
+  // Two native drags plus reloads: the 60s default is too tight on a loaded stack.
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const base = `${member.apiURL}/projects/${catalog.project.id}`;
+  // Prerequisite data comes from the API; only the drag itself is under test.
+  const [suite] = await data<Suite[]>(await request.get(`${base}/test-suites`, { headers: member.headers }));
+  const ordered = await data<Folder>(await request.post(`${base}/folders`, { headers: member.headers, data: { name: 'J50 ordered', testSuiteId: suite.id } }));
+  const created: Case[] = [];
+  for (const title of ['Alpha', 'Beta', 'Gamma']) created.push(await data<Case>(await request.post(`${member.apiURL}/folders/${ordered.id}/test-cases`, { headers: member.headers, data: { title: `J50 ${title}`, content: `Scenario: ${title}` } })));
+  await authenticate(page, request, baseURL!, member.sub);
+  await test.step('Drag cases into reverse order, reload and verify the persisted order', async () => {
+    await page.goto(`/projects/${catalog.project.id}/folders/${ordered.id}?suiteId=${suite.id}`);
     await page.getByRole('combobox', { name: 'Sort test cases by', exact: true }).click();
     await page.getByRole('option', { name: 'Manual', exact: true }).click();
     const row = (title: string) => page.getByRole('main').locator('[draggable=true]').filter({ has: page.getByText(title, { exact: true }) });
     await expect(page.getByRole('main').getByText(`by ${member.sessionUser.name}`, { exact: true }).first()).toBeVisible();
     for (const [title, expectedOrder] of [
-      ['J20 Gamma', [/J20 Gamma/, /J20 Alpha/, /J20 Beta/]],
-      ['J20 Beta', [/J20 Gamma/, /J20 Beta/, /J20 Alpha/]],
+      ['J50 Gamma', [/J50 Gamma/, /J50 Alpha/, /J50 Beta/]],
+      ['J50 Beta', [/J50 Gamma/, /J50 Beta/, /J50 Alpha/]],
     ] as const) {
-      const reordered = page.waitForResponse(response => response.url().endsWith(`/folders/${destination.id}/test-cases/order`) && response.request().method() === 'PUT', { timeout: 10000 });
+      const reordered = page.waitForResponse(response => response.url().endsWith(`/folders/${ordered.id}/test-cases/order`) && response.request().method() === 'PUT', { timeout: 10000 });
       // Actor metadata can shift this list while loading. Resolve the live drop
       // target after drag start instead of reusing coordinates from before it.
       const source = row(title);
-      const target = row('J20 Alpha');
+      const target = row('J50 Alpha');
       await source.hover({ position: { x: 8, y: 16 } });
       const sourceBox = await source.boundingBox();
       expect(sourceBox).not.toBeNull();
@@ -99,12 +122,12 @@ test('J20: create and rename suite/folder hierarchy, move cases and persist drag
       await expect(page.getByRole('main').locator('[draggable=true]')).toHaveText([...expectedOrder]);
     }
     await page.reload();
-    const afterReload = await data<Case[]>(await request.get(`${member.apiURL}/folders/${destination.id}/test-cases`, { headers: member.headers }));
-    expect(afterReload.map(item => item.id)).toEqual(created.map(item => item.id).reverse());
-    await expect(page.getByRole('main').locator('[draggable=true]')).toHaveText([/J20 Gamma/, /J20 Beta/, /J20 Alpha/]);
-    expect(await data<Suite[]>(await request.get(`${base}/test-suites`, { headers: member.headers }))).toEqual(expect.arrayContaining([expect.objectContaining({ id: suite.id, name: 'QA migration suite reviewed' })]));
-    const hierarchy = flatten(await data<Folder[]>(await request.get(`${base}/folders?testSuiteId=${suite.id}`, { headers: member.headers })));
-    expect(hierarchy.map(folder => folder.name)).toEqual(expect.arrayContaining(['Migration reviewed', 'Migration nested', 'Migration ordered']));
+    // The idle gap during reload can leave the API client with a connection the server already closed; retry that read.
+    await expect(async () => {
+      const afterReload = await data<Case[]>(await request.get(`${member.apiURL}/folders/${ordered.id}/test-cases`, { headers: member.headers }));
+      expect(afterReload.map(item => item.id)).toEqual(created.map(item => item.id).reverse());
+    }).toPass({ timeout: 15_000 });
+    await expect(page.getByRole('main').locator('[draggable=true]')).toHaveText([/J50 Gamma/, /J50 Beta/, /J50 Alpha/]);
   });
 });
 

@@ -1,6 +1,12 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
 import { test, expect, data } from '../src/catalog-fixture';
 import { authenticate } from '../src/auth-fixture';
+import { parseJobPlan } from '../src/job-plan';
 
 // Live GitHub smoke. Dispatches the smoke-only branch copy of the workflow through the
 // Testsaurus UI, proves GitHub received exactly that dispatch, stops it from the UI, and
@@ -20,7 +26,12 @@ test.skip(!PAT || !OWNER || !REPO || !WORKFLOW || !BRANCH, 'SMOKE_GITHUB_PAT, _O
 
 type GhRun = { id: number; status: string; conclusion: string | null; display_title: string; head_branch: string; event: string; run_attempt: number };
 type Execution = { id: number; status: string; githubRunId: string | null; branch: string | null };
-type Run = { id: number; currentExecution: Execution };
+type RunItem = { testCaseId: number; tcRefId: string | null; parentOutlineId: number | null; outlineIdx: number | null };
+type Run = { id: number; currentExecution: Execution; items: RunItem[] };
+
+const run$ = promisify(execFile);
+const OUTLINE = 'Scenario Outline: checkout <method>\n  Given a cart\n  When I pay with <method>\n  Then checkout succeeds\n  Examples:\n    | method |\n    | card |\n    | wallet |\n    | voucher |';
+const gherkin = (title: string) => `Scenario: ${title}\n  Given a user\n  When I ${title}\n  Then it works`;
 
 const gh = (route: string, init: RequestInit = {}) => fetch(`https://api.github.com/repos/${OWNER}/${REPO}${route}`, {
   ...init,
@@ -59,11 +70,22 @@ test('GitHub live smoke: dispatch the smoke branch from the UI, verify GitHub re
     const workflow = await data<{ id: number }>(await request.post(`${admin.apiURL}/projects/${project}/test-suites/${suites[0].id}/workflows`, {
       headers: admin.headers, data: { name: 'Live smoke workflow', workflowFile: WORKFLOW, githubRepoName: REPO, defaultBranch: BRANCH, isDefault: true },
     }));
+    const makeCase = (title: string, content = gherkin(title)) => request.post(`${member.apiURL}/folders/${catalog.folder.id}/test-cases`, { headers: member.headers, data: { title, content } }).then(response => data<{ id: number }>(response));
+    const [login, checkout, logout] = [await makeCase(`log in ${marker}`), await makeCase(`Checkout ${marker}`, OUTLINE), await makeCase(`log out ${marker}`)];
+    const jobEnv = (parallel: string) => [{ key: 'NV_SYSTEM_ID', value: 'smoke' }, { key: 'NV_QA_TEST_DATA', value: 'smoke.yaml' }, { key: 'NV_QA_PARALLEL', value: parallel }];
     const run = await data<Run>(await request.post(`${member.apiURL}/projects/${project}/test-runs`, {
       headers: member.headers,
       data: {
-        name: runName, executionMode: 'automated', testCaseIds: [catalog.testCase.id], testSuiteId: suites[0].id, testSuiteWorkflowId: workflow.id, branch: BRANCH,
-        executionLayout: { planKey: 'live-smoke', planEnv: [{ key: 'NV_QA_AUTOMATION_MODE', value: 'api' }], jobs: [{ name: 'Smoke job', phase: 'P0', env: [{ key: 'NV_SYSTEM_ID', value: 'smoke' }, { key: 'NV_QA_TEST_DATA', value: 'smoke.yaml' }], assignments: [{ testCaseId: catalog.testCase.id }] }] },
+        name: runName, executionMode: 'automated', testCaseIds: [catalog.testCase.id, login.id, checkout.id, logout.id], testSuiteId: suites[0].id, testSuiteWorkflowId: workflow.id, branch: BRANCH,
+        outlineSelections: [{ testCaseId: checkout.id, rowIndexes: [0, 1, 2] }],
+        executionLayout: {
+          planKey: 'live-smoke-plan', planEnv: [{ key: 'MAX_PARALLEL', value: '3' }, { key: 'NV_QA_AUTOMATION_MODE', value: 'web' }],
+          jobs: [
+            { name: 'Job 1', phase: 'P1', env: jobEnv('4'), assignments: [{ testCaseId: catalog.testCase.id }, { testCaseId: login.id }] },
+            { name: 'Job 2', phase: 'P2', env: jobEnv('2'), assignments: [{ testCaseId: checkout.id, rowIndexes: [0, 2] }] },
+            { name: 'Job 3', phase: 'P2', env: jobEnv('4'), assignments: [{ testCaseId: checkout.id, rowIndexes: [1] }, { testCaseId: logout.id }] },
+          ],
+        },
       },
     }));
     const readRun = () => request.get(`${member.apiURL}/test-runs/${run.id}`, { headers: member.headers }).then(response => data<Run>(response));
@@ -94,6 +116,44 @@ test('GitHub live smoke: dispatch the smoke branch from the UI, verify GitHub re
       expect(mine).toHaveLength(1);
       expect(mine[0]).toMatchObject({ id: Number(execution.githubRunId), head_branch: BRANCH, event: 'workflow_dispatch' });
       expect(mine[0].display_title).toContain(runName);
+    });
+
+    await test.step('The job config the runner reads is exactly the selection implied by the run\'s own tcRefIds', async () => {
+      const execution = (await readRun()).currentExecution;
+      const gid = Number(execution.githubRunId);
+      let artifactId = 0;
+      await expect.poll(async () => {
+        const listed = await gh(`/actions/runs/${gid}/artifacts`);
+        const found = ((await listed.json()) as { artifacts: Array<{ id: number; name: string }> }).artifacts?.find(artifact => artifact.name === 'testsaurus-job-config');
+        artifactId = found?.id ?? 0;
+        return artifactId;
+      }, { message: 'the smoke workflow publishes testsaurus-job-config', timeout: 120_000, intervals: [3000, 5000] }).toBeGreaterThan(0);
+      const download = await gh(`/actions/artifacts/${artifactId}/zip`);
+      expect(download.status).toBe(200);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-config-'));
+      let text: string;
+      try {
+        const zipPath = path.join(dir, 'config.zip');
+        fs.writeFileSync(zipPath, Buffer.from(await download.arrayBuffer()));
+        text = (await run$('unzip', ['-p', zipPath, 'live-smoke-plan.yaml'])).stdout;
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      const plan = parseJobPlan(text);
+      const items = (await readRun()).items;
+      const refOf = (testCaseId: number, row?: number) => {
+        const match = items.find(item => item.testCaseId === testCaseId && (row === undefined ? item.parentOutlineId == null : item.outlineIdx === row));
+        expect(match?.tcRefId, `run item for case ${testCaseId}`).toBeTruthy();
+        return match!.tcRefId!;
+      };
+      expect(plan).toMatchObject({ name: 'live-smoke-plan', branch: BRANCH, phaseOrder: ['P1', 'P2'] });
+      expect(plan.env).toMatchObject({ MAX_PARALLEL: '3', NV_QA_AUTOMATION_MODE: 'web', NV_QA_PROJECT_ID: String(project) });
+      expect(plan.jobs.map(job => [job.name, job.phase])).toEqual([['Job 1', 'P1'], ['Job 2', 'P2'], ['Job 3', 'P2']]);
+      expect(Object.fromEntries(plan.jobs.map(job => [job.name, [...job.refs].sort()]))).toEqual({
+        'Job 1': [refOf(catalog.testCase.id), refOf(login.id)].sort(),
+        'Job 2': [refOf(checkout.id, 0), refOf(checkout.id, 2)].sort(),
+        'Job 3': [refOf(checkout.id, 1), refOf(logout.id)].sort(),
+      });
     });
 
     await test.step('Stopping from the UI cancels the real GitHub run and frees the build', async () => {
