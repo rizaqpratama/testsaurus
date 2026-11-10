@@ -10,6 +10,9 @@ export const FAKE_WORKFLOW_FILE = 'testsaurus.yml';
 
 type Actor = { apiURL: string; headers: Record<string, string>; user: { id: number } };
 type RecordWithId = { id: number; name: string };
+export type LayoutJob = { name: string; phase: string; env: Array<{ key: string; value: string }>; assignments: Array<{ testCaseId: number }> };
+/** Env a job needs to pass layout validation; spread it into jobs built by a spec. */
+export const JOB_ENV = [{ key: 'NV_SYSTEM_ID', value: 'fixture' }, { key: 'NV_QA_TEST_DATA', value: 'fixture.yaml' }];
 export type FakeRule = { op: 'dispatch' | 'runs' | 'cancel' | 'rerun' | 'check-run'; status?: number; message?: string; times?: number };
 export type FakeRequest = { method: string; path: string; query: Record<string, string>; authorized: boolean; body?: any; rejected?: number | string };
 export type FakeRun = { id: number; status: string; conclusion: string | null; run_attempt: number; head_branch: string; display_title: string; inputs: Record<string, string> };
@@ -61,9 +64,9 @@ export async function saveFakeGithubToken(request: APIRequestContext, actor: Act
  */
 export async function prepareDispatchableRun(
   request: APIRequestContext,
-  options: { admin: Actor; dispatcher: Actor; projectId: number; repo: FakeGithubRepo; testCaseIds: number[]; name: string; saveToken?: boolean },
+  options: { admin: Actor; dispatcher: Actor; projectId: number; repo: FakeGithubRepo; testCaseIds: number[]; name: string; saveToken?: boolean; jobs?: LayoutJob[] },
 ) {
-  const { admin, dispatcher, projectId, repo, testCaseIds, name, saveToken = true } = options;
+  const { admin, dispatcher, projectId, repo, testCaseIds, name, saveToken = true, jobs } = options;
   // Journeys that exercise Settings → Integrations save the token in the browser instead.
   if (saveToken) await saveFakeGithubToken(request, dispatcher);
   await data(await request.patch(`${admin.apiURL}/projects/${projectId}`, { headers: admin.headers, data: { githubRepoOwner: repo.owner } }));
@@ -79,14 +82,14 @@ export async function prepareDispatchableRun(
       executionLayout: {
         planKey: 'fixture-plan',
         planEnv: [{ key: 'NV_QA_AUTOMATION_MODE', value: 'api' }],
-        jobs: [{ name: 'Fixture job', phase: 'P0', env: [{ key: 'NV_SYSTEM_ID', value: 'fixture' }, { key: 'NV_QA_TEST_DATA', value: 'fixture.yaml' }], assignments: testCaseIds.map(testCaseId => ({ testCaseId })) }],
+        jobs: jobs ?? [{ name: 'Fixture job', phase: 'P0', env: [...JOB_ENV], assignments: testCaseIds.map(testCaseId => ({ testCaseId })) }],
       },
     },
   }));
   return { run, suiteId: suites[0].id, workflowId: workflow.id };
 }
 
-type RunOptions = { testCaseIds?: number[]; name?: string; saveToken?: boolean };
+type RunOptions = { testCaseIds?: number[]; name?: string; saveToken?: boolean; jobs?: LayoutJob[] };
 type GithubRunFixture = (options?: RunOptions) => Promise<{ repo: FakeGithubRepo; run: { id: number; currentExecution: { id: number } }; suiteId: number; workflowId: number }>;
 
 /**
@@ -103,7 +106,7 @@ export const test = catalogTest.extend<{ githubRun: GithubRunFixture }>({
         repos.push(repo);
         const prepared = await prepareDispatchableRun(request, {
           admin, dispatcher: member, projectId: catalog.project.id, repo,
-          testCaseIds: options.testCaseIds ?? [catalog.testCase.id], name: options.name ?? 'GitHub fixture run', saveToken: options.saveToken,
+          testCaseIds: options.testCaseIds ?? [catalog.testCase.id], name: options.name ?? 'GitHub fixture run', saveToken: options.saveToken, jobs: options.jobs,
         });
         return { repo, ...prepared };
       });
