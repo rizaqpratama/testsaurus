@@ -16,7 +16,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
-    trace: process.env.CI ? "retain-on-failure" : "on-first-retry",
+    // retries are off, so "on-first-retry" would never record a local failure.
+    trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
     viewport: { width: 1440, height: 900 },
