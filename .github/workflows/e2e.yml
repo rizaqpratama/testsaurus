@@ -1,7 +1,8 @@
 # Release-gate browser suite (Playwright + Testcontainers). It starts its own isolated
 # stack with fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no
-# secrets and never touches a real integration. The opt-in live smoke tests are
-# never run here. PR runs are advisory: the free plan has no required status checks.
+# secrets and never touches a real integration. The live smoke specs against real
+# GitHub and Jira run in live-smoke.yml. PR runs are advisory: the free plan has no
+# required status checks.
 name: E2E release gate
 
 on:
@@ -42,10 +43,10 @@ jobs:
       E2E_TIMEOUT_FACTOR: 2
     steps:
     - uses: actions/checkout@v4
-    - name: Refuse live smoke configuration
+    - name: Refuse a committed live smoke env file
       run: |
         if [ -e e2e/.env.smoke ]; then
-          echo "::error::e2e/.env.smoke is present; live smoke credentials must never reach CI." >&2
+          echo "::error::e2e/.env.smoke is in the checkout. It holds personal tokens and must never be committed; CI uses repo secrets." >&2
           exit 1
         fi
     - name: Use Node.js 24.x
@@ -71,11 +72,11 @@ jobs:
       # libraries are installed every time.
       run: npx playwright install --with-deps chromium
     - name: Set up Buildx
-      uses: docker/setup-buildx-action@v3
+      uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
     - name: Expose the Actions cache to Buildx
       # compose.e2e.ci.yml caches image layers with type=gha, which needs the runtime
       # token that run steps do not get by default.
-      uses: crazy-max/ghaction-github-runtime@v3
+      uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
     - name: Run the E2E suite
       working-directory: e2e
       run: npm run test:ci

@@ -245,7 +245,8 @@ same isolated Compose stack, needs no secrets, and runs with one worker and no r
 CI layers `compose.e2e.ci.yml` on top (`E2E_COMPOSE_OVERRIDE`) to reuse image layers
 through the Actions cache; a PR reads its own cache and its base branch's. The
 Playwright report, `compose.log` and failure evidence (traces, videos, screenshots) are
-uploaded as the `e2e-results-<attempt>` artifact for 14 days. The opt-in live smoke
-tests are never run in CI. The first hosted run (no cache) passed 66/66 in about 9
+uploaded as the `e2e-results-<attempt>` artifact for 14 days. The live smoke specs
+(`e2e/smoke/`, real GitHub and Jira) run separately in `.github/workflows/live-smoke.yml`
+with tokens from repo secrets; see `docs/ci/e2e-ci-audit.md`. The first hosted run (no cache) passed 66/66 in about 9
 minutes for the whole job. Results are advisory: the free plan has no required checks.
 See `docs/ci/e2e-ci-audit.md`.

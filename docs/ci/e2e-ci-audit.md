@@ -30,7 +30,7 @@ code but was not reproduced; the dry run checks those.
 | 6 | The default 60 s test and 10 s expect timeouts were tuned on a quiet laptop. A saturated machine turned a clean run into 12 failures (observed). | **Fixed.** `E2E_TIMEOUT_FACTOR` scales both; CI uses 2. Explicit `test.setTimeout()` values are not scaled. On hosted runners each job has its own machine. |
 | 7 | One shared stack, serial (`workers: 1`); the first synced user becomes super admin in `globalSetup` (observed). | Optional. Shard only across separate hosts (`--shard`; each shard runs its own `globalSetup`). |
 | 8 | Container logs were saved only when startup failed (observed). | **Fixed.** `globalTeardown` writes `artifacts/compose.log` for the whole run; the cleanup script saves logs of leftover projects; both are uploaded. |
-| 9 | Live smoke (`e2e/smoke/*`, `e2e/.env.smoke`) is outside `testDir` (observed). | Kept out. CI also refuses to run if `e2e/.env.smoke` exists. |
+| 9 | Live smoke (`e2e/smoke/*`) is outside the e2e `testDir` and reads `e2e/.env.smoke` locally (observed). | The e2e gate never runs it and refuses a committed `.env.smoke`. Live smoke has its own workflow; see below. |
 | 10 | `CI` toggles `forbidOnly` and the reporter. `E2E_BASE_URL` changes the target, but fixtures still assume the local fakes (observed). | Fine. It is not a way to test a deployed environment. |
 
 ## Where it runs
@@ -41,6 +41,23 @@ Minutes are billed to the `tyranocode` org's free plan (2,000 a month, shared wi
 other private repos). A self-hosted runner was considered; the only available host is
 the shared production VPS (Ubuntu 18.04, glibc too old for current actions and
 Playwright), and it was decided not to change it.
+
+## Live smoke in CI
+
+`.github/workflows/live-smoke.yml` runs `e2e/smoke/` against real GitHub and the real
+Jira issue on the same triggers as the e2e gate, including every PR (a deliberate
+choice), one run at a time across the repo and never cancelled mid-run, so the specs'
+own cleanup always completes. Tokens are repo secrets `SMOKE_GITHUB_PAT` and
+`SMOKE_JIRA_PAT`; the other `SMOKE_*` settings are repo variables. With no provider
+configured the job is skipped.
+
+Because it runs on PRs, every PR's code and every package it installs can read both
+tokens. Keep them narrow: a fine-grained GitHub PAT for the smoke repository only
+(Actions read/write, Contents read), and a Jira account that can only work on the smoke
+issue. Revoke and replace them if a dependency compromise is ever suspected. Whether the
+Jira host is reachable from GitHub-hosted runners (it resolves to Cloudflare publicly
+and to an internal address on the company network) is unverified until the first run;
+if it is not, clear `SMOKE_JIRA_ISSUE` and the Jira spec is skipped.
 
 ## Left open
 
