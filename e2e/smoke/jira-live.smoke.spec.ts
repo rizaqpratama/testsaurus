@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, data } from '../src/catalog-fixture';
 import { authenticate } from '../src/auth-fixture';
+import { expectedJiraComment, expectedJiraPreview, splitPostedComment } from '../src/jira-comment';
 
 // Live Jira Server/Data Center smoke. Touches ONLY SMOKE_JIRA_ISSUE, creates one
 // uniquely marked comment and one small attachment through the Testsaurus UI, and
@@ -142,4 +143,88 @@ test('Jira live smoke: fetch the dedicated issue, deliver marked evidence throug
   if (failure && problems.length) console.error(`Jira residue remains (recover by ID from ${path.basename(LEDGER)}): ${problems.join('; ')}`);
   if (failure) throw failure;
   expect(problems, `Owned Jira residue; recover by ID from ${path.basename(LEDGER)}`).toEqual([]);
+});
+
+test('Jira live content match: the comment pushed from the UI equals the Testsaurus draft, then only that comment is deleted', async ({ page, request, baseURL, catalog, member }) => {
+  const marker = `E2E-SMOKE-${randomUUID().slice(0, 8)}`;
+  const notes = `Content match ${marker}\nSecond note line.`;
+  const baselineIds = new Set((await readIssue()).comments.map(comment => comment.id));
+  const owned = async () => (await readIssue()).comments.filter(comment => comment.body.includes(marker) && !baselineIds.has(comment.id));
+  const created = await data<{ id: number; refId: string; title: string }>(await request.post(`${member.apiURL}/folders/${catalog.folder.id}/test-cases`, {
+    headers: member.headers,
+    data: { title: `Live content ${marker}`, content: 'Scenario: live content\n  Given a cart\n  When I pay\n    | method | amount |\n    | card | 10 |\n  Then checkout succeeds' },
+  }));
+  const run = await data<Run>(await request.post(`${member.apiURL}/projects/${catalog.project.id}/test-runs`, {
+    headers: member.headers, data: { name: `Jira live content ${marker}`, executionMode: 'manual', testCaseIds: [created.id] },
+  }));
+  const item = run.items[0];
+  const steps = ['Given a cart', 'When I pay', 'Then checkout succeeds'];
+  const expected = {
+    refId: created.refId, title: created.title, verdict: 'failed', notes,
+    steps: [
+      { text: steps[0], status: 'passed' as const },
+      { text: steps[1], status: 'failed' as const, table: [['method', 'amount'], ['card', '10']] },
+      { text: steps[2], status: 'skipped' as const },
+    ],
+  };
+  const patched = () => page.waitForResponse(response => response.url().endsWith(`/runs/${run.id}/items/${item.id}`) && response.request().method() === 'PATCH');
+
+  let failure: unknown;
+  try {
+    await authenticate(page, request, baseURL!, member.sub);
+    await page.goto('/settings/integrations');
+    const field = page.getByPlaceholder(/Paste your JIRA PAT here|\*{16}/);
+    const card = field.locator('xpath=ancestor::div[contains(@class,"gap-5")][1]');
+    await field.fill(PAT);
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(card).toContainText('Connected');
+
+    await page.goto(`/projects/${catalog.project.id}/test-runs/${run.id}/test-cases/${created.id}?item=${item.id}`);
+    const row = page.getByTestId(`expand-item-${item.id}`).locator('..').locator('..');
+    for (const [index, status] of (['passed', 'failed', 'skipped'] as const).entries()) {
+      const saved = patched();
+      await page.getByTestId(`step-status-${item.id}-${index}-${status}`).click();
+      expect((await saved).ok()).toBeTruthy();
+    }
+    const verdict = patched();
+    await page.getByTestId(`item-status-${item.id}`).click();
+    await page.getByRole('button', { name: 'Failed', exact: true }).click();
+    expect((await verdict).ok()).toBeTruthy();
+    await row.getByPlaceholder('Add notes…').fill(notes);
+    const savedNotes = patched();
+    await row.getByPlaceholder('Add notes…').blur();
+    expect((await savedNotes).ok()).toBeTruthy();
+
+    await row.getByTitle(/Post to JIRA|Posted to/).click();
+    await page.getByTestId('jira-modal-ticket-id').fill(ISSUE);
+    const preview = await page.getByTestId('jira-modal-comment').inputValue();
+    expect(preview.split('\n')).toEqual(expectedJiraPreview(expected));
+    await page.getByTestId('jira-modal-submit').click();
+    await expect(page.getByTestId('jira-modal-submit')).toHaveCount(0);
+
+    const [comment, ...extra] = await owned();
+    expect(extra, 'exactly one comment carries this run\'s marker').toEqual([]);
+    const posted = splitPostedComment(comment.body);
+    expect(posted.lines).toEqual(expectedJiraComment(expected));
+    expect(posted.footerIsValid, posted.footer).toBe(true);
+  } catch (error) {
+    failure = error;
+  }
+
+  // Delete only comments this run created (marker match, absent from the baseline), then prove it.
+  const problems: string[] = [];
+  try {
+    for (const comment of await owned()) {
+      const response = await jira(`/rest/api/2/issue/${encodeURIComponent(ISSUE)}/comment/${comment.id}`, { method: 'DELETE' });
+      if (![204, 404].includes(response.status)) problems.push(`comment ${comment.id} (${response.status})`);
+    }
+    if ((await owned()).length) problems.push('marked comment still present');
+    const after = (await readIssue()).comments.map(comment => comment.id);
+    for (const id of baselineIds) if (!after.includes(id)) problems.push(`baseline comment ${id} is missing`);
+  } catch (error) {
+    problems.push(`cleanup error: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (failure && problems.length) console.error(`Jira residue remains: ${problems.join('; ')}`);
+  if (failure) throw failure;
+  expect(problems, 'Owned Jira residue').toEqual([]);
 });
