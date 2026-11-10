@@ -24,7 +24,8 @@ test('J47: the dispatched job plan selects exactly the run\'s tcRefIds per job a
     runExtras: { outlineSelections: [{ testCaseId: checkout.id, rowIndexes: [0, 1, 2] }] },
     layout: {
       planKey: 'run-plan',
-      planEnv: [{ key: 'MAX_PARALLEL', value: '3' }, { key: 'NV_QA_AUTOMATION_MODE', value: 'web' }],
+      // NV_QA_PRIORITY is a retired setting: it may still be sent, but it must not reach CI.
+      planEnv: [{ key: 'MAX_PARALLEL', value: '3' }, { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' }, { key: 'NV_QA_AUTOMATION_MODE', value: 'web' }],
     },
     jobs: [
       { name: 'Job 1', phase: 'P1', env: env('4'), assignments: [{ testCaseId: login.id }, { testCaseId: profile.id }] },
@@ -53,6 +54,7 @@ test('J47: the dispatched job plan selects exactly the run\'s tcRefIds per job a
   await test.step('The plan carries its key, branch, plan-level env and the phase order', async () => {
     expect(plan).toMatchObject({ name: 'run-plan', branch: 'main', phaseOrder: ['P1', 'P2'] });
     expect(plan.env).toMatchObject({ MAX_PARALLEL: '3', NV_QA_AUTOMATION_MODE: 'web', NV_QA_PROJECT_ID: String(catalog.project.id) });
+    expect(plan.env).not.toHaveProperty('NV_QA_PRIORITY');
   });
 
   await test.step('Each job keeps its phase and job-level env', async () => {
