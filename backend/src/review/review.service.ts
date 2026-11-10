@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { DataSource } from 'typeorm';
-import type { ReviewCase, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
+import type { ReviewCase, ReviewInvalidGherkinCase, ReviewInvalidGherkinResponse, ReviewCaseResponse, ReviewPromotionResponse, ReviewPromotionResult, ReviewQueue, ReviewRun } from '@testsaurus/shared';
 import type { AuditActor } from '../audit-log/audit-log.service';
+import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { buildTestCaseFilterPredicates } from '../test-cases/test-case-search.sql';
 import { ReviewQueryDto } from './dto/review-query.dto';
@@ -49,7 +50,7 @@ export class ReviewService {
         params.push(value);
         return `$${params.length}`;
       });
-      const where = `FROM test_cases tc WHERE tc."projectId" = $1 AND ${predicate}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`;
+      const where = `FROM test_cases tc WHERE tc."projectId" = $1 AND tc."deletedAt" IS NULL AND ${predicate}${filters.length ? ` AND ${filters.join(' AND ')}` : ''}`;
       const [count] = await em.query(`SELECT COUNT(*)::int AS total ${where}`, params);
       const cases: ReviewCase[] = await em.query(`SELECT tc.id, tc."refId", tc.title, tc."automationTestCoverage"
         ${where} ORDER BY lower(tc.title), tc.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -83,6 +84,35 @@ export class ReviewService {
     });
   }
 
+  /**
+   * Source cases that would make the run's next execution fail Gherkin validation.
+   * Membership mirrors the start gate (saved configured cases for automated runs,
+   * current execution items for manual runs) and ignores automation coverage.
+   */
+  async listInvalidGherkin(projectId: number, runId: number, query: ReviewQueryDto): Promise<ReviewInvalidGherkinResponse> {
+    return this.db.transaction('REPEATABLE READ', async (em) => {
+      const [run] = await em.query('SELECT id, name, "executionMode" FROM test_runs WHERE id = $1 AND "projectId" = $2', [runId, projectId]);
+      if (!run) throw new NotFoundException('Test run not found in this project');
+      const membership = run.executionMode === 'automated' ? AUTOMATED_REVIEW_MEMBERSHIP : MANUAL_REVIEW_MEMBERSHIP;
+      const rows: { id: number; refId: string | null; title: string; content: string | null }[] = await em.query(
+        `SELECT tc.id, tc."refId", tc.title, tc.content FROM test_cases tc
+         WHERE tc."projectId" = $1 AND tc."deletedAt" IS NULL AND EXISTS (SELECT 1 ${membership} AND run.id = $2)
+         ORDER BY lower(tc.title), tc.id`, [projectId, runId]);
+      const invalid: ReviewInvalidGherkinCase[] = [];
+      for (const row of rows) {
+        const reason = getTestCaseGherkinValidationMessage(row.content ?? '');
+        if (reason) invalid.push({ id: row.id, refId: row.refId, title: row.title, reason });
+      }
+      const page = query.page ?? 1;
+      const limit = query.limit ?? 100;
+      return {
+        data: invalid.slice((page - 1) * limit, page * limit),
+        meta: { page, limit, total: invalid.length, pages: Math.ceil(invalid.length / limit), timestamp: new Date().toISOString() },
+        run: { id: run.id, name: run.name, executionMode: run.executionMode },
+      };
+    });
+  }
+
   private runs(em: Pick<DataSource, 'query'>, projectId: number, caseId: number, queue: ReviewQueue, page: number, limit: number): Promise<ReviewRun[]> {
     const membership = (queue === 'stale' ? AUTOMATED_REVIEW_MEMBERSHIP : MEASURED_REVIEW_MEMBERSHIP)
       .replaceAll('tc.id', '$1').replaceAll('tc."projectId"', '$2');
@@ -100,7 +130,7 @@ export class ReviewService {
 
   async listRuns(projectId: number, caseId: number, queue: ReviewQueue, query: ReviewQueryDto) {
     return this.db.transaction('REPEATABLE READ', async (em) => {
-      const [tc] = await em.query('SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2', [caseId, projectId]);
+      const [tc] = await em.query('SELECT id FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "deletedAt" IS NULL', [caseId, projectId]);
       if (!tc) throw new NotFoundException('Test case not found in this project');
       const membership = (queue === 'stale' ? AUTOMATED_REVIEW_MEMBERSHIP : MEASURED_REVIEW_MEMBERSHIP)
         .replaceAll('tc.id', '$1').replaceAll('tc."projectId"', '$2');
@@ -124,7 +154,7 @@ export class ReviewService {
         const result = await this.db.transaction(async (em): Promise<ReviewPromotionResult> => {
           // Lock the source before inspecting coverage. Repeated/concurrent requests
           // see the committed coverage and cannot produce a second audit transition.
-          const [tc] = await em.query(`SELECT * FROM test_cases WHERE id = $1 AND "projectId" = $2 FOR UPDATE`, [id, projectId]);
+          const [tc] = await em.query(`SELECT * FROM test_cases WHERE id = $1 AND "projectId" = $2 AND "deletedAt" IS NULL FOR UPDATE`, [id, projectId]);
           if (!tc) return { id, status: 'skipped', reason: 'Case is no longer available in this project.' };
           if (tc.automationTestCoverage !== 'stale') return { id, status: 'skipped', reason: 'Coverage is no longer stale.' };
           let membership = AUTOMATED_REVIEW_MEMBERSHIP;

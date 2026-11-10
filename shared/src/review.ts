@@ -41,3 +41,14 @@ export interface ReviewPromotionResult {
 export interface ReviewPromotionResponse {
   results: ReviewPromotionResult[];
 }
+
+export interface ReviewInvalidGherkinCase {
+  id: number;
+  refId: string | null;
+  title: string;
+  reason: string;
+}
+
+export interface ReviewInvalidGherkinResponse extends PaginatedResponse<ReviewInvalidGherkinCase> {
+  run: { id: number; name: string; executionMode: 'manual' | 'automated' };
+}

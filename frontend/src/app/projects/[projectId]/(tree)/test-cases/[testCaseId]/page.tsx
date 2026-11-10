@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { TestCase } from '@/types';
 import TestCaseDetail from '@/components/test-cases/TestCaseDetail';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DeleteTestCasesDialog from '@/components/test-cases/DeleteTestCasesDialog';
 import FolderBreadcrumb from '@/components/ui/FolderBreadcrumb';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
@@ -18,7 +18,6 @@ export default function TestCaseViewPage() {
   const testCaseId = Number(params.testCaseId);
   const [testCase, setTestCase] = useState<TestCase | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const { openTab, openSplitView } = useAppStore();
 
   useEffect(() => {
@@ -37,16 +36,10 @@ export default function TestCaseViewPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testCase?.id]);
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      await testCasesApi.delete(testCaseId);
-      router.push(`/projects/${projectId}/test-cases`);
-      router.refresh();
-    } finally {
-      setDeleting(false);
-      setConfirmOpen(false);
-    }
+  const handleDeleted = () => {
+    setConfirmOpen(false);
+    router.push(`/projects/${projectId}/test-cases`);
+    router.refresh();
   };
 
   if (!testCase) {
@@ -81,13 +74,11 @@ export default function TestCaseViewPage() {
         <div className="flex justify-end mt-6 pt-4 border-t border-[var(--border)]">
           <Button variant="destructive" size="sm" onClick={() => setConfirmOpen(true)}>Delete</Button>
         </div>
-        <ConfirmDialog
-          open={confirmOpen}
-          title="Delete test case?"
-          description={testCase ? `"${testCase.title}" will be permanently deleted.` : undefined}
-          loading={deleting}
-          onConfirm={handleDelete}
-          onCancel={() => setConfirmOpen(false)}
+        <DeleteTestCasesDialog
+          projectId={projectId}
+          target={confirmOpen ? { kind: 'cases', ids: [testCaseId] } : null}
+          onClose={() => setConfirmOpen(false)}
+          onDeleted={handleDeleted}
         />
       </div>
     </div>

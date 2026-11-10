@@ -105,6 +105,14 @@ export class IngestTestRunResultsDto {
   @IsString()
   idempotencyKey?: string;
 
+  @ApiPropertyOptional({
+    enum: ['success', 'failure'],
+    description: 'Final GitHub workflow outcome. Supply failure when the runner stops before all selected scenarios execute; results may then be empty.',
+  })
+  @IsOptional()
+  @IsIn(['success', 'failure'])
+  workflowOutcome?: 'success' | 'failure';
+
   @ApiPropertyOptional({ type: [IngestTestResultDto] })
   @IsOptional()
   @IsArray()

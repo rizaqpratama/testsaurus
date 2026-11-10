@@ -3,7 +3,7 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, ScanSearch } from 'lucide-react';
+import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, ScanSearch, Trash2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
@@ -199,6 +199,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
+  const isTrash = pathname.includes('/trash');
   const isGenProfiles = pathname.includes('/generation-profiles');
   const isKnowledge = pathname.includes('/knowledge');
   const isMembers = pathname.includes('/members');
@@ -246,6 +247,12 @@ function ProjectNav({ project, isSuperAdmin }: {
         icon={<IconEmbedded className="w-4 h-4" />}
         label="Embedded Scenarios"
         isActive={isEmbedded}
+      />
+      <NavItem
+        href={`/projects/${project.id}/trash`}
+        icon={<Trash2 className="w-4 h-4" aria-hidden="true" />}
+        label="Trash"
+        isActive={isTrash}
       />
 
       <NavSectionLabel label="Execution" />

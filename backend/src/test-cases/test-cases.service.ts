@@ -18,6 +18,7 @@ import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.servic
 import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { TestCaseTrashService } from './test-case-trash.service';
 import { normalizeName } from '../common/normalize-name';
 import { getTestCaseGherkinValidationMessage } from '../common/gherkin.utils';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
@@ -114,6 +115,7 @@ export class TestCasesService {
     @Optional() private readonly embeddingService?: EmbeddingService,
     @Optional() private readonly semanticSearchService?: SemanticSearchService,
     @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly trashService?: TestCaseTrashService,
   ) {}
 
   private async getTcGeneration(projectId: number): Promise<number> {
@@ -493,8 +495,31 @@ export class TestCasesService {
     return updated;
   }
 
-  async remove(id: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
+  /**
+   * Title and content of every embedded scenario, trashed ones included, trashed
+   * first so a live scenario with the same title wins when callers key by title.
+   */
+  async listEmbeddedStepSource(projectId: number): Promise<{ title: string; content: string; deletedAt: Date | null }[]> {
+    const rows = await this.repo.find({
+      where: { projectId, isEmbedded: true },
+      select: ['id', 'title', 'content', 'deletedAt'],
+      withDeleted: true,
+    });
+    return rows
+      .sort((a, b) => Number(b.deletedAt != null) - Number(a.deletedAt != null))
+      .map(({ title, content, deletedAt }) => ({ title, content, deletedAt }));
+  }
+
+  /**
+   * Deleting moves the case to the project Trash (see TestCaseTrashService);
+   * `confirm` is required when the case is used by a test run.
+   */
+  async remove(id: number, actor: AuditActor = { id: null, sub: null }, confirm?: string): Promise<void> {
     const tc = await this.findOne(id);
+    if (this.trashService) {
+      await this.trashService.trash(tc.projectId, [tc.id], actor, confirm);
+      return;
+    }
     const before = snapshotTestCase(tc);
     const { id: tcId, projectId } = tc;
     await this.repo.remove(tc);
@@ -737,7 +762,7 @@ export class TestCasesService {
       `SELECT m."key" AS key, m."value" AS value
        FROM "test_case_metadata" m
        JOIN "test_cases" tc ON tc."id" = m."testCaseId"
-       WHERE tc."projectId" = $1
+       WHERE tc."projectId" = $1 AND tc."deletedAt" IS NULL
        GROUP BY m."key", m."value"
        ORDER BY m."key" ASC, m."value" ASC`,
       [projectId],

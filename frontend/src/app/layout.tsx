@@ -10,6 +10,7 @@ import GlobalModals from './GlobalModals';
 import AiAssistantPanelLoader from '@/components/ai/AiAssistantPanelLoader';
 import { auth0 } from '@/lib/auth0';
 import UserProvider from '@/components/providers/UserProvider';
+import Toaster from '@/components/ui/Toaster';
 import UserGate from '@/components/providers/UserGate';
 
 export const metadata: Metadata = {
@@ -85,6 +86,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </div>
         <GlobalModals />
+        <Toaster />
         {user && <AiAssistantPanelLoader />}
       </body>
     </html>

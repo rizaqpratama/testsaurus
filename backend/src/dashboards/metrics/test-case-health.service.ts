@@ -139,7 +139,7 @@ export class TestCaseHealthService {
           JOIN test_runs run ON run.id = execution."testRunId" AND run.id = item."testRunId"
           JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId"
           WHERE run."projectId" = $1 AND tc."automationTestCoverage" = 'auto'
-            AND tc.status = 'active' AND tc."isEmbedded" = false
+            AND tc.status = 'active' AND tc."isEmbedded" = false AND tc."deletedAt" IS NULL
             AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
             AND execution."finishedAt" >= $2 AND execution."finishedAt" <= $3
             AND item."tcRefId" IS NOT NULL

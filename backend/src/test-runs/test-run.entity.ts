@@ -12,7 +12,7 @@ import {
 import { TestRunExecution } from './test-run-execution.entity';
 import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { TestRunStatus } from '@testsaurus/shared';
+import { TestRunExecutionSummary, TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
@@ -96,6 +96,8 @@ export class TestRun {
   // run loaded with an older selected execution is saved). The service fills it
   // with the execution the payload represents — the current one by default.
   currentExecution?: TestRunExecution | null;
+
+  summary?: TestRunExecutionSummary;
 
   @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
   executions: TestRunExecution[];

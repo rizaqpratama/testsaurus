@@ -1,5 +1,5 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
-export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
+export type { ReviewQueue, ReviewQuery, ReviewRun, ReviewCase, ReviewCaseResponse, ReviewInvalidGherkinCase, ReviewInvalidGherkinResponse, ReviewPromotionResult, ReviewPromotionResponse } from './review';
 export { toReportOutcome } from './test-run-reports';
 export type {
   AllureReportOutcome,
@@ -492,7 +492,21 @@ export interface TestRunAutomationConfiguration {
   outlineSelections: TestCaseSelection[];
   testCaseCount: number;
   executableScenarioCount: number;
+  /** Scope removed by test case deletion and not yet reviewed. */
+  scopeRemovals: TestRunScopeRemoval[];
+  /** Jobs with no assignments left; skipped at dispatch rather than run as "all". */
+  emptyJobs: { id: string | null; name: string }[];
   updatedAt: string | Date;
+}
+
+export interface TestRunScopeRemoval {
+  id: number;
+  testCaseId: number;
+  refId: string;
+  title: string;
+  kind: string;
+  jobName: string | null;
+  caseState: 'trashed' | 'restored';
 }
 
 export interface TestCaseSelection {
@@ -520,7 +534,10 @@ export interface TestRunItem {
   parentOutlineId: number | null;
   outlineIdx: number | null;
   tcRefId: string | null;
-  testCaseId: number;
+  /** Null once the source case was permanently purged; the item keeps its snapshot. */
+  testCaseId: number | null;
+  /** Set when the source case was moved to Trash or purged. */
+  sourceDeletedAt?: string | Date | null;
   testRunSnapshotId?: number | null;
   snapshotTitle?: string | null;
   snapshotSteps?: unknown;
@@ -554,6 +571,7 @@ interface TestRunBase {
   testSuiteWorkflow?: TestSuiteWorkflow | null;
   currentExecutionId?: number | null;
   currentExecution?: TestRunExecution | null;
+  summary?: TestRunExecutionSummary;
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
   branch?: string | null;
@@ -1052,3 +1070,5 @@ export * from './error-rate';
 export * from './test-coverage';
 export * from './test-case-health';
 export * from './failure-trends';
+
+export * from './test-case-trash';

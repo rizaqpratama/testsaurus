@@ -108,7 +108,7 @@ export class EmbeddingService implements OnModuleInit {
     }
 
     const rows = await this.dataSource.query<{ id: number }[]>(
-      `SELECT id FROM test_cases WHERE "projectId" = $1`,
+      `SELECT id FROM test_cases WHERE "projectId" = $1 AND "deletedAt" IS NULL`,
       [projectId],
     );
 
@@ -136,6 +136,7 @@ export class EmbeddingService implements OnModuleInit {
        FROM test_cases tc
        LEFT JOIN test_case_embeddings e ON e.test_case_id = tc.id
        WHERE e.test_case_id IS NULL
+         AND tc."deletedAt" IS NULL
          AND ($1::int IS NULL OR tc."projectId" = $1)
        ORDER BY tc.id`,
       [projectId ?? null],
@@ -209,6 +210,7 @@ export class EmbeddingService implements OnModuleInit {
       JOIN test_cases tc ON tc.id = tce.test_case_id
       WHERE tc."projectId" = $2
         AND tc."isEmbedded" = false
+        AND tc."deletedAt" IS NULL
       ORDER BY tce.embedding <=> $1::vector
       LIMIT $3
       `,
@@ -249,6 +251,7 @@ export class EmbeddingService implements OnModuleInit {
       WHERE tc."projectId" = $2
         AND tce.test_case_id <> $3
         AND tc."isEmbedded" = false
+        AND tc."deletedAt" IS NULL
       ORDER BY tce.embedding <=> $1::vector
       LIMIT $4
       `,

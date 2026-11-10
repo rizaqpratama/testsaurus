@@ -491,8 +491,26 @@ export class TestRunsService {
     projectId: number,
     items: TestRunItem[],
   ): string {
+    // A job emptied by test case deletion compiles to an empty ref list, which the
+    // CI side would read as "run everything". Drop such jobs instead, and refuse
+    // to dispatch at all when nothing is left.
+    const dispatchableJobs = layout.jobs.filter((job) => job.assignments.length > 0);
+    const emptiedJobs = layout.jobs.filter((job) => job.assignments.length === 0).map((job) => job.name);
+    if (!dispatchableJobs.length) {
+      throw new BadRequestException(
+        `No job has any test case assigned (${emptiedJobs.join(', ') || 'no jobs'}). Assign test cases to a job before dispatching.`,
+      );
+    }
+    if (emptiedJobs.length) {
+      this.logger.warn(`Dispatching without empty job(s): ${emptiedJobs.join(', ')}`);
+    }
+    const usedPhaseIds = new Set(dispatchableJobs.map((job) => job.phaseId));
     const finalized = finalizeExecutionLayoutForSave(
-      layout,
+      {
+        ...layout,
+        jobs: dispatchableJobs,
+        phases: layout.phases?.filter((phase) => usedPhaseIds.has(phase.id)),
+      },
       String(projectId),
       readPlanAutomationMode(layout.planEnv),
     );
@@ -505,11 +523,13 @@ export class TestRunsService {
     const outlineSources = this.buildPlanDispatchOutlineSources(items);
     const refsByJobName: Record<string, string> = {};
     for (const job of finalized.jobs) {
-      refsByJobName[job.name.trim()] = compileLayoutRefsForJob(
-        job.assignments,
-        executables,
-        outlineSources,
-      );
+      const refs = compileLayoutRefsForJob(job.assignments, executables, outlineSources);
+      if (!refs) {
+        throw new BadRequestException(
+          `Job "${job.name}" has assignments that match no scenario in this build, so it would run every test. Update the job's assignments.`,
+        );
+      }
+      refsByJobName[job.name.trim()] = refs;
     }
 
     const compiled = applyCompiledRefsToDocument(document, branchEntry.branchName, refsByJobName);
@@ -603,6 +623,7 @@ export class TestRunsService {
         'testCase.folder.parent.parent',
         'artifacts',
       ],
+      withDeleted: true,
       order: { id: 'ASC' },
     });
     const execution = await this.executionRepo.findOne({ where: { id: executionId }, select: ['id', 'acceptedIngestId'] });
@@ -1250,6 +1271,8 @@ export class TestRunsService {
     const embeddedCases = await this.testCaseRepo.find({
       where: { projectId, isEmbedded: true },
       select: ['title', 'content'],
+      // A trashed embedded scenario must still expand for results already in flight.
+      withDeleted: true,
     });
     const allureEmbeddedMap = new Map<string, string[]>();
     const embeddedByTitle = new Map<string, TestCase[]>();
@@ -1562,6 +1585,10 @@ export class TestRunsService {
     }
   }
 
+  private isAllureSubReportXml(filename: string): boolean {
+    return /(?:^|\/)allure[-_]results\//i.test(filename);
+  }
+
   private async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
     const zip = await JSZip.loadAsync(buffer);
     const junitResults: NormalizedIngestResult[] = [];
@@ -1572,7 +1599,7 @@ export class TestRunsService {
         zipByBasename.set(filename.split('/').pop()!, file);
       }
       if (file.dir) continue;
-      if (filename.endsWith('.xml')) {
+      if (filename.endsWith('.xml') && !this.isAllureSubReportXml(filename)) {
         try {
           junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
         } catch {
@@ -1606,7 +1633,7 @@ export class TestRunsService {
       return ref != null && parseTcRefId(ref).outlineIdx == null &&
         Object.keys(result.outlineParameterValues ?? {}).length > 0;
     });
-    if (!parsed.junitResults.length && !allureOutlineResults.length) {
+    if (!parsed.junitResults.length && !allureOutlineResults.length && dto.workflowOutcome !== 'failure') {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
@@ -1758,6 +1785,7 @@ export class TestRunsService {
       githubRunAttempt?: number;
       sourceDigest?: string;
       rawArtifactKey?: string;
+      workflowOutcome?: 'success' | 'failure';
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -1768,6 +1796,13 @@ export class TestRunsService {
 
     const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
     if (existingIngest) {
+      if (existingIngest.testRunId !== params.runId ||
+          (params.executionId != null && existingIngest.testRunExecutionId !== undefined && existingIngest.testRunExecutionId !== params.executionId) ||
+          (params.githubRunId && existingIngest.githubRunId !== undefined && existingIngest.githubRunId !== params.githubRunId) ||
+          (params.githubRunAttempt != null && existingIngest.githubRunAttempt !== undefined && existingIngest.githubRunAttempt !== params.githubRunAttempt) ||
+          (params.sourceDigest && existingIngest.sourceDigest !== undefined && existingIngest.sourceDigest !== params.sourceDigest)) {
+        throw new ConflictException('Idempotency key belongs to a different GitHub ingest');
+      }
       return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
     }
 
@@ -1895,6 +1930,9 @@ export class TestRunsService {
     const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
       if (item.executionStatus !== 'not_executed') continue;
+      // Final workflow callbacks carry the selected population separately from
+      // reported results. Absence is not an explicit pytest skip.
+      if (params.workflowOutcome) continue;
       // A selected item only becomes a synthetic skip when the report contains no evidence
       // at all for its identity. When the report carries row-indexed results under the same
       // ref but none could be attributed (contract drift), the evidence clearly exists —
@@ -1976,7 +2014,6 @@ export class TestRunsService {
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
-      .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
 
     if (query?.q) {
@@ -2017,9 +2054,82 @@ export class TestRunsService {
     qb.orderBy('run.createdAt', 'DESC').addOrderBy('run.id', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
     for (const run of data) {
-      const current = run.executions?.[0] ?? null;
+      const current = run.executions?.[0] ?? run.currentExecution ?? null;
       run.currentExecution = current;
+      run.items = [];
     }
+
+    const executionIds = data
+      .map((run) => run.currentExecutionId ?? run.currentExecution?.id)
+      .filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
+
+    if (executionIds.length > 0) {
+      const items = await this.itemRepo.find({
+        where: { testRunExecutionId: In(executionIds) },
+        select: ['id', 'testRunExecutionId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByExecution = new Map<number, TestRunExecutionSummary>();
+      for (const id of executionIds) {
+        summaryByExecution.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        if (!item.testRunExecutionId) continue;
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByExecution.get(item.testRunExecutionId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByExecution.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of data) {
+        const currentId = run.currentExecutionId ?? run.currentExecution?.id;
+        if (currentId) {
+          const summary = summaryByExecution.get(currentId);
+          if (summary) {
+            if (run.currentExecution) {
+              run.currentExecution.summary = summary;
+            }
+            run.summary = summary;
+          }
+        }
+      }
+    }
+
+    const runsWithoutExecution = data.filter((run) => !run.currentExecutionId);
+    if (runsWithoutExecution.length > 0) {
+      const runIds = runsWithoutExecution.map((run) => run.id);
+      const items = await this.itemRepo.find({
+        where: { testRunId: In(runIds) },
+        select: ['id', 'testRunId', 'executionStatus', 'parentOutlineId', 'tcRefId'],
+      });
+      const summaryByRun = new Map<number, TestRunExecutionSummary>();
+      for (const id of runIds) {
+        summaryByRun.set(id, { total: 0, executed: 0, byExecutionStatus: {} });
+      }
+      for (const item of items) {
+        const isOutlineParent = item.parentOutlineId == null && item.tcRefId == null;
+        if (isOutlineParent) continue;
+        const summary = summaryByRun.get(item.testRunId);
+        if (!summary) continue;
+        summary.total += 1;
+        summary.byExecutionStatus[item.executionStatus] =
+          (summary.byExecutionStatus[item.executionStatus] ?? 0) + 1;
+      }
+      for (const summary of summaryByRun.values()) {
+        summary.executed = summary.total - (summary.byExecutionStatus.not_executed ?? 0);
+      }
+      for (const run of runsWithoutExecution) {
+        const summary = summaryByRun.get(run.id);
+        if (summary) {
+          run.summary = summary;
+        }
+      }
+    }
+
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -2065,7 +2175,12 @@ export class TestRunsService {
     }
   }
 
-  async findOne(id: number, executionId?: number): Promise<TestRun> {
+  async findOne(
+    id: number,
+    executionId?: number,
+    options?: { includeItems?: boolean },
+  ): Promise<TestRun> {
+    const includeItems = options?.includeItems !== false;
     const run = await this.runRepo.findOne({
       where: { id },
       relations: ['testSuiteWorkflow'],
@@ -2074,23 +2189,26 @@ export class TestRunsService {
 
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
-      run.items = await this.loadExecutionItems(execution.id);
+      run.items = includeItems ? await this.loadExecutionItems(execution.id) : [];
       await this.attachIngestDiagnostics([execution]);
       await this.attachIngestHistory([execution]);
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
-      run.items = await this.itemRepo.find({
-        where: { testRunId: id },
-        relations: [
-          'testCase',
-          'testCase.folder',
-          'testCase.folder.parent',
-          'testCase.folder.parent.parent',
-          'artifacts',
-        ],
-        order: { id: 'ASC' },
-      });
+      run.items = includeItems
+        ? await this.itemRepo.find({
+            where: { testRunId: id },
+            relations: [
+              'testCase',
+              'testCase.folder',
+              'testCase.folder.parent',
+              'testCase.folder.parent.parent',
+              'artifacts',
+            ],
+            withDeleted: true,
+            order: { id: 'ASC' },
+          })
+        : [];
       run.currentExecution = null;
     }
     return run;
@@ -2321,6 +2439,10 @@ export class TestRunsService {
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
       testCaseCount: configuredCases.length,
+      scopeRemovals: await this.loadScopeRemovals(id),
+      emptyJobs: (config.executionLayout?.jobs ?? [])
+        .filter((job) => job.assignments.length === 0)
+        .map((job) => ({ id: job.id ?? null, name: job.name })),
       outlineSelections: config.outlineSelections ?? [],
       executableScenarioCount: configuredTestCases.reduce((count, testCase) => {
         const selected = (config.outlineSelections ?? []).find((selection) => selection.testCaseId === testCase.id);
@@ -2329,6 +2451,31 @@ export class TestRunsService {
       }, 0),
       updatedAt: config.updatedAt,
     };
+  }
+
+  /**
+   * Future-scope entries removed by test case deletion that nobody has reviewed
+   * yet — the repair state shown in run settings and on job pages.
+   */
+  private async loadScopeRemovals(testRunId: number) {
+    const rows: {
+      id: number; testCaseId: number; kind: string; payload: { jobName?: string } | null;
+      refId: string; title: string; deletedAt: Date | null;
+    }[] = await this.dataSource.query(
+      `SELECT r.id, r."testCaseId", r.kind, r.payload, tc."refId", tc.title, tc."deletedAt"
+       FROM test_case_trash_removals r JOIN test_cases tc ON tc.id = r."testCaseId"
+       WHERE r."testRunId" = $1 ORDER BY r.id`,
+      [testRunId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      testCaseId: row.testCaseId,
+      refId: row.refId,
+      title: row.title,
+      kind: row.kind,
+      jobName: row.payload?.jobName ?? null,
+      caseState: row.deletedAt ? 'trashed' as const : 'restored' as const,
+    }));
   }
 
   async listAutomationConfigurationBranches(
@@ -2718,7 +2865,9 @@ export class TestRunsService {
         const sourceItems = run.currentExecutionId
           ? await em.find(TestRunItem, { where: { testRunExecutionId: run.currentExecutionId } })
           : await em.find(TestRunItem, { where: { testRunId: runId } });
-        caseIds = [...new Set(sourceItems.map((item) => item.testCaseId))];
+        // Items whose source was purged have no case left to snapshot; trashed
+        // sources drop out below, so a new execution reflects the live suite.
+        caseIds = [...new Set(sourceItems.map((item) => item.testCaseId).filter((id): id is number => id != null))];
       }
 
       if (!caseIds.length) throw new BadRequestException('At least one test case must be configured');
@@ -2726,6 +2875,23 @@ export class TestRunsService {
       const testCasesToValidate = caseIds.length
         ? await em.find(TestCase, { where: { id: In(caseIds) } })
         : [];
+      const availableIds = new Set(testCasesToValidate.map((testCase) => testCase.id));
+      const unavailableIds = caseIds.filter((id) => !availableIds.has(id));
+      if (run.executionMode === 'automated' && unavailableIds.length) {
+        // The scope was captured before these cases moved to Trash. Dispatching
+        // the remainder would silently shrink the suite, so stop and let the
+        // user review the run settings.
+        throw new ConflictException({
+          code: 'TEST_CASES_UNAVAILABLE',
+          message: `Test cases were deleted while this build was being prepared: ${unavailableIds.join(', ')}. Review the run settings and try again.`,
+          testCaseIds: unavailableIds,
+        });
+      }
+      if (!testCasesToValidate.length) {
+        throw new BadRequestException(
+          'None of this run\'s test cases are available any more (deleted or in Trash). Restore them or add test cases before starting a new execution.',
+        );
+      }
       this.assertTestCasesRunnable(testCasesToValidate);
 
       const execution = await em.save(
@@ -3980,7 +4146,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[] },
     idempotencyKeyHeader?: string,
   ): Promise<FinalizedAutomatedIngest> {
-    if (!dto.results?.length) {
+    if (!dto.results?.length && dto.workflowOutcome !== 'failure') {
       throw new BadRequestException('At least one GitHub ingest result is required');
     }
     const prepared = await this.prepareAutomatedIngest({
@@ -3994,6 +4160,7 @@ export class TestRunsService {
       githubRunAttempt: dto.githubRunAttempt,
       sourceDigest: dto.sourceDigest,
       rawArtifactKey: (dto as { rawArtifactKey?: string }).rawArtifactKey ?? dto.qaReportsArtifact,
+      workflowOutcome: dto.workflowOutcome,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
@@ -4008,7 +4175,8 @@ export class TestRunsService {
       // must keep the execution and its GitHub check red while the summary stays honest.
       + (prepared.driftedFailureCount ?? 0);
     const now = new Date();
-    const failed = failCount > 0 || prepared.unresolvedDrift;
+    const failed = failCount > 0 || prepared.unresolvedDrift || dto.workflowOutcome === 'failure' ||
+      (dto.workflowOutcome === 'success' && (summary.byExecutionStatus.not_executed ?? 0) > 0);
     const keepCancelled = execution.status === 'cancelled';
     if (!keepCancelled) {
       execution.status = failed ? 'failed' : 'completed';
@@ -4047,6 +4215,7 @@ export class TestRunsService {
     const item = await this.itemRepo.findOne({
       where: { id },
       relations: ['artifacts', 'testCase', 'testCase.folder'],
+      withDeleted: true,
     });
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
 
@@ -4075,6 +4244,7 @@ export class TestRunsService {
         tcRefId,
       },
       relations: ['artifacts', 'testCase', 'testCase.folder'],
+      withDeleted: true,
     });
     if (!item) {
       throw new NotFoundException(
@@ -4094,6 +4264,7 @@ export class TestRunsService {
     const item = await this.itemRepo.findOne({
       where: { id: itemId, testRunId },
       relations: ['artifacts', 'testCase', 'testCase.folder'],
+      withDeleted: true,
     });
     if (!item) {
       throw new NotFoundException(`Test run item #${itemId} not found for run #${testRunId}`);
@@ -4200,7 +4371,8 @@ export class TestRunsService {
     const after = snapshotTestRunItem(saved);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
-      const projectId = item.testCase?.projectId ?? 0;
+      // A purged source leaves item.testCase null; the run still knows its project.
+      const projectId = run?.projectId ?? item.testCase?.projectId ?? 0;
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
     const summary = this.computeExecutionSummary(executionItems.length ? executionItems : [saved]);
@@ -4352,7 +4524,7 @@ export class TestRunsService {
         completedAt: new Date().toISOString(),
         detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
-        outputSummary: [`Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
+        outputSummary: [`Selected: ${summary.total}. Executed: ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}, Not executed: ${summary.byExecutionStatus.not_executed ?? 0}. Execution: ${conclusion}.`, diagnosticSummary, githubRunAttempt && githubRunAttempt > 1 ? `GitHub attempt ${githubRunAttempt}. Totals above are cumulative for Build #${execution.executionIndex}.` : ''].filter(Boolean).join("\n\n"),
       },
       execution.githubCheckRunId ?? undefined,
     );
@@ -4530,6 +4702,7 @@ export class TestRunsService {
     const item = await this.itemRepo.findOne({
       where: { id: itemId },
       relations: ['testRun', 'testCase', 'testCase.folder', 'artifacts'],
+      withDeleted: true,
     });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
@@ -4667,6 +4840,7 @@ export class TestRunsService {
     const refreshedItems = await this.itemRepo.find({
       where: { id: In(refreshedItemIds) },
       relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
+      withDeleted: true,
     });
 
     return refreshedItems;

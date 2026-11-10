@@ -109,6 +109,16 @@ export class TestCasesController {
     return this.service.search({ ...query, projectId, isEmbedded: true }, null);
   }
 
+  /**
+   * Embedded scenarios for expanding `call("...")` steps in run screens. Includes
+   * ones in Trash: a build that is running or finished must keep its sub-steps.
+   */
+  @Get('projects/:projectId/embedded-scenarios/step-source')
+  @RequireScope(Scope.READ_EMBEDDED_SCENARIOS)
+  embeddedStepSource(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.listEmbeddedStepSource(projectId);
+  }
+
   // Literal suffixes before :projectId catch-all routes
   @Post('projects/:projectId/test-cases/search-semantic')
   @RequireScope(Scope.READ_TEST_CASES)
@@ -243,8 +253,12 @@ export class TestCasesController {
   @Delete('test-cases/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('confirm') confirm: string | undefined,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null }, confirm);
   }
 
   @Get('test-cases/:id/metadata')

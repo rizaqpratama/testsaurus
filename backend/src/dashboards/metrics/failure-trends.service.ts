@@ -28,7 +28,7 @@ export const QUALIFYING_EXECUTION_EVIDENCE = `
   FROM test_run_items item
   JOIN test_run_executions execution ON execution.id = item."testRunExecutionId"
   JOIN test_runs run ON run.id = execution."testRunId" AND run.id = item."testRunId"
-  JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId"
+  JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId" AND tc."deletedAt" IS NULL
   WHERE run."projectId" = $1 AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
     AND execution."finishedAt" >= $2 AND execution."finishedAt" < $3
     AND item."tcRefId" IS NOT NULL

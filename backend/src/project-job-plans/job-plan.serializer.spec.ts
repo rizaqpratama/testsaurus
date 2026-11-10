@@ -56,6 +56,26 @@ describe('job-plan.serializer', () => {
     expect(yaml).not.toContain('NV_QA_TESTSAURUS_REFS');
   });
 
+  it.each(['api', 'web', 'mobile'] as const)('accepts older %s plans with priority without requiring cleanup', (mode) => {
+    for (const value of ['P0 or P1', '']) {
+      const document = sampleDocument();
+      document.env.find((entry) => entry.key === 'NV_QA_PRIORITY')!.value = value;
+      document.env.find((entry) => entry.key === 'NV_QA_AUTOMATION_MODE')!.value = mode;
+      document.branches[0].automationMode = mode;
+      expect(() => validateJobPlanDocument(document.name!, document)).not.toThrow();
+      const saved = serializeJobPlanYaml(document.name!, document);
+      const parsed = importJobPlanYaml(saved).document;
+      expect(parsed.env).toContainEqual({ key: 'NV_QA_PRIORITY', value });
+      const compiled = applyCompiledRefsToDocument(parsed, 'master', {
+        'Phase4 P0 API smoke': 'POC-1',
+        'Phase4 P2 API follow-up': 'POC-3#0',
+      });
+      const dispatch = parseJobPlanDispatchYaml(serializeJobPlanDispatchYaml(document.name!, compiled, { requireJobTags: false }));
+      expect(dispatch.branches[0].jobs.map((job) => job.env.find((entry) => entry.key === 'NV_QA_TESTSAURUS_REFS')?.value))
+        .toEqual(['POC-1', 'POC-3#0']);
+    }
+  });
+
   it('requires at least one routing group with tags on every job', () => {
     const document = sampleDocument();
     document.branches[0].jobs[0].routingGroups = [];
@@ -138,7 +158,6 @@ branches:
         { key: 'NV_QA_PROJECT_ID', value: '5' },
         { key: 'NV_QA_PARALLEL', value: '2' },
         { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
-        { key: 'NV_QA_FORCE_RERUN', value: '1' },
         { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
         { key: 'NV_QA_MOBILE_APP_URL', value: '' },
         { key: 'NV_QA_MOBILE_APP_KEY', value: 'mart-app' },

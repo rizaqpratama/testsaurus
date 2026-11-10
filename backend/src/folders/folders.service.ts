@@ -5,6 +5,7 @@ import { In, Repository } from 'typeorm';
 import { Folder } from './folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestCaseTrashService } from '../test-cases/test-case-trash.service';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
@@ -50,6 +51,7 @@ export class FoldersService {
     private readonly testCaseMetadataRepo: Repository<TestCaseMetadata>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly trashService?: TestCaseTrashService,
   ) {}
 
   async findTree(projectId: number, testSuiteId?: number): Promise<FolderNode[]> {
@@ -170,7 +172,16 @@ export class FoldersService {
     return saved;
   }
 
-  async remove(projectId: number, id: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
+  /** Cases a folder delete would trash, for the typed-confirmation dialog. */
+  async getDeleteImpact(projectId: number, id: number) {
+    const folder = await this.repo.findOne({ where: { id, projectId } });
+    if (!folder) throw new NotFoundException(`Folder #${id} not found`);
+    const subtreeIds = [id, ...(await this.collectDescendantFolderIds(projectId, id))];
+    const cases = await this.testCaseRepo.find({ where: { folderId: In(subtreeIds) }, select: ['id'] });
+    return this.trashService!.getImpact(projectId, cases.map((testCase) => testCase.id), []);
+  }
+
+  async remove(projectId: number, id: number, actor: AuditActor = { id: null, sub: null }, confirm?: string): Promise<void> {
     const folder = await this.repo.findOne({ where: { id, projectId } });
     if (!folder) throw new NotFoundException(`Folder #${id} not found`);
     const before = snapshotFolder(folder);
@@ -185,7 +196,11 @@ export class FoldersService {
     });
     const testCaseIds = testCases.map((testCase) => testCase.id);
 
-    if (testCaseIds.length > 0) {
+    if (testCaseIds.length > 0 && this.trashService) {
+      // Cases go to Trash (with their folder path) before the folders are removed;
+      // the folderId FK is SET NULL so they survive the folder delete.
+      await this.trashService.trash(projectId, testCaseIds, actor, confirm);
+    } else if (testCaseIds.length > 0) {
       await Promise.all(
         testCaseIds.map((testCaseId) => this.testCaseMetadataRepo.delete({ testCaseId })),
       );

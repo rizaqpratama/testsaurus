@@ -12,7 +12,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
+import { getTestCaseSourceState, TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -37,6 +37,7 @@ import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunMeasurement from './TestRunMeasurement';
 import TestRunPageTabs from './TestRunPageTabs';
+import TestRunGherkinErrorMessage from './TestRunGherkinErrorMessage';
 import TestCaseRefTitle, { formatTestCaseRefTitle } from '@/components/test-cases/TestCaseRefTitle';
 import {
   AutomatedBuildStatus,
@@ -553,6 +554,10 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
+  // A trashed or purged source still shows its execution-time content; only the
+  // link to the live case is withheld, since that case is no longer browsable.
+  const sourceState = getTestCaseSourceState(item);
+  const sourceDeleted = sourceState !== 'live';
   const tc = item.testCase;
   const displayTitle = item.snapshotTitle || tc?.title || 'Untitled test case';
   const rowRefId = item.tcRefId ?? tc?.refId ?? null;
@@ -833,7 +838,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
     buildQuery ? buildQuery.replace(/^\?/, '') : '',
   ].filter(Boolean);
   const queryString = queryParts.length ? `?${queryParts.join('&')}` : '';
-  const executionPageHref = tc
+  const executionPageHref = tc && !sourceDeleted
     ? `/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}${queryString}`
     : null;
 
@@ -853,7 +858,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        {tc ? (
+        {tc && !sourceDeleted ? (
           <Link
             href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
             className="flex flex-1 min-w-0 group"
@@ -877,6 +882,17 @@ const handleStatusChange = async (status: ExecutionStatus) => {
               titleClassName="text-sm text-[var(--muted-foreground)]"
             />
           </div>
+        )}
+        {sourceDeleted && (
+          <Badge
+            variant="outline"
+            data-testid={`source-deleted-${item.id}`}
+            title={sourceState === 'trashed'
+              ? 'The source test case is in Trash. This item keeps the content it ran with.'
+              : 'The source test case was permanently deleted. This item keeps the content it ran with.'}
+          >
+            Source deleted
+          </Badge>
         )}
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0" data-testid={`step-progress-${item.id}`}>
@@ -912,7 +928,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           }
         />
 
-        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
+        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact" aria-label="Upload artifact">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
@@ -921,6 +937,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
         <button
           type="button"
           onClick={() => setJiraModalOpen(true)}
+          aria-label={item.jiraPostedAt ? 'Re-post to JIRA' : 'Post to JIRA'}
           title={item.jiraPostedAt
             ? `Posted to ${item.jiraTicketId} · ${new Date(item.jiraPostedAt).toLocaleString()} — click to re-post`
             : 'Post to JIRA'}
@@ -1124,6 +1141,7 @@ function OutlineGroupRow({
   resultsLocked: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const sourceDeleted = getTestCaseSourceState(parent) !== 'live';
   const tc = parent.testCase;
   const displayTitle = parent.snapshotTitle || tc?.title || 'Untitled test case';
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === parent.executionStatus) ?? EXEC_OPTIONS[0];
@@ -1144,7 +1162,7 @@ function OutlineGroupRow({
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        {tc ? (
+        {tc && !sourceDeleted ? (
           <Link
             href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
             className="flex flex-1 min-w-0 group"
@@ -1233,6 +1251,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
+  /** Persistent inline error for a blocked start/build action; cleared by dismissal, a new attempt or success. */
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // ─── Result filters ─────────────────────────────────────────────────────────
   // Empty set = no status filter (show everything), so a fresh run is unfiltered.
@@ -1259,7 +1279,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   const showErrorToast = (message: string) => {
     setToastError(message);
-    setTimeout(() => setToastError(null), 3000);
+    setTimeout(() => setToastError(null), 8000);
+  };
+
+  const showActionError = (message: string) => {
+    setActionError(message);
+    showErrorToast(message);
   };
 
   // ─── Execution build selection (?build=<executionIndex>) ────────────────────
@@ -1398,6 +1423,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleStartExecutionConfirm = async () => {
+    setActionError(null);
     setStartingExecution(true);
     try {
       const res = await testRunsApi.startExecution(run.id);
@@ -1405,7 +1431,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setToastMessage(`Started Execution #${res.data.currentExecution?.executionIndex ?? ''} — previous results are kept in the build history.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to start a new execution');
+      showActionError(e.message || 'Failed to start a new execution');
     } finally {
       setStartingExecution(false);
       setStartExecConfirmOpen(false);
@@ -1446,7 +1472,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   useEffect(() => {
-    testCasesApi.listEmbedded(run.projectId).then((r) => {
+    testCasesApi.listEmbeddedStepSource(run.projectId).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
   }, [run.projectId]);
@@ -1507,6 +1533,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleDispatchGithub = async () => {
     if (dispatchLock.current) return;
     dispatchLock.current = true;
+    setActionError(null);
     setDispatchingGithub(true);
     try {
       // The dispatch opens a new execution — previous builds stay in history.
@@ -1515,7 +1542,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setToastMessage(`Dispatched Execution #${res.data.currentExecution?.executionIndex ?? ''} to GitHub — previous results are kept in the build history.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+      showActionError(e.message || 'Failed to dispatch GitHub workflow');
       await pollAutomatedRun();
     } finally {
       dispatchLock.current = false;
@@ -1526,6 +1553,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleStopGithub = async () => {
     if (stopLock.current) return;
     stopLock.current = true;
+    setActionError(null);
     setStoppingGithub(true);
     try {
       const res = await testRunsApi.stopGithub(run.id);
@@ -1540,13 +1568,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     } catch (e: any) {
       stopLock.current = false;
       setStoppingGithub(false);
-      showErrorToast(e.message || 'Failed to stop the GitHub build');
+      showActionError(e.message || 'Failed to stop the GitHub build');
     }
   };
 
   const handleRerunGithubConfirm = async () => {
     if (rerunLock.current) return;
     rerunLock.current = true;
+    setActionError(null);
     setRerunningGithub(true);
     const ingestBaseline = selectedExec?.lastAcceptedGithubRunAttempt ?? 0;
     try {
@@ -1567,7 +1596,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       setTimeout(() => setToastMessage(null), 3000);
       setGithubRerunConfirmOpen(false);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+      showActionError(e.message || 'Failed to re-run GitHub workflow');
       await pollAutomatedRun();
     } finally {
       rerunLock.current = false;
@@ -1817,7 +1846,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 {selectedExec?.githubWorkflowUrl ? 'Open the workflow link on results' : 'Workflow link appears on the results view'}
               </Link>
             )}
-            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto">
+            {!isSettingsRoute && <div data-testid="build-status-row" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
               <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
                 {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
               </span>
@@ -1829,6 +1858,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 reportHref={executionHasAllureSource(selectedExec) ? `/projects/${run.projectId}/test-runs/${run.id}/reports?build=${selectedExec!.executionIndex}` : null}
                 onRecoverWorkflowLink={() => { void recoverWorkflowLink(); }}
               />
+              {runExecutableItems.length > 0 && (
+                <span className="basis-full text-xs text-[var(--muted-foreground)] xl:basis-auto" data-testid="build-result-summary">
+                  {runExecutableItems.length - (counts.not_executed ?? 0)}/{runExecutableItems.length} executed
+                  {' · '}{counts.passed ?? 0} passed
+                  {' · '}{(counts.failed ?? 0) + (counts.error ?? 0)} failed
+                  {' · '}{counts.skipped ?? 0} skipped
+                  {' · '}{counts.not_executed ?? 0} not executed
+                </span>
+              )}
             </div>}
             {capabilities.canTriggerBuild && integrationProvider && (
               <AutomatedRunActions
@@ -1849,6 +1887,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               />
             )}
           </section>
+        )}
+
+        {actionError && (
+          <div className="flex items-start gap-2 rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2">
+            <TestRunGherkinErrorMessage projectId={run.projectId} runId={run.id} announce={false} message={actionError} className="min-w-0 flex-1 break-words text-sm text-[var(--destructive)]" />
+            <button type="button" aria-label="Dismiss error" className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={() => setActionError(null)}>×</button>
+          </div>
         )}
 
         {isResultsRoute && (
@@ -1924,6 +1969,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           selectedExecutionId={selectedExec?.id ?? null}
           refreshToken={historyRefresh}
           onSelect={handleSelectExecution}
+          hideSelectedSummary={run.executionMode === 'automated'}
         />
       )}
 
@@ -2091,15 +2137,23 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         onCancel={() => setStartExecConfirmOpen(false)}
       />
 
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
-          {toastMessage}
-        </div>
-      )}
-
-      {toastError && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)] shadow-lg">
-          {toastError}
+      {(toastMessage || toastError) && (
+        // Sits above the floating Ask Tessa launcher (bottom-4 + ~40px button) instead of under it.
+        <div
+          className="pointer-events-none fixed right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col items-end gap-2"
+          style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {toastMessage && (
+            <div role="status" className="pointer-events-auto max-h-[40vh] w-full overflow-y-auto break-words rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
+              {toastMessage}
+            </div>
+          )}
+          {toastError && (
+            <div className="pointer-events-auto flex max-h-[40vh] w-full items-start gap-2 overflow-y-auto break-words rounded-md border border-[var(--destructive)]/40 bg-[var(--card)] px-3 py-2 text-xs shadow-lg">
+              <TestRunGherkinErrorMessage projectId={run.projectId} runId={run.id} message={toastError} className="min-w-0 flex-1 text-xs text-[var(--destructive)]" />
+              <button type="button" aria-label="Dismiss notification" className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={() => setToastError(null)}>×</button>
+            </div>
+          )}
         </div>
       )}
 

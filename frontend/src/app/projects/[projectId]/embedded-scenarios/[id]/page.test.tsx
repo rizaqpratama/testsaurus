@@ -43,14 +43,12 @@ vi.mock('@/components/ui/Badge', () => ({
   default: ({ label, color }: any) => <span style={{ color }}>{label}</span>,
 }));
 
-vi.mock('@/components/ui/ConfirmDialog', () => ({
-  default: ({ open, title, description, onConfirm, onCancel, loading }: any) =>
-    open ? (
-      <div data-testid="confirm-dialog">
-        <h3>{title}</h3>
-        {description && <p>{description}</p>}
-        <button onClick={onCancel}>Cancel</button>
-        <button onClick={onConfirm} disabled={loading}>Delete</button>
+vi.mock('@/components/test-cases/DeleteTestCasesDialog', () => ({
+  default: ({ target, onClose, onDeleted }: any) =>
+    target ? (
+      <div data-testid="delete-dialog" data-target={JSON.stringify(target)}>
+        <button onClick={onClose}>Cancel</button>
+        <button onClick={() => onDeleted({ count: 1 })}>Confirm delete</button>
       </div>
     ) : null,
 }));
@@ -207,17 +205,15 @@ describe('EmbeddedScenarioDetailPage', () => {
       render(<EmbeddedScenarioDetailPage />);
       await screen.findByRole('heading', { name: 'Login Flow' });
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-      expect(screen.getByTestId('confirm-dialog')).toBeTruthy();
-      expect(screen.getByText('Delete Embedded Scenario')).toBeTruthy();
+      expect(JSON.parse(screen.getByTestId('delete-dialog').dataset.target!)).toEqual({ kind: 'cases', ids: [5] });
     });
 
     it('deletes scenario and navigates to list on confirm', async () => {
       render(<EmbeddedScenarioDetailPage />);
       await screen.findByRole('heading', { name: 'Login Flow' });
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-      fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
+      fireEvent.click(screen.getByText('Confirm delete'));
 
-      await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(5));
       await waitFor(() => expect(mockRouterPush).toHaveBeenCalledWith('/projects/1/embedded-scenarios'));
       expect(mockRouterRefresh).toHaveBeenCalled();
     });
@@ -227,7 +223,7 @@ describe('EmbeddedScenarioDetailPage', () => {
       await screen.findByRole('heading', { name: 'Login Flow' });
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
       fireEvent.click(screen.getByText('Cancel'));
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('delete-dialog')).toBeNull();
     });
   });
 });

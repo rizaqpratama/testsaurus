@@ -154,7 +154,7 @@ export function buildTestCaseFilterPredicates(
 export function buildSearchSql(input: SearchSqlParams): BuiltSearchSql {
   const b = new Binder();
   const q = input.q?.trim();
-  const where: string[] = [];
+  const where: string[] = [`tc."deletedAt" IS NULL`];
 
   if (input.projectId !== undefined) {
     where.push(`tc."projectId" = ${b.bind(input.projectId)}`);

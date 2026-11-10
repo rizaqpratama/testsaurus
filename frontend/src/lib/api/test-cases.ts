@@ -1,5 +1,11 @@
 import { api, buildQueryString } from './client';
 import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, TestCaseTitleConflict } from '@/types';
+import type {
+  TestCaseDeleteImpact,
+  TestCaseRestoreResult,
+  TestCaseTrashRemoval,
+  TrashedTestCase,
+} from '@testsaurus/shared';
 
 export interface SimilarTestCase {
   id: number;
@@ -189,6 +195,12 @@ export const testCasesApi = {
   listEmbedded: (projectId: number) =>
     api.get<PaginatedResponse<TestCase>>(`/projects/${projectId}/embedded-scenarios`),
 
+  /** Embedded scenarios for expanding `call("...")` in run screens; includes ones in Trash. */
+  listEmbeddedStepSource: (projectId: number) =>
+    api.get<ApiResponse<{ title: string; content: string; deletedAt: string | null }[]>>(
+      `/projects/${projectId}/embedded-scenarios/step-source`,
+    ),
+
   getSteps: (projectId: number) =>
     api.get<ApiResponse<string[]>>(`/projects/${projectId}/steps`),
 
@@ -207,7 +219,30 @@ export const testCasesApi = {
     data: { testCaseIds: number[]; mode: 'replace' | 'append' | 'remove'; tagIds: number[] },
   ) => api.post<ApiResponse<{ updated: number }>>(`/projects/${projectId}/test-cases/tags`, data),
 
-  delete: (id: number) => api.delete<void>(`/test-cases/${id}`),
+  /** Moves a case to Trash; `confirm` is the refId when the case is used by a test run. */
+  delete: (id: number, confirm?: string) =>
+    api.delete<void>(`/test-cases/${id}${confirm ? `?confirm=${encodeURIComponent(confirm)}` : ''}`),
+
+  getDeleteImpact: (projectId: number, ids: number[], folderIds: number[] = []) =>
+    api.post<ApiResponse<TestCaseDeleteImpact>>(`/projects/${projectId}/test-cases/delete-impact`, { ids, folderIds }),
+  /**
+   * Bulk delete to Trash; `folderIds` also removes those folders (their cases go
+   * to Trash). `confirm` is the refId (one case) or the count of run-referenced cases.
+   */
+  trash: (projectId: number, ids: number[], confirm?: string, folderIds: number[] = []) =>
+    api.post<ApiResponse<{ trashBatchId: string; count: number }>>(`/projects/${projectId}/test-cases/trash`, { ids, folderIds, confirm }),
+  listTrash: (projectId: number, params: { q?: string; page?: number; limit?: number } = {}) =>
+    api.get<ApiResponse<{ items: TrashedTestCase[]; total: number }>>(
+      `/projects/${projectId}/test-cases/trash${buildQueryString(params)}`,
+    ),
+  restore: (projectId: number, target: { ids?: number[]; batchId?: string }) =>
+    api.post<ApiResponse<TestCaseRestoreResult>>(`/projects/${projectId}/test-cases/trash/restore`, target),
+  getPendingScope: (projectId: number, ids: number[]) =>
+    api.post<ApiResponse<TestCaseTrashRemoval[]>>(`/projects/${projectId}/test-cases/trash/pending-scope`, { ids }),
+  resolveScope: (projectId: number, removalIds: number[], apply: boolean) =>
+    api.post<ApiResponse<{ applied: number; skipped: { id: number; reason: string }[] }>>(`/projects/${projectId}/test-cases/trash/resolve-scope`, { removalIds, apply }),
+  purge: (projectId: number, ids: number[]) =>
+    api.post<ApiResponse<{ count: number }>>(`/projects/${projectId}/test-cases/trash/purge`, { ids }),
 
   getMetadata: (id: number) =>
     api.get<ApiResponse<MetadataItem[]>>(`/test-cases/${id}/metadata`),
