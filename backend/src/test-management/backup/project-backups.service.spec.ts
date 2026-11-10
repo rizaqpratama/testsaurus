@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+import JSZip = require('jszip');
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectBackupsService } from './project-backups.service';
 
@@ -81,5 +83,16 @@ describe('project backup coordinator', () => {
     expect(calls).toContain('commit');
     expect(calls).not.toContain('rollback');
     expect(calls).not.toContain('delete new-object');
+  });
+
+  it('rejects an unreadable archive as a bad request', async () => {
+    const service = Object.create(ProjectBackupsService.prototype) as any;
+    await expect(service.loadBundle(Buffer.from('PK invalid truncated E2E archive'))).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects a manifest that is not valid JSON as a bad request', async () => {
+    const service = Object.create(ProjectBackupsService.prototype) as any;
+    const buffer = await new JSZip().file('manifest.json', '{not json').generateAsync({ type: 'nodebuffer' });
+    await expect(service.loadBundle(buffer)).rejects.toBeInstanceOf(BadRequestException);
   });
 });
