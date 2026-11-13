@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SchedulePayloadPolicyRegistry } from '../src/platform/scheduling/schedule-payload-policy.registry';
 import { AutomationHealthSchedulePayloadPolicy } from '../src/test-management/adapters/automation-health-schedule-payload.policy';
 import { GithubDispatchSchedulePayloadPolicy } from '../src/test-execution/domain/github-dispatch-schedule-payload.policy';
+import { GithubBuildReconcileSchedulePayloadPolicy } from '../src/test-execution/domain/github-build-reconcile-schedule-payload.policy';
 import { HungBuildCleanupSchedulePayloadPolicy } from '../src/test-execution/domain/hung-build-cleanup-schedule-payload.policy';
 import { TaskDiscovery } from '../src/platform/scheduling/task-discovery';
 import { TaskRegistry } from '../src/platform/scheduling/task-registry';
@@ -15,6 +16,7 @@ function registry(): SchedulePayloadPolicyRegistry {
   registry.register(new AutomationHealthSchedulePayloadPolicy());
   registry.register(new GithubDispatchSchedulePayloadPolicy());
   registry.register(new HungBuildCleanupSchedulePayloadPolicy());
+  registry.register(new GithubBuildReconcileSchedulePayloadPolicy());
   return registry;
 }
 
@@ -42,6 +44,14 @@ describe('business schedule payload policies', () => {
     expect(policy?.normalizeOnUnchangedUpdate).toBe(true);
   });
 
+  it('defaults and validates the GitHub build reconcile grace period', () => {
+    const policies = registry();
+    expect(policies.normalize('github-build-reconcile', null)).toEqual({ graceMinutes: 5 });
+    expect(policies.normalize('github-build-reconcile', { graceMinutes: 15 })).toEqual({ graceMinutes: 15 });
+    for (const graceMinutes of [0, 1.5, '5', null, 1441]) {
+      expect(() => policies.normalize('github-build-reconcile', { graceMinutes })).toThrow(BadRequestException);
+    }
+  });
   it('discovers business-owned policies through Nest providers', async () => {
     const module = await Test.createTestingModule({
       imports: [DiscoveryModule],

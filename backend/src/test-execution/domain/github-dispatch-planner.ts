@@ -17,6 +17,7 @@ import { } from '../../identity/public/identity-audit.facade';
 import { AuditActor } from '../../identity/public/audit-record';
 import { IdentityFacade } from '../../identity/public/identity.facade';
 import { ExecutionCatalogFacade } from '../../test-management/public/execution-catalog.facade';
+import type { ExecutionTestDefinition } from '../../test-management/public/execution-catalog.types';
 import { expandScenarioOutline, extractRawContent } from '../../test-management/public/gherkin';
 import { serializeJobPlanDispatchYaml } from '../../test-management/public/job-plan-format';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
@@ -24,7 +25,10 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRun } from './test-run.entity';
-import { GithubDispatchContext } from './test-run-support';
+import { GithubDispatchContext, getSnapshotBackground } from './test-run-support';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { buildTestRunItemBlueprint } from './test-run-item.factory';
+import { normalizeSourceRefId } from './test-run-reference';
 import { GithubBuilds } from './github-builds';
 
 @Injectable()
@@ -110,7 +114,9 @@ export class GithubDispatchPlanner {
     if (!testCaseIds.length) {
       throw new BadRequestException('At least one test case must be configured before dispatch');
     }
-    const testCases = await this.catalog.runnableDefinitions(testCaseIds);
+    const testCases = execution
+      ? await this.catalog.runnableDefinitions(testCaseIds)
+      : await this.catalog.snapshots(testCaseIds);
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const testCaseRefs = execution
       ? this.resolveSelectedDispatchRefs(run.items)
@@ -136,7 +142,13 @@ export class GithubDispatchPlanner {
       jobPlanYaml = execution.jobPlanYaml;
     } else if (automationConfig?.executionLayout) {
       jobPlanKey = automationConfig.executionLayout.planKey.trim();
-      if (!run.items.length) {
+      // Without an execution the dispatch is about to build one from the saved
+      // settings, so compile against those cases. run.items belongs to the
+      // current build and goes stale as soon as the settings are edited.
+      const layoutItems = execution
+        ? run.items
+        : this.buildConfiguredDispatchItems(testCases, config?.outlineSelections ?? []);
+      if (!layoutItems.length) {
         throw new BadRequestException(
           'Test run items are required to compile execution layout refs before dispatch.',
         );
@@ -145,7 +157,7 @@ export class GithubDispatchPlanner {
         automationConfig.executionLayout,
         branch,
         run.projectId,
-        run.items,
+        layoutItems,
       );
     } else if (!execution) {
       throw new BadRequestException(
@@ -170,6 +182,38 @@ export class GithubDispatchPlanner {
       jobPlanKey,
       jobPlanYaml,
     };
+  }
+
+  /**
+   * The items a build created from the saved settings would hold, without
+   * persisting anything. Mirrors ExecutionPlanning.saveExpandedItems so layout
+   * assignments compile against the same scenarios the new build will contain.
+   */
+  private buildConfiguredDispatchItems(
+    testCases: ExecutionTestDefinition[],
+    outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+  ): TestRunItem[] {
+    const selectedRowsByCase = new Map(outlineSelections.map((s) => [s.testCaseId, new Set(s.rowIndexes)]));
+    const items: TestRunItem[] = [];
+    for (const testCase of testCases) {
+      const snapshot = {
+        id: 0,
+        snapshotRefId: normalizeSourceRefId(testCase.refId),
+        snapshotTitle: testCase.title,
+        snapshotSteps: { rawContent: testCase.content ?? '' },
+        snapshotBackground: getSnapshotBackground(testCase),
+        snapshotTags: (testCase.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+        snapshotFolderId: testCase.folderId ?? null,
+      } as unknown as TestRunSnapshot;
+      const blueprint = buildTestRunItemBlueprint(0, 0, testCase, snapshot);
+      items.push(blueprint.parent as TestRunItem);
+      const selectedRows = selectedRowsByCase.get(testCase.id);
+      for (const child of blueprint.children) {
+        if (selectedRows && !selectedRows.has(child.outlineIdx as number)) continue;
+        items.push({ ...child, parentOutlineId: testCase.id } as TestRunItem);
+      }
+    }
+    return items;
   }
 
   private compileExecutionLayoutDispatchYaml(
@@ -213,7 +257,7 @@ export class GithubDispatchPlanner {
       const refs = compileLayoutRefsForJob(job.assignments, executables, outlineSources);
       if (!refs) {
         throw new BadRequestException(
-          `Job "${job.name}" has assignments that match no scenario in this build, so it would run every test. Update the job's assignments.`,
+          `Job "${job.name}" has assignments that match no scenario in this build, so it would run every test. Update the job's assignments, or start a new build if the run settings changed after this build was created.`,
         );
       }
       refsByJobName[job.name.trim()] = refs;

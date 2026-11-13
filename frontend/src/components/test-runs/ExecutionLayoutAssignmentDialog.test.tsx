@@ -85,17 +85,20 @@ vi.mock('@/components/ui/Select', () => ({
   Select: ({ value, onValueChange, children }: any) => {
     const isFilterSelect = value === 'unassigned' || value === 'assigned-to-job' || value === 'all';
     return (
-      <div data-value={value} data-testid="mock-select">
+      <div data-value={value} data-testid={isFilterSelect ? 'mock-filter-select' : 'mock-job-select'}>
         {children}
-        <button type="button" data-testid="mock-select-job-1" onClick={() => onValueChange?.('1')}>pick job 2</button>
-        {isFilterSelect && value !== 'assigned-to-job' && (
-          <button type="button" data-testid="mock-select-filter-assigned" onClick={() => onValueChange?.('assigned-to-job')}>show assigned</button>
+        {!isFilterSelect && (
+          <>
+            <button type="button" data-testid="mock-select-job-0" onClick={() => onValueChange?.('0')}>pick job 1</button>
+            <button type="button" data-testid="mock-select-job-1" onClick={() => onValueChange?.('1')}>pick job 2</button>
+          </>
         )}
-        {isFilterSelect && value !== 'all' && (
-          <button type="button" data-testid="mock-select-filter-all" onClick={() => onValueChange?.('all')}>show all</button>
-        )}
-        {isFilterSelect && value !== 'unassigned' && (
-          <button type="button" data-testid="mock-select-filter-unassigned" onClick={() => onValueChange?.('unassigned')}>show unassigned</button>
+        {isFilterSelect && (
+          <>
+            <button type="button" data-testid="mock-select-filter-assigned" onClick={() => onValueChange?.('assigned-to-job')}>show assigned</button>
+            <button type="button" data-testid="mock-select-filter-all" onClick={() => onValueChange?.('all')}>show all</button>
+            <button type="button" data-testid="mock-select-filter-unassigned" onClick={() => onValueChange?.('unassigned')}>show unassigned</button>
+          </>
         )}
       </div>
     );
@@ -106,6 +109,22 @@ vi.mock('@/components/ui/Select', () => ({
   SelectItem: ({ value, children }: any) => <span data-value={value}>{children}</span>,
 }));
 
+const counts = { 10: 0, 20: 0, 30: 0 };
+
+const twoJobLayout = () => {
+  const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+  layout.jobs.push({ name: 'Job 2', phase: 'P2', env: layout.jobs[0].env, assignments: [] });
+  return layout;
+};
+
+const onJobOne = (caseIds: number[]) => assignLayoutSlotsToJob(
+  twoJobLayout(),
+  0,
+  caseIds.map((testCaseId) => ({ testCaseId, outlineIdx: null })),
+  counts,
+  [],
+);
+
 const baseProps = {
   open: true,
   onOpenChange: vi.fn(),
@@ -113,243 +132,228 @@ const baseProps = {
   folders: folders as any,
   testCases,
   outlineSelections: {},
-  outlineRowCountByCase: { 10: 0, 20: 0, 30: 0 },
+  outlineRowCountByCase: counts,
   initialJobIndex: 0,
 };
 
 afterEach(() => {
   filterState.applied = null;
   filterState.results = null;
+  baseProps.onOpenChange.mockClear();
   cleanup();
 });
 
+const checkSlot = (testCaseId: number, outlineIdx: number | null = null) =>
+  fireEvent.click(screen.getByTestId(`execution-layout-slot-${testCaseId}:${outlineIdx ?? 'scenario'}`));
+
 describe('ExecutionLayoutAssignmentDialog', () => {
-  it('hides scenarios already assigned to job 1 when picking for job 2', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-    layout.jobs.push({
-      name: 'Job 2',
-      phase: 'P2',
-      env: layout.jobs[0].env,
-      assignments: [],
-    });
-    const assigned = assignLayoutSlotsToJob(
-      layout,
-      0,
-      [{ testCaseId: 10, outlineIdx: null }],
-      { 10: 0, 20: 0, 30: 0 },
-      [],
+  it('opens on all scenarios with the bulk actions always visible', () => {
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={onJobOne([10])} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
+    expect(screen.getByTestId('mock-filter-select').getAttribute('data-value')).toBe('all');
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toBe('Assign/Move (0)');
+    expect(screen.getByTestId('execution-layout-unassign-selected').textContent).toBe('Unassign (0)');
+    expect(screen.getByTestId('execution-layout-slot-10:scenario')).toBeTruthy();
+    expect(screen.getByTestId('execution-layout-slot-20:scenario')).toBeTruthy();
+    expect(screen.getByTestId('execution-layout-assignment-visible-count').textContent).toBe('3 scenarios shown');
+  });
+
+  it('hides scenarios already assigned when showing unassigned only', () => {
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={assigned}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-        initialJobIndex={1}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={onJobOne([10])} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
+
+    fireEvent.click(screen.getByTestId('mock-select-filter-unassigned'));
 
     expect(screen.queryByTestId('execution-layout-slot-10:scenario')).toBeNull();
     expect(screen.getByTestId('execution-layout-slot-20:scenario')).toBeTruthy();
   });
 
-  it('assigns selected unassigned scenarios to the active job', () => {
+  it('stages a move to another job and only calls onChange on save', () => {
     const onChange = vi.fn();
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
+    const onSaved = vi.fn();
+    const layout = onJobOne([10, 20, 30]);
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={onChange}
-        selectedTestCaseIds={[10, 20]}
-      />,
-    );
-
-    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
-    fireEvent.click(screen.getByTestId('execution-layout-assign-selected'));
-    expect(onChange).toHaveBeenCalled();
-  });
-
-  it('selects all visible scenarios for bulk assign', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
-    render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={layout} onChange={onChange} onSaved={onSaved} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
     fireEvent.click(screen.getByTestId('execution-layout-select-all-visible'));
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (3)');
+    fireEvent.click(screen.getByTestId('mock-select-job-1'));
+    fireEvent.click(screen.getByTestId('execution-layout-assign-selected'));
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('execution-layout-assignment-summary').textContent).toBe('3 moved Job 1 → Job 2');
+
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-save'));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const saved = onChange.mock.calls[0][0];
+    expect(saved.jobs[0].assignments).toEqual([]);
+    expect(saved.jobs[1].assignments.map((a: any) => a.testCaseId).sort()).toEqual([10, 20, 30]);
+    expect(onSaved).toHaveBeenCalledWith('3 moved Job 1 → Job 2');
+    expect(baseProps.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('assigns unassigned scenarios without a filter change', () => {
+    const onChange = vi.fn();
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={onChange} selectedTestCaseIds={[10, 20]} />,
+    );
+
+    checkSlot(10);
+    fireEvent.click(screen.getByTestId('execution-layout-assign-selected'));
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-save'));
+
+    expect(onChange.mock.calls[0][0].jobs[0].assignments).toEqual([{ testCaseId: 10 }]);
+  });
+
+  it('unassigns from whichever job holds the scenario', () => {
+    const onChange = vi.fn();
+    const layout = assignLayoutSlotsToJob(onJobOne([10]), 1, [{ testCaseId: 20, outlineIdx: null }], counts, []);
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={layout} onChange={onChange} selectedTestCaseIds={[10, 20]} />,
+    );
+
+    fireEvent.click(screen.getByTestId('execution-layout-select-all-visible'));
+    fireEvent.click(screen.getByTestId('execution-layout-unassign-selected'));
+    expect(screen.getByTestId('execution-layout-assignment-summary').textContent).toBe('2 unassigned');
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-save'));
+
+    const saved = onChange.mock.calls[0][0];
+    expect(saved.jobs[0].assignments).toEqual([]);
+    expect(saved.jobs[1].assignments).toEqual([]);
+  });
+
+  it('discards staged changes on cancel after confirming', () => {
+    const onChange = vi.fn();
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={onChange} selectedTestCaseIds={[10, 20]} />,
+    );
+
+    checkSlot(10);
+    fireEvent.click(screen.getByTestId('execution-layout-assign-selected'));
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-cancel'));
+
+    expect(baseProps.onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText('Discard staged changes?')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Discard'));
+
+    expect(baseProps.onOpenChange).toHaveBeenCalledWith(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('closes straight away on cancel when nothing is staged', () => {
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={vi.fn()} selectedTestCaseIds={[10, 20]} />,
+    );
+
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-cancel'));
+
+    expect(baseProps.onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByText('Discard staged changes?')).toBeNull();
+  });
+
+  it('moves a single Examples row on its own', () => {
+    const onChange = vi.fn();
+    const outlineContent = 'Scenario Outline: Login <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |\n    | viewer |';
+    render(
+      <ExecutionLayoutAssignmentDialog
+        {...baseProps}
+        testCases={[{ id: 10, refId: 'POC-1', title: 'Login', folderId: 1, content: outlineContent } as TestCase]}
+        outlineRowCountByCase={{ 10: 2 }}
+        layout={assignLayoutSlotsToJob(twoJobLayout(), 0, [{ testCaseId: 10, outlineIdx: 0 }, { testCaseId: 10, outlineIdx: 1 }], { 10: 2 }, [])}
+        onChange={onChange}
+        selectedTestCaseIds={[10]}
+      />,
+    );
+
+    checkSlot(10, 1);
+    fireEvent.click(screen.getByTestId('mock-select-job-1'));
+    fireEvent.click(screen.getByTestId('execution-layout-assign-selected'));
+    fireEvent.click(screen.getByTestId('execution-layout-assignment-save'));
+
+    const saved = onChange.mock.calls[0][0];
+    expect(saved.jobs[0].assignments).toEqual([{ testCaseId: 10, rowIndexes: [0] }]);
+    expect(saved.jobs[1].assignments).toEqual([{ testCaseId: 10, rowIndexes: [1] }]);
   });
 
   it('supports shift-click range selection', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
-    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
+    checkSlot(10);
     fireEvent.click(screen.getByTestId('execution-layout-slot-30:scenario'), { shiftKey: true });
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (3)');
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign/Move (3)');
   });
 
-  it('clears checkbox staging when the show filter changes', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
+  it('clears the selection when the show filter changes', () => {
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
-    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
-    fireEvent.click(screen.getByTestId('execution-layout-slot-20:scenario'));
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (2)');
-
-    fireEvent.click(screen.getByTestId('mock-select-filter-all'));
-    expect(screen.queryByTestId('execution-layout-assign-selected')).toBeNull();
-    expect(screen.getByTestId('execution-layout-assignment-visible-count').textContent).not.toContain('selected');
+    checkSlot(10);
+    checkSlot(20);
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign/Move (2)');
 
     fireEvent.click(screen.getByTestId('mock-select-filter-unassigned'));
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (0)');
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign/Move (0)');
+    expect(screen.getByTestId('execution-layout-assignment-visible-count').textContent).not.toContain('selected');
   });
 
   it('scopes staged selection to the search filter', () => {
-    filterState.applied = null;
-    filterState.results = null;
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
+    const layout = twoJobLayout();
     const { rerender } = render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={layout} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
-    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
-    fireEvent.click(screen.getByTestId('execution-layout-slot-20:scenario'));
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (2)');
+    checkSlot(10);
+    checkSlot(20);
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign/Move (2)');
 
     filterState.applied = filterState.draft;
     filterState.results = [testCases[0]];
     rerender(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={layout} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
     expect(screen.getByTestId('execution-layout-assignment-visible-count').textContent).toBe('1 scenario shown · 1 selected');
-    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (1)');
-  });
-
-  it('adjusts the scope helper and bulk labels per show filter', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
-    render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
-    );
-
-    expect(screen.getByTestId('execution-layout-assignment-scope-helper').textContent).toContain('assignment to');
-    expect(screen.getByTestId('execution-layout-assign-visible').textContent).toBe('Assign all 3 shown');
-    expect(screen.queryByTestId('execution-layout-remove-visible')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('mock-select-filter-assigned'));
-    expect(screen.queryByTestId('execution-layout-assign-selected')).toBeNull();
-    expect(screen.getByTestId('execution-layout-remove-selected')).toBeTruthy();
-    expect(screen.getByTestId('execution-layout-assignment-scope-helper').textContent).toContain('removal from');
-    const removeVisible = screen.getByTestId('execution-layout-remove-visible') as HTMLButtonElement;
-    expect(removeVisible.disabled).toBe(true);
-    expect(removeVisible.textContent).toBe('Remove all 0 shown');
-
-    fireEvent.click(screen.getByTestId('mock-select-filter-all'));
-    expect(screen.getByTestId('execution-layout-assignment-scope-helper').textContent).toContain('Browse');
-    expect(screen.queryByTestId('execution-layout-assign-selected')).toBeNull();
-    expect(screen.queryByTestId('execution-layout-remove-selected')).toBeNull();
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign/Move (1)');
   });
 
   it('offers recovery actions in the empty state', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-    const assigned = assignLayoutSlotsToJob(
-      layout,
-      0,
-      [{ testCaseId: 10, outlineIdx: null }, { testCaseId: 20, outlineIdx: null }, { testCaseId: 30, outlineIdx: null }],
-      { 10: 0, 20: 0, 30: 0 },
-      [],
+    render(
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={onJobOne([10, 20, 30])} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
-    render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={assigned}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
-    );
+    fireEvent.click(screen.getByTestId('mock-select-filter-unassigned'));
     expect(screen.getByTestId('execution-layout-assignment-list').textContent)
       .toContain('Every selected scenario is already assigned to a job.');
 
     fireEvent.click(screen.getByTestId('execution-layout-show-all-scenarios'));
-    expect(screen.getByTestId('mock-select-filter-unassigned')).toBeTruthy();
     expect(screen.getByTestId('execution-layout-slot-10:scenario')).toBeTruthy();
   });
 
   it('reports search-filter emptiness without claiming assignment coverage', () => {
     filterState.applied = filterState.draft;
     filterState.results = [];
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
-
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20, 30]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={vi.fn()} selectedTestCaseIds={[10, 20, 30]} />,
     );
 
     expect(screen.getByTestId('execution-layout-assignment-list').textContent)
       .toContain('No scenarios match the current search filter.');
-    expect(screen.getByTestId('execution-layout-clear-search-filter')).toBeTruthy();
-
     const clearCallsBefore = filterState.clear.mock.calls.length;
     fireEvent.click(screen.getByTestId('execution-layout-clear-search-filter'));
     expect(filterState.clear.mock.calls.length).toBe(clearCallsBefore + 1);
   });
 
   it('renders explorer-style filter controls', () => {
-    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
     render(
-      <ExecutionLayoutAssignmentDialog
-        {...baseProps}
-        layout={layout}
-        onChange={vi.fn()}
-        selectedTestCaseIds={[10, 20]}
-      />,
+      <ExecutionLayoutAssignmentDialog {...baseProps} layout={twoJobLayout()} onChange={vi.fn()} selectedTestCaseIds={[10, 20]} />,
     );
 
     expect(screen.getByTestId('execution-layout-assignment-filter-panel')).toBeTruthy();

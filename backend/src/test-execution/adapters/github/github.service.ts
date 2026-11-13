@@ -27,13 +27,17 @@ export class GithubService extends GithubWorkflowClient {
     repoName: string,
     token: string,
     githubRunId: string,
-  ): Promise<{ status: string; conclusion: string | null }> {
+  ): Promise<{ status: string; conclusion: string | null; updatedAt?: Date | null }> {
     const res = await this.ghFetch(
       token,
       `${githubApiBase(token)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(githubRunId)}`,
     );
-    const data = (await res.json()) as { status?: string; conclusion?: string | null };
-    return { status: data.status ?? 'unknown', conclusion: data.conclusion ?? null };
+    const data = (await res.json()) as { status?: string; conclusion?: string | null; updated_at?: string | null };
+    return {
+      status: data.status ?? 'unknown',
+      conclusion: data.conclusion ?? null,
+      updatedAt: data.updated_at ? new Date(data.updated_at) : null,
+    };
   }
 
   async getWorkflowRunAttempt(

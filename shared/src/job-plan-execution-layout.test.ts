@@ -12,6 +12,7 @@ import {
   groupLayoutValidationIssues,
   removeLayoutSlotsFromJob,
   summarizeLayoutAssignments,
+  unassignLayoutSlots,
   validateExecutionLayoutAgainstSelection,
   type ExecutionLayout,
 } from './job-plan';
@@ -253,6 +254,35 @@ describe('assignLayoutSlotsToJob', () => {
     const slot = { testCaseId: 20, outlineIdx: null };
     const next = removeLayoutSlotsFromJob(layout, 0, [slot], outlineRowCountByCase, []);
     expect(findLayoutSlotJobIndex(next, slot, outlineRowCountByCase, [])).toBeNull();
+  });
+});
+
+describe('unassignLayoutSlots', () => {
+  it('removes each slot from whichever job holds it', () => {
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+    layout.jobs[0].assignments = [{ testCaseId: 20 }];
+    layout.jobs.push({ name: 'Job 2', phase: 'P2', env: layout.jobs[0].env, assignments: [{ testCaseId: 21 }] });
+    const slots = [{ testCaseId: 20, outlineIdx: null }, { testCaseId: 21, outlineIdx: null }];
+
+    const next = unassignLayoutSlots(layout, slots, {}, []);
+
+    expect(next.jobs[0].assignments).toEqual([]);
+    expect(next.jobs[1].assignments).toEqual([]);
+    expect(layout.jobs[0].assignments).toEqual([{ testCaseId: 20 }]);
+  });
+
+  it('removes a single outline row and keeps the others', () => {
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+    layout.jobs[0].assignments = [{ testCaseId: 10 }];
+
+    const next = unassignLayoutSlots(layout, [{ testCaseId: 10, outlineIdx: 0 }], { 10: 2 }, []);
+
+    expect(next.jobs[0].assignments).toEqual([{ testCaseId: 10, rowIndexes: [1] }]);
+  });
+
+  it('returns the layout untouched for no slots', () => {
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+    expect(unassignLayoutSlots(layout, [], {}, [])).toBe(layout);
   });
 });
 

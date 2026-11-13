@@ -11,7 +11,8 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
+import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution, TestRunAutomationConfiguration } from '@/types';
+import { normalizeExecutionLayout } from '@/types';
 import { getTestCaseSourceState, TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, TEST_RUN_STATUS_LABELS, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, isActiveGithubBuildStatus, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -30,6 +31,8 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
+import { Scope } from '@/lib/scopes';
+import { useHasScope } from '@/lib/useProjectScope';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import IngestDiagnostics from './IngestDiagnostics';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
@@ -1221,6 +1224,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const searchParams = useSearchParams();
   const [run, setRun] = useState<TestRun>(initialRun);
   const capabilities = getTestRunCapabilities(run);
+  const canWriteRuns = useHasScope(Scope.WRITE_TEST_RUNS);
+  const [addConfiguration, setAddConfiguration] = useState<TestRunAutomationConfiguration | null>(null);
   const resultsLocked = !capabilities.canEditResults;
   const [selectedExec, setSelectedExec] = useState<TestRunExecution | null>(initialRun.currentExecution ?? null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
@@ -1248,6 +1253,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [githubRerunWatchBaseline, setGithubRerunWatchBaseline] = useState<number | null>(null);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
+  const [settingsVersion, setSettingsVersion] = useState<number | null>(null);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
@@ -1438,16 +1444,66 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   };
 
-  const handleAddItems = async (ids: number[]) => {
+  const showSuccessToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleAddItems = async (ids: number[], jobId?: string) => {
+    if (run.executionMode === 'automated') {
+      await handleAddAutomationAssignments(ids, jobId);
+      return;
+    }
     try {
       const res = await testRunsApi.addItems(run.id, ids, selectedExec?.id);
+      if (res.data.length === 0) {
+        showSuccessToast('Selected test cases are already in this run');
+        return;
+      }
       setRun((r) => {
-        const items = [...r.items, ...res.data];
+        // Merge by id so a response that repeats existing rows never duplicates them.
+        const known = new Set(r.items.map((item) => item.id));
+        const items = [...r.items, ...res.data.filter((item) => !known.has(item.id))];
         const status = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(items) : r.status;
         return { ...r, status, items };
       });
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to add test cases to run');
+    }
+  };
+
+  // Automated membership lives in the saved settings and only reaches the next build.
+  const openAddModal = async () => {
+    if (run.executionMode === 'automated') {
+      try {
+        const res = await testRunsApi.getAutomationConfiguration(run.id);
+        setAddConfiguration(res.data);
+      } catch (e: any) {
+        showErrorToast(e.message || 'Failed to load the run settings');
+        return;
+      }
+    }
+    setAddModalOpen(true);
+  };
+
+  const handleAddAutomationAssignments = async (ids: number[], jobId?: string) => {
+    if (!jobId || !addConfiguration) return;
+    try {
+      const res = await testRunsApi.addAutomationAssignments(run.id, {
+        jobId,
+        refs: ids.map((testCaseId) => ({ testCaseId })),
+        expectedVersion: addConfiguration.version,
+      });
+      const jobName = res.data.executionLayout
+        ? normalizeExecutionLayout(res.data.executionLayout).jobs.find((job) => job.id === jobId)?.name
+        : undefined;
+      setSettingsVersion(res.data.version);
+      setAddConfiguration(res.data);
+      showSuccessToast(`Added ${ids.length} test case${ids.length === 1 ? '' : 's'} to ${jobName ?? 'the job'}. They run in the next build.`);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to add test cases to the next build');
+      // A stale version means the settings changed underneath us: reload them.
+      testRunsApi.getAutomationConfiguration(run.id).then((r) => setAddConfiguration(r.data)).catch(() => {});
     }
   };
 
@@ -1503,7 +1559,19 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   };
 
+  const refreshSettingsVersion = useCallback(() => {
+    if (run.executionMode !== 'automated') return;
+    testRunsApi.getAutomationConfiguration(run.id)
+      .then((r) => setSettingsVersion(r.data.version))
+      .catch(() => {});
+  }, [run.executionMode, run.id]);
+
+  useEffect(() => {
+    refreshSettingsVersion();
+  }, [refreshSettingsVersion]);
+
   const handleAutomationConfigurationSaved = async () => {
+    refreshSettingsVersion();
     const response = await testRunsApi.get(run.id);
     const refreshed = response.data;
     if (isCurrentSelected) {
@@ -1693,6 +1761,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
   const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
+  const buildIsStale = isCurrentSelected
+    && settingsVersion != null
+    && selectedExec?.configurationVersion != null
+    && selectedExec.configurationVersion < settingsVersion;
   const anotherBuildActive = !isCurrentSelected && isActiveGithubBuildStatus(run.status);
   const activeBuild = isCurrentSelected ? selectedExec : run.currentExecution;
   const canStopBuild = !!activeBuild?.githubRunId && isActiveGithubBuildStatus(activeBuild.status);
@@ -1868,6 +1940,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 </span>
               )}
             </div>}
+            {!isSettingsRoute && buildIsStale && (
+              <span className="text-xs text-[var(--muted-foreground)]" data-testid="stale-build-indicator">
+                Settings changed since this build. Trigger GitHub Build to use them.
+              </span>
+            )}
             {capabilities.canTriggerBuild && integrationProvider && (
               <AutomatedRunActions
                 effectiveStatus={effectiveStatus}
@@ -1919,12 +1996,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               >
                 Sync Not Executed Only
               </Button>
-              {run.executionMode === 'manual' && (
+              {canWriteRuns && (
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
-                  onClick={() => setAddModalOpen(true)}
+                  onClick={() => { void openAddModal(); }}
                   data-testid="add-test-cases-btn"
                 >
                   + Add test cases
@@ -2110,7 +2187,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         open={syncModeToConfirm !== null}
         title="Sync Test Snapshots"
         description={syncModeToConfirm === 'all'
-          ? 'Sync all snapshots to the latest test cases and reset execution results. This will remove current execution artifacts and statuses for this run.'
+          ? 'Sync all snapshots to the latest test cases and reset execution results. This will remove current execution artifacts and statuses for this run. It does not add or remove test cases; settings changes apply to the next build.'
           : 'Sync snapshots only for items that are currently not executed. Executed results remain unchanged.'}
         confirmLabel={syncModeToConfirm === 'all' ? 'Sync All' : 'Sync Not Executed'}
         onConfirm={handleSyncSnapshotsConfirm}
@@ -2157,12 +2234,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       )}
 
-      {run.executionMode === 'manual' && (
+      {canWriteRuns && (run.executionMode === 'manual' || addConfiguration) && (
         <AddTestCasesModal
           open={addModalOpen}
           onClose={() => setAddModalOpen(false)}
           run={run}
           onAdd={handleAddItems}
+          automation={run.executionMode === 'automated' && addConfiguration ? { configuration: addConfiguration } : undefined}
         />
       )}
     </div>

@@ -19,6 +19,10 @@ import {
   isHungBuildCleanupJobType,
   parseHungBuildCleanupPayload,
   readHungBuildMaxAgeHours,
+  DEFAULT_GITHUB_BUILD_RECONCILE_GRACE_MINUTES,
+  isGithubBuildReconcileJobType,
+  parseGithubBuildReconcilePayload,
+  readGithubBuildReconcileGraceMinutes,
 } from '@testsaurus/shared';
 import { useAppStore } from '@/store';
 
@@ -64,6 +68,7 @@ export default function AdminSchedulesPage() {
   const [editEnabled, setEditEnabled] = useState(true);
   const [editInactivityDays, setEditInactivityDays] = useState(String(DEFAULT_AUTOMATION_INACTIVITY_DAYS));
   const [editMaxAgeHours, setEditMaxAgeHours] = useState(String(DEFAULT_HUNG_BUILD_MAX_AGE_HOURS));
+  const [editGraceMinutes, setEditGraceMinutes] = useState(String(DEFAULT_GITHUB_BUILD_RECONCILE_GRACE_MINUTES));
   const [saving, setSaving] = useState(false);
 
   const isSuperAdmin = currentUser?.isSuperAdmin ?? false;
@@ -112,6 +117,7 @@ export default function AdminSchedulesPage() {
     setEditEnabled(schedule.isEnabled);
     setEditInactivityDays(String(readInactivityDaysFromPayload(schedule.payload)));
     setEditMaxAgeHours(String(readHungBuildMaxAgeHours(schedule.payload)));
+    setEditGraceMinutes(String(readGithubBuildReconcileGraceMinutes(schedule.payload)));
     setExpandedId(null);
   }
 
@@ -123,6 +129,7 @@ export default function AdminSchedulesPage() {
     setEditEnabled(true);
     setEditInactivityDays(String(DEFAULT_AUTOMATION_INACTIVITY_DAYS));
     setEditMaxAgeHours(String(DEFAULT_HUNG_BUILD_MAX_AGE_HOURS));
+    setEditGraceMinutes(String(DEFAULT_GITHUB_BUILD_RECONCILE_GRACE_MINUTES));
   }
 
   async function handleSaveEdit(schedule: Schedule) {
@@ -142,6 +149,14 @@ export default function AdminSchedulesPage() {
         return;
       }
     }
+    if (isGithubBuildReconcileJobType(schedule.jobType)) {
+      try {
+        parseGithubBuildReconcilePayload({ graceMinutes: Number(editGraceMinutes) });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Invalid grace minutes');
+        return;
+      }
+    }
 
     setSaving(true);
     setError(null);
@@ -157,6 +172,9 @@ export default function AdminSchedulesPage() {
       }
       if (isHungBuildCleanupJobType(schedule.jobType)) {
         body.payload = { maxAgeHours: Number(editMaxAgeHours) };
+      }
+      if (isGithubBuildReconcileJobType(schedule.jobType)) {
+        body.payload = { graceMinutes: Number(editGraceMinutes) };
       }
       await schedulesApi.update(schedule.id, body);
       cancelEdit();
@@ -278,6 +296,9 @@ export default function AdminSchedulesPage() {
                       {isHungBuildCleanupJobType(schedule.jobType) && (
                         <span>Build timeout: {readHungBuildMaxAgeHours(schedule.payload)} hours</span>
                       )}
+                      {isGithubBuildReconcileJobType(schedule.jobType) && (
+                        <span>Grace period: {readGithubBuildReconcileGraceMinutes(schedule.payload)} minutes</span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
                       <span>Last run: {formatDate(schedule.lastRunAt)}</span>
@@ -384,6 +405,24 @@ export default function AdminSchedulesPage() {
                           <p className="text-xs text-[var(--muted)]">
                             Marks unfinished automated builds as timed out after this many hours with no updates.
                             GitHub workflows continue independently.
+                          </p>
+                        </div>
+                      )}
+                      {isGithubBuildReconcileJobType(schedule.jobType) && (
+                        <div className="space-y-1">
+                          <InputField
+                            label="Grace period minutes"
+                            type="number"
+                            min={1}
+                            max={1440}
+                            step={1}
+                            value={editGraceMinutes}
+                            onChange={(e) => setEditGraceMinutes(e.target.value)}
+                            required
+                          />
+                          <p className="text-xs text-[var(--muted)]">
+                            Closes automated builds whose GitHub workflow finished without sending results,
+                            once it has been finished for this many minutes.
                           </p>
                         </div>
                       )}

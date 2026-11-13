@@ -248,4 +248,24 @@ describe('AdminSchedulesPage', () => {
     await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());
   });
 
+  it('edits the GitHub build reconcile grace period and rejects invalid values', async () => {
+    mockList.mockResolvedValue({ data: [{ ...schedule, name: 'GitHub build reconcile',
+      jobType: 'github-build-reconcile', projectId: null, payload: { graceMinutes: 5 } }] });
+    mockExecutions.mockResolvedValue({ data: [] });
+    render(<AdminSchedulesPage />);
+    expect(await screen.findByText('Grace period: 5 minutes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const input = screen.getByLabelText('Grace period minutes');
+    fireEvent.change(input, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('graceMinutes must be a whole number between 1 and 1440')).toBeTruthy();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('sch_1', expect.objectContaining({
+      payload: { graceMinutes: 15 },
+    })));
+    await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());
+  });
+
 });

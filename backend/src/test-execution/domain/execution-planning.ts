@@ -212,7 +212,7 @@ export class ExecutionPlanning {
     if (!config) throw new NotFoundException(`Automation configuration for test run #${id} not found`);
     if (!suite) throw new NotFoundException(`Test suite #${run.testSuiteId} not found`);
     const configuredTestCases = configuredCases.length
-      ? await this.catalog.caseContents(configuredCases.map((item) => item.testCaseId))
+      ? await this.catalog.runnableDefinitions(configuredCases.map((item) => item.testCaseId))
       : [];
 
     return {
@@ -230,6 +230,7 @@ export class ExecutionPlanning {
       branch: config.branch,
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
+      testCaseFolderIds: Object.fromEntries(configuredTestCases.map((testCase) => [testCase.id, testCase.folderId ?? null])),
       testCaseCount: configuredCases.length,
       scopeRemovals: await this.trashScope.scopeRemovalsForRun(id),
       emptyJobs: (config.executionLayout?.jobs ?? [])

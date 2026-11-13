@@ -4,6 +4,7 @@ import { ExecutionStarter } from '../src/test-execution/domain/execution-starter
 import { StopGithubBuildUseCase } from '../src/test-execution/features/stop-github-build/stop-github-build.use-case';
 import { RerunGithubBuildUseCase } from '../src/test-execution/features/rerun-github-build/rerun-github-build.use-case';
 import { DispatchTestRunToGithubUseCase } from '../src/test-execution/features/dispatch-test-run-to-github/dispatch-test-run-to-github.use-case';
+import { AddTestRunAutomationAssignmentsUseCase } from '../src/test-execution/features/add-test-run-automation-assignments/add-test-run-automation-assignments.use-case';
 import { UpdateTestRunAutomationConfigurationUseCase } from '../src/test-execution/features/update-test-run-automation-configuration/update-test-run-automation-configuration.use-case';
 import { RemoveOutlineExecutionItemUseCase } from '../src/test-execution/features/remove-outline-execution-item/remove-outline-execution-item.use-case';
 import { AddOutlineExecutionItemUseCase } from '../src/test-execution/features/add-outline-execution-item/add-outline-execution-item.use-case';
@@ -227,6 +228,7 @@ describe('TestRunsService', () => {
   let rerunGithubBuild: RerunGithubBuildUseCase;
   let dispatchTestRunToGithub: DispatchTestRunToGithubUseCase;
   let updateTestRunAutomationConfiguration: UpdateTestRunAutomationConfigurationUseCase;
+  let addAutomationAssignments: AddTestRunAutomationAssignmentsUseCase;
   let removeOutlineExecutionItem: RemoveOutlineExecutionItemUseCase;
   let addOutlineExecutionItem: AddOutlineExecutionItemUseCase;
   let getTestRunExecution: GetTestRunExecutionUseCase;
@@ -330,6 +332,7 @@ describe('TestRunsService', () => {
         RerunGithubBuildUseCase,
         DispatchTestRunToGithubUseCase,
         UpdateTestRunAutomationConfigurationUseCase,
+        AddTestRunAutomationAssignmentsUseCase,
         RemoveOutlineExecutionItemUseCase,
         AddOutlineExecutionItemUseCase,
         GetTestRunExecutionUseCase,
@@ -382,6 +385,7 @@ describe('TestRunsService', () => {
     rerunGithubBuild = module.get<RerunGithubBuildUseCase>(RerunGithubBuildUseCase);
     dispatchTestRunToGithub = module.get<DispatchTestRunToGithubUseCase>(DispatchTestRunToGithubUseCase);
     updateTestRunAutomationConfiguration = module.get<UpdateTestRunAutomationConfigurationUseCase>(UpdateTestRunAutomationConfigurationUseCase);
+    addAutomationAssignments = module.get<AddTestRunAutomationAssignmentsUseCase>(AddTestRunAutomationAssignmentsUseCase);
     removeOutlineExecutionItem = module.get<RemoveOutlineExecutionItemUseCase>(RemoveOutlineExecutionItemUseCase);
     addOutlineExecutionItem = module.get<AddOutlineExecutionItemUseCase>(AddOutlineExecutionItemUseCase);
     getTestRunExecution = module.get<GetTestRunExecutionUseCase>(GetTestRunExecutionUseCase);
@@ -1213,6 +1217,21 @@ describe('TestRunsService', () => {
       );
     });
 
+    it('reports the folder of every configured case', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', testSuiteId: 2 }));
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10, name: 'Regression' } as any);
+      workflowRepo.find.mockResolvedValue([]);
+      configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 1, testCaseId: 5 }, { testRunId: 1, testCaseId: 6 }]);
+      testCaseRepo.find.mockResolvedValue([
+        { id: 5, refId: 'TC-5', content: 'Scenario: five', folderId: 11, tags: [] },
+        { id: 6, refId: 'TC-6', content: 'Scenario: six', folderId: null, tags: [] },
+      ]);
+
+      const configuration = await planning.getAutomationConfiguration(1);
+
+      expect(configuration.testCaseFolderIds).toEqual({ 5: 11, 6: null });
+    });
+
     it('rejects a stale configuration version without writing', async () => {
       const run = mockRun({ executionMode: 'automated', testSuiteId: 2 });
       runRepo.findOne.mockResolvedValue(run);
@@ -1350,6 +1369,63 @@ describe('TestRunsService', () => {
 
       it('refuses a job whose assignments match no scenario in the build', () => {
         expect(() => compile(twoJobLayout([{ testCaseId: 999 }]))).toThrow(/would run every test/);
+      });
+    });
+
+    describe('layout compiled against the configured cases', () => {
+      const arrangeConfigured = (cases: Array<Record<string, unknown>>, layout: any, outlineSelections: unknown[] = []) => {
+        const run = triggeredRun({
+          id: 1, executionMode: 'automated', projectId: 10, testSuiteId: 2, testSuiteWorkflowId: 3,
+          items: [dispatchMockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101' })],
+        } as any);
+        automationConfigRepo.findOne.mockResolvedValue({ testRunId: 1, testSuiteWorkflowId: 3, branch: 'main', commit: null, version: 2, executionLayout: layout, outlineSelections });
+        configuredTestCaseRepo.find.mockResolvedValue(cases.map((c) => ({ testRunId: 1, testCaseId: c.id })));
+        testCaseRepo.find.mockResolvedValue(cases);
+        usersService.resolveGithubToken.mockResolvedValue('github-pat');
+        testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+        projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+        workflowRepo.findOne.mockResolvedValue({ id: 3, suiteId: 2, githubRepoName: 'qa-workflows', defaultBranch: 'main', workflowFile: '.github/workflows/run-tests.yml' } as any);
+        return run;
+      };
+
+      it('compiles the layout against the configured cases, not the stale current build', async () => {
+        const layout = mockExecutionLayout([{ testCaseId: 5 }]) as any;
+        layout.phases = [{ id: 'p2', name: 'P2' }];
+        layout.jobs[0] = { ...layout.jobs[0], id: 'job-a', phaseId: 'p2' };
+        layout.jobs.push({ ...layout.jobs[0], id: 'job-b', name: 'Order Tag', assignments: [{ testCaseId: 6 }, { testCaseId: 7 }] });
+        const run = arrangeConfigured(
+          [5, 6, 7].map((id) => ({ id, refId: `TC-${id}`, title: `Case ${id}`, content: '', tags: [], folderId: null, projectId: 10 })),
+          layout,
+        );
+
+        const ctx = await (dispatchPlanner as any).resolveGithubDispatchContext(run, { id: 7, sub: null });
+
+        expect(ctx.jobPlanYaml).toContain('TC-5');
+        expect(ctx.jobPlanYaml).toContain('TC-6');
+        expect(ctx.jobPlanYaml).toContain('TC-7');
+      });
+
+      it('honours outline row selections when compiling from the configured cases', async () => {
+        const outline = [
+          'Feature: F',
+          '  Scenario Outline: Login <user>',
+          '    Given a user <user>',
+          '    Examples:',
+          '      | user |',
+          '      | a    |',
+          '      | b    |',
+        ].join('\n');
+        const layout = mockExecutionLayout([{ testCaseId: 5, rowIndexes: [1] }]) as any;
+        const run = arrangeConfigured(
+          [{ id: 5, refId: 'TC-5', title: 'Outline', content: outline, tags: [], folderId: null, projectId: 10 }],
+          layout,
+          [{ testCaseId: 5, rowIndexes: [1] }],
+        );
+
+        const ctx = await (dispatchPlanner as any).resolveGithubDispatchContext(run, { id: 7, sub: null });
+
+        expect(ctx.jobPlanYaml).toContain('TC-5#1');
+        expect(ctx.jobPlanYaml).not.toContain('TC-5#0');
       });
     });
 
@@ -2896,6 +2972,89 @@ describe('TestRunsService', () => {
         /GitHub workflow dispatch failed/,
       );
       expect(startSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('finished GitHub run reconciliation', () => {
+    const NOW = new Date('2026-01-01T12:00:00Z');
+    const runningExecution = (overrides: Record<string, unknown> = {}) => mockExecution({
+      id: 100,
+      executionIndex: 4,
+      status: 'running',
+      githubRunId: '555',
+      githubRepoOwner: 'testsaurus',
+      githubRepoName: 'qa-workflows',
+      githubActorUserId: 7,
+      startedAt: FIXED_DATE,
+      ...overrides,
+    } as any);
+    const arrange = (execution: TestRunExecution, workflow: Record<string, unknown> = {}) => {
+      executionRepo.findOne.mockResolvedValue(execution);
+      executionRepo.update.mockResolvedValue({ affected: 1 });
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      githubService.getWorkflowRun.mockResolvedValue({
+        status: 'completed',
+        conclusion: 'failure',
+        updatedAt: new Date(NOW.getTime() - 10 * 60_000),
+        ...workflow,
+      });
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, projectId: 10, currentExecutionId: 100 }));
+    };
+
+    it('fails an execution whose GitHub run failed without ingesting', async () => {
+      arrange(runningExecution());
+      const mirror = vi.spyOn(manualState, 'persistCurrentExecutionMirror').mockResolvedValue(undefined as any);
+
+      const applied = await githubBuilds.reconcileFinishedGithubRun(100, 5, NOW);
+
+      expect(applied).toBe('failed');
+      expect(executionRepo.update).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 100 }),
+        { status: 'failed', finishedAt: NOW },
+      );
+      expect(mirror).toHaveBeenCalled();
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestRun', 1, 10, 'updated',
+        { id: null, sub: 'github build reconcile' },
+        expect.objectContaining({
+          action: 'github_completion_reconciled',
+          githubConclusion: 'failure',
+          changes: { status: { old: 'running', new: 'failed' } },
+        }),
+      );
+    });
+
+    it('leaves an execution alone while its ingest is in progress', async () => {
+      arrange(runningExecution({ status: 'ingesting' }), { conclusion: 'success' });
+
+      expect(await githubBuilds.reconcileFinishedGithubRun(100, 5, NOW)).toBeNull();
+      expect(githubService.getWorkflowRun).not.toHaveBeenCalled();
+      expect(executionRepo.update).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('does not overwrite an ingest that landed between the read and the write', async () => {
+      arrange(runningExecution());
+      executionRepo.update.mockResolvedValue({ affected: 0 });
+
+      expect(await githubBuilds.reconcileFinishedGithubRun(100, 5, NOW)).toBeNull();
+      expect(auditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('waits out the grace period after GitHub completed', async () => {
+      arrange(runningExecution(), { updatedAt: new Date(NOW.getTime() - 60_000) });
+
+      expect(await githubBuilds.reconcileFinishedGithubRun(100, 5, NOW)).toBeNull();
+      expect(executionRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('does nothing without a usable GitHub token', async () => {
+      arrange(runningExecution());
+      usersService.resolveGithubToken.mockResolvedValue(null);
+
+      expect(await githubBuilds.reconcileFinishedGithubRun(100, 5, NOW)).toBeNull();
+      expect(githubService.getWorkflowRun).not.toHaveBeenCalled();
+      expect(executionRepo.update).not.toHaveBeenCalled();
     });
   });
 
@@ -4623,6 +4782,149 @@ describe('TestRunsService', () => {
     });
   });
 
+  describe('addAutomationAssignments()', () => {
+    const outlineContent = 'Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |\n    | viewer |\n    | guest |';
+    const definition = (id: number, overrides: Record<string, unknown> = {}) => ({
+      id, refId: `TC-${id}`, title: `Case ${id}`, content: `Scenario: case ${id}`, projectId: 10,
+      isEmbedded: false, folderId: 1, folder: { id: 1, testSuiteId: 2 }, tags: [], ...overrides,
+    });
+    const twoJobLayout = (first: Array<{ testCaseId: number; rowIndexes?: number[] }>, second: Array<{ testCaseId: number; rowIndexes?: number[] }> = []) => {
+      const layout = mockExecutionLayout(first) as any;
+      layout.jobs[0] = { ...layout.jobs[0], id: 'job-a' };
+      layout.jobs.push({ ...layout.jobs[0], id: 'job-b', name: 'Second', assignments: second });
+      return layout;
+    };
+    const afterConfiguration = { testRunId: 1, version: 3 } as any;
+    const arrange = (opts: {
+      layout: any;
+      configured: number[];
+      cases: Array<Record<string, unknown>>;
+      version?: number;
+      outlineSelections?: any[];
+      run?: Partial<TestRun>;
+    }) => {
+      const run = mockRun({ executionMode: 'automated', testSuiteId: 2, ...(opts.run ?? {}) } as any);
+      em.findOne.mockImplementation(async (entity: any) => {
+        if (entity === TestRun) return run;
+        if (entity === TestRunAutomationConfig) {
+          return { testRunId: 1, version: opts.version ?? 2, executionLayout: opts.layout, outlineSelections: opts.outlineSelections ?? [] };
+        }
+        return null;
+      });
+      em.find.mockImplementation(async (entity: any) =>
+        entity === TestRunConfiguredTestCase
+          ? opts.configured.map((testCaseId) => ({ testRunId: 1, testCaseId }))
+          : opts.cases);
+      vi.spyOn(planning, 'getAutomationConfiguration').mockResolvedValue(afterConfiguration);
+    };
+    const savedLayout = () => (em.update.mock.calls.find((call: any[]) => call[0] === TestRunAutomationConfig)![2] as any);
+    const assignmentsOf = (layout: any, jobId: string) => layout.jobs.find((job: any) => job.id === jobId).assignments;
+
+    it('adds a new case to the target job and the configured cases, and bumps the version', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)] });
+
+      const result = await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }], expectedVersion: 2 } });
+
+      expect(result).toBe(afterConfiguration);
+      const saved = savedLayout();
+      expect(saved.version).toBe(3);
+      expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+      expect(assignmentsOf(saved.executionLayout, 'job-a')).toEqual([{ testCaseId: 5 }]);
+      expect(em.insert).toHaveBeenCalledWith(TestRunConfiguredTestCase, [{ testRunId: 1, testCaseId: 6 }]);
+      expect(auditLog.log).toHaveBeenCalledWith('TestRun', 1, 10, 'updated', expect.anything(), expect.objectContaining({
+        action: 'automation_assignments_added',
+        jobId: 'job-b',
+        addedTestCaseIds: [6],
+        movedTestCaseIds: [],
+        configurationVersion: { before: 2, after: 3 },
+      }));
+    });
+
+    it('moves a case that is already on another job', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }, { testCaseId: 6 }]), configured: [5, 6], cases: [definition(5), definition(6)] });
+
+      await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } });
+
+      const saved = savedLayout();
+      expect(assignmentsOf(saved.executionLayout, 'job-a')).toEqual([{ testCaseId: 5 }]);
+      expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+      expect(em.insert).not.toHaveBeenCalled();
+      expect(auditLog.log).toHaveBeenCalledWith('TestRun', 1, 10, 'updated', expect.anything(), expect.objectContaining({
+        addedTestCaseIds: [],
+        movedTestCaseIds: [6],
+      }));
+    });
+
+    it('assigns only the requested outline row and records an outline selection', async () => {
+      arrange({
+        layout: twoJobLayout([{ testCaseId: 5 }]),
+        configured: [5],
+        cases: [definition(5), definition(6, { content: outlineContent })],
+      });
+
+      await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6, rowIndexes: [1] }] } });
+
+      const saved = savedLayout();
+      expect(saved.outlineSelections).toEqual([{ testCaseId: 6, rowIndexes: [1] }]);
+      expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+    });
+
+    it('rejects a stale expectedVersion and accepts a request without one', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)], version: 4 });
+
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }], expectedVersion: 2 } }))
+        .rejects.toThrow(ConflictException);
+      expect(em.update).not.toHaveBeenCalled();
+
+      await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } });
+      expect(savedLayout().version).toBe(5);
+    });
+
+    it('rejects an unknown job', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)] });
+
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'nope', refs: [{ testCaseId: 6 }] } }))
+        .rejects.toThrow(BadRequestException);
+      expect(em.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a case from another suite and an embedded case', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6, { folder: { id: 9, testSuiteId: 99 } })] });
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } }))
+        .rejects.toThrow(BadRequestException);
+
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6, { isEmbedded: true })] });
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } }))
+        .rejects.toThrow(BadRequestException);
+      expect(em.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing case', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5)] });
+
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } }))
+        .rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects a manual run', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)], run: { executionMode: 'manual' } });
+
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } }))
+        .rejects.toThrow(BadRequestException);
+    });
+
+    it('does not create execution items', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)] });
+
+      await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }] } });
+
+      const touchedItems = [...em.save.mock.calls, ...em.insert.mock.calls, ...em.update.mock.calls]
+        .some((call: any[]) => call[0] === TestRunItem);
+      expect(touchedItems).toBe(false);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('addItems()', () => {
     it('rejects direct membership changes for automated execution history', async () => {
       vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
@@ -4652,6 +4954,17 @@ describe('TestRunsService', () => {
 
       expect(added).toHaveLength(1);
       expect(added[0].testCaseId).toBe(6);
+    });
+
+    it('returns no items when every case is already in the run', async () => {
+      const existingItem = mockItem({ testCaseId: 5 });
+      vi.spyOn(reader, 'findOne').mockResolvedValue(mockRun({ executionMode: 'manual', items: [existingItem] }));
+      testCaseRepo.find.mockResolvedValue([{ id: 5, projectId: 10, refId: 'REF-5', content: 'Scenario: five', tags: [] }]);
+
+      const added = await addTestRunItems.execute({ testRunId: 1, testCaseIds: [5] as any, actor: { id: null, sub: null } });
+
+      expect(added).toEqual([]);
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException when no items provided', async () => {

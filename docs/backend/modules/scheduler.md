@@ -107,7 +107,8 @@ class ScheduleExecution {
 | `project-automation-failure-rate` | `automation-reporting` | Calculates daily automation failure-rate snapshots for configured projects |
 | `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `stale` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
 | `github-test-run-dispatch` | `test-runs` | Dispatches GitHub CI for one automated test run using the schedule owner's PAT and the run's latest automation configuration. Payload: `{ projectId, testRunId, actorUserId, recurrence? }`. Skips ticks when that run already has an execution in `pending`, `running`, or `ingesting`. Manage cadence on the test-run detail page (`WRITE_TEST_RUNS`); visible in `/admin/schedules` for ops history and trigger-now. |
-| `hung-build-cleanup` | `test-runs` | Times out stale automated executions, including historical builds that block scheduled dispatch. Bootstrapped globally at 01:00 `Asia/Jakarta`, with `payload.maxAgeHours = 24`. |
+| `hung-build-cleanup` | `test-runs` | Times out stale automated executions, including historical builds that block scheduled dispatch. Bootstrapped globally at 01:00 `Asia/Jakarta`, with `payload.maxAgeHours = 24`. `HUNG_BUILD_MAX_AGE_HOURS` seeds that value only when the schedule is first created. |
+| `github-build-reconcile` | `test-runs` | Closes automated executions whose GitHub workflow run finished without Testsaurus receiving an ingest. Bootstrapped globally every 5 minutes (`*/5 * * * *`, `Asia/Jakarta`), with `payload.graceMinutes = 5`. |
 
 ### `hung-build-cleanup` details
 
@@ -117,6 +118,14 @@ class ScheduleExecution {
 - **Audit:** the status change and a `TestRun` audit entry with action `scheduled_hung_build_cleanup` commit together. Includes the old status, execution ID/index, threshold, cutoff, schedule ID and schedule execution ID.
 - **Late reports:** normal execution-specific ingest can replace `timed_out` with the reported outcome. Reports should include `executionId` or the correlated GitHub run ID to identify historical executions.
 - **Operations:** `/admin/schedules` can edit the cadence, timezone, enabled state, and timeout hours (integer 1–8760), trigger cleanup immediately, and inspect `{ scanned, timedOut, skipped, currentRunsUpdated, maxAgeHours, cutoff }` in execution history. Bootstrap preserves existing disabled/customized schedules. Project-scoped schedules cannot execute global cleanup.
+
+### `github-build-reconcile` details
+
+- **Candidates:** automated executions in `pending`, `running`, or `stopping`, with no `finishedAt` and a GitHub run ID, untouched for `graceMinutes`. Executions in `ingesting` are never touched; the hung build cleanup still covers them.
+- **Outcome:** reads the GitHub run with the dispatching user's PAT. Once GitHub reports it `completed` and `updated_at` is older than `graceMinutes`: `cancelled` → `cancelled`, `timed_out` → `timed_out`, every other conclusion (including `success`) → `failed`, because a finished workflow that never ingested produced no results.
+- **Concurrency:** one conditional `UPDATE` that only matches an execution still in flight, so an ingest that lands first always wins. A late ingest can still replace the reconciled status.
+- **Audit:** a `TestRun` audit entry with action `github_completion_reconciled`, the GitHub conclusion and the old and new status.
+- **Operations:** `/admin/schedules` can edit the grace period (integer 1–1440 minutes). Result: `{ scanned, reconciled, skipped, graceMinutes }`. Project-scoped schedules cannot execute it.
 
 ### `test-case-automation-health-check` details
 

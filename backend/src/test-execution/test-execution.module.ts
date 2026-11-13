@@ -68,6 +68,7 @@ import { IsValidRegexConstraint } from './domain/is-valid-regex.validator';
 import { TestRunArchivalPolicies } from './domain/test-run-archival-policies';
 import { GithubDispatchSchedulePayloadPolicy } from './domain/github-dispatch-schedule-payload.policy';
 import { HungBuildCleanupSchedulePayloadPolicy } from './domain/hung-build-cleanup-schedule-payload.policy';
+import { GithubBuildReconcileSchedulePayloadPolicy } from './domain/github-build-reconcile-schedule-payload.policy';
 import { TestRunArchivalPolicyEntity } from './domain/test-run-archival-policy.entity';
 import { TestRunExecution } from './domain/test-run-execution.entity';
 import { TestRunItem } from './domain/test-run-item.entity';
@@ -198,6 +199,10 @@ import { SyncGithubBuildUseCase } from './features/sync-github-build/sync-github
 import { UpdateTestRunItemController } from './features/update-test-run-item/update-test-run-item.controller';
 import { UpdateTestRunItemInRunController } from './features/update-test-run-item-in-run/update-test-run-item-in-run.controller';
 import { UpdateTestRunItemByTcRefIdController } from './features/update-test-run-item-by-tc-ref-id/update-test-run-item-by-tc-ref-id.controller';
+import { AddTestRunAutomationAssignmentsController } from './features/add-test-run-automation-assignments/add-test-run-automation-assignments.controller';
+import { AddTestRunAutomationAssignmentsUseCase } from './features/add-test-run-automation-assignments/add-test-run-automation-assignments.use-case';
+import { ListTestRunCandidatesForTestCaseController } from './features/list-test-run-candidates-for-test-case/list-test-run-candidates-for-test-case.controller';
+import { ListTestRunCandidatesForTestCaseUseCase } from './features/list-test-run-candidates-for-test-case/list-test-run-candidates-for-test-case.use-case';
 import { AddTestRunItemsController } from './features/add-test-run-items/add-test-run-items.controller';
 import { RemoveTestRunItemController } from './features/remove-test-run-item/remove-test-run-item.controller';
 import { CreateTestRunController } from './features/create-test-run/create-test-run.controller';
@@ -249,6 +254,8 @@ import { RUN_NOTIFIER } from './domain/run-notifier';
 import { GoogleChatNotificationService } from './adapters/notifications/google-chat-notification.service';
 import { HungBuildCleanupScheduleBootstrapService } from './adapters/hung-build-cleanup-schedule-bootstrap.service';
 import { HungBuildCleanupExecutor } from './features/cleanup-hung-github-builds/cleanup-hung-github-builds.executor';
+import { GithubBuildReconcileScheduleBootstrapService } from './adapters/github-build-reconcile-schedule-bootstrap.service';
+import { ReconcileFinishedGithubBuildsExecutor } from './features/reconcile-finished-github-builds/reconcile-finished-github-builds.executor';
 import { TestRunNotificationConfig } from './domain/test-run-notification-config.entity';
 import { TestRunNotificationService } from './domain/test-run-notification.service';
 import { GithubDispatchSchedules } from './domain/github-dispatch-schedules';
@@ -301,7 +308,7 @@ const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
     ListReviewAnomalyCasesController, ListReviewAnomalyCaseRunsController, PromoteStaleReviewCasesController,
     IngestGithubTestRunResultsController,
     StartTestRunExecutionController,
-    UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
+    UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, AddTestRunAutomationAssignmentsController, ListTestRunCandidatesForTestCaseController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
     SyncGithubBuildController,
     GetTestRunAutomationConfigurationController,
     ListPendingTrashScopeController, ResolveTrashScopeController,
@@ -319,7 +326,7 @@ const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
   ],
   providers: [
     GithubService, { provide: GithubWorkflowClient, useExisting: GithubService },
-    GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy,
+    GithubDispatchSchedulePayloadPolicy, HungBuildCleanupSchedulePayloadPolicy, GithubBuildReconcileSchedulePayloadPolicy,
     ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric,
     TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardRecords,
     ListDashboardsUseCase, CreateDashboardUseCase, GetDashboardUseCase, SaveDashboardUseCase, DeleteDashboardUseCase, ResetDashboardUseCase,
@@ -328,11 +335,11 @@ const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
     ListTestRunReviewCasesUseCase, ListTestRunInvalidGherkinCasesUseCase, PromoteTestRunReviewCasesUseCase,
     ListReviewAnomalyCasesUseCase, ListReviewAnomalyCaseRunsUseCase, PromoteStaleReviewCasesUseCase,
     DashboardAccessPolicy, WidgetRegistry, ExecutionDashboardBackupFacade, ExecutionProjectBackupFacade,
-    TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
+    TestRunRemoval, GithubResultsIngestion, ExecutionStarter, AutomatedIngest, GithubDispatchPlanner, GithubBuilds, ExecutionPlanning, ManualExecutionState, IngestResultParsers, ProjectGoogleChatNotifications, GithubDispatchSchedules, TestRunReader, TestRunReportLifecycle, HungBuildCleanupExecutor, HungBuildCleanupScheduleBootstrapService, ReconcileFinishedGithubBuildsExecutor, GithubBuildReconcileScheduleBootstrapService, TestRunNotificationService, GoogleChatNotificationService, { provide: RUN_NOTIFIER, useExisting: GoogleChatNotificationService },
     GithubTestRunDispatchExecutor,
     IngestGithubTestRunResultsUseCase,
     StartTestRunExecutionUseCase,
-    UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
+    UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, AddTestRunAutomationAssignmentsUseCase, ListTestRunCandidatesForTestCaseUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
     SyncGithubBuildUseCase,
     GetTestRunAutomationConfigurationUseCase,
     TrashScope, ExecutionTrashParticipant, ListPendingTrashScopeUseCase, ResolveTrashScopeUseCase,

@@ -86,6 +86,7 @@ export {
   formatLayoutSlotLabel,
   groupLayoutValidationIssues,
   removeLayoutSlotsFromJob,
+  unassignLayoutSlots,
   summarizeLayoutAssignments,
   executionLayoutToJobPlanDocument,
   finalizeExecutionLayoutForSave,
@@ -489,6 +490,8 @@ export interface TestRunAutomationConfiguration {
   branch: string;
   commit: string | null;
   testCaseIds: number[];
+  /** Folder of each configured case, so a UI can pick the job that already holds its siblings. */
+  testCaseFolderIds: Record<number, number | null>;
   outlineSelections: TestCaseSelection[];
   testCaseCount: number;
   executableScenarioCount: number;
@@ -496,6 +499,15 @@ export interface TestRunAutomationConfiguration {
   scopeRemovals: TestRunScopeRemoval[];
   /** Jobs with no assignments left; skipped at dispatch rather than run as "all". */
   emptyJobs: { id: string | null; name: string }[];
+  updatedAt: string | Date;
+}
+
+/** A test run a test case could be added to (see `GET /test-cases/:id/test-run-candidates`). */
+export interface TestRunCandidate {
+  id: number;
+  name: string;
+  executionMode: 'manual' | 'automated';
+  status: string;
   updatedAt: string | Date;
 }
 
@@ -1061,6 +1073,7 @@ export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export * from './automation-health-check';
 export * from './github-test-run-dispatch';
 export * from './hung-build-cleanup';
+export * from './github-build-reconcile';
 export * from './test-run-notifications';
 export * from './dashboard';
 export * from './test-case-filter';

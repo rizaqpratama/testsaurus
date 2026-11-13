@@ -97,6 +97,17 @@ describe('testRunsApi', () => {
     expect(mockApi.post).toHaveBeenCalledWith('/test-runs/5/items', { testCaseIds: [1, 2, 3] });
   });
 
+  it('addAutomationAssignments calls POST /test-runs/:id/automation-configuration/assignments', () => {
+    const body = { jobId: 'job-a', refs: [{ testCaseId: 5, rowIndexes: [1] }, { testCaseId: 6 }], expectedVersion: 3 };
+    testRunsApi.addAutomationAssignments(5, body);
+    expect(mockApi.post).toHaveBeenCalledWith('/test-runs/5/automation-configuration/assignments', body);
+  });
+
+  it('listCandidatesForTestCase calls GET /test-cases/:id/test-run-candidates', () => {
+    testRunsApi.listCandidatesForTestCase(8);
+    expect(mockApi.get).toHaveBeenCalledWith('/test-cases/8/test-run-candidates');
+  });
+
   it('removeItem calls DELETE /test-run-items/:id', () => {
     testRunsApi.removeItem(11);
     expect(mockApi.delete).toHaveBeenCalledWith('/test-run-items/11');

@@ -5,9 +5,15 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { executionOccupiesGithubBuildSlot, isActiveGithubBuildStatus } from '@testsaurus/shared';
+import {
+  decideGithubCompletionStatus,
+  executionOccupiesGithubBuildSlot,
+  isActiveGithubBuildStatus,
+  type GithubReconcileStatus,
+} from '@testsaurus/shared';
 import {
   EntityManager,
+  In,
   IsNull,
   Not,
   Repository,
@@ -330,6 +336,102 @@ export class GithubBuilds {
     if (conclusion === 'timed_out') return 'timed_out';
     if (conclusion === 'failure') return 'failed';
     return null;
+  }
+
+  /**
+   * Closes an active execution whose GitHub run already finished but never
+   * ingested. Returns the applied status, or null when it left the build alone.
+   * Writes only while the execution is still in flight, so an ingest that
+   * finished (or finishes) first always wins.
+   */
+  async reconcileFinishedGithubRun(
+    executionId: number,
+    graceMinutes: number,
+    now = new Date(),
+  ): Promise<GithubReconcileStatus | null> {
+    const active = ['pending', 'running', 'stopping'] as const;
+    const execution = await this.executionRepo.findOne({ where: { id: executionId } });
+    if (
+      !execution?.githubRunId || !execution.githubRepoOwner || !execution.githubRepoName
+      || !execution.githubActorUserId || !(active as readonly string[]).includes(execution.status)
+    ) return null;
+
+    let githubToken: string | null = null;
+    try {
+      githubToken = (await this.usersService?.resolveGithubToken(execution.githubActorUserId)) ?? null;
+    } catch {
+      githubToken = null;
+    }
+    if (!githubToken) {
+      this.logger.warn(`Cannot reconcile run ${execution.testRunId} execution ${execution.id}: no usable GitHub token`);
+      return null;
+    }
+
+    let workflow: { status: string; conclusion: string | null; updatedAt?: Date | null };
+    try {
+      workflow = await this.githubService.getWorkflowRun(
+        execution.githubRepoOwner,
+        execution.githubRepoName,
+        githubToken,
+        execution.githubRunId,
+      );
+    } catch {
+      return null;
+    }
+
+    const previousStatus = execution.status;
+    const next = decideGithubCompletionStatus({
+      executionStatus: previousStatus,
+      githubStatus: workflow.status,
+      conclusion: workflow.conclusion,
+      githubUpdatedAt: workflow.updatedAt ?? null,
+      now,
+      graceMinutes,
+    });
+    if (!next) return null;
+
+    // One conditional write, so an ingest that landed since the read is not clobbered.
+    const result = await this.executionRepo.update(
+      { id: execution.id, status: In([...active]), finishedAt: IsNull() },
+      { status: next, finishedAt: now },
+    );
+    if (!result?.affected) return null;
+
+    const run = await this.runRepo.findOne({ where: { id: execution.testRunId } });
+    const fresh = await this.executionRepo.findOne({ where: { id: execution.id } });
+    if (!run || !fresh) return next;
+    await this.manualState.persistCurrentExecutionMirror(run, fresh);
+    this.auditLog?.log('TestRun', run.id, run.projectId, 'updated', { id: null, sub: 'github build reconcile' }, {
+      action: 'github_completion_reconciled',
+      executionId: execution.id,
+      executionIndex: execution.executionIndex,
+      githubRunId: execution.githubRunId,
+      githubConclusion: workflow.conclusion,
+      reason: 'GitHub workflow completed without ingesting results',
+      graceMinutes,
+      changes: { status: { old: previousStatus, new: next } },
+    });
+    if (next === 'cancelled') {
+      await this.publishCancellationCheck(run, fresh, githubToken);
+    } else if (execution.commit && execution.githubCheckRunId) {
+      try {
+        await this.createOrUpdateGithubCheck(
+          { owner: execution.githubRepoOwner, repo: execution.githubRepoName, token: githubToken, headSha: execution.commit },
+          {
+            status: 'completed',
+            conclusion: 'failure',
+            completedAt: now.toISOString(),
+            detailsUrl: execution.githubWorkflowUrl ?? undefined,
+            outputTitle: `Testsaurus Run #${run.id}`,
+            outputSummary: 'Workflow finished without ingesting results.',
+          },
+          execution.githubCheckRunId,
+        );
+      } catch {
+        // Best effort: the execution is already closed.
+      }
+    }
+    return next;
   }
 
   async findActiveGithubExecution(runId: number): Promise<TestRunExecution | null> {
