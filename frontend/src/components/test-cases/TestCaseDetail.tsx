@@ -1059,7 +1059,7 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
         <AddToTestRunDialog
           open
           onOpenChange={setAddToRunOpen}
-          testCase={testCase}
+          testCases={[testCase]}
           projectId={projectId}
           onAdded={() => setRunsRefreshKey((key) => key + 1)}
         />

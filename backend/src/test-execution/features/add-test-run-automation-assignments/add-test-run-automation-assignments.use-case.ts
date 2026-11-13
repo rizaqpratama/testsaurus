@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
-  TestRunAutomationConfiguration,
+  TestRunAutomationAssignmentsResult,
   assignLayoutSlotsToJob,
   buildLayoutSelectionSlots,
   findLayoutSlotJobIndex,
@@ -42,7 +42,7 @@ export class AddTestRunAutomationAssignmentsUseCase {
     @Optional() private readonly auditLog?: IdentityAuditFacade,
   ) {}
 
-  async execute(input: { id: number; dto: AddTestRunAutomationAssignmentsDto; actor?: AuditActor }): Promise<TestRunAutomationConfiguration> {
+  async execute(input: { id: number; dto: AddTestRunAutomationAssignmentsDto; actor?: AuditActor }): Promise<TestRunAutomationAssignmentsResult> {
     const { id, dto, actor = { id: null, sub: null } } = input;
     const refs = new Map<number, Set<number> | null>();
     for (const ref of dto.refs) {
@@ -52,6 +52,10 @@ export class AddTestRunAutomationAssignmentsUseCase {
       else refs.set(ref.testCaseId, new Set([...(previous ?? []), ...ref.rowIndexes]));
     }
     const newIds = [...refs.keys()];
+    const configurationWithSummary = async (assignment: TestRunAutomationAssignmentsResult['assignment']): Promise<TestRunAutomationAssignmentsResult> => ({
+      ...(await this.planning.getAutomationConfiguration(id)),
+      assignment,
+    });
 
     const outcome = await this.dataSource.transaction(async (em) => {
       const run = await em.findOne(TestRun, { where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -84,7 +88,35 @@ export class AddTestRunAutomationAssignmentsUseCase {
       const foundIds = new Set(allCases.map((testCase) => testCase.id));
       const missingIds = newIds.filter((testCaseId) => !foundIds.has(testCaseId));
       if (missingIds.length) throw new NotFoundException(`Test cases not found: ${missingIds.join(', ')}`);
-      const newIdSet = new Set(newIds);
+      const outlineRowCountByCase: Record<number, number> = {};
+      for (const testCase of allCases) {
+        const expanded = expandScenarioOutline(testCase.content ?? '');
+        if (expanded?.rows.length) outlineRowCountByCase[testCase.id] = expanded.rows.length;
+      }
+
+      // skipExisting leaves cases that already sit on a job where they are. A
+      // configured case that sits on no job is not skipped: it gets assigned.
+      const currentSelections = config.outlineSelections ?? [];
+      const skippedTestCaseIds = dto.skipExisting
+        ? newIds.filter((testCaseId) => configuredIds.has(testCaseId) &&
+          buildLayoutSelectionSlots([testCaseId], currentSelections, outlineRowCountByCase)
+            .some((slot) => findLayoutSlotJobIndex(layout, slot, outlineRowCountByCase, currentSelections) != null))
+        : [];
+      for (const testCaseId of skippedTestCaseIds) refs.delete(testCaseId);
+      const requestedIds = newIds.filter((testCaseId) => refs.has(testCaseId));
+      if (!requestedIds.length) {
+        return {
+          projectId: run.projectId,
+          jobName: layout.jobs[jobIndex].name,
+          addedTestCaseIds: [] as number[],
+          movedTestCaseIds: [] as number[],
+          skippedTestCaseIds,
+          changed: false,
+          versions: { before: config.version, after: config.version },
+        };
+      }
+
+      const newIdSet = new Set(requestedIds);
       const newCases = allCases.filter((testCase) => newIdSet.has(testCase.id));
       const invalidCases = newCases.filter((testCase) =>
         testCase.projectId !== run.projectId ||
@@ -95,12 +127,6 @@ export class AddTestRunAutomationAssignmentsUseCase {
         throw new BadRequestException('All configured test cases must be non-embedded cases from the test run suite');
       }
       this.planning.assertTestCasesRunnable(newCases);
-
-      const outlineRowCountByCase: Record<number, number> = {};
-      for (const testCase of allCases) {
-        const expanded = expandScenarioOutline(testCase.content ?? '');
-        if (expanded?.rows.length) outlineRowCountByCase[testCase.id] = expanded.rows.length;
-      }
 
       // A newly added case carries its requested rows as the outline selection;
       // an already configured case only widens an existing selection.
@@ -143,27 +169,38 @@ export class AddTestRunAutomationAssignmentsUseCase {
         outlineSelections: nextSelections,
         executionLayout: layout,
       });
-      const addedTestCaseIds = newIds.filter((testCaseId) => !configuredIds.has(testCaseId));
-      if (addedTestCaseIds.length) {
-        await em.insert(TestRunConfiguredTestCase, addedTestCaseIds.map((testCaseId) => ({ testRunId: id, testCaseId })));
+      const configuredNowIds = requestedIds.filter((testCaseId) => !configuredIds.has(testCaseId));
+      // Configured cases that sat on no job count as added: they are assigned now, not moved.
+      const addedTestCaseIds = dto.skipExisting ? requestedIds : configuredNowIds;
+      if (configuredNowIds.length) {
+        await em.insert(TestRunConfiguredTestCase, configuredNowIds.map((testCaseId) => ({ testRunId: id, testCaseId })));
       }
       return {
         projectId: run.projectId,
         jobName: layout.jobs[jobIndex].name,
         addedTestCaseIds,
         movedTestCaseIds,
+        skippedTestCaseIds,
+        changed: true,
         versions: { before: config.version, after: config.version + 1 },
       };
     });
 
-    this.auditLog?.log('TestRun', id, outcome.projectId, 'updated', actor, {
-      action: 'automation_assignments_added',
-      jobId: dto.jobId,
-      jobName: outcome.jobName,
+    if (outcome.changed) {
+      this.auditLog?.log('TestRun', id, outcome.projectId, 'updated', actor, {
+        action: 'automation_assignments_added',
+        jobId: dto.jobId,
+        jobName: outcome.jobName,
+        addedTestCaseIds: outcome.addedTestCaseIds,
+        movedTestCaseIds: outcome.movedTestCaseIds,
+        skippedTestCaseIds: outcome.skippedTestCaseIds,
+        configurationVersion: outcome.versions,
+      });
+    }
+    return configurationWithSummary({
       addedTestCaseIds: outcome.addedTestCaseIds,
       movedTestCaseIds: outcome.movedTestCaseIds,
-      configurationVersion: outcome.versions,
+      skippedTestCaseIds: outcome.skippedTestCaseIds,
     });
-    return this.planning.getAutomationConfiguration(id);
   }
 }

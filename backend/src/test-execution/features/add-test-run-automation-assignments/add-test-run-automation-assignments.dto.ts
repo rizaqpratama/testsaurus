@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -43,4 +44,9 @@ export class AddTestRunAutomationAssignmentsDto {
   @Min(1)
   @Type(() => Number)
   expectedVersion?: number;
+
+  /** Leave cases already on a job where they are instead of moving them to `jobId`. */
+  @IsOptional()
+  @IsBoolean()
+  skipExisting?: boolean;
 }

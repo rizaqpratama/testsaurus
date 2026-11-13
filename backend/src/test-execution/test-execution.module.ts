@@ -203,6 +203,8 @@ import { AddTestRunAutomationAssignmentsController } from './features/add-test-r
 import { AddTestRunAutomationAssignmentsUseCase } from './features/add-test-run-automation-assignments/add-test-run-automation-assignments.use-case';
 import { ListTestRunCandidatesForTestCaseController } from './features/list-test-run-candidates-for-test-case/list-test-run-candidates-for-test-case.controller';
 import { ListTestRunCandidatesForTestCaseUseCase } from './features/list-test-run-candidates-for-test-case/list-test-run-candidates-for-test-case.use-case';
+import { ListTestRunCandidatesForTestCasesController } from './features/list-test-run-candidates-for-test-cases/list-test-run-candidates-for-test-cases.controller';
+import { ListTestRunCandidatesForTestCasesUseCase } from './features/list-test-run-candidates-for-test-cases/list-test-run-candidates-for-test-cases.use-case';
 import { AddTestRunItemsController } from './features/add-test-run-items/add-test-run-items.controller';
 import { RemoveTestRunItemController } from './features/remove-test-run-item/remove-test-run-item.controller';
 import { CreateTestRunController } from './features/create-test-run/create-test-run.controller';
@@ -308,7 +310,7 @@ const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
     ListReviewAnomalyCasesController, ListReviewAnomalyCaseRunsController, PromoteStaleReviewCasesController,
     IngestGithubTestRunResultsController,
     StartTestRunExecutionController,
-    UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, AddTestRunAutomationAssignmentsController, ListTestRunCandidatesForTestCaseController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
+    UpdateTestRunItemController, UpdateTestRunItemInRunController, UpdateTestRunItemByTcRefIdController, AddTestRunItemsController, RemoveTestRunItemController, CreateTestRunController, UpdateTestRunController, RemoveTestRunController, SyncTestRunSnapshotsController, ListTestRunExecutionsController, GetTestRunExecutionController, AddOutlineExecutionItemController, RemoveOutlineExecutionItemController, UpdateTestRunAutomationConfigurationController, AddTestRunAutomationAssignmentsController, ListTestRunCandidatesForTestCaseController, ListTestRunCandidatesForTestCasesController, DispatchTestRunToGithubController, RerunGithubBuildController, StopGithubBuildController,
     SyncGithubBuildController,
     GetTestRunAutomationConfigurationController,
     ListPendingTrashScopeController, ResolveTrashScopeController,
@@ -339,7 +341,7 @@ const TRASH_EXECUTION_REGISTRATION = Symbol('TrashExecutionRegistration');
     GithubTestRunDispatchExecutor,
     IngestGithubTestRunResultsUseCase,
     StartTestRunExecutionUseCase,
-    UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, AddTestRunAutomationAssignmentsUseCase, ListTestRunCandidatesForTestCaseUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
+    UpdateTestRunItemUseCase, UpdateTestRunItemInRunUseCase, UpdateTestRunItemByTcRefIdUseCase, AddTestRunItemsUseCase, RemoveTestRunItemUseCase, CreateTestRunUseCase, UpdateTestRunUseCase, RemoveTestRunUseCase, SyncTestRunSnapshotsUseCase, ListTestRunExecutionsUseCase, GetTestRunExecutionUseCase, AddOutlineExecutionItemUseCase, RemoveOutlineExecutionItemUseCase, UpdateTestRunAutomationConfigurationUseCase, AddTestRunAutomationAssignmentsUseCase, ListTestRunCandidatesForTestCaseUseCase, ListTestRunCandidatesForTestCasesUseCase, DispatchTestRunToGithubUseCase, RerunGithubBuildUseCase, StopGithubBuildUseCase,
     SyncGithubBuildUseCase,
     GetTestRunAutomationConfigurationUseCase,
     TrashScope, ExecutionTrashParticipant, ListPendingTrashScopeUseCase, ResolveTrashScopeUseCase,

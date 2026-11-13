@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy, Pencil, Tags, ChevronDown, Check } from 'lucide-react';
+import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy, Pencil, Tags, ListPlus, ChevronDown, Check } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import AddToTestRunDialog, { ADD_TO_RUN_MAX_CASES } from './AddToTestRunDialog';
 import DeleteTestCasesDialog, { type DeleteTarget } from './DeleteTestCasesDialog';
 import {
   Select,
@@ -19,6 +20,9 @@ import BulkDuplicateModal from '@/components/test-cases/BulkDuplicateModal';
 import BulkTagsModal from '@/components/test-cases/BulkTagsModal';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { useAppStore } from '@/store';
+import { Scope } from '@/lib/scopes';
+import { useHasScope } from '@/lib/useProjectScope';
+import type { TestCase } from '@/types';
 
 const UPDATED_NOTICE_MS = 2000;
 let updatedUntil = 0;
@@ -112,6 +116,12 @@ interface BulkActionBarProps {
    * already renders the whole tree has the copies on screen either way.
    */
   onDuplicated?: (targetFolderId: number) => void;
+  /**
+   * The selected test cases with their suite, for "Add to run…". The button is
+   * offered only when this is supplied; null `testSuiteId` means the case sits
+   * outside the suite the caller shows.
+   */
+  addToRunCases?: Array<Pick<TestCase, 'id' | 'folderId' | 'refId' | 'title'> & { testSuiteId: number | null }>;
 }
 
 export default function BulkActionBar({
@@ -126,6 +136,7 @@ export default function BulkActionBar({
   getDeleteTarget,
   onBulkDeleted,
   onDuplicated,
+  addToRunCases,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
@@ -141,6 +152,8 @@ export default function BulkActionBar({
   const [statusValue, setStatusValue] = useState('draft');
   const [statusSaving, setStatusSaving] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [addToRunOpen, setAddToRunOpen] = useState(false);
+  const canAddToRun = useHasScope(Scope.WRITE_TEST_RUNS);
   const showUpdated = useBulkUpdatedNotice();
 
   // Only needed so a destination folder created at the root lands in the suite
@@ -242,6 +255,12 @@ export default function BulkActionBar({
 
   // Nothing to apply a field edit to when only folders are selected.
   const noTestCases = selectedIds.size === 0;
+  const addToRunBlocked = !addToRunCases ? null
+    : noTestCases ? 'Select test cases to add them to a run'
+    : selectedIds.size > ADD_TO_RUN_MAX_CASES ? `Select at most ${ADD_TO_RUN_MAX_CASES} test cases to add them to a run`
+    : new Set(addToRunCases.map((tc) => tc.testSuiteId)).size !== 1 || addToRunCases.some((tc) => tc.testSuiteId == null)
+      ? 'Selected test cases must all be in one test suite'
+      : null;
   // Each half is dropped when it is zero, so a folder-only selection never has
   // to read "· 0 test cases" and the test-case-only callers are unchanged.
   const countParts: string[] = [];
@@ -323,6 +342,19 @@ export default function BulkActionBar({
           <Tags className="size-3.5" />
           Tags
         </Button>
+        {canAddToRun && addToRunCases && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!!addToRunBlocked}
+            title={addToRunBlocked ?? undefined}
+            onClick={() => setAddToRunOpen(true)}
+            data-testid="bulk-add-to-test-run"
+          >
+            <ListPlus className="size-3.5" />
+            Add to run…
+          </Button>
+        )}
         <Button
           size="xs"
           variant="destructive"
@@ -341,6 +373,16 @@ export default function BulkActionBar({
           Clear
         </button>
       </div>
+
+      {addToRunOpen && addToRunCases && (
+        <AddToTestRunDialog
+          open
+          onOpenChange={setAddToRunOpen}
+          testCases={addToRunCases}
+          projectId={projectId}
+          note={folderCount > 0 ? 'Only the selected test cases are added; selected folders are not expanded.' : undefined}
+        />
+      )}
 
       <DeleteTestCasesDialog
         projectId={projectId}

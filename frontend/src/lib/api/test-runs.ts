@@ -11,7 +11,9 @@ import type {
   ApiResponse,
   PaginatedResponse,
   TestRunAutomationConfiguration,
+  TestRunAutomationAssignmentsResult,
   TestRunCandidate,
+  TestRunCandidatesForTestCases,
   TestCaseSelection,
   ExecutionLayout,
   UpdateTestRunAutomationConfigurationPayload,
@@ -79,12 +81,20 @@ export const testRunsApi = {
 
   addAutomationAssignments: (
     id: number,
-    data: { jobId: string; refs: Array<{ testCaseId: number; rowIndexes?: number[] }>; expectedVersion?: number },
+    data: {
+      jobId: string;
+      refs: Array<{ testCaseId: number; rowIndexes?: number[] }>;
+      expectedVersion?: number;
+      skipExisting?: boolean;
+    },
   ) =>
-    api.post<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration/assignments`, data),
+    api.post<ApiResponse<TestRunAutomationAssignmentsResult>>(`/test-runs/${id}/automation-configuration/assignments`, data),
 
   listCandidatesForTestCase: (testCaseId: number) =>
     api.get<ApiResponse<TestRunCandidate[]>>(`/test-cases/${testCaseId}/test-run-candidates`),
+
+  listCandidatesForTestCases: (projectId: number, testCaseIds: number[]) =>
+    api.post<ApiResponse<TestRunCandidatesForTestCases>>(`/projects/${projectId}/test-run-candidates`, { testCaseIds }),
 
   updateAutomationConfiguration: (id: number, data: UpdateTestRunAutomationConfigurationPayload) =>
     api.patch<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`, data),

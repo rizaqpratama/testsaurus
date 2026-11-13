@@ -13,7 +13,7 @@ const { mockCandidates, mockAddItems, mockAddAssignments, mockGetConfiguration, 
 
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
-    listCandidatesForTestCase: mockCandidates,
+    listCandidatesForTestCases: mockCandidates,
     addItems: mockAddItems,
     addAutomationAssignments: mockAddAssignments,
     getAutomationConfiguration: mockGetConfiguration,
@@ -33,8 +33,12 @@ vi.mock('@/components/ui/Dialog', () => ({
 }));
 
 const testCase = { id: 5, folderId: 20, refId: 'TC-5', title: 'Login' };
-const manualRun = { id: 1, name: 'Manual smoke', executionMode: 'manual', status: 'in_progress', updatedAt: '2026-01-01' };
-const autoRun = { id: 2, name: 'Nightly', executionMode: 'automated', status: 'failed', updatedAt: '2026-01-02' };
+const manualRun = { id: 1, name: 'Manual smoke', executionMode: 'manual', status: 'in_progress', updatedAt: '2026-01-01', alreadyInRunTestCaseIds: [], alreadyInRunCount: 0 };
+const autoRun = { id: 2, name: 'Nightly', executionMode: 'automated', status: 'failed', updatedAt: '2026-01-02', alreadyInRunTestCaseIds: [], alreadyInRunCount: 0 };
+const candidatesFor = (runs: unknown[], eligibleTestCaseIds = [5], excludedTestCaseIds: number[] = []) => ({
+  data: { testSuiteId: 2, eligibleTestCaseIds, excludedTestCaseIds, runs },
+});
+const summary = (addedTestCaseIds: number[]) => ({ data: { ...configuration, assignment: { addedTestCaseIds, movedTestCaseIds: [], skippedTestCaseIds: [] } } });
 const configuration = {
   version: 7,
   testCaseIds: [1, 2],
@@ -49,16 +53,16 @@ const configuration = {
   },
 };
 
-const renderDialog = (onAdded = vi.fn(), onOpenChange = vi.fn()) => {
-  render(<AddToTestRunDialog open onOpenChange={onOpenChange} testCase={testCase as any} projectId={9} onAdded={onAdded} />);
+const renderDialog = (onAdded = vi.fn(), onOpenChange = vi.fn(), testCases: any[] = [testCase]) => {
+  render(<AddToTestRunDialog open onOpenChange={onOpenChange} testCases={testCases} projectId={9} onAdded={onAdded} />);
   return { onAdded, onOpenChange };
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCandidates.mockResolvedValue({ data: [manualRun, autoRun] });
-  mockAddItems.mockResolvedValue({ data: [] });
-  mockAddAssignments.mockResolvedValue({ data: configuration });
+  mockCandidates.mockResolvedValue(candidatesFor([manualRun, autoRun]));
+  mockAddItems.mockResolvedValue({ data: [{ testCaseId: 5 }] });
+  mockAddAssignments.mockResolvedValue(summary([5]));
   mockGetConfiguration.mockResolvedValue({ data: configuration });
 });
 
@@ -72,11 +76,11 @@ describe('AddToTestRunDialog', () => {
     expect(screen.getByText('Nightly')).toBeTruthy();
     expect(screen.getByText('Manual')).toBeTruthy();
     expect(screen.getByText('Automated')).toBeTruthy();
-    expect(mockCandidates).toHaveBeenCalledWith(5);
+    expect(mockCandidates).toHaveBeenCalledWith(9, [5]);
   });
 
   it('shows an empty state when no run can take the case', async () => {
-    mockCandidates.mockResolvedValue({ data: [] });
+    mockCandidates.mockResolvedValue(candidatesFor([]));
     renderDialog();
 
     expect((await screen.findByTestId('add-to-test-run-empty')).textContent)
@@ -107,7 +111,7 @@ describe('AddToTestRunDialog', () => {
     await waitFor(() => expect(select.value).toBe('job-b'));
     fireEvent.click(screen.getByTestId('add-to-test-run-confirm'));
 
-    await waitFor(() => expect(mockAddAssignments).toHaveBeenCalledWith(2, { jobId: 'job-b', refs: [{ testCaseId: 5 }] }));
+    await waitFor(() => expect(mockAddAssignments).toHaveBeenCalledWith(2, { jobId: 'job-b', refs: [{ testCaseId: 5 }], skipExisting: true }));
     expect(mockAddItems).not.toHaveBeenCalled();
   });
 
@@ -132,5 +136,86 @@ describe('AddToTestRunDialog', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('boom');
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('AddToTestRunDialog many cases', () => {
+  const cases = [
+    { id: 5, folderId: 20, refId: 'TC-5', title: 'A' },
+    { id: 6, folderId: 20, refId: 'TC-6', title: 'B' },
+    { id: 7, folderId: 20, refId: 'TC-7', title: 'C' },
+  ];
+  const three = [5, 6, 7];
+
+  it('shows the count and how many a run already holds', async () => {
+    mockCandidates.mockResolvedValue(candidatesFor([{ ...manualRun, alreadyInRunTestCaseIds: [5], alreadyInRunCount: 1 }, autoRun], three));
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    expect(await screen.findByText('3 test cases')).toBeTruthy();
+    expect(mockCandidates).toHaveBeenCalledWith(9, three);
+    expect(screen.getByTestId('add-to-test-run-already-1').textContent).toBe('1 of 3 already in run');
+    expect(screen.queryByTestId('add-to-test-run-already-2')).toBeNull();
+  });
+
+  it('adds to a manual run and counts distinct cases, outlines included', async () => {
+    mockCandidates.mockResolvedValue(candidatesFor([manualRun], three));
+    mockAddItems.mockResolvedValue({ data: [{ testCaseId: 6 }, { testCaseId: 7 }, { testCaseId: 7 }] });
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    fireEvent.click(await screen.findByTestId('add-to-test-run-option-1'));
+    fireEvent.click(screen.getByTestId('add-to-test-run-confirm'));
+
+    await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, three));
+    expect(mockToastPush).toHaveBeenCalledWith(expect.objectContaining({ message: '2 added to Manual smoke, 1 already in run.', actionLabel: 'View run' }));
+  });
+
+  it('defaults the job from every case folder and skips cases already on a job', async () => {
+    mockCandidates.mockResolvedValue(candidatesFor([autoRun], three));
+    mockAddAssignments.mockResolvedValue(summary([6, 7]));
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    fireEvent.click(await screen.findByTestId('add-to-test-run-option-2'));
+    const select = (await screen.findByTestId('add-to-test-run-job')) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('job-b'));
+    expect(screen.getByText(/stay on their current job/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('add-to-test-run-confirm'));
+
+    await waitFor(() => expect(mockAddAssignments).toHaveBeenCalledWith(2, {
+      jobId: 'job-b',
+      refs: three.map((testCaseId) => ({ testCaseId })),
+      skipExisting: true,
+    }));
+    expect(mockToastPush).toHaveBeenCalledWith(expect.objectContaining({ message: '2 added to Nightly, 1 already in run.' }));
+  });
+
+  it('says so when nothing was added', async () => {
+    mockCandidates.mockResolvedValue(candidatesFor([autoRun], three));
+    mockAddAssignments.mockResolvedValue(summary([]));
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    fireEvent.click(await screen.findByTestId('add-to-test-run-option-2'));
+    await waitFor(() => expect((screen.getByTestId('add-to-test-run-job') as HTMLSelectElement).value).toBe('job-b'));
+    fireEvent.click(screen.getByTestId('add-to-test-run-confirm'));
+
+    await waitFor(() => expect(mockToastPush).toHaveBeenCalledWith(expect.objectContaining({ message: 'Nothing added: all 3 are already in Nightly.' })));
+  });
+
+  it('reports skipped embedded cases and sends only the eligible ids', async () => {
+    mockCandidates.mockResolvedValue(candidatesFor([manualRun], [5, 6], [7]));
+    mockAddItems.mockResolvedValue({ data: [{ testCaseId: 5 }, { testCaseId: 6 }] });
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    expect(await screen.findByText('1 embedded case(s) are skipped.')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('add-to-test-run-option-1'));
+    fireEvent.click(screen.getByTestId('add-to-test-run-confirm'));
+
+    await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, [5, 6]));
+  });
+
+  it('shows the load error when the selection spans suites', async () => {
+    mockCandidates.mockRejectedValue(new Error('Selected test cases must belong to one test suite'));
+    renderDialog(vi.fn(), vi.fn(), cases);
+
+    expect((await screen.findByTestId('add-to-test-run-empty')).textContent).toBe('Selected test cases must belong to one test suite');
   });
 });

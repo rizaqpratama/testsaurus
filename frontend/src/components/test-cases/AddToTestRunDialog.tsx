@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { TestCase, TestRunAutomationConfiguration, TestRunCandidate } from '@/types';
+import type { TestCase, TestRunAutomationConfiguration, TestRunBulkCandidate } from '@/types';
 import { TEST_RUN_STATUS_LABELS, normalizeExecutionLayout } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { formatExecutionLayoutJobLabel, pickDefaultTargetJobId } from '@/lib/execution-layout-assignment';
@@ -21,18 +21,25 @@ import {
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  testCase: Pick<TestCase, 'id' | 'folderId' | 'refId' | 'title'>;
+  testCases: Array<Pick<TestCase, 'id' | 'folderId' | 'refId' | 'title'>>;
   projectId: number;
-  /** Called after a run took the case, so the caller can refresh its run history. */
+  /** Extra line under the description, e.g. what a bulk selection leaves out. */
+  note?: string;
+  /** Called after a run took the cases, so the caller can refresh its run history. */
   onAdded?: () => void;
 }
 
+/** The candidates endpoint and the assignments DTO both cap a request at this many cases. */
+export const ADD_TO_RUN_MAX_CASES = 500;
+
 const MODE_LABEL = { manual: 'Manual', automated: 'Automated' } as const;
 
-export default function AddToTestRunDialog({ open, onOpenChange, testCase, projectId, onAdded }: Props) {
+export default function AddToTestRunDialog({ open, onOpenChange, testCases, projectId, note, onAdded }: Props) {
   const router = useRouter();
   const pushToast = useToastStore((state) => state.push);
-  const [candidates, setCandidates] = useState<TestRunCandidate[] | null>(null);
+  const [candidates, setCandidates] = useState<TestRunBulkCandidate[] | null>(null);
+  const [eligibleIds, setEligibleIds] = useState<number[]>([]);
+  const [excludedCount, setExcludedCount] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
   const [configuration, setConfiguration] = useState<TestRunAutomationConfiguration | null>(null);
@@ -40,6 +47,9 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
+  const many = testCases.length > 1;
+  const idsKey = testCases.map((tc) => tc.id).join(',');
+  const folderKey = testCases.map((tc) => tc.folderId).join(',');
   const selectedRun = candidates?.find((run) => run.id === selectedRunId) ?? null;
   const layout = useMemo(
     () => (configuration?.executionLayout ? normalizeExecutionLayout(configuration.executionLayout) : null),
@@ -54,15 +64,20 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
     setConfiguration(null);
     setSubmitError('');
     let cancelled = false;
-    testRunsApi.listCandidatesForTestCase(testCase.id)
-      .then((res) => { if (!cancelled) setCandidates(res.data); })
+    testRunsApi.listCandidatesForTestCases(projectId, idsKey.split(',').map(Number))
+      .then((res) => {
+        if (cancelled) return;
+        setEligibleIds(res.data.eligibleTestCaseIds);
+        setExcludedCount(res.data.excludedTestCaseIds.length);
+        setCandidates(res.data.runs);
+      })
       .catch((e: { message?: string }) => {
         if (cancelled) return;
         setCandidates([]);
         setLoadError(e.message || 'Failed to load test runs');
       });
     return () => { cancelled = true; };
-  }, [open, testCase.id]);
+  }, [open, projectId, idsKey]);
 
   // An automated run needs a target job, so load its settings once it is picked.
   useEffect(() => {
@@ -76,7 +91,7 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
         if (cancelled) return;
         setConfiguration(res.data);
         const next = res.data.executionLayout
-          ? pickDefaultTargetJobId(res.data.executionLayout, res.data.testCaseFolderIds ?? {}, [testCase.folderId])
+          ? pickDefaultTargetJobId(res.data.executionLayout, res.data.testCaseFolderIds ?? {}, testCases.map((tc) => tc.folderId))
           : null;
         setJobId(next ?? '');
       })
@@ -84,7 +99,8 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
         if (!cancelled) setSubmitError(e.message || 'Failed to load the run settings');
       });
     return () => { cancelled = true; };
-  }, [selectedRun, testCase.folderId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- folderKey stands in for the folder ids
+  }, [selectedRun, folderKey]);
 
   const needsJob = selectedRun?.executionMode === 'automated';
   const canSubmit = selectedRun != null && !submitting && (!needsJob || (layout != null && jobId !== ''));
@@ -94,20 +110,34 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
     setSubmitting(true);
     setSubmitError('');
     try {
+      const ids = eligibleIds;
+      let added: number;
       if (selectedRun.executionMode === 'automated') {
-        await testRunsApi.addAutomationAssignments(selectedRun.id, { jobId, refs: [{ testCaseId: testCase.id }] });
+        const res = await testRunsApi.addAutomationAssignments(selectedRun.id, {
+          jobId,
+          refs: ids.map((testCaseId) => ({ testCaseId })),
+          skipExisting: true,
+        });
+        added = res.data.assignment.addedTestCaseIds.length;
       } else {
-        await testRunsApi.addItems(selectedRun.id, [testCase.id]);
+        const res = await testRunsApi.addItems(selectedRun.id, ids);
+        added = new Set(res.data.map((item) => item.testCaseId)).size;
       }
+      const already = ids.length - added;
+      const message = testCases.length === 1 && added === 1
+        ? `Added to ${selectedRun.name}.`
+        : added === 0
+          ? `Nothing added: ${already === 1 ? 'the case is' : `all ${already} are`} already in ${selectedRun.name}.`
+          : `${added} added to ${selectedRun.name}${already ? `, ${already} already in run` : ''}.`;
       pushToast({
-        message: `Added to ${selectedRun.name}.`,
+        message,
         actionLabel: 'View run',
         onAction: () => router.push(`/projects/${projectId}/test-runs/${selectedRun.id}`),
       });
       onAdded?.();
       onOpenChange(false);
     } catch (e) {
-      setSubmitError((e as { message?: string }).message || 'Failed to add the test case to the run');
+      setSubmitError((e as { message?: string }).message || 'Failed to add to the run');
     } finally {
       setSubmitting(false);
     }
@@ -119,15 +149,19 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
         <DialogHeader>
           <DialogTitle>Add to test run</DialogTitle>
           <DialogDescription>
-            {testCase.refId ? `${testCase.refId} · ` : ''}{testCase.title}
+            {many ? `${testCases.length} test cases` : `${testCases[0].refId ? `${testCases[0].refId} · ` : ''}${testCases[0].title}`}
           </DialogDescription>
+          {excludedCount > 0 && (
+            <p className="text-xs text-[var(--muted-foreground)]">{excludedCount} embedded case(s) are skipped.</p>
+          )}
+          {note && <p className="text-xs text-[var(--muted-foreground)]">{note}</p>}
         </DialogHeader>
 
         {candidates === null ? (
           <div className="flex justify-center py-8"><Spinner /></div>
         ) : candidates.length === 0 ? (
           <p className="py-4 text-sm text-[var(--muted-foreground)]" data-testid="add-to-test-run-empty">
-            {loadError || 'No active runs in this suite can take this case.'}
+            {loadError || `No active runs in this suite can take ${many ? 'these cases' : 'this case'}.`}
           </p>
         ) : (
           <fieldset className="flex max-h-72 flex-col gap-1 overflow-y-auto" data-testid="add-to-test-run-list">
@@ -145,6 +179,14 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
                   data-testid={`add-to-test-run-option-${run.id}`}
                 />
                 <span className="min-w-0 flex-1 truncate text-[var(--ink)]">{run.name}</span>
+                {many && run.alreadyInRunCount > 0 && (
+                  <span
+                    className="shrink-0 rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]"
+                    data-testid={`add-to-test-run-already-${run.id}`}
+                  >
+                    {run.alreadyInRunCount} of {eligibleIds.length} already in run
+                  </span>
+                )}
                 <span className="shrink-0 rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">
                   {MODE_LABEL[run.executionMode]}
                 </span>
@@ -174,6 +216,7 @@ export default function AddToTestRunDialog({ open, onOpenChange, testCase, proje
             </select>
             <p className="text-xs text-[var(--muted-foreground)]">
               Added cases run in the next build. Builds already in progress are not changed.
+              {many && ' Cases already in this run stay on their current job.'}
             </p>
           </div>
         )}

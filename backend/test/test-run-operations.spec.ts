@@ -4825,7 +4825,7 @@ describe('TestRunsService', () => {
 
       const result = await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 6 }], expectedVersion: 2 } });
 
-      expect(result).toBe(afterConfiguration);
+      expect(result).toEqual({ ...afterConfiguration, assignment: { addedTestCaseIds: [6], movedTestCaseIds: [], skippedTestCaseIds: [] } });
       const saved = savedLayout();
       expect(saved.version).toBe(3);
       expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
@@ -4867,6 +4867,49 @@ describe('TestRunsService', () => {
       const saved = savedLayout();
       expect(saved.outlineSelections).toEqual([{ testCaseId: 6, rowIndexes: [1] }]);
       expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+    });
+
+    it('with skipExisting, appends only unconfigured cases and leaves configured ones on their job', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5), definition(6)] });
+
+      const result = await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 5 }, { testCaseId: 6 }], skipExisting: true } });
+
+      const saved = savedLayout();
+      expect(assignmentsOf(saved.executionLayout, 'job-a')).toEqual([{ testCaseId: 5 }]);
+      expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+      expect(em.insert).toHaveBeenCalledWith(TestRunConfiguredTestCase, [{ testRunId: 1, testCaseId: 6 }]);
+      expect(result.assignment).toEqual({ addedTestCaseIds: [6], movedTestCaseIds: [], skippedTestCaseIds: [5] });
+      expect(auditLog.log).toHaveBeenCalledWith('TestRun', 1, 10, 'updated', expect.anything(), expect.objectContaining({ skippedTestCaseIds: [5] }));
+    });
+
+    it('with skipExisting, assigns a configured case that is on no job instead of skipping it', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5, 6], cases: [definition(5), definition(6)] });
+
+      const result = await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 5 }, { testCaseId: 6 }], skipExisting: true } });
+
+      const saved = savedLayout();
+      expect(assignmentsOf(saved.executionLayout, 'job-a')).toEqual([{ testCaseId: 5 }]);
+      expect(assignmentsOf(saved.executionLayout, 'job-b')).toEqual([{ testCaseId: 6 }]);
+      expect(em.insert).not.toHaveBeenCalled();
+      expect(result.assignment).toEqual({ addedTestCaseIds: [6], movedTestCaseIds: [], skippedTestCaseIds: [5] });
+    });
+
+    it('with skipExisting and every case on a job, writes nothing', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }, { testCaseId: 6 }]), configured: [5, 6], cases: [definition(5), definition(6)] });
+
+      const result = await addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 5 }, { testCaseId: 6 }], skipExisting: true } });
+
+      expect(em.update).not.toHaveBeenCalled();
+      expect(em.insert).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+      expect(result.assignment).toEqual({ addedTestCaseIds: [], movedTestCaseIds: [], skippedTestCaseIds: [5, 6] });
+    });
+
+    it('with skipExisting, still rejects a stale expectedVersion', async () => {
+      arrange({ layout: twoJobLayout([{ testCaseId: 5 }]), configured: [5], cases: [definition(5)], version: 4 });
+
+      await expect(addAutomationAssignments.execute({ id: 1, dto: { jobId: 'job-b', refs: [{ testCaseId: 5 }], skipExisting: true, expectedVersion: 2 } }))
+        .rejects.toThrow(ConflictException);
     });
 
     it('rejects a stale expectedVersion and accepts a request without one', async () => {

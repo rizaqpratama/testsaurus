@@ -511,6 +511,35 @@ export interface TestRunCandidate {
   updatedAt: string | Date;
 }
 
+/** A run that can take some of a multi-case selection (see `POST /projects/:projectId/test-run-candidates`). */
+export interface TestRunBulkCandidate extends TestRunCandidate {
+  /** Selected cases the run already holds: current-execution items for manual, configured cases for automated. */
+  alreadyInRunTestCaseIds: number[];
+  alreadyInRunCount: number;
+}
+
+export interface TestRunCandidatesForTestCases {
+  /** Suite shared by the eligible cases; null when none is eligible. */
+  testSuiteId: number | null;
+  /** Deduplicated, non-embedded selected ids the runs were matched against. */
+  eligibleTestCaseIds: number[];
+  /** Embedded cases, never added to a run. */
+  excludedTestCaseIds: number[];
+  runs: TestRunBulkCandidate[];
+}
+
+export interface TestRunAutomationAssignmentSummary {
+  /** Newly configured cases, plus configured cases that sat on no job and are now assigned (with `skipExisting`). */
+  addedTestCaseIds: number[];
+  movedTestCaseIds: number[];
+  /** Already on a job and left there (`skipExisting`). */
+  skippedTestCaseIds: number[];
+}
+
+export type TestRunAutomationAssignmentsResult = TestRunAutomationConfiguration & {
+  assignment: TestRunAutomationAssignmentSummary;
+};
+
 export interface TestRunScopeRemoval {
   id: number;
   testCaseId: number;

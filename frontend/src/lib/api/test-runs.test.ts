@@ -108,6 +108,11 @@ describe('testRunsApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/test-cases/8/test-run-candidates');
   });
 
+  it('listCandidatesForTestCases calls POST /projects/:projectId/test-run-candidates', () => {
+    testRunsApi.listCandidatesForTestCases(3, [5, 6]);
+    expect(mockApi.post).toHaveBeenCalledWith('/projects/3/test-run-candidates', { testCaseIds: [5, 6] });
+  });
+
   it('removeItem calls DELETE /test-run-items/:id', () => {
     testRunsApi.removeItem(11);
     expect(mockApi.delete).toHaveBeenCalledWith('/test-run-items/11');
