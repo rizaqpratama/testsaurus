@@ -117,8 +117,9 @@ test('J31: QA automated run: create a phased job plan in UI and edit next-execut
     await page.getByTestId('execution-layout-test-data-input').fill('fixture.yaml');
     await page.getByTestId('execution-layout-manage-assignments').click();
     const assignments = page.getByTestId('execution-layout-assignment-dialog');
-    await assignments.getByTestId('execution-layout-assign-visible').click();
-    await assignments.getByRole('button', { name: 'Done', exact: true }).click();
+    await assignments.getByTestId('execution-layout-select-all-visible').click();
+    await assignments.getByTestId('execution-layout-assign-selected').click();
+    await assignments.getByTestId('execution-layout-assignment-save').click();
     const created = page.waitForResponse(response => response.url().endsWith(`/projects/${catalog.project.id}/test-runs`) && response.request().method() === 'POST');
     await page.getByTestId('test-run-form-submit').click();
     run = await data(await created);
