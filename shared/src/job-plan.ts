@@ -1478,6 +1478,21 @@ export function removeLayoutSlotsFromJob(
   return { ...layout, jobs };
 }
 
+/** Removes each slot from whichever job holds it. Slots that no job holds are ignored. */
+export function unassignLayoutSlots(
+  layout: ExecutionLayout,
+  slots: LayoutSelectionSlot[],
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): ExecutionLayout {
+  if (!slots.length) return layout;
+  let next = layout;
+  for (let jobIndex = 0; jobIndex < layout.jobs.length; jobIndex += 1) {
+    next = removeLayoutSlotsFromJob(next, jobIndex, slots, outlineRowCountByCase, outlineSelections);
+  }
+  return next;
+}
+
 /** Compiles comma-separated runner ref tokens for one job from explicit assignments. */
 export function compileLayoutRefsForJob(
   assignments: JobAssignment[],

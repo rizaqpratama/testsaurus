@@ -17,6 +17,7 @@ import {
 } from '@/lib/assignment-tree-rows';
 import {
   buildOutlineRowsByCaseId,
+  executionLayoutJobName,
   executionLayoutSlotKey,
   formatAssignmentSlotDisplay,
 } from '@/lib/execution-layout-assignment';
@@ -88,6 +89,38 @@ export default function ExecutionLayoutAssignmentVirtualList({
     [descendantFolderIds, expandedCases, expandedFolders, folders, slots, testCaseById],
   );
 
+  // Per folder: how many of its scenarios sit on each job. Computed once per
+  // layout/slot change rather than per rendered row.
+  const folderAssignment = useMemo(() => {
+    const jobIndexBySlot = slots.map((slot) => findLayoutSlotJobIndex(
+      layout,
+      slot,
+      outlineRowCountByCase,
+      outlineSelectionList,
+    ));
+    const byFolder = new Map<number, { assigned: number; total: number; title: string }>();
+    for (const row of rows) {
+      if (row.type !== 'folder') continue;
+      const perJob = new Map<number, number>();
+      let unassigned = 0;
+      for (const slotIndex of row.slotIndices) {
+        const jobIndex = jobIndexBySlot[slotIndex];
+        if (jobIndex == null) unassigned += 1;
+        else perJob.set(jobIndex, (perJob.get(jobIndex) ?? 0) + 1);
+      }
+      const parts = [...perJob.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([jobIndex, count]) => `${executionLayoutJobName(layout.jobs[jobIndex], jobIndex)}: ${count}`);
+      parts.push(`Unassigned: ${unassigned}`);
+      byFolder.set(row.folderId, {
+        assigned: row.slotIndices.length - unassigned,
+        total: row.slotIndices.length,
+        title: parts.join(' · '),
+      });
+    }
+    return byFolder;
+  }, [layout, outlineRowCountByCase, outlineSelectionList, rows, slots]);
+
   const isRowFullySelected = (row: AssignmentTreeRow) => {
     const indices = slotIndicesForAssignmentRow(row);
     return indices.length > 0 && indices.every((index) => selectedKeys.has(executionLayoutSlotKey(slots[index])));
@@ -106,9 +139,7 @@ export default function ExecutionLayoutAssignmentVirtualList({
 
     if (row.type === 'folder') {
       const expanded = expandedFolders.has(row.folderId);
-      const selectedCount = row.slotIndices.filter((slotIndex) =>
-        selectedKeys.has(executionLayoutSlotKey(slots[slotIndex])),
-      ).length;
+      const assignment = folderAssignment.get(row.folderId);
 
       return (
         <div
@@ -155,8 +186,12 @@ export default function ExecutionLayoutAssignmentVirtualList({
             {row.folderName}
           </span>
           {row.slotIndices.length > 0 && (
-            <span className="text-xs text-[var(--muted-foreground)]">
-              {selectedCount}/{row.slotIndices.length}
+            <span
+              className="text-xs text-[var(--muted-foreground)]"
+              title={assignment?.title}
+              data-testid={`execution-layout-folder-${row.folderId}-assigned`}
+            >
+              {assignment?.assigned ?? 0}/{row.slotIndices.length} assigned
             </span>
           )}
         </div>
@@ -224,8 +259,10 @@ export default function ExecutionLayoutAssignmentVirtualList({
                   ).length}/{row.slotIndices.length} scenarios
                 </span>
               )}
-              {assignedJobName && showAssignedJob && (
-                <span className="text-xs text-[var(--muted-foreground)]">Assigned to {assignedJobName}</span>
+              {!row.showOutlineChildren && showAssignedJob && (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {assignedJobName ? `Assigned to ${assignedJobName}` : 'Unassigned'}
+                </span>
               )}
             </span>
           </label>
@@ -269,8 +306,10 @@ export default function ExecutionLayoutAssignmentVirtualList({
                 {display.detail}
               </span>
             ) : null}
-            {assignedJobName && showAssignedJob && (
-              <span className="text-xs text-[var(--muted-foreground)]">Assigned to {assignedJobName}</span>
+            {showAssignedJob && (
+              <span className="text-xs text-[var(--muted-foreground)]">
+                {assignedJobName ? `Assigned to ${assignedJobName}` : 'Unassigned'}
+              </span>
             )}
           </span>
         </label>

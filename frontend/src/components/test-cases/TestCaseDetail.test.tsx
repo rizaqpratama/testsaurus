@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestCaseDetail from './TestCaseDetail';
 import type { Folder, TestCase } from '@/types';
+import { useHasScope } from '@/lib/useProjectScope';
 
 const { mockGetSimilar, mockListEmbedded } = vi.hoisted(() => ({
   mockGetSimilar: vi.fn(),
@@ -41,6 +42,12 @@ vi.mock('@/lib/api/test-runs', () => ({
     listByTestCase: mockListByTestCase,
   },
 }));
+
+vi.mock('./AddToTestRunDialog', () => ({
+  default: ({ onOpenChange }: any) => <div data-testid="mock-add-to-run-dialog"><button onClick={() => onOpenChange(false)}>close</button></div>,
+}));
+
+vi.mock('@/lib/useProjectScope', () => ({ useHasScope: vi.fn(() => true) }));
 
 vi.mock('@/store', () => ({
   useAppStore: vi.fn((selector?: any) => {
@@ -224,6 +231,38 @@ Scenario Outline: Login as <role>
       expect(mockOpenModal).toHaveBeenCalledWith('move-item', { itemType: 'test-case', itemId: 1, projectId: 1 });
       // The menu closes after choosing an action.
       expect(screen.queryByText('Export .feature')).toBeNull();
+    });
+  });
+
+  describe('Add to test run', () => {
+    afterEach(() => vi.mocked(useHasScope).mockReturnValue(true));
+
+    it('opens the dialog from the toolbar button', () => {
+      render(<TestCaseDetail testCase={mockTestCase} projectId={1} />);
+
+      fireEvent.click(screen.getByTestId('add-to-test-run-btn'));
+
+      expect(screen.getByTestId('mock-add-to-run-dialog')).toBeTruthy();
+    });
+
+    it('opens the dialog from the kebab menu in split view', () => {
+      render(<TestCaseDetail testCase={mockTestCase} projectId={1} inSplitView />);
+
+      fireEvent.click(screen.getByTitle('More actions'));
+      fireEvent.click(screen.getByTestId('add-to-test-run-menu-item'));
+
+      expect(screen.getByTestId('mock-add-to-run-dialog')).toBeTruthy();
+    });
+
+    it('is hidden without the write scope and for embedded cases', () => {
+      vi.mocked(useHasScope).mockReturnValue(false);
+      const { unmount } = render(<TestCaseDetail testCase={mockTestCase} projectId={1} />);
+      expect(screen.queryByTestId('add-to-test-run-btn')).toBeNull();
+      unmount();
+
+      vi.mocked(useHasScope).mockReturnValue(true);
+      render(<TestCaseDetail testCase={{ ...mockTestCase, isEmbedded: true }} projectId={1} />);
+      expect(screen.queryByTestId('add-to-test-run-btn')).toBeNull();
     });
   });
 

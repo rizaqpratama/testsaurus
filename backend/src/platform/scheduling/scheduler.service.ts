@@ -149,10 +149,10 @@ export class SchedulerService {
     }
 
     try {
-      const job = new CronJob(
+      const job: CronJob = new CronJob(
         schedule.cronExpression,
         () => {
-          this.runner.run(schedule).catch((error: unknown) => {
+          this.runScheduledTick(schedule.id, job).catch((error: unknown) => {
             this.logger.error(`Scheduled run failed for ${schedule.id}: ${error instanceof Error ? error.message : String(error)}`);
           });
         },
@@ -169,6 +169,18 @@ export class SchedulerService {
     } catch (error: unknown) {
       this.logger.error(`Failed to register cron for schedule ${schedule.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /**
+   * Reloads the row on every tick: the cron closure outlives the entity it was
+   * registered with, so reusing that copy would count runs from a stale
+   * executionCount and leave nextRunAt at the first slot.
+   */
+  private async runScheduledTick(id: string, job: Pick<CronJob, 'nextDate'>): Promise<void> {
+    await this.scheduleRepo.update(id, { nextRunAt: job.nextDate().toJSDate() });
+    const schedule = await this.scheduleRepo.findOne({ where: { id } });
+    if (!schedule?.isEnabled) return;
+    await this.runner.run(schedule);
   }
 
   private removeCronJob(id: string): void {

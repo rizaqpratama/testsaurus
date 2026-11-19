@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import BulkActionBar, { clearBulkUpdatedNotice } from './BulkActionBar';
 
-const { mockGet, mockDuplicate, mockListByFolder, mockGetTree, mockCreateFolder, mockApplyBulkTags, mockListTags, mockUpdate } = vi.hoisted(() => ({
+const { mockHasScope, mockGet, mockDuplicate, mockListByFolder, mockGetTree, mockCreateFolder, mockApplyBulkTags, mockListTags, mockUpdate } = vi.hoisted(() => ({
+  mockHasScope: vi.fn(() => true),
   mockGet: vi.fn(),
   mockDuplicate: vi.fn(),
   mockListByFolder: vi.fn(),
@@ -11,6 +12,15 @@ const { mockGet, mockDuplicate, mockListByFolder, mockGetTree, mockCreateFolder,
   mockApplyBulkTags: vi.fn(),
   mockListTags: vi.fn(),
   mockUpdate: vi.fn(),
+}));
+
+vi.mock('@/lib/useProjectScope', () => ({ useHasScope: mockHasScope }));
+
+vi.mock('./AddToTestRunDialog', () => ({
+  ADD_TO_RUN_MAX_CASES: 500,
+  default: ({ testCases, note }: any) => (
+    <div data-testid="add-to-run-dialog-stub">{testCases.length} cases{note ? ` · ${note}` : ''}</div>
+  ),
 }));
 
 vi.mock('@/lib/api/test-cases', () => ({
@@ -369,6 +379,76 @@ describe('BulkActionBar tags', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replace tags' }));
 
     await waitFor(() => expect(screen.getByText('One or more tags are not in this project')).toBeTruthy());
+    expect(props.onClear).not.toHaveBeenCalled();
+  });
+});
+
+describe('BulkActionBar add to run', () => {
+  const inSuite = (id: number, testSuiteId: number | null = 5) => ({ id, folderId: 3, refId: `TC-${id}`, title: `Case ${id}`, testSuiteId });
+  const oneSuite = [inSuite(11), inSuite(12)];
+  const button = () => screen.getByTestId('bulk-add-to-test-run') as HTMLButtonElement;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearBulkUpdatedNotice();
+    mockHasScope.mockReturnValue(true);
+  });
+  afterEach(cleanup);
+
+  it('is hidden without addToRunCases or without the run-write scope', () => {
+    renderBar();
+    expect(screen.queryByTestId('bulk-add-to-test-run')).toBeNull();
+    cleanup();
+
+    mockHasScope.mockReturnValue(false);
+    renderBar({ addToRunCases: oneSuite });
+    expect(screen.queryByTestId('bulk-add-to-test-run')).toBeNull();
+  });
+
+  it('opens the dialog with every selected case when they share a suite', () => {
+    renderBar({ addToRunCases: oneSuite });
+
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    expect(screen.getByTestId('add-to-run-dialog-stub').textContent).toBe('2 cases');
+  });
+
+  it('is disabled when the cases span two suites or one has none', () => {
+    renderBar({ addToRunCases: [inSuite(11, 5), inSuite(12, 6)] });
+    expect(button().disabled).toBe(true);
+    expect(button().title).toBe('Selected test cases must all be in one test suite');
+    cleanup();
+
+    renderBar({ addToRunCases: [inSuite(11, 5), inSuite(12, null)] });
+    expect(button().disabled).toBe(true);
+    expect(button().title).toBe('Selected test cases must all be in one test suite');
+  });
+
+  it('is disabled above 500 cases', () => {
+    renderBar({ selectedIds: new Set(Array.from({ length: 501 }, (_, i) => i + 1)), addToRunCases: oneSuite });
+
+    expect(button().disabled).toBe(true);
+    expect(button().title).toBe('Select at most 500 test cases to add them to a run');
+  });
+
+  it('is disabled for a folder-only selection', () => {
+    renderBar({ selectedIds: new Set(), folderCount: 2, addToRunCases: [] });
+
+    expect(button().disabled).toBe(true);
+    expect(button().title).toBe('Select test cases to add them to a run');
+  });
+
+  it('passes the folders note to the dialog', () => {
+    renderBar({ folderCount: 1, addToRunCases: oneSuite });
+
+    fireEvent.click(button());
+    expect(screen.getByTestId('add-to-run-dialog-stub').textContent).toContain('selected folders are not expanded');
+  });
+
+  it('keeps the selection while the dialog is open', () => {
+    const { props } = renderBar({ addToRunCases: oneSuite });
+
+    fireEvent.click(button());
     expect(props.onClear).not.toHaveBeenCalled();
   });
 });

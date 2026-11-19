@@ -69,8 +69,9 @@ test('J48: the Phase & job group designer saves exactly the phases, jobs and row
       await page.getByTestId(`execution-layout-manage-job-${jobIndex}`).click();
       const dialog = page.getByTestId('execution-layout-assignment-dialog');
       for (const slot of slots) await dialog.getByTestId(`execution-layout-slot-${slot}`).check();
+      // Opened from a job, the dialog targets that job; moves are staged until Save.
       await dialog.getByTestId('execution-layout-assign-selected').click();
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+      await dialog.getByTestId('execution-layout-assignment-save').click();
       await expect(dialog).not.toBeVisible();
     };
     await assign(0, [`${login.id}:scenario`, `${profile.id}:scenario`]);

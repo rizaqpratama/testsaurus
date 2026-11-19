@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
+import { useHasScope } from '@/lib/useProjectScope';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockAddOutlineExecutionItem, mockRemoveOutlineExecutionItem, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, mockStopGithub, mockSyncGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockAddAutomationAssignments, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockAddOutlineExecutionItem, mockRemoveOutlineExecutionItem, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, mockStopGithub, mockSyncGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
+  mockAddAutomationAssignments: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
   mockUploadArtifact: vi.fn(),
@@ -31,6 +33,7 @@ const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemove
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     addItems: mockAddItems,
+    addAutomationAssignments: mockAddAutomationAssignments,
     update: mockUpdate,
     updateItem: mockUpdateItem,
     uploadArtifact: mockUploadArtifact,
@@ -66,7 +69,7 @@ vi.mock('@/lib/useProjectScope', () => ({
 }));
 
 vi.mock('./AddTestCasesModal', () => ({
-  default: ({ open, onAdd }: any) => open ? <button data-testid="mock-add-modal-confirm" onClick={() => onAdd([301])}>mock add</button> : null,
+  default: ({ open, onAdd, automation }: any) => open ? <button data-testid="mock-add-modal-confirm" onClick={() => onAdd([301], automation ? 'job-a' : undefined)}>mock add</button> : null,
 }));
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({
@@ -452,8 +455,40 @@ describe('TestRunDetail automated result locking', () => {
 
   it('uses the next-execution panel instead of direct automated membership controls', async () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
-    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
     expect(screen.queryByTitle('Remove from run')).toBeNull();
+  });
+
+  it('offers + Add test cases on automated runs only with write scope', () => {
+    const { unmount } = render(<TestRunDetail run={makeAutomatedRun()} />);
+    expect(screen.getByTestId('add-test-cases-btn')).toBeTruthy();
+    unmount();
+
+    vi.mocked(useHasScope).mockReturnValue(false);
+    try {
+      render(<TestRunDetail run={makeAutomatedRun()} />);
+      expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
+    } finally {
+      vi.mocked(useHasScope).mockReturnValue(true);
+    }
+  });
+
+  it('adds cases to the chosen job of the next build without touching the build rows', async () => {
+    const configuration = { version: 4, testCaseIds: [1], testCaseFolderIds: {}, executionLayout: { planKey: 'p', planEnv: [], jobs: [{ id: 'job-a', name: 'API', phase: 'P2', env: [], assignments: [] }] } };
+    mockGetAutomationConfiguration.mockResolvedValue({ data: configuration });
+    mockAddAutomationAssignments.mockResolvedValue({ data: { ...configuration, version: 5 } });
+    const run = makeAutomatedRun();
+    render(<TestRunDetail run={run} />);
+
+    fireEvent.click(screen.getByTestId('add-test-cases-btn'));
+    fireEvent.click(await screen.findByTestId('mock-add-modal-confirm'));
+
+    await waitFor(() => expect(mockAddAutomationAssignments).toHaveBeenCalledWith(1, {
+      jobId: 'job-a',
+      refs: [{ testCaseId: 301 }],
+      expectedVersion: 4,
+    }));
+    expect(mockAddItems).not.toHaveBeenCalled();
+    expect(await screen.findByText('Added 1 test case to API. They run in the next build.')).toBeTruthy();
   });
 
   it('shows next execution on the settings tab', async () => {
@@ -690,6 +725,31 @@ describe('TestRunDetail', () => {
     await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, [301], 100));
   });
 
+  it('does not duplicate rows when the server reports nothing new', async () => {
+    mockAddItems.mockResolvedValue({ data: [] });
+    render(<TestRunDetail run={makeRun()} />);
+    const before = screen.getAllByText('TC-1').length;
+
+    fireEvent.click(screen.getByTestId('add-test-cases-btn'));
+    fireEvent.click(await screen.findByTestId('mock-add-modal-confirm'));
+
+    expect(await screen.findByText('Selected test cases are already in this run')).toBeTruthy();
+    expect(screen.getAllByText('TC-1').length).toBe(before);
+  });
+
+  it('merges by id when the response repeats existing rows', async () => {
+    const run = makeRun();
+    mockAddItems.mockResolvedValue({ data: [run.items[0]] });
+    render(<TestRunDetail run={run} />);
+    const before = screen.getAllByText('TC-1').length;
+
+    fireEvent.click(screen.getByTestId('add-test-cases-btn'));
+    fireEvent.click(await screen.findByTestId('mock-add-modal-confirm'));
+
+    await waitFor(() => expect(mockAddItems).toHaveBeenCalled());
+    expect(screen.getAllByText('TC-1').length).toBe(before);
+  });
+
   it('sync snapshots opens confirm and executes', async () => {
     render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByText('Sync All'));
@@ -709,6 +769,27 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={automated} />);
     expect(screen.queryByText('Integration: GitHub')).toBeNull();
     expect(screen.getByRole('button', { name: 'Trigger GitHub Build' })).toBeTruthy();
+  });
+
+  it.each([
+    [3, 2, true],
+    [3, 3, false],
+  ])('stale build indicator: settings v%i vs build v%i shown=%s', async (settingsVersion, buildVersion, shown) => {
+    mockGetAutomationConfiguration.mockResolvedValue({ data: { testCaseIds: [], outlineSelections: [], version: settingsVersion } });
+    const automated = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      currentExecution: { ...makeRun().currentExecution, id: 100, configurationVersion: buildVersion },
+    } as any;
+    render(<TestRunDetail run={automated} />);
+
+    if (shown) {
+      expect(await screen.findByTestId('stale-build-indicator')).toBeTruthy();
+    } else {
+      await waitFor(() => expect(mockGetAutomationConfiguration).toHaveBeenCalled());
+      expect(screen.queryByTestId('stale-build-indicator')).toBeNull();
+    }
   });
 
   it('shows Results and Settings tabs on automated runs', () => {

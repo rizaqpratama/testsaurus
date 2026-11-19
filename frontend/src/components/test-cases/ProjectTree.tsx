@@ -1189,6 +1189,36 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     );
   }, [selectedItems, tcMap, onSelectedTestCasesChanged]);
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
+
+  const suiteByFolderId = useMemo(() => {
+    const map = new Map<number, number>();
+    const walk = (folder: Folder) => {
+      map.set(folder.id, folder.testSuiteId);
+      (folder.children ?? []).forEach(walk);
+    };
+    folders.forEach(walk);
+    return map;
+  }, [folders]);
+
+  // A filter's "select all" is project-wide, so the selection can span suites;
+  // the bar then blocks "Add to run…" with the one-suite reason.
+  const addToRunCases = useMemo(() => {
+    const byId = new Map<number, TestCase>();
+    for (const tests of tcMap.values()) {
+      for (const tc of tests) byId.set(tc.id, tc);
+    }
+    return [...selectedItems.values()]
+      .filter((item) => item.type === 'tc')
+      .map((item) => byId.get(item.id))
+      .filter((tc): tc is TestCase => tc !== undefined)
+      .map((tc) => ({
+        id: tc.id,
+        folderId: tc.folderId,
+        refId: tc.refId,
+        title: tc.title,
+        testSuiteId: tc.folder?.testSuiteId ?? (tc.folderId != null ? suiteByFolderId.get(tc.folderId) ?? null : null),
+      }));
+  }, [selectedItems, tcMap, suiteByFolderId]);
   const selectedFolderCount = selectedItems.size - selectedTcItems.length;
 
   /**
@@ -1339,6 +1369,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         getDeleteTarget={getBulkDeleteTarget}
         onBulkDeleted={handleBulkDeleted}
         projectId={projectId}
+        addToRunCases={addToRunCases}
       />
       </div>
 

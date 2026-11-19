@@ -60,7 +60,7 @@ export class AddTestRunItemsUseCase {
     const newTestCases = testCases.filter((tc) => !existingSet.has(tc.id));
 
     if (newTestCases.length === 0) {
-      return run.items; // All test cases are already in the run
+      return []; // All test cases are already in the run, so nothing was added
     }
 
     this.planning.assertTestCasesRunnable(newTestCases);

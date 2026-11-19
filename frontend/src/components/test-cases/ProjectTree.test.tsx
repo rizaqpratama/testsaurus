@@ -3,6 +3,8 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import ProjectTree from './ProjectTree';
 import type { Folder, TestCase } from '@/types';
 
+vi.mock('@/lib/useProjectScope', () => ({ useHasScope: () => true }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
