@@ -5,14 +5,35 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "master", "dev" ]
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
   pull_request:
-    branches: [ "master", "dev" ]
+    branches: [ "master", "dev", "release/refactor-hexagon-arch" ]
+    # Nothing here is built or tested by this workflow. docs/ is not listed: the
+    # fumadocs build compiles it. Branch pushes always run.
+    paths-ignore:
+      - "e2e/**"
+      - "compose.e2e*.yml"
+      - ".github/workflows/e2e.yml"
+      - "*.md"
+      - ".agents/**"
+      - ".claude/**"
+      - "dev-docs/**"
+
+permissions:
+  contents: read
+
+# A newer push to the same PR replaces its queued or running build. Branch pushes are
+# never cancelled, so every merged commit gets a result.
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
 
     runs-on: ubuntu-latest
+    # A normal run takes about 6 minutes; a hung one should not burn 6 hours of minutes.
+    timeout-minutes: 30
 
     strategy:
       matrix:
@@ -21,16 +42,22 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - run: corepack enable
     - name: Use Node.js ${{ matrix.node-version }}
       uses: actions/setup-node@v4
       with:
         node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - run: npm ci
-    # Issue #97: fail the build on a known-vulnerable dependency. The threshold is
-    # `high` rather than `moderate` because uuid's only fix is a major bump
-    # (9.x -> 14.x), which is its own piece of work; a moderate gate would fail on
-    # day one and get switched off. Raise it to `moderate` once uuid is dealt with.
-    - run: npm audit --audit-level=high
-    - run: npm run build --if-present
-    - run: npm test
+        cache: 'yarn'
+        cache-dependency-path: yarn.lock
+    - run: yarn install --immutable
+    - run: yarn test:architecture
+    - run: yarn architecture:check
+    # Keep the existing high-severity threshold while the uuid major upgrade is
+    # handled separately.
+    - run: yarn npm audit --severity high
+    - run: yarn build
+      env:
+        # MCP compilation exceeds Node 24's default ~2 GiB heap. The complete
+        # production build is verified with this bounded heap allocation.
+        NODE_OPTIONS: --max-old-space-size=4096
+    - run: yarn test

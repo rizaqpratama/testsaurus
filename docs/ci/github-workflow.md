@@ -80,6 +80,10 @@ changed.
 The branch field is a searchable suggestion list backed by GitHub, but it also accepts manual input.
 Manual entry is useful for a newly created branch or tag that has not appeared in the API response yet.
 
+## Build reconciliation
+
+If the workflow finishes without ever posting to `/runs/ingest` (for example the report step crashed), the build would otherwise stay `running` until the nightly hung build cleanup times it out. The `github-build-reconcile` schedule (every 5 minutes) polls GitHub for active builds and, once the run has been finished for `graceMinutes` (default 5), marks the build `failed` (`cancelled` / `timed_out` when GitHub says so). Builds in `ingesting` are never touched, and a later ingest still replaces the reconciled status. Tune the grace period in `/admin/schedules`; the hung cleanup age defaults to 24 hours and can be seeded with `HUNG_BUILD_MAX_AGE_HOURS` when the schedule is first created.
+
 ## 1. What Testsaurus sends
 
 `dispatchToGithub` (`backend/src/test-runs/test-runs.service.ts`) POSTs to:

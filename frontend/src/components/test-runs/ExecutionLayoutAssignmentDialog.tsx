@@ -6,7 +6,7 @@ import {
   assignLayoutSlotsToJob,
   buildLayoutSelectionSlots,
   findLayoutSlotJobIndex,
-  removeLayoutSlotsFromJob,
+  unassignLayoutSlots,
 } from '@/types';
 import type { TestCaseSort } from '@/lib/api/test-cases';
 import {
@@ -14,6 +14,7 @@ import {
   executionLayoutSlotKey,
   formatExecutionLayoutJobLabel,
   sortLayoutSlots,
+  summarizeLayoutDraftChanges,
 } from '@/lib/execution-layout-assignment';
 import { buildOutlineSelectionList } from '@/lib/execution-layout-selection';
 import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
@@ -23,6 +24,7 @@ import {
   type AssignmentTreeRow,
 } from '@/lib/assignment-tree-rows';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import TestCaseExplorerShell from '@/components/test-cases/TestCaseExplorerShell';
 import { DEFAULT_TEST_CASE_SORT } from '@/components/test-cases/TestCaseSortControl';
 import { useTestCaseFilter } from '@/components/test-cases/hooks/useTestCaseFilter';
@@ -52,7 +54,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   projectId: number;
   layout: ExecutionLayout;
+  /** Called once, with the staged layout, when the user saves. */
   onChange: (layout: ExecutionLayout) => void;
+  /** Called after a save with a one-line description of what changed. */
+  onSaved?: (summary: string) => void;
   folders: Folder[];
   testCases: TestCase[];
   selectedTestCaseIds: number[];
@@ -67,6 +72,7 @@ export default function ExecutionLayoutAssignmentDialog({
   projectId,
   layout,
   onChange,
+  onSaved,
   folders,
   testCases,
   selectedTestCaseIds,
@@ -75,7 +81,10 @@ export default function ExecutionLayoutAssignmentDialog({
   initialJobIndex = 0,
 }: Props) {
   const [activeJobIndex, setActiveJobIndex] = useState(initialJobIndex);
-  const [filter, setFilter] = useState<AssignmentFilter>('unassigned');
+  const [filter, setFilter] = useState<AssignmentFilter>('all');
+  // Every action edits this copy; nothing reaches the parent until Save.
+  const [draft, setDraft] = useState<ExecutionLayout>(layout);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const selectionAnchorRef = useRef<number | null>(null);
@@ -111,7 +120,9 @@ export default function ExecutionLayoutAssignmentDialog({
   useEffect(() => {
     if (!open) return;
     setActiveJobIndex(initialJobIndex);
-    setFilter('unassigned');
+    setFilter('all');
+    setDraft(layout);
+    setConfirmDiscardOpen(false);
     setSort(DEFAULT_TEST_CASE_SORT);
     setSelectedKeys(new Set());
     selectionAnchorRef.current = null;
@@ -123,7 +134,7 @@ export default function ExecutionLayoutAssignmentDialog({
       if (!allowedCaseIds.has(slot.testCaseId)) return false;
 
       const assignedJobIndex = findLayoutSlotJobIndex(
-        layout,
+        draft,
         slot,
         outlineRowCountByCase,
         outlineSelectionList,
@@ -137,8 +148,8 @@ export default function ExecutionLayoutAssignmentDialog({
     activeJobIndex,
     allSlots,
     allowedCaseIds,
+    draft,
     filter,
-    layout,
     outlineRowCountByCase,
     outlineSelectionList,
     sort,
@@ -219,20 +230,22 @@ export default function ExecutionLayoutAssignmentDialog({
     )),
     [allSlots, allowedCaseIds, selectedKeys],
   );
-  const activeJob = layout.jobs[activeJobIndex];
+  const activeJob = draft.jobs[activeJobIndex];
   const activeJobLabel = activeJob ? formatExecutionLayoutJobLabel(activeJob, activeJobIndex) : 'this job';
-  const scopeHelper = filter === 'unassigned'
-    ? `Checking scenarios stages them for assignment to ${activeJobLabel}.`
-    : filter === 'assigned-to-job'
-      ? `Checking scenarios stages them for removal from ${activeJobLabel}.`
-      : 'Browse every selected scenario with its assigned job. Switch the Show filter to stage assignments or removals.';
+  const scopeHelper = `Select scenarios, then assign or move them to ${activeJobLabel}, or unassign them. Changes apply when you save.`;
   const emptyState = visibleSlots.length === 0;
   const searchApplied = Boolean(testCaseFilter.applied);
 
+  const changeSummary = useMemo(
+    () => summarizeLayoutDraftChanges(layout, draft, allSlots, outlineRowCountByCase, outlineSelectionList),
+    [allSlots, draft, layout, outlineRowCountByCase, outlineSelectionList],
+  );
+  const dirty = changeSummary.text.length > 0;
+
   const applyAssign = (slots: LayoutSelectionSlot[]) => {
     if (!slots.length) return;
-    onChange(assignLayoutSlotsToJob(
-      layout,
+    setDraft(assignLayoutSlotsToJob(
+      draft,
       activeJobIndex,
       slots,
       outlineRowCountByCase,
@@ -241,20 +254,33 @@ export default function ExecutionLayoutAssignmentDialog({
     clearSelection();
   };
 
-  const applyRemove = (slots: LayoutSelectionSlot[]) => {
+  const applyUnassign = (slots: LayoutSelectionSlot[]) => {
     if (!slots.length) return;
-    onChange(removeLayoutSlotsFromJob(
-      layout,
-      activeJobIndex,
+    setDraft(unassignLayoutSlots(
+      draft,
       slots,
       outlineRowCountByCase,
       outlineSelectionList,
     ));
     clearSelection();
+  };
+
+  const requestClose = () => {
+    if (dirty) setConfirmDiscardOpen(true);
+    else onOpenChange(false);
+  };
+
+  const save = () => {
+    if (dirty) {
+      onChange(draft);
+      onSaved?.(changeSummary.text);
+    }
+    onOpenChange(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose(); }}>
       <DialogContent
         className="flex max-h-[90vh] min-h-[24rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
         data-testid="execution-layout-assignment-dialog"
@@ -262,69 +288,38 @@ export default function ExecutionLayoutAssignmentDialog({
         <DialogHeader className="shrink-0 px-4 pt-4">
           <DialogTitle>Manage assignments</DialogTitle>
           <DialogDescription>
-            Assign executable scenarios to jobs. Unassigned view hides scenarios already placed on other jobs.
+            Select scenarios, then assign, move or unassign them. Changes apply when you save.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-[var(--ink)]">Assign to job</span>
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 sm:max-w-xs">
+              <span className="text-xs font-semibold text-[var(--ink)]">Show</span>
               <Select
-                value={String(activeJobIndex)}
+                value={filter}
                 onValueChange={(value) => {
-                  setActiveJobIndex(Number(value));
+                  setFilter(value as AssignmentFilter);
                   clearSelection();
                 }}
               >
-                <SelectTrigger
-                  className="w-full min-w-0"
-                  data-testid="execution-layout-assignment-job"
-                  title={activeJob ? executionLayoutJobName(activeJob, activeJobIndex) : undefined}
-                >
-                  <SelectValue placeholder="Select job" />
+                <SelectTrigger data-testid="execution-layout-assignment-filter">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper" align="start">
-                  {layout.jobs.map((job, jobIndex) => (
-                    <SelectItem
-                      key={jobIndex}
-                      value={String(jobIndex)}
-                      title={executionLayoutJobName(job, jobIndex)}
-                    >
-                      {formatExecutionLayoutJobLabel(job, jobIndex)}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="all">All scenarios</SelectItem>
+                  <SelectItem value="unassigned">Unassigned only</SelectItem>
+                  <SelectItem value="assigned-to-job">Assigned to target job</SelectItem>
                 </SelectContent>
               </Select>
             </label>
-            <div className="flex flex-col gap-1">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[var(--ink)]">Show</span>
-                <Select
-                  value={filter}
-                  onValueChange={(value) => {
-                    setFilter(value as AssignmentFilter);
-                    clearSelection();
-                  }}
-                >
-                  <SelectTrigger data-testid="execution-layout-assignment-filter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper" align="start">
-                    <SelectItem value="unassigned">Unassigned only</SelectItem>
-                    <SelectItem value="assigned-to-job">Assigned to this job</SelectItem>
-                    <SelectItem value="all">All scenarios</SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-              <span
-                className="text-xs text-[var(--muted-foreground)]"
-                data-testid="execution-layout-assignment-scope-helper"
-                aria-live="polite"
-              >
-                {scopeHelper}
-              </span>
-            </div>
+            <span
+              className="text-xs text-[var(--muted-foreground)]"
+              data-testid="execution-layout-assignment-scope-helper"
+              aria-live="polite"
+            >
+              {scopeHelper}
+            </span>
           </div>
 
           <TestCaseExplorerShell
@@ -342,6 +337,56 @@ export default function ExecutionLayoutAssignmentDialog({
               selectionAnchorRef.current = null;
             }}
           />
+
+          <div className="flex flex-wrap items-end gap-2" data-testid="execution-layout-assignment-actions">
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-xs font-semibold text-[var(--ink)]">Target job</span>
+              <Select
+                value={String(activeJobIndex)}
+                // Keep the selection: the usual flow is select first, then pick the target.
+                onValueChange={(value) => setActiveJobIndex(Number(value))}
+              >
+                <SelectTrigger
+                  className="w-full min-w-48"
+                  data-testid="execution-layout-assignment-job"
+                  title={activeJob ? executionLayoutJobName(activeJob, activeJobIndex) : undefined}
+                >
+                  <SelectValue placeholder="Select job" />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  {draft.jobs.map((job, jobIndex) => (
+                    <SelectItem
+                      key={jobIndex}
+                      value={String(jobIndex)}
+                      title={executionLayoutJobName(job, jobIndex)}
+                    >
+                      {formatExecutionLayoutJobLabel(job, jobIndex)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <Button
+              type="button"
+              variant="cta"
+              size="sm"
+              disabled={!selectedSlots.length}
+              onClick={() => applyAssign(selectedSlots)}
+              data-testid="execution-layout-assign-selected"
+            >
+              Assign/Move ({selectedSlots.length})
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!selectedSlots.length}
+              onClick={() => applyUnassign(selectedSlots)}
+              data-testid="execution-layout-unassign-selected"
+            >
+              Unassign ({selectedSlots.length})
+            </Button>
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
             <span data-testid="execution-layout-assignment-visible-count">
@@ -369,30 +414,6 @@ export default function ExecutionLayoutAssignmentDialog({
               >
                 Clear selection
               </Button>
-              {filter === 'unassigned' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={!visibleSlots.length}
-                  onClick={() => applyAssign(visibleSlots)}
-                  data-testid="execution-layout-assign-visible"
-                >
-                  Assign all {visibleSlots.length} shown
-                </Button>
-              )}
-              {filter === 'assigned-to-job' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={!visibleSlots.length}
-                  onClick={() => applyRemove(visibleSlots)}
-                  data-testid="execution-layout-remove-visible"
-                >
-                  Remove all {visibleSlots.length} shown
-                </Button>
-              )}
             </div>
           </div>
 
@@ -445,12 +466,12 @@ export default function ExecutionLayoutAssignmentDialog({
               className="h-full min-h-48"
               folders={folders}
               slots={visibleSlots}
-              layout={layout}
+              layout={draft}
               testCaseById={testCaseById}
               outlineRowCountByCase={outlineRowCountByCase}
               outlineSelectionList={outlineSelectionList}
               selectedKeys={selectedKeys}
-              showAssignedJob={filter === 'all'}
+              showAssignedJob
               expandedFolders={expandedFolders}
               expandedCases={expandedCases}
               onToggleFolderExpanded={toggleFolderExpanded}
@@ -462,40 +483,51 @@ export default function ExecutionLayoutAssignmentDialog({
         </div>
 
         <DialogFooter
-          className="mt-auto shrink-0 gap-2 !mx-0 !mb-0 border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3 sm:flex-row sm:justify-between"
+          className="mt-auto shrink-0 gap-2 !mx-0 !mb-0 border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           data-testid="execution-layout-assignment-footer"
         >
-          <div className="flex flex-wrap gap-2">
-            {filter === 'unassigned' && (
-              <Button
-                type="button"
-                variant="cta"
-                size="sm"
-                disabled={!selectedSlots.length}
-                onClick={() => applyAssign(selectedSlots)}
-                data-testid="execution-layout-assign-selected"
-              >
-                Assign selected ({selectedSlots.length})
-              </Button>
-            )}
-            {filter === 'assigned-to-job' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!selectedSlots.length}
-                onClick={() => applyRemove(selectedSlots)}
-                data-testid="execution-layout-remove-selected"
-              >
-                Remove selected ({selectedSlots.length})
-              </Button>
-            )}
+          <span
+            className="min-w-0 text-xs text-[var(--muted-foreground)]"
+            data-testid="execution-layout-assignment-summary"
+            aria-live="polite"
+          >
+            {dirty ? changeSummary.text : 'No changes yet.'}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={requestClose}
+              data-testid="execution-layout-assignment-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="cta"
+              size="sm"
+              disabled={!dirty}
+              onClick={save}
+              data-testid="execution-layout-assignment-save"
+            >
+              Save
+            </Button>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ConfirmDialog
+      open={confirmDiscardOpen}
+      title="Discard staged changes?"
+      description="Your assignment changes have not been saved."
+      confirmLabel="Discard"
+      onConfirm={() => {
+        setConfirmDiscardOpen(false);
+        onOpenChange(false);
+      }}
+      onCancel={() => setConfirmDiscardOpen(false)}
+    />
+    </>
   );
 }

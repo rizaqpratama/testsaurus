@@ -15,6 +15,9 @@ import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { AuditLogEntry, EntityActors } from '@/lib/api/audit-logs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
+import { Scope } from '@/lib/scopes';
+import { useHasScope } from '@/lib/useProjectScope';
+import AddToTestRunDialog from './AddToTestRunDialog';
 import type { DuplicateTestCasePayload } from './DuplicateTestCaseModal';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -494,7 +497,7 @@ const RUN_STATUS_DOT: Record<string, string> = {
 
 type TestRunRef = { id: number; name: string; status: string; executionStatus: string; createdAt: string };
 
-function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectId: number }) {
+function TestRunsPanel({ testCaseId, projectId, refreshKey = 0 }: { testCaseId: number; projectId: number; refreshKey?: number }) {
   const [runs, setRuns] = useState<TestRunRef[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -503,7 +506,7 @@ function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectI
       .then((r) => setRuns(r.data))
       .catch(() => {})
       .finally(() => setLoaded(true));
-  }, [testCaseId]);
+  }, [testCaseId, refreshKey]);
 
   if (loaded && runs.length === 0) return null;
 
@@ -809,6 +812,9 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
   const [actors, setActors] = useState<EntityActors | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [addToRunOpen, setAddToRunOpen] = useState(false);
+  const [runsRefreshKey, setRunsRefreshKey] = useState(0);
+  const canAddToRun = useHasScope(Scope.WRITE_TEST_RUNS) && !testCase.isEmbedded;
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const openModal = useAppStore((s) => s.openModal);
   const closeSplitView = useAppStore((s) => s.closeSplitView);
@@ -925,6 +931,16 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
                   >
                     Duplicate
                   </button>
+                  {canAddToRun && (
+                    <button
+                      type="button"
+                      className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                      onClick={() => { setActionsOpen(false); setAddToRunOpen(true); }}
+                      data-testid="add-to-test-run-menu-item"
+                    >
+                      Add to test run
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -948,6 +964,16 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
             >
               Duplicate
             </Button>
+            {canAddToRun && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAddToRunOpen(true)}
+                data-testid="add-to-test-run-btn"
+              >
+                Add to test run
+              </Button>
+            )}
             <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
               <Button variant="secondary" size="sm">Edit</Button>
             </Link>
@@ -1028,7 +1054,16 @@ export default function TestCaseDetail({ testCase, projectId, inSplitView = fals
 
       <SimilarPanel testCaseId={testCase.id} />
 
-      <TestRunsPanel testCaseId={testCase.id} projectId={projectId} />
+      <TestRunsPanel testCaseId={testCase.id} projectId={projectId} refreshKey={runsRefreshKey} />
+      {addToRunOpen && (
+        <AddToTestRunDialog
+          open
+          onOpenChange={setAddToRunOpen}
+          testCases={[testCase]}
+          projectId={projectId}
+          onAdded={() => setRunsRefreshKey((key) => key + 1)}
+        />
+      )}
 
       <ChangeHistoryPanel testCaseId={testCase.id} projectId={projectId} />
 

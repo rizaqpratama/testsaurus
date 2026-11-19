@@ -2,7 +2,7 @@
 
 **Path**: `backend/src/llm-model-cards/`  
 **Controllers**: `AdminLlmModelCardsController`, `UserLlmModelCardsController`, `LlmModelCardsCatalogController`  
-**Services**: `LlmModelCardsService`, `LlmProviderModelsService`  
+**Services**: `LlmModelCardsService`, `LlmProviderModelsService`
 **Entities**: `LlmModelCard`, `LlmPlatformSettings`
 
 ---

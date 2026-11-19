@@ -1,0 +1,3 @@
+# Optional dedicated builder for memory-constrained local Docker engines.
+[worker.oci]
+  max-parallelism = 1

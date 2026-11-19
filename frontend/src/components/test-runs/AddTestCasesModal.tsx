@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import type { Folder, TestRun, TestSuite } from '@/types';
+import type { Folder, TestCase, TestRun, TestRunAutomationConfiguration, TestSuite } from '@/types';
+import { normalizeExecutionLayout } from '@/types';
+import { formatExecutionLayoutJobLabel, pickDefaultTargetJobId } from '@/lib/execution-layout-assignment';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
@@ -19,7 +21,10 @@ interface AddTestCasesModalProps {
   open: boolean;
   onClose: () => void;
   run: TestRun;
-  onAdd: (ids: number[]) => Promise<void>;
+  /** `jobId` is set only for automated runs, where the user picks the job the cases join. */
+  onAdd: (ids: number[], jobId?: string) => Promise<void>;
+  /** Present for automated runs: membership and jobs come from the saved settings, not the current build. */
+  automation?: { configuration: TestRunAutomationConfiguration };
 }
 
 function flattenFolders(nodes: Folder[]): Folder[] {
@@ -34,7 +39,7 @@ function flattenFolders(nodes: Folder[]): Folder[] {
   return flat;
 }
 
-export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTestCasesModalProps) {
+export default function AddTestCasesModal({ open, onClose, run, onAdd, automation }: AddTestCasesModalProps) {
   const isSuiteLocked = Boolean(run.testSuiteId);
 
   const [suites, setSuites] = useState<TestSuite[]>([]);
@@ -46,16 +51,38 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const existingTestCaseIds = useMemo(
-    () => run.items.map((i) => i.testCaseId).filter((id): id is number => id != null),
-    [run.items],
+  const [loadedCases, setLoadedCases] = useState<TestCase[]>([]);
+  const [targetJobId, setTargetJobId] = useState<string>('');
+  const [jobPickedManually, setJobPickedManually] = useState(false);
+
+  const configuration = automation?.configuration ?? null;
+  const layout = useMemo(
+    () => (configuration?.executionLayout ? normalizeExecutionLayout(configuration.executionLayout) : null),
+    [configuration],
   );
+
+  const existingTestCaseIds = useMemo(
+    () => configuration
+      ? configuration.testCaseIds
+      : run.items.map((i) => i.testCaseId).filter((id): id is number => id != null),
+    [configuration, run.items],
+  );
+
+  // Default to the job already holding the most cases from the folders being
+  // added, until the user picks one themselves.
+  useEffect(() => {
+    if (!layout || jobPickedManually) return;
+    const selectedFolderIds = loadedCases.filter((c) => selected.includes(c.id)).map((c) => c.folderId);
+    setTargetJobId(pickDefaultTargetJobId(layout, configuration?.testCaseFolderIds ?? {}, selectedFolderIds) ?? '');
+  }, [configuration, jobPickedManually, layout, loadedCases, selected]);
 
   // ── Phase 1: on open — fetch suite options only ───────────────────────────
   useEffect(() => {
     if (!open) return;
 
     setSelected([]);
+    setLoadedCases([]);
+    setJobPickedManually(false);
     setSelectedSuiteId(isSuiteLocked ? run.testSuiteId! : 'all');
     setLoadingInitial(true);
 
@@ -106,7 +133,8 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
     if (selected.length === 0) return;
     setSubmitting(true);
     try {
-      await onAdd(selected);
+      if (layout) await onAdd(selected, targetJobId);
+      else await onAdd(selected);
       onClose();
     } finally {
       setSubmitting(false);
@@ -142,6 +170,27 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
           </div>
         )}
 
+        {layout && (
+          <div className="flex items-center gap-2" data-testid="add-test-cases-job-row">
+            <label htmlFor="add-test-cases-job" className="shrink-0 text-xs text-[var(--muted)]">Target job</label>
+            <select
+              id="add-test-cases-job"
+              data-testid="add-test-cases-job"
+              value={targetJobId}
+              onChange={(e) => {
+                setTargetJobId(e.target.value);
+                setJobPickedManually(true);
+              }}
+              required
+              className="flex-1 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2 py-1.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+            >
+              {layout.jobs.map((job, index) => (
+                <option key={job.id ?? index} value={job.id ?? ''}>{formatExecutionLayoutJobLabel(job, index)}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* ── Selector body ── */}
         {loadingInitial ? (
           <div className="flex justify-center py-12">
@@ -161,8 +210,15 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
               selected={selected}
               excludedIds={existingTestCaseIds}
               onChange={setSelected}
+              onLoadedCasesChange={setLoadedCases}
             />
           </div>
+        )}
+
+        {layout && (
+          <p className="text-xs text-[var(--muted-foreground)]" data-testid="add-test-cases-next-build-note">
+            Added cases run in the next build. Builds already in progress are not changed.
+          </p>
         )}
 
         <DialogFooter
@@ -181,7 +237,7 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
           <Button
             variant="cta"
             onClick={handleConfirm}
-            disabled={selected.length === 0 || submitting || isLoading}
+            disabled={selected.length === 0 || submitting || isLoading || (layout != null && !targetJobId)}
             data-testid="add-test-cases-confirm"
           >
             {submitting ? (

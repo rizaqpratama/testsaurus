@@ -1,10 +1,15 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
-    "types": ["node", "@playwright/test"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node",
+      "@playwright/test"
+    ],
     "strict": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
@@ -13,7 +18,9 @@
   },
   "include": [
     "playwright.config.ts",
+    "playwright.smoke.config.ts",
     "src/**/*.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "smoke/**/*.ts"
   ]
 }

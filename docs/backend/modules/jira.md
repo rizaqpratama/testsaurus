@@ -31,25 +31,25 @@ Stored in `User.jiraToken` (PAT or API token) only. Loaded via `UsersService.res
 
 ### `getTicket(ticketId, creds?): JiraTicket`
 
-Calls `GET /rest/api/3/issue/{ticketId}` and returns:
+Calls `GET /rest/api/{v}/issue/{ticketId}?fields=summary,description,customfield_10016,customfield_10014`, where `v` is `3` for Jira Cloud (`*.atlassian.net`) and `2` for Jira Server/Data Center, and returns:
 ```ts
 {
   id: string;
   summary: string;
-  description: string | null;
   acceptanceCriteria: string | null;
-  url: string;
+  url: string; // `${JIRA_BASE_URL}/browse/${ticketId}`
 }
 ```
+The base URL is always the system-owned `JIRA_BASE_URL`; only the token (and, for Cloud, the email) comes from the user. Server/Data Center authenticates with `Authorization: Bearer <PAT>`, Cloud with Basic email:token. A missing ticket maps to `404 Jira ticket {id} not found`; any other failure maps to `503 Failed to reach Jira: …`.
 `acceptanceCriteria` is parsed from custom fields by scanning for common custom field names used in Jira projects. Falls back to `null` if not found.
 
-### `uploadAttachment(ticketId, filename, buffer, contentType, creds): { filename, url }`
+### `uploadAttachment(ticketId, filename, buffer, contentType, creds): { id, filename, url, thumbnailUrl }`
 
-Uploads a binary attachment to a Jira ticket via multipart POST to `/rest/api/3/issue/{ticketId}/attachments`. Returns the filename and Jira-hosted URL.
+Uploads a binary attachment to a Jira ticket via multipart POST to `/rest/api/2/issue/{ticketId}/attachments` (always v2, for Cloud and Server alike) with `X-Atlassian-Token: no-check`. Returns the attachment id, filename, Jira-hosted content URL and optional thumbnail URL.
 
 ### `postComment(ticketId, body, creds): { commentId }`
 
-Posts a comment to a ticket. `body` can be either:
+Posts a comment via `POST /rest/api/{v}/issue/{ticketId}/comment`. On v2 (Server/Data Center) the body is sent as a plain string; on v3 (Cloud) as an ADF document. `body` can be either:
 - **ADF JSON** (Jira Cloud) — via `buildAdfComment()`
 - **Plain text string** (Jira Server) — via `buildTextComment()`
 

@@ -86,6 +86,7 @@ export {
   formatLayoutSlotLabel,
   groupLayoutValidationIssues,
   removeLayoutSlotsFromJob,
+  unassignLayoutSlots,
   summarizeLayoutAssignments,
   executionLayoutToJobPlanDocument,
   finalizeExecutionLayoutForSave,
@@ -489,6 +490,8 @@ export interface TestRunAutomationConfiguration {
   branch: string;
   commit: string | null;
   testCaseIds: number[];
+  /** Folder of each configured case, so a UI can pick the job that already holds its siblings. */
+  testCaseFolderIds: Record<number, number | null>;
   outlineSelections: TestCaseSelection[];
   testCaseCount: number;
   executableScenarioCount: number;
@@ -498,6 +501,44 @@ export interface TestRunAutomationConfiguration {
   emptyJobs: { id: string | null; name: string }[];
   updatedAt: string | Date;
 }
+
+/** A test run a test case could be added to (see `GET /test-cases/:id/test-run-candidates`). */
+export interface TestRunCandidate {
+  id: number;
+  name: string;
+  executionMode: 'manual' | 'automated';
+  status: string;
+  updatedAt: string | Date;
+}
+
+/** A run that can take some of a multi-case selection (see `POST /projects/:projectId/test-run-candidates`). */
+export interface TestRunBulkCandidate extends TestRunCandidate {
+  /** Selected cases the run already holds: current-execution items for manual, configured cases for automated. */
+  alreadyInRunTestCaseIds: number[];
+  alreadyInRunCount: number;
+}
+
+export interface TestRunCandidatesForTestCases {
+  /** Suite shared by the eligible cases; null when none is eligible. */
+  testSuiteId: number | null;
+  /** Deduplicated, non-embedded selected ids the runs were matched against. */
+  eligibleTestCaseIds: number[];
+  /** Embedded cases, never added to a run. */
+  excludedTestCaseIds: number[];
+  runs: TestRunBulkCandidate[];
+}
+
+export interface TestRunAutomationAssignmentSummary {
+  /** Newly configured cases, plus configured cases that sat on no job and are now assigned (with `skipExisting`). */
+  addedTestCaseIds: number[];
+  movedTestCaseIds: number[];
+  /** Already on a job and left there (`skipExisting`). */
+  skippedTestCaseIds: number[];
+}
+
+export type TestRunAutomationAssignmentsResult = TestRunAutomationConfiguration & {
+  assignment: TestRunAutomationAssignmentSummary;
+};
 
 export interface TestRunScopeRemoval {
   id: number;
@@ -1061,6 +1102,7 @@ export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export * from './automation-health-check';
 export * from './github-test-run-dispatch';
 export * from './hung-build-cleanup';
+export * from './github-build-reconcile';
 export * from './test-run-notifications';
 export * from './dashboard';
 export * from './test-case-filter';

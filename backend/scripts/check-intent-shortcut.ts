@@ -8,7 +8,7 @@
  *     backend/scripts/check-intent-shortcut.ts
  */
 
-import { IntentControllerService } from '../src/ai-chat/intent-controller.service';
+import { IntentControllerService } from '../src/intelligence/domain/chat/intent-controller.service';
 
 const SHORTCUT_THRESHOLD = 0.7;
 

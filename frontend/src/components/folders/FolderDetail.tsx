@@ -349,6 +349,9 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
     try {
       const text = await file.text();
       const parsed = parseFeatureFile(text);
+      if (parsed.scenarios.length === 0 || parsed.scenarios.some(scenario => !scenario.title)) {
+        throw new Error('Feature imports require at least one named Scenario.');
+      }
 
       let backgroundUpdated = false;
       if (parsed.background) {
@@ -783,6 +786,9 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
         }}
         projectId={projectId}
         excludeFolderId={folder.id}
+        addToRunCases={testCases
+          .filter((tc) => selectedIds.has(tc.id))
+          .map((tc) => ({ id: tc.id, folderId: tc.folderId, refId: tc.refId, title: tc.title, testSuiteId: folder.testSuiteId }))}
       />
 
       <DeleteTestCasesDialog

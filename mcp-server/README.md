@@ -28,14 +28,14 @@ It connects to Testsaurus backend API (`/api/v1`) using either:
 From repo root:
 
 ```bash
-npm install
-npm run build --workspace=@testsaurus/mcp-server
+yarn install --immutable
+yarn workspace @testsaurus/mcp-server build
 ```
 
 ## Run
 
 ```bash
-npm run start --workspace=@testsaurus/mcp-server
+yarn workspace @testsaurus/mcp-server start
 ```
 
 This starts an MCP stdio server process.

@@ -1,0 +1,17 @@
+# CI only, layered on compose.e2e.yml through E2E_COMPOSE_OVERRIDE. Reuses backend and
+# frontend image layers between GitHub Actions runs through the Actions cache. Needs
+# a Buildx builder and the Actions runtime token, both set up in .github/workflows/e2e.yml.
+# A cache failure only makes the build slower, never fails it.
+services:
+  backend:
+    build:
+      cache_from:
+        - type=gha,scope=e2e-backend
+      cache_to:
+        - type=gha,scope=e2e-backend,mode=max,ignore-error=true
+  frontend:
+    build:
+      cache_from:
+        - type=gha,scope=e2e-frontend
+      cache_to:
+        - type=gha,scope=e2e-frontend,mode=max,ignore-error=true
