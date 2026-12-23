@@ -34,8 +34,6 @@ The page URL retains the calculation, selected run, and build page for sharing o
 ### The Project Dashboard
 Each project has its own **Dashboard** that provides a bird's-eye view of project health:
 
-![Dashboard](./.images/dashboard.png)
-
 The dashboard displays:
 
 - **Stats row** (top):
@@ -87,8 +85,6 @@ Each project has a collapsible sidebar on the left with these sections:
 The sidebar shows the currently selected project name at the top (e.g., "CX - Customer Service"). Click the project name to switch to a different project.
 
 ### Test Cases Page
-
-![Test Cases](./.images/test_cases.png)
 
 The Test Cases page displays a **tree view** of all folders and test cases:
 
@@ -142,8 +138,6 @@ Deleted test cases go to **Trash** (project navigation) and stay there for 30 da
 
 ### Test Case Detail View
 
-![Test Case Detail](./.images/test_case_detail.png)
-
 Click any test case to open its detail view. The detail view shows:
 
 - **Header**: TC reference ID, title, status badge, priority badge, folder location
@@ -156,8 +150,6 @@ Click any test case to open its detail view. The detail view shows:
 - **Footer**: Created date/time, last updated date/time, and the user who created/updated it
 
 ### Folder Detail Page
-
-![Folder Detail](./.images/folder_detail.png)
 
 Click any folder name to open its detail page. This shows:
 
@@ -184,8 +176,6 @@ Test Runs are where you execute test cases and track their results.
 
 ### Test Runs List Page
 
-![Test Runs](./.images/test_runs.png)
-
 The Test Runs page lists all runs for the current project:
 
 - Each row shows:
@@ -206,8 +196,6 @@ The Test Runs page lists all runs for the current project:
 6. Click **Save** to create the run.
 
 ### Test Run Detail Page
-
-![Test Run Detail](./.images/test_run_detail.png)
 
 The Test Run Detail page shows the full execution view:
 
@@ -242,8 +230,6 @@ Once a run is completed, a **"Post to Jira"** button appears. Clicking it posts 
 
 If you have common test steps repeated across many test cases (e.g., "Login as an Admin"), you can create an **Embedded Scenario** — a reusable Gherkin snippet.
 
-![Embedded Scenarios](./.images/embedded_scenarios.png)
-
 - **Reusable Snippets**: Embedded Scenarios are Gherkin snippets that are not meant to be executed on their own.
 - **How to Reference**: Use the `When call("Scenario Title")` syntax in any other test case.
 - **Expansion**: When you view or execute a test case that "calls" an embedded scenario, Testsaurus automatically expands the steps inline, so you see the full context without leaving the page.
@@ -256,8 +242,6 @@ If you have common test steps repeated across many test cases (e.g., "Login as a
 Accelerate test writing using Gemini-powered AI tools.
 
 ### Generation Profiles
-
-![Generation Profiles](./.images/generation_profiles.png)
 
 Generation Profiles let you configure **project-specific writing guidelines** that are injected into the AI prompt during test case generation. Each profile defines tone, domain-specific rules, and formatting conventions.
 
@@ -291,8 +275,6 @@ The **✦ Ask AI** button is available on every page as your personal QA assista
 ## 6. Product Knowledge (RAG)
 
 Build a local knowledge base that the AI uses to generate better, context-aware test cases.
-
-![Product Knowledge](./.images/product_knowledge.png)
 
 The **Product Knowledge** page lets you add documentation that the AI will reference when generating test cases or answering questions:
 
@@ -330,8 +312,6 @@ Access project settings via the sidebar under **Project Settings** (the gear ico
 
 ### Members
 Manage which users have access to this project and assign them roles:
-
-![Members](./.images/members.png)
 
 - **Add Member**: Select a user from the dropdown and assign one of three roles:
   - **Member** — full access to create, edit, and delete project content
