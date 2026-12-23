@@ -181,6 +181,20 @@ describe('Identity user and membership slices', () => {
       expect(result.email).toBe('new@t.com');
     });
 
+    it('keeps the stored email when the token carries no verified one', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser({ auth0Sub: 'auth0|123', email: 'old@t.com' }));
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.syncUser({ sub: 'auth0|123', name: 'T' });
+
+      expect(result.email).toBe('old@t.com');
+    });
+
+    it('refuses to create a user without a verified email', async () => {
+      await expect(service.syncUser({ sub: 'auth0|new', name: 'T' })).rejects.toThrow('verified email');
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
     it('invalidates user-sub cache after sync', async () => {
       userRepo.findOne.mockResolvedValue(mockUser({ auth0Sub: 'auth0|123' }));
       userRepo.save.mockImplementation((u) => Promise.resolve(u));

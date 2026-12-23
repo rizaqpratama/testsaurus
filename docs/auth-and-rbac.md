@@ -124,9 +124,9 @@ except the Auth0 SDK routes themselves.
 
 1. Immediately calls `setAccessToken(accessToken)` on the API client module — an in-memory variable, not
    `localStorage`/cookies — so the token never touches persistent client storage.
-2. Calls `POST /users/sync` with `{ email, name, picture }`. This is the **upsert-on-login** call — see
-   §4.2. The Auth0 `sub` itself is *not* sent by the client; the backend reads it from the already-validated
-   JWT (`req.jwtPayload.sub`), so a client cannot spoof another user's identity via this call.
+2. Calls `POST /users/sync` with `{ name, picture }`. This is the **upsert-on-login** call — see
+   §4.2. The client sends neither `sub` nor email: the backend reads both from the already-validated
+   JWT and drops any such body field, so a client cannot write another user's record or claim their email.
 3. On success, stores the returned `User` in Zustand (`setCurrentUser`, which also flips `userReady: true`).
 4. On failure, still sets `userReady` (to `null` user) so the app doesn't hang.
 
@@ -351,18 +351,34 @@ methods, never by a default `find`. `GET /users/me` exposes only `hasXToken: boo
 
 ### 4.2 First-login upsert and auto-promotion (`syncUser`)
 
-`POST /users/sync` → `UsersService.syncUser()`:
+`POST /users/sync` → `SyncUserUseCase`:
 
 - Looks up by `auth0Sub` (from the verified JWT, not client input).
-- **New user**: creates the row with email/name/picture from the request body. **The very first user ever
+- **New user**: needs a verified email claim (below), else `403`. Creates the row with that email and the
+  name/picture from the request body. **The very first user ever
   created in the system is automatically promoted to super admin** (`isSuperAdmin = total === 0`). This is the
   only way to bootstrap a super admin — there is no seed script or env var for it.
-- **Existing user**: refreshes `email` and `name` unconditionally; `picture` is only overwritten when the
+- **Existing user**: refreshes `name`, and `email` only from a verified claim; `picture` is only overwritten when the
   request supplies a truthy value (`if (dto.picture) user.picture = dto.picture`) — keeps the profile in sync
   with the IdP without clearing the avatar if a sync call omits it. `isSuperAdmin` is left untouched.
 - Invalidates the `user:sub:{auth0Sub}` cache entry.
 
 Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 propagate automatically.
+
+#### Required Auth0 Action
+
+The email comes from two access-token claims that Auth0 does not add by itself. Create a **post-login**
+Action in the Auth0 tenant and attach it to the Login flow **before deploying the backend**:
+
+```js
+exports.onExecutePostLogin = async (event, api) => {
+  api.accessToken.setCustomClaim('https://testsaurus/email', event.user.email);
+  api.accessToken.setCustomClaim('https://testsaurus/email_verified', event.user.email_verified);
+};
+```
+
+Without a verified email claim, a new user is refused with `403` and an existing user keeps the stored
+email. Tokens issued before the Action was attached lack the claims until the user signs in again.
 
 ### 4.3 Caching
 

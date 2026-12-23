@@ -3,29 +3,33 @@
 import { useEffect } from 'react';
 import { usersApi } from '@/lib/api/users';
 import { capabilitiesApi } from '@/lib/api/capabilities';
-import { setAccessToken } from '@/lib/api/client';
+import { ApiError, setAccessToken } from '@/lib/api/client';
 import { useAppStore } from '@/store';
+import { useToastStore } from '@/store/toasts';
 
 interface UserProviderProps {
   accessToken: string;
-  email: string;
   name: string;
   picture?: string;
 }
 
-export default function UserProvider({ accessToken, email, name, picture }: UserProviderProps) {
+export default function UserProvider({ accessToken, name, picture }: UserProviderProps) {
   const { setCurrentUser, setSemanticSearchEnabled } = useAppStore();
 
   useEffect(() => {
     // Set the token immediately so all API calls (including sync) carry the Bearer header
     setAccessToken(accessToken);
 
-    usersApi.sync({ email, name, picture })
+    usersApi.sync({ name, picture })
       .then((res) => {
         setCurrentUser(res.data); // also sets userReady: true
       })
       .catch((error) => {
         console.error('Failed to sync current user', error);
+        // A refused sign-in would otherwise look like an empty app.
+        if (error instanceof ApiError && error.status === 403) {
+          useToastStore.getState().push({ message: error.message, durationMs: 0 });
+        }
         setCurrentUser(null); // settle userReady so the app can continue rendering
       });
 
@@ -35,7 +39,7 @@ export default function UserProvider({ accessToken, email, name, picture }: User
     capabilitiesApi.get()
       .then((res) => setSemanticSearchEnabled(res.data.semanticSearch))
       .catch(() => setSemanticSearchEnabled(false));
-  }, [accessToken, email, name, picture, setCurrentUser, setSemanticSearchEnabled]);
+  }, [accessToken, name, picture, setCurrentUser, setSemanticSearchEnabled]);
 
   return null;
 }
