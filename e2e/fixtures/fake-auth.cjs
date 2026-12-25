@@ -16,7 +16,7 @@ https.createServer({ key: fs.readFileSync('/fixtures/tls/key.pem'), cert: fs.rea
     const sub = url.searchParams.get('sub') || 'auth0|e2e-smoke';
     const now = Math.floor(Date.now() / 1000);
     const user = { sub, email: `${sub.replace(/[^a-z0-9]/gi, '-')}@example.test`, name: 'E2E smoke user' };
-    const data = encode({ alg: 'RS256', kid: jwk.kid, typ: 'JWT' }) + '.' + encode({ ...user, iss: issuer, aud: 'https://testsaurus-e2e-api', iat: now, exp: now + 3600, scope: 'openid profile email' });
+    const data = encode({ alg: 'RS256', kid: jwk.kid, typ: 'JWT' }) + '.' + encode({ ...user, 'https://testsaurus/email': user.email, 'https://testsaurus/email_verified': true, iss: issuer, aud: 'https://testsaurus-e2e-api', iat: now, exp: now + 3600, scope: 'openid profile email' });
     const token = data + '.' + sign('RSA-SHA256', Buffer.from(data), key).toString('base64url');
     return res.end(JSON.stringify({ token, user, expiresAt: now + 3600 }));
   }

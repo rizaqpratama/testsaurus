@@ -1,8 +1,8 @@
 import { ApiTags } from '@nestjs/swagger';
 import { ApiOperation } from '@nestjs/swagger';
-import { Controller, Post, Body, Req } from '@nestjs/common';
+import { Controller, Post, Body, Req, UnauthorizedException } from '@nestjs/common';
 import { AllowNewUser } from '../../public/allow-new-user.decorator';
-import { JwtPayload } from '../../public/jwt-payload';
+import { JwtPayload, verifiedEmail } from '../../public/jwt-payload';
 import { SyncUserDto } from './sync-user.dto';
 import { SyncUserUseCase } from './sync-user.use-case';
 
@@ -15,9 +15,16 @@ export class SyncUserController {
   @ApiOperation({ operationId: 'UsersController_syncUser', summary: undefined })
   @AllowNewUser()
   syncUser(
-    @Req() req: { jwtPayload: JwtPayload },
-    @Body() dto: Omit<SyncUserDto, 'sub'>,
+    @Req() req: { jwtPayload?: JwtPayload },
+    // Must stay a class type: ValidationPipe skips `Omit<>` and friends, which
+    // would pass unknown body fields straight through.
+    @Body() dto: SyncUserDto,
   ) {
-    return this.operation.execute({ dto: { sub: req.jwtPayload.sub, ...dto } });
+    // API-key requests carry no token, so there is no identity to sync.
+    const payload = req.jwtPayload;
+    if (!payload) throw new UnauthorizedException('Sign in to sync a user');
+    return this.operation.execute({
+      dto: { sub: payload.sub, email: verifiedEmail(payload), name: dto.name, picture: dto.picture },
+    });
   }
 }

@@ -24,8 +24,8 @@ describe('usersApi', () => {
   });
 
   it('sync calls POST /users/sync', () => {
-    usersApi.sync({ email: 'a@b.com', name: 'Test User' });
-    expect(mockApi.post).toHaveBeenCalledWith('/users/sync', { email: 'a@b.com', name: 'Test User' });
+    usersApi.sync({ name: 'Test User' });
+    expect(mockApi.post).toHaveBeenCalledWith('/users/sync', { name: 'Test User' });
   });
 
   it('getMe calls GET /users/me', () => {

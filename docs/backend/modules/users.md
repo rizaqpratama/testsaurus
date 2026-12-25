@@ -65,8 +65,9 @@ class ProjectMember {
 ### `syncUser(dto): User`
 
 Called on every login. Uses `auth0Sub` as the lookup key:
-- **New user**: creates with email/name/picture. The **first user ever** is automatically made SuperAdmin (`isSuperAdmin = total === 0`).
-- **Existing user**: updates email, name, and picture.
+- Email is read from the verified `https://testsaurus/email` token claim, never from the body (see `docs/auth-and-rbac.md`).
+- **New user**: refused with `403` without a verified email; otherwise creates with email/name/picture. The **first user ever** is automatically made SuperAdmin (`isSuperAdmin = total === 0`).
+- **Existing user**: updates name and picture, and email when the token carries a verified one.
 - Clears the `user:sub:{auth0Sub}` cache after save.
 
 ### `findByAuth0Sub(sub): User | null`

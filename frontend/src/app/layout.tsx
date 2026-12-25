@@ -66,7 +66,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user && accessToken && (
           <UserProvider
             accessToken={accessToken}
-            email={user.email ?? ''}
             name={user.name ?? user.email ?? ''}
             picture={user.picture}
           />
