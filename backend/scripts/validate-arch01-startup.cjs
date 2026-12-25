@@ -172,10 +172,20 @@ async function validateRevision(ref, label, directory, configuration, privateKey
   const now = Math.floor(Date.now() / 1000);
   const encoded = [
     { alg: 'RS256', kid: 'arch01', typ: 'JWT' },
-    { sub: 'arch01|startup', iss: `https://${configuration.authDomain}/`, aud: env.AUTH0_AUDIENCE, iat: now, exp: now + 600 },
+    {
+      sub: 'arch01|startup',
+      // Sync takes identity from these verified claims only (see identity/public/jwt-payload.ts).
+      'https://testsaurus/email': 'arch01@example.invalid',
+      'https://testsaurus/email_verified': true,
+      iss: `https://${configuration.authDomain}/`,
+      aud: env.AUTH0_AUDIENCE,
+      iat: now,
+      exp: now + 600,
+    },
   ].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
   const token = `${encoded}.${crypto.sign('RSA-SHA256', Buffer.from(encoded), privateKey).toString('base64url')}`;
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  // The baseline revision still requires `email` in the body; newer revisions strip it and use the claims above.
   const user = await request(base, '/api/v1/users/sync', 201, {
     method: 'POST', headers, body: JSON.stringify({ email: 'arch01@example.invalid', name: 'Architecture validation' }),
   });
