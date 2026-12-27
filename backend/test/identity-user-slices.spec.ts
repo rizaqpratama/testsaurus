@@ -16,11 +16,9 @@ import { RemoveProjectMemberUseCase } from '../src/identity/features/remove-proj
 import { GetUserProfileUseCase } from '../src/identity/features/get-user-profile/get-user-profile.use-case';
 import { UpdateJiraSettingsUseCase } from '../src/identity/features/update-jira-settings/update-jira-settings.use-case';
 import { UpdateConfluenceSettingsUseCase } from '../src/identity/features/update-confluence-settings/update-confluence-settings.use-case';
-import { UpdateCucumberSettingsUseCase } from '../src/identity/features/update-cucumber-settings/update-cucumber-settings.use-case';
 import { UpdateGithubSettingsUseCase } from '../src/identity/features/update-github-settings/update-github-settings.use-case';
 import { ResolveJiraCredentialsUseCase } from '../src/identity/features/resolve-jira-credentials/resolve-jira-credentials.use-case';
 import { ResolveConfluenceCredentialsUseCase } from '../src/identity/features/resolve-confluence-credentials/resolve-confluence-credentials.use-case';
-import { ResolveCucumberCredentialsUseCase } from '../src/identity/features/resolve-cucumber-credentials/resolve-cucumber-credentials.use-case';
 import { ResolveGithubTokenUseCase } from '../src/identity/features/resolve-github-token/resolve-github-token.use-case';
 import { FindIdentityActorUseCase } from '../src/identity/features/find-identity-actor/find-identity-actor.use-case';
 import { GetProjectRolesUseCase } from '../src/identity/features/get-project-roles/get-project-roles.use-case';
@@ -43,9 +41,6 @@ const mockUser = (overrides: Partial<User> = {}): User =>
     confluenceToken: null,
     confluenceBaseUrl: null,
     confluenceEmail: null,
-    cucumberAccessToken: null,
-    cucumberClientId: null,
-    cucumberUid: null,
     githubToken: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -114,7 +109,7 @@ describe('Identity user and membership slices', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        MigrateIntegrationTokensService, SyncUserUseCase, FindUserBySubUseCase, ListUsersUseCase, UpdateSuperAdminUseCase, ListProjectMembersUseCase, AddProjectMemberUseCase, UpdateMemberRolesUseCase, RemoveProjectMemberUseCase, GetUserProfileUseCase, UpdateJiraSettingsUseCase, UpdateConfluenceSettingsUseCase, UpdateCucumberSettingsUseCase, UpdateGithubSettingsUseCase, ResolveJiraCredentialsUseCase, ResolveConfluenceCredentialsUseCase, ResolveCucumberCredentialsUseCase, ResolveGithubTokenUseCase, FindIdentityActorUseCase, GetProjectRolesUseCase, GetMemberProjectIdsUseCase, GetEffectiveScopesUseCase,
+        MigrateIntegrationTokensService, SyncUserUseCase, FindUserBySubUseCase, ListUsersUseCase, UpdateSuperAdminUseCase, ListProjectMembersUseCase, AddProjectMemberUseCase, UpdateMemberRolesUseCase, RemoveProjectMemberUseCase, GetUserProfileUseCase, UpdateJiraSettingsUseCase, UpdateConfluenceSettingsUseCase, UpdateGithubSettingsUseCase, ResolveJiraCredentialsUseCase, ResolveConfluenceCredentialsUseCase, ResolveGithubTokenUseCase, FindIdentityActorUseCase, GetProjectRolesUseCase, GetMemberProjectIdsUseCase, GetEffectiveScopesUseCase,
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: getRepositoryToken(ProjectMember), useValue: memberRepo },
         { provide: DataSource, useValue: dataSource },
@@ -136,11 +131,9 @@ describe('Identity user and membership slices', () => {
       getMe: (userId: number) => module.get(GetUserProfileUseCase).execute({ userId }),
       updateJiraSettings: (userId: number, dto: any) => module.get(UpdateJiraSettingsUseCase).execute({ userId, dto }),
       updateConfluenceSettings: (userId: number, dto: any) => module.get(UpdateConfluenceSettingsUseCase).execute({ userId, dto }),
-      updateCucumberSettings: (userId: number, dto: any) => module.get(UpdateCucumberSettingsUseCase).execute({ userId, dto }),
       updateGithubSettings: (userId: number, dto: any) => module.get(UpdateGithubSettingsUseCase).execute({ userId, dto }),
       resolveJiraCredentials: (userId: number) => module.get(ResolveJiraCredentialsUseCase).execute({ userId }),
       resolveConfluenceCredentials: (userId: number) => module.get(ResolveConfluenceCredentialsUseCase).execute({ userId }),
-      resolveCucumberCredentials: (userId: number) => module.get(ResolveCucumberCredentialsUseCase).execute({ userId }),
       resolveGithubToken: (userId: number) => module.get(ResolveGithubTokenUseCase).execute({ userId }),
       findActorById: (userId: number) => module.get(FindIdentityActorUseCase).execute({ userId }),
       getUserProjectRoles: (userId: number, projectId: number) => module.get(GetProjectRolesUseCase).execute({ userId, projectId }),
@@ -401,27 +394,6 @@ describe('Identity user and membership slices', () => {
     });
   });
 
-  describe('updateCucumberSettings()', () => {
-    it('encrypts cucumberAccessToken via integration crypto before saving', async () => {
-      userRepo.findOne.mockResolvedValue(mockUser());
-      userRepo.save.mockImplementation((u) => Promise.resolve(u));
-
-      await service.updateCucumberSettings(5, { cucumberAccessToken: 'my-cucumber-token' });
-
-      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('cucumber', 'my-cucumber-token');
-    });
-
-    it('stores null when token is empty string', async () => {
-      userRepo.findOne.mockResolvedValue(mockUser());
-      userRepo.save.mockImplementation((u) => Promise.resolve(u));
-
-      const result = await service.updateCucumberSettings(5, { cucumberAccessToken: '' });
-
-      expect(result.hasCucumberCredentials).toBe(false);
-      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
-    });
-  });
-
   describe('updateGithubSettings()', () => {
     it('encrypts githubToken via integration crypto before saving', async () => {
       userRepo.findOne.mockResolvedValue(mockUser());
@@ -577,59 +549,6 @@ describe('Identity user and membership slices', () => {
     });
   });
 
-  describe('resolveCucumberCredentials()', () => {
-    it('returns decrypted accessToken, clientId, uid when all present', async () => {
-      const qb = {
-        addSelect: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        getOne: vi.fn().mockResolvedValue({
-          ...mockUser(),
-          cucumberAccessToken: 'v1:enc(my-cucumber-token)',
-          cucumberClientId: 'client-123',
-          cucumberUid: 'uid-456',
-        }),
-      };
-      userRepo.createQueryBuilder.mockReturnValue(qb);
-
-      const result = await service.resolveCucumberCredentials(5);
-
-      expect(result).toEqual({
-        accessToken: 'my-cucumber-token',
-        clientId: 'client-123',
-        uid: 'uid-456',
-      });
-    });
-
-    it('returns null when any credential is missing', async () => {
-      const qb = {
-        addSelect: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        getOne: vi.fn().mockResolvedValue({
-          ...mockUser(),
-          cucumberAccessToken: 'v1:enc(tok)',
-          cucumberClientId: null,
-          cucumberUid: 'uid',
-        }),
-      };
-      userRepo.createQueryBuilder.mockReturnValue(qb);
-
-      const result = await service.resolveCucumberCredentials(5);
-
-      expect(result).toBeNull();
-    });
-
-    it('throws NotFoundException when user not found', async () => {
-      const qb = {
-        addSelect: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        getOne: vi.fn().mockResolvedValue(null),
-      };
-      userRepo.createQueryBuilder.mockReturnValue(qb);
-
-      await expect(service.resolveCucumberCredentials(999)).rejects.toThrow(NotFoundException);
-    });
-  });
-
   describe('resolveGithubToken()', () => {
     it('returns decrypted token when githubToken is set', async () => {
       const qb = {
@@ -754,8 +673,8 @@ describe('Identity user and membership slices', () => {
       const selectQb = {
         addSelect: vi.fn().mockReturnThis(),
         getMany: vi.fn().mockResolvedValue([
-          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', confluenceToken: null, cucumberAccessToken: null, githubToken: 'plain-gh' },
-          { ...mockUser({ id: 2 }), jiraToken: null, confluenceToken: 'plain-conf', cucumberAccessToken: null, githubToken: null },
+          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', confluenceToken: null, githubToken: 'plain-gh' },
+          { ...mockUser({ id: 2 }), jiraToken: null, confluenceToken: 'plain-conf', githubToken: null },
         ]),
       };
       userRepo.createQueryBuilder.mockReturnValue(selectQb);

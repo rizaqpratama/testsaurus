@@ -336,14 +336,14 @@ class User {
   picture: string;         // @Column({ nullable: true }) but the TS type isn't marked optional — can be undefined/absent
   isSuperAdmin: boolean;   // default false
   // integration credentials below are select:false (never loaded by default)
-  jiraToken, confluenceToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
-  jiraBaseUrl, confluenceBaseUrl, confluenceEmail, cucumberClientId, cucumberUid: string | null;
+  jiraToken, confluenceToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
+  jiraBaseUrl, confluenceBaseUrl, confluenceEmail: string | null;
   createdAt, updatedAt: Date;
   projectMembers: ProjectMember[];
 }
 ```
 
-Integration tokens (Jira/Confluence/Cucumber/GitHub) are **not part of RBAC** but live on the same
+Integration tokens (Jira/Confluence/GitHub) are **not part of RBAC** but live on the same
 entity — they're per-user BYOK credentials for outbound integrations, encrypted at rest with AES-256-GCM by
 `IntegrationCredentialsCryptoService` using a master key derived from `INTEGRATION_TOKENS_MASTER_KEY` (raw
 32-byte base64, or scrypt-stretched otherwise). They are only ever loaded via explicit `resolve*Credentials()`
@@ -384,7 +384,7 @@ email. Tokens issued before the Action was attached lack the claims until the us
 
 | Cache key | TTL | Invalidated on |
 |---|---|---|
-| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Confluence/Cucumber/GitHub) |
+| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Confluence/GitHub) |
 | `user:roles:{userId}:{projectId}` | 10 min | `addProjectMember`, `updateMemberRoles`, `removeProjectMember` |
 | `projects:gen` | 1 hr | membership add/remove (invalidates project-list caches elsewhere) |
 
@@ -722,7 +722,7 @@ Auth0 involved):
 | `AUTH0_DOMAIN` | frontend + backend | Auth0 tenant domain; backend derives JWKS URL and issuer from it |
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
-| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the four token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
+| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the three token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
 | `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 

@@ -47,7 +47,6 @@ The repository is under active development. At the moment:
 | [AI Graph Module](./backend/modules/ai-graph.md) | LangGraph orchestration for chat and generation |
 | [Audit Log Module](./backend/modules/audit-log.md) | Audit history and actor lookups |
 | [Common Guards](./backend/modules/common-guards.md) | Auth, scopes, project resolution |
-| [Cucumber Import Module](./backend/modules/cucumber-import.md) | Cucumber Studio migration bridge |
 | [Embedding Module](./backend/modules/embedding.md) | Vector embeddings and semantic search |
 | [Folders Module](./backend/modules/folders.md) | Folder tree and folder background behavior |
 | [Generation Profiles Module](./backend/modules/generation-profiles.md) | Project-specific AI guidance |

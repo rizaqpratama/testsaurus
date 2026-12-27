@@ -421,7 +421,7 @@ test('business consumers cannot bypass Identity credential custody through publi
 
 
 test('business adapters cannot reintroduce direct model or integration credential environment lookups', () => {
-  for (const code of ["config.get<string>('GOOGLE_API_KEY');", 'const key = process.env.OPENAI_API_KEY;', "const key = process.env['CUCUMBER_ACCESS_TOKEN'];"]) {
+  for (const code of ["config.get<string>('GOOGLE_API_KEY');", 'const key = process.env.OPENAI_API_KEY;', "const key = process.env['JIRA_API_TOKEN'];"]) {
     assert.ok(lint(code, 'intelligence/adapters/provider.ts').some(({ message }) => /environment access belongs to Identity/.test(message)));
   }
   assert.deepEqual(lint("config.get<string>('GOOGLE_API_KEY');", 'identity/domain/credential-policy.ts'), []);

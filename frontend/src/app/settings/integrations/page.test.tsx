@@ -10,16 +10,11 @@ vi.mock('@/components/settings/ConfluenceSettingsForm', () => ({
   default: () => <div>Confluence Settings Form</div>,
 }));
 
-vi.mock('@/components/settings/CucumberSettingsForm', () => ({
-  default: () => <div>Cucumber Settings Form</div>,
-}));
-
 describe('IntegrationsPage', () => {
   it('renders integration setting forms', () => {
     render(<IntegrationsPage />);
     expect(screen.getByText('Jira Settings Form')).toBeTruthy();
     expect(screen.getByText('Confluence Settings Form')).toBeTruthy();
-    expect(screen.getByText('Cucumber Settings Form')).toBeTruthy();
   });
 });
 

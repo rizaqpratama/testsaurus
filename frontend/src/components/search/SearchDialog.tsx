@@ -521,7 +521,7 @@ export default function SearchDialog() {
                   <div className="flex items-center gap-1">
                     <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
                     <HelpPopover label="metadata">
-                      Key/value strings, imported from Cucumber tags. You can see a test case&apos;s
+                      Key/value strings attached to a test case. You can see a test case&apos;s
                       metadata at the bottom of its detail screen.
                     </HelpPopover>
                   </div>

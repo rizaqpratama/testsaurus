@@ -44,16 +44,6 @@ export class User {
 
   /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
-  cucumberAccessToken: string | null;
-
-  @Column({ nullable: true })
-  cucumberClientId: string | null;
-
-  @Column({ nullable: true })
-  cucumberUid: string | null;
-
-  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
-  @Column({ type: 'text', nullable: true, select: false })
   githubToken: string | null;
 
   @CreateDateColumn()

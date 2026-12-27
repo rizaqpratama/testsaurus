@@ -1,24 +1,8 @@
 {
   "exceptions": [
     {
-      "from": "src/test-management/domain/cucumber-migration-skip.entity.ts",
-      "import": "../../identity/domain/user.entity",
-      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
-      "ownerIssue": "ARCH-04",
-      "removalCondition": "Remove when this importer migrates under ARCH-04 and consumes the owning context public contract.",
-      "kind": "metadata"
-    },
-    {
       "from": "src/platform/database/database.config.ts",
       "import": "../../test-management/domain/project-test-coverage-snapshot.entity",
-      "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
-      "ownerIssue": "ARCH-07",
-      "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",
-      "kind": "metadata"
-    },
-    {
-      "from": "src/platform/database/database.config.ts",
-      "import": "../../test-management/domain/cucumber-migration-skip.entity",
       "reason": "Existing TypeORM relation or central entity registration; restricted to relation callbacks, type annotations and the exact registry array.",
       "ownerIssue": "ARCH-07",
       "removalCondition": "Remove when this importer migrates under ARCH-07 and consumes the owning context public contract.",

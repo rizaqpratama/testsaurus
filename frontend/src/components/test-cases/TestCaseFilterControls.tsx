@@ -175,7 +175,7 @@ export default function TestCaseFilterControls({
             <div className="flex items-center gap-1">
               <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--foreground)]">Metadata</label>
               <HelpPopover label="metadata">
-                Key/value strings, imported from Cucumber tags. You can see a test case&apos;s metadata at
+                Key/value strings attached to a test case. You can see a test case&apos;s metadata at
                 the bottom of its detail screen.
               </HelpPopover>
             </div>

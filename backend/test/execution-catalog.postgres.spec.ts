@@ -343,54 +343,6 @@ describe.skipIf(!url)('Catalog public contracts (PostgreSQL)', () => {
     return { facade, cache, audit, enrichment };
   };
 
-  it('preserves Cucumber provenance, skip removal and local-project isolation through real catalog writes', async () => {
-    const domain = (slug: string, name: string) => load(`test-management/domain/${slug}`)[name];
-    const cache = { get: vi.fn().mockResolvedValue(undefined), set: vi.fn(), del: vi.fn() };
-    const remote = { fetch: vi.fn().mockResolvedValue({ data: [] }) };
-    const SourceCatalog = domain('cucumber-source-catalog', 'CucumberSourceCatalog');
-    const Text = domain('cucumber-scenario-text', 'CucumberScenarioText');
-    const State = domain('cucumber-migration-state', 'CucumberMigrationState');
-    const Destination = domain('cucumber-destination', 'CucumberDestination');
-    const skipRepo = source.getRepository(load('test-management/domain/cucumber-migration-skip.entity').CucumberMigrationSkip);
-    const sourceCatalog = new SourceCatalog(cache, remote, new Text());
-    const state = new State(skipRepo, source.getRepository(production.TestCaseMetadata), cache, sourceCatalog);
-    const destination = new Destination(source.getRepository(production.Folder), source.getRepository(production.TestSuite));
-    const Import = command('import-cucumber-scenarios', 'ImportCucumberScenariosUseCase');
-    const CreateSkip = command('create-cucumber-migration-skip', 'CreateCucumberMigrationSkipUseCase');
-    const RemoveSkip = command('remove-cucumber-migration-skip', 'RemoveCucumberMigrationSkipUseCase');
-    const importer = new Import(caseFacade().facade, sourceCatalog, state, destination, {});
-    const actor = { id: null, sub: 'fixture|cucumber' };
-    const scenario = { id: 'provenance-1', name: 'Imported provenance', description: '', folderId: 'remote-folder',
-      folderName: 'Remote folder', content: 'Scenario: imported\n  Given provenance', priority: 'high',
-      tags: [{ key: 'coverage', value: 'auto' }] };
-    const body = { cucumberProjectId: 'remote-project', testSuiteId: suite.id, importMode: 'selected-scenarios',
-      scenarios: [scenario], scenarioFolderPaths: { [scenario.id]: ['Cucumber contract'] } };
-    const input = { testsaurusProjectId: project.id, body, actor };
-    expect(await importer.execute(input)).toMatchObject({ imported: 1, skipped: 0, foldersCreated: 1, failures: [] });
-    const [provenance] = await state.getImportedScenarioRows(project.id, body.cucumberProjectId, [scenario.id]);
-    const saved = await caseFacade().facade.findOne(Number(provenance.testCaseId));
-    expect(saved).toMatchObject({ title: scenario.name, automationTestCoverage: 'auto', priority: 'high',
-      metadata: expect.arrayContaining([expect.objectContaining({ key: 'cucumberStudioId', value: scenario.id }),
-        expect.objectContaining({ key: 'cucumberStudioProjectId', value: body.cucumberProjectId })]) });
-    expect(await importer.execute(input)).toMatchObject({ imported: 0, skipped: 1, failures: [] });
-
-    const skipBody = { cucumberProjectId: body.cucumberProjectId, entityType: 'scenario', entityId: 'provenance-2', reason: '  Later  ' };
-    const createSkip = new CreateSkip(skipRepo, state);
-    await createSkip.execute({ testsaurusProjectId: project.id, body: skipBody, actor });
-    const pendingInput = { ...input, body: { ...body, scenarios: [{ ...scenario, id: skipBody.entityId }] } };
-    expect(await importer.execute(pendingInput)).toMatchObject({ imported: 0, skipped: 1, failures: [] });
-    await new RemoveSkip(skipRepo, state).execute({ testsaurusProjectId: project.id, body: skipBody });
-    expect(await importer.execute(pendingInput)).toMatchObject({ imported: 1, skipped: 0, failures: [] });
-
-    const otherProject = await source.getRepository(production.Project).save({ name: 'Cucumber isolation', slug: 'cucumber-isolation' });
-    const otherSuite = await source.getRepository(production.TestSuite).save({ name: 'Other suite', projectId: otherProject.id });
-    expect(await importer.execute({ ...input, testsaurusProjectId: otherProject.id, body: { ...body, testSuiteId: otherSuite.id } }))
-      .toMatchObject({ imported: 1, skipped: 0, failures: [] });
-    const [otherProvenance] = await state.getImportedScenarioRows(otherProject.id, body.cucumberProjectId, [scenario.id]);
-    expect(Number(otherProvenance.testCaseId)).not.toBe(Number(provenance.testCaseId));
-    expect(await state.getImportedScenarioRows(project.id, 'another-remote-project', [scenario.id])).toEqual([]);
-  });
-
   it('returns plain case/tag/metadata data through the public write and lookup contract', async () => {
     const { facade, enrichment, audit } = caseFacade();
     const tag = await source.getRepository(production.Tag).save({ name: 'Contract tag', projectId: project.id, color: '#654321' });

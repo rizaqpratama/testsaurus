@@ -1193,7 +1193,6 @@ if (routeDecision.lane === 'jira_pipeline') {
       { re: /^\/projects\/\d+\/generation-profiles$/, guide: 'Generation profiles page. Explain profile purpose and when to apply one for AI generation.' },
       { re: /^\/projects\/\d+\/knowledge$/, guide: 'Knowledge page. Explain how product docs are indexed and used by AI-assisted generation/chat.' },
       { re: /^\/projects\/\d+\/members$/, guide: 'Project members page. Explain membership, roles/scopes, and collaboration access setup.' },
-      { re: /^\/projects\/\d+\/cucumber-import$/, guide: 'Cucumber import page. Explain source browsing, scenario selection, target folder selection, and import confirmation actions.' },
     ];
 
     const matched = exact[p] ?? patterns.find((x) => x.re.test(p))?.guide;

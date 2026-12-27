@@ -11,7 +11,6 @@ export interface ProjectRole {
 }
 export interface JiraCredentials { token: string; userEmail: string; }
 export interface ConfluenceCredentials { token: string; baseUrl: string; email: string | null; }
-export interface CucumberCredentials { accessToken: string; clientId: string; uid: string; }
 
 export interface ApiKeyAuthorization {
   id: number;

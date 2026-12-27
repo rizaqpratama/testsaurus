@@ -109,7 +109,6 @@ describe('TestCasesPage', () => {
     render(<TestCasesPage />);
 
     await waitFor(() => expect(screen.getByText('Generate')).toBeTruthy());
-    expect(screen.getByText('Import from Cucumber Studio')).toBeTruthy();
     expect(screen.getByText('New Test Case')).toBeTruthy();
   });
 

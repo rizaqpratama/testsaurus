@@ -10,8 +10,7 @@ path. Execution and Intelligence register their own backup participants from the
 own modules, and this module registers Identity's audit reader for automation
 health evidence. Execution captures plain snapshots with an opaque
 transaction scope. Its overview evidence and Intelligence post-commit enrichment
-are registered through catalog contracts without reverse dependencies. Coverage capture/history and health orchestration are also slices. Cucumber import
-is a slice too. The coverage and automation-health executors, the automation-health
+are registered through catalog contracts without reverse dependencies. Coverage capture/history and health orchestration are also slices. The coverage and automation-health executors, the automation-health
 payload policy and the schedule bootstraps are registered directly in this module.
 
 Use public Identity scope/authorization contracts. New operations belong in named feature slices;

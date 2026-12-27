@@ -126,9 +126,6 @@ export default function TestCasesPage() {
               </div>
             )}
           </div>
-          <Link href={`/projects/${projectId}/cucumber-import`}>
-            <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
-          </Link>
           {/* Sits with its peers rather than inside the tree — it creates test
               cases for the project, like the two buttons either side of it. */}
           <Button size="sm" variant="secondary" onClick={() => setGenerateOpen(true)}>

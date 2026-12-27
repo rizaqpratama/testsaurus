@@ -140,7 +140,6 @@ Current implementation:
 - `ai-chat` (LangGraph chat)
 - `prompt-templates`
 - `llm-model-cards` (system + personal BYOK)
-- `cucumber-import`
 - `jira`
 - `audit-log`
 - `project-backups`
@@ -159,7 +158,6 @@ Current implementation:
 - `/projects/[projectId]/embedded-scenarios`
 - `/projects/[projectId]/generation-profiles`
 - `/projects/[projectId]/knowledge`
-- `/projects/[projectId]/cucumber-import`
 - `/projects/[projectId]/settings/*` (general, members, backup, plans-workflows)
 - `/projects/[projectId]/members`
 - `/settings` (profile, appearance, api-keys, integrations, llm-models)

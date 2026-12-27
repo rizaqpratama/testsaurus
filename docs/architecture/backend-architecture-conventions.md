@@ -10,7 +10,7 @@ apply that standard; they do not replace it or incorporate earlier audit roadmap
 ARCH-02 enforcement and the scoped ARCH-03/04 implementation are consolidated on the
 migration branch. Identity owns users, membership, roles, API keys and integration
 credentials; generic crypto is registered by Platform; Management owns catalog entities and operations,
-Cucumber import, coverage/health orchestration, GitHub discovery and definition-format
+coverage/health orchestration, GitHub discovery and definition-format
 rules. Other contexts register their own resource authorization resolvers.
 D-01–03 coordinators now belong to their selected contexts, and the flat review,
 GitHub, and Jira roots are retired. ARCH-08 completes the composition:
@@ -93,7 +93,6 @@ refers to issues, not developer assignments. Physical moves belong to those issu
 | `common/guards/`, auth decorators, `common/scopes.ts` | Identity | ARCH-03: auth integration/policies and scope contracts; generic throttling mechanics coordinate with ARCH-07 |
 | `projects/`, `folders/`, `test-cases/`, `test-suites/`, `tags/` | Test Management | ARCH-04: catalog, embedded/reusable scenarios, metadata, suite/workflow configuration |
 | `project-job-plans/` | Test Management / Test Execution | ARCH-04 owns catalog configuration; ARCH-05 owns dispatch/runtime interpretation; format rules now live in Management domain/public; Execution retains compilation and runtime state; see job-plan-dispatch-contract.md |
-| `cucumber-import/` | Test Management | ARCH-04 owns import operations/adapter and catalog writes; Identity supplies credentials; Intelligence supplies AI enrichment through public contracts if needed |
 | `test-runs/`, `archival/` | Test Execution | ARCH-05: runs, manual/automated execution, ingestion, artifacts, snapshots, archival policy and jobs |
 | `automation-reporting/` | Test Execution | ARCH-05: execution-derived reporting, reporting selection/settings, scheduled reporting workflows |
 | `test-run-reports/` | Test Execution | ARCH-05: native Allure report generation, storage association and report endpoints for test runs; its `forwardRef` cycle with `test-runs/` is removed by that migration |

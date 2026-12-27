@@ -7,7 +7,7 @@ import {
 } from './integration-credentials-crypto.service';
 
 const VALID_KEY = Buffer.alloc(32, 7).toString('base64');
-const INTEGRATIONS: IntegrationId[] = ['jira', 'confluence', 'cucumber', 'github', 'google_chat'];
+const INTEGRATIONS: IntegrationId[] = ['jira', 'confluence', 'github', 'google_chat'];
 
 describe('IntegrationCredentialsCryptoService', () => {
   let service: IntegrationCredentialsCryptoService;
@@ -43,9 +43,9 @@ describe('IntegrationCredentialsCryptoService', () => {
       expect(() => service.decrypt('github', enc)).toThrow();
     });
 
-    it('ciphertext encrypted with confluence subkey cannot be decrypted with cucumber subkey', () => {
+    it('ciphertext encrypted with confluence subkey cannot be decrypted with google_chat subkey', () => {
       const enc = service.encrypt('confluence', 'my-confluence-token');
-      expect(() => service.decrypt('cucumber', enc)).toThrow();
+      expect(() => service.decrypt('google_chat', enc)).toThrow();
     });
   });
 

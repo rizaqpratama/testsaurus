@@ -1103,7 +1103,7 @@ describe('Catalog test-case slices', () => {
       await expect(service.createInProjectRoot(10, {
         title: 'Root TC',
         content: '',
-        metadata: [{ key: 'cucumberStudioId', value: 'scn-1' }],
+        metadata: [{ key: 'sourceId', value: 'scn-1' }],
       } as any, { id: null, sub: null })).rejects.toThrow(error);
 
       expect(repo.findOne).not.toHaveBeenCalled();

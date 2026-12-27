@@ -74,7 +74,6 @@ import { RemoveProjectSchedulesController } from './features/remove-project-sche
 import { RemoveProjectSchedulesUseCase } from './features/remove-project-schedules/remove-project-schedules.use-case';
 import { ResolveChatCredentialsUseCase } from './features/resolve-chat-credentials/resolve-chat-credentials.use-case';
 import { ResolveConfluenceCredentialsUseCase } from './features/resolve-confluence-credentials/resolve-confluence-credentials.use-case';
-import { ResolveCucumberCredentialsUseCase } from './features/resolve-cucumber-credentials/resolve-cucumber-credentials.use-case';
 import { ResolveGithubTokenUseCase } from './features/resolve-github-token/resolve-github-token.use-case';
 import { ResolveJiraCredentialsUseCase } from './features/resolve-jira-credentials/resolve-jira-credentials.use-case';
 import { ResolveModelDiscoveryCredentialsUseCase } from './features/resolve-model-discovery-credentials/resolve-model-discovery-credentials.use-case';
@@ -90,8 +89,6 @@ import { TriggerProjectSchedulesController } from './features/trigger-project-sc
 import { TriggerProjectSchedulesUseCase } from './features/trigger-project-schedules/trigger-project-schedules.use-case';
 import { UpdateConfluenceSettingsController } from './features/update-confluence-settings/update-confluence-settings.controller';
 import { UpdateConfluenceSettingsUseCase } from './features/update-confluence-settings/update-confluence-settings.use-case';
-import { UpdateCucumberSettingsController } from './features/update-cucumber-settings/update-cucumber-settings.controller';
-import { UpdateCucumberSettingsUseCase } from './features/update-cucumber-settings/update-cucumber-settings.use-case';
 import { UpdateGithubSettingsController } from './features/update-github-settings/update-github-settings.controller';
 import { UpdateGithubSettingsUseCase } from './features/update-github-settings/update-github-settings.use-case';
 import { UpdateGlobalSchedulesController } from './features/update-global-schedules/update-global-schedules.controller';
@@ -135,7 +132,6 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     GetEffectiveScopesController,
     UpdateJiraSettingsController,
     UpdateConfluenceSettingsController,
-    UpdateCucumberSettingsController,
     UpdateGithubSettingsController,
     GetProjectRolesController,
     ListProjectMembersController,
@@ -175,11 +171,9 @@ import { SystemIntegrationCredentialsFacade } from './public/system-integration-
     GetUserProfileUseCase,
     UpdateJiraSettingsUseCase,
     UpdateConfluenceSettingsUseCase,
-    UpdateCucumberSettingsUseCase,
     UpdateGithubSettingsUseCase,
     ResolveJiraCredentialsUseCase,
     ResolveConfluenceCredentialsUseCase,
-    ResolveCucumberCredentialsUseCase,
     ResolveGithubTokenUseCase,
     FindIdentityActorUseCase,
     GetProjectRolesUseCase,
