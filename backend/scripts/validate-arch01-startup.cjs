@@ -143,7 +143,6 @@ async function validateRevision(ref, label, directory, configuration, privateKey
     LLM_CREDENTIALS_ENCRYPTION_KEY: 'arch01-isolated-key', INTEGRATION_TOKENS_MASTER_KEY: 'arch01-isolated-key',
     LANGSMITH_TRACING: 'false', LANGSMITH_API_KEY: '', LANGCHAIN_TRACING_V2: 'false',
     JIRA_BASE_URL: '', JIRA_USER_EMAIL: '', JIRA_API_TOKEN: '', CONFLUENCE_BASE_URL: '',
-    CUCUMBER_ACCESS_TOKEN: '', CUCUMBER_CLIENT_ID: '', CUCUMBER_UID: '',
   };
   const base = `http://127.0.0.1:${port}`;
   const boot = start(directory, env, label);
@@ -342,7 +341,7 @@ async function main() {
     comparison: { routesIdentical: true, openApiIdentical: true, adapterRoutesIdentical: true, migrationHistoryIdentical: !schemaDelta, tablesIdentical: !schemaDelta, schemaMatchesDeclaredDelta: true, scheduledJobsIdentical: true, taskExecutorsIdentical: true },
     limitations: ['Local HTTPS JWKS fixture replaces external Auth0 network, with real JWT guard and signature verification.',
       'AI graph/provider startup is enabled with a placeholder Google key; no paid LLM generation/embedding requests are made.',
-      'Optional Jira/Confluence/Cucumber integrations are disabled via configuration; their business flows are not exercised.',
+      'Optional Jira/Confluence integrations are disabled via configuration; their business flows are not exercised.',
       'Fresh-database checkpoint setup warnings, when present, are recorded; both restarts must initialize PostgreSQL checkpointers without fallback.'],
   };
   fs.writeFileSync(path.join(output, 'evidence.json'), `${JSON.stringify(evidence, null, 2)}\n`);

@@ -253,7 +253,7 @@ function BackgroundSection({
         </pre>
       ) : (
         <p className="text-sm text-[var(--muted-foreground)] italic">
-          No background yet — click Edit to add shared preconditions (Cucumber Background syntax).
+          No background yet — click Edit to add shared preconditions (Gherkin Background syntax).
         </p>
       )}
     </div>

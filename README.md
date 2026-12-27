@@ -90,7 +90,6 @@ Default local URLs:
 - Roles, scopes, project membership, super-admin behavior, and user API keys
 - Project backup and restore
 - Audit log for key entity changes
-- Cucumber Studio import (temporary migration path)
 
 ## Authentication And Authorization
 

@@ -20,7 +20,6 @@ export class MigrateIntegrationTokensService implements OnModuleInit {
   private static readonly TOKEN_COLUMNS: Array<{ field: keyof User; integration: IntegrationId }> = [
     { field: 'jiraToken', integration: 'jira' },
     { field: 'confluenceToken', integration: 'confluence' },
-    { field: 'cucumberAccessToken', integration: 'cucumber' },
     { field: 'githubToken', integration: 'github' },
   ];
 
@@ -30,7 +29,6 @@ export class MigrateIntegrationTokensService implements OnModuleInit {
         .createQueryBuilder('u')
         .where('u.jiraToken IS NOT NULL')
         .orWhere('u.confluenceToken IS NOT NULL')
-        .orWhere('u.cucumberAccessToken IS NOT NULL')
         .orWhere('u.githubToken IS NOT NULL')
         .getCount();
       if (tokenCount > 0) {
@@ -47,7 +45,6 @@ export class MigrateIntegrationTokensService implements OnModuleInit {
       .addSelect([
         'u.jiraToken',
         'u.confluenceToken',
-        'u.cucumberAccessToken',
         'u.githubToken',
       ])
       .getMany();

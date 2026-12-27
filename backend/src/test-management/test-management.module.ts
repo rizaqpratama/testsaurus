@@ -11,7 +11,6 @@ import { AutomationHealthSchedulePayloadPolicy } from './adapters/automation-hea
 import { CoverageReportingScheduleBootstrapService } from './adapters/coverage-reporting-schedule-bootstrap.service';
 import { CoverageReportingExecutor } from './adapters/coverage-reporting.executor';
 import { ProjectBackupExecutor } from './adapters/project-backup.executor';
-import { CucumberStudioClient } from './adapters/cucumber-studio.client';
 import { GithubCatalogClient } from './adapters/github-catalog.client';
 import { CatalogProjectOwnershipAdapter } from './adapters/project-ownership.adapter';
 import { AUTOMATION_HEALTH_EVIDENCE } from './domain/automation-health-evidence';
@@ -19,13 +18,6 @@ import { ProjectBackupArchive } from './domain/backup/project-backup-archive';
 import { ProjectBackupCreation } from './domain/backup/project-backup-creation';
 import { ProjectBackupRestoreCoordinator } from './domain/backup/project-backup-restore';
 import { ProjectBackupValidation } from './domain/backup/project-backup-validation';
-import { CucumberDestination } from './domain/cucumber-destination';
-import { CucumberMigrationSkip } from './domain/cucumber-migration-skip.entity';
-import { CucumberMigrationState } from './domain/cucumber-migration-state';
-import { CucumberScenarioText } from './domain/cucumber-scenario-text';
-import { CucumberScenariosQuery } from './domain/cucumber-scenarios-query';
-import { CUCUMBER_SOURCE } from './domain/cucumber-source';
-import { CucumberSourceCatalog } from './domain/cucumber-source-catalog';
 import { Folder } from './domain/folder.entity';
 import { ProjectBackup } from './domain/project-backup.entity';
 import { GITHUB_CATALOG_SOURCE } from './domain/github-catalog-source';
@@ -51,8 +43,6 @@ import { ClearBackupCatalogUseCase } from './features/clear-backup-catalog/clear
 import { CountFilteredCatalogCasesUseCase } from './features/count-filtered-catalog-cases/count-filtered-catalog-cases.use-case';
 import { CountFolderTestCasesController } from './features/count-folder-test-cases/count-folder-test-cases.controller';
 import { CountFolderTestCasesUseCase } from './features/count-folder-test-cases/count-folder-test-cases.use-case';
-import { CreateCucumberMigrationSkipController } from './features/create-cucumber-migration-skip/create-cucumber-migration-skip.controller';
-import { CreateCucumberMigrationSkipUseCase } from './features/create-cucumber-migration-skip/create-cucumber-migration-skip.use-case';
 import { CreateEmbeddedScenarioController } from './features/create-embedded-scenario/create-embedded-scenario.controller';
 import { CreateEmbeddedScenarioUseCase } from './features/create-embedded-scenario/create-embedded-scenario.use-case';
 import { CreateFolderController } from './features/create-folder/create-folder.controller';
@@ -119,14 +109,8 @@ import { GetTestCaseController } from './features/get-test-case/get-test-case.co
 import { GetTestCaseUseCase } from './features/get-test-case/get-test-case.use-case';
 import { GetTestSuiteController } from './features/get-test-suite/get-test-suite.controller';
 import { GetTestSuiteUseCase } from './features/get-test-suite/get-test-suite.use-case';
-import { ImportCucumberScenariosController } from './features/import-cucumber-scenarios/import-cucumber-scenarios.controller';
-import { ImportCucumberScenariosUseCase } from './features/import-cucumber-scenarios/import-cucumber-scenarios.use-case';
 import { InitializeCatalogSearchIndexUseCase } from './features/initialize-catalog-search-index/initialize-catalog-search-index.use-case';
 import { ListCatalogIndexTargetsUseCase } from './features/list-catalog-index-targets/list-catalog-index-targets.use-case';
-import { ListCucumberFoldersController } from './features/list-cucumber-folders/list-cucumber-folders.controller';
-import { ListCucumberFoldersUseCase } from './features/list-cucumber-folders/list-cucumber-folders.use-case';
-import { ListCucumberScenariosController } from './features/list-cucumber-scenarios/list-cucumber-scenarios.controller';
-import { ListCucumberScenariosUseCase } from './features/list-cucumber-scenarios/list-cucumber-scenarios.use-case';
 import { ListEmbeddedDefinitionsUseCase } from './features/list-embedded-definitions/list-embedded-definitions.use-case';
 import { ListExecutionPlanTagsUseCase } from './features/list-execution-plan-tags/list-execution-plan-tags.use-case';
 import { ListFoldersController } from './features/list-folders/list-folders.controller';
@@ -158,8 +142,6 @@ import { LockCatalogProjectUseCase } from './features/lock-catalog-project/lock-
 import { LockCatalogReviewCaseUseCase } from './features/lock-catalog-review-case/lock-catalog-review-case.use-case';
 import { PrepareBackupCatalogRestoreUseCase } from './features/prepare-backup-catalog-restore/prepare-backup-catalog-restore.use-case';
 import { PromoteReviewedCatalogCaseUseCase } from './features/promote-reviewed-catalog-case/promote-reviewed-catalog-case.use-case';
-import { RemoveCucumberMigrationSkipController } from './features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.controller';
-import { RemoveCucumberMigrationSkipUseCase } from './features/remove-cucumber-migration-skip/remove-cucumber-migration-skip.use-case';
 import { RemoveTestCaseTagController } from './features/remove-test-case-tag/remove-test-case-tag.controller';
 import { RemoveTestCaseTagUseCase } from './features/remove-test-case-tag/remove-test-case-tag.use-case';
 import { ReorderFolderTestCasesController } from './features/reorder-folder-test-cases/reorder-folder-test-cases.controller';
@@ -176,8 +158,6 @@ import { ScanTestCaseGherkinIssuesController } from './features/scan-test-case-g
 import { ScanTestCaseGherkinIssuesUseCase } from './features/scan-test-case-gherkin-issues/scan-test-case-gherkin-issues.use-case';
 import { SearchTestCasesController } from './features/search-test-cases/search-test-cases.controller';
 import { SearchTestCasesUseCase } from './features/search-test-cases/search-test-cases.use-case';
-import { SyncCucumberFoldersController } from './features/sync-cucumber-folders/sync-cucumber-folders.controller';
-import { SyncCucumberFoldersUseCase } from './features/sync-cucumber-folders/sync-cucumber-folders.use-case';
 import { SyncTestCaseReferencesController } from './features/sync-test-case-references/sync-test-case-references.controller';
 import { SyncTestCaseReferencesUseCase } from './features/sync-test-case-references/sync-test-case-references.use-case';
 import { ValidateProjectBackupRestoreController } from './features/validate-project-backup-restore/validate-project-backup-restore.controller';
@@ -240,7 +220,7 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     PlatformModule,
     IdentityModule,
     StorageModule,
-    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, CucumberMigrationSkip, ProjectBackup]),
+    TypeOrmModule.forFeature([Project, Tag, TestSuite, TestSuiteWorkflow, Folder, TestCase, TestCaseMetadata, ProjectTestCoverageSnapshot, ProjectBackup]),
   ],
   providers: [AutomationHealthEvidenceRegistry, ProjectBackupParticipants, TestCaseTrashParticipants,
     TrashSelection, TestCaseTrashImpact, TestCaseTrasher, TestCasePurge,
@@ -261,18 +241,6 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     ListGithubWorkflowsUseCase,
     ListGithubBranchesUseCase,
     ListGithubTestDataProfilesUseCase,
-    { provide: CUCUMBER_SOURCE, useClass: CucumberStudioClient },
-    CucumberSourceCatalog,
-    CucumberScenarioText,
-    CucumberMigrationState,
-    CucumberDestination,
-    CucumberScenariosQuery,
-    ListCucumberFoldersUseCase,
-    ListCucumberScenariosUseCase,
-    ImportCucumberScenariosUseCase,
-    SyncCucumberFoldersUseCase,
-    CreateCucumberMigrationSkipUseCase,
-    RemoveCucumberMigrationSkipUseCase,
     { provide: AUTOMATION_HEALTH_EVIDENCE, useClass: AutomationHealthEvidenceAdapter },
     {
       // Identity's audit reader is the one health evidence Management registers itself; Execution registers its own.
@@ -373,12 +341,6 @@ const AUTOMATION_HEALTH_AUDIT_REGISTRATION = Symbol('AutomationHealthAuditRegist
     ListGithubWorkflowsController,
     ListGithubBranchesController,
     ListGithubTestDataProfilesController,
-    ListCucumberFoldersController,
-    ListCucumberScenariosController,
-    ImportCucumberScenariosController,
-    SyncCucumberFoldersController,
-    CreateCucumberMigrationSkipController,
-    RemoveCucumberMigrationSkipController,
     SearchTestCasesController,
     ScanTestCaseGherkinIssuesController,
     GetTestCaseController,

@@ -48,7 +48,6 @@ frontend/src/
 | `/` | root app entry |
 | `/projects` | project list |
 | `/projects/[projectId]` | dashboard |
-| `/projects/[projectId]/cucumber-import` | import Cucumber Studio scenarios into the project |
 | `/projects/[projectId]/test-cases` | tree/list view |
 | `/projects/[projectId]/test-cases/new` | create test case |
 | `/projects/[projectId]/test-cases/[testCaseId]` | test case detail |

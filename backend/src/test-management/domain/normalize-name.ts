@@ -6,8 +6,8 @@ import { BadRequestException } from '@nestjs/common';
  * `@IsNotEmpty()` validates the *untrimmed* value, so `"   "` sails past it and
  * would otherwise be stored as an empty string. Trimming lives here rather than
  * in a DTO `@Transform` because test cases and folders are also created by
- * callers that never cross the HTTP boundary — the Cucumber import and the AI
- * chat/Jira graph nodes call the services directly, where no pipe runs.
+ * callers that never cross the HTTP boundary — the AI chat/Jira graph nodes
+ * call the services directly, where no pipe runs.
  *
  * Note this is stricter than the `BTRIM` used by the duplicate-title query:
  * `String.prototype.trim` also strips tabs, newlines and non-breaking spaces.

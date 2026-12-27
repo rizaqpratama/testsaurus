@@ -95,7 +95,6 @@ The Test Cases page displays a **tree view** of all folders and test cases:
 **Top bar**:
 - **New folder** button — creates a new folder at the root level
 - **New test case** button — creates a new test case (navigates to form)
-- **Import from Cucumber Studio** link — imports test cases from Cucumber Studio
 - **Generate** button — opens the AI generation dialog
 
 **Left panel (folder tree)**:
@@ -174,7 +173,7 @@ Click any folder name to open its detail page. This shows:
 When a folder has a Background defined, all test cases in that folder (and any sub-folders) automatically inherit those steps. Inherited Background steps are shown in the test case detail view under a **"Background"** section labeled with the source folder name, so testers always see the full context before executing the test.
 
 ### Importing Feature Files
-Click **Import from Cucumber Studio** at the top of the Test Cases page to import existing `.feature` files. Testsaurus parses the file and creates corresponding test cases and background blocks in the selected folder.
+Open a folder and click **Import .feature** to import an existing `.feature` file. Testsaurus parses the file and creates corresponding test cases and background blocks in the selected folder.
 
 ---
 

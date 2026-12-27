@@ -15,7 +15,7 @@ const compilerOptions = tsconfig.error
 const moduleResolutionCache = ts.createModuleResolutionCache(backendRoot, (value) => value, compilerOptions);
 const contexts = contextRoots;
 
-const businessCredentialEnvKeys = new Set(['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'JIRA_API_TOKEN', 'CUCUMBER_ACCESS_TOKEN']);
+const businessCredentialEnvKeys = new Set(['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'JIRA_API_TOKEN']);
 const isInfrastructureSpecifier = (specifier) => /^(?:typeorm(?:\/|$)|@aws-sdk\/|@google\/(?:generative-ai|genai)(?:\/|$)|@langchain\/|@octokit\/|openai(?:\/|$)|@anthropic-ai\/)/.test(specifier);
 
 function candidatesFor(base) {

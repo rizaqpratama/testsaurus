@@ -2,6 +2,11 @@
 
 ## [24 May 2026] - Unreleased
 
+### Cucumber Studio Integration Removed
+- **Import retired** - removed the Cucumber Studio import page (`/projects/:projectId/cucumber-import`), its backend endpoints (`/api/v1/cucumber-import/*`, `/api/v1/projects/:projectId/cucumber-import*`), the personal Cucumber settings (`PATCH /api/v1/users/me/cucumber-settings`) and the `CUCUMBER_ACCESS_TOKEN` / `CUCUMBER_CLIENT_ID` / `CUCUMBER_UID` variables
+- **Schema** - migration `RemoveCucumberStudio1793700000000` drops the `cucumber_migration_skips` tables (including the legacy and archive names) and the `users` Cucumber credential columns. Test cases imported earlier stay, with their metadata
+- Gherkin editing and local `.feature` file import are unchanged
+
 ### AI Workflow Runtime Migration
 - **Unified page generation runtime** - page generation flows now execute through `POST /api/v1/workflows/run` via workflow entrypoints:
   - `test_case_generation` with `entrypoint: page:ai_generate`

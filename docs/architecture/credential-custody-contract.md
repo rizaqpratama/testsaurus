@@ -41,7 +41,7 @@ all model-card orchestration.
   cipher purpose. Execution still validates destinations, authorizes configuration
   routes and controls its notification policy. Legacy plaintext reads remain compatible.
 - `SystemIntegrationCredentialsFacade` supplies existing server-configured Atlassian
-  bot and Cucumber fallback credentials. Their transport owners retain configured base
+  bot fallback credentials. Their transport owners retain configured base
   URLs and existing fallback/initialization timing. User credential rows remain private
   Identity persistence behind `IdentityFacade`.
 - Database/object-storage credentials and encryption master keys remain technical
@@ -56,7 +56,7 @@ Existing provider endpoint-pinning and key-selection suites exercise the real Id
 policies. Identity tests cover wrong owner/provider rejection before decryption, typed
 key precedence, disabled-card purpose differences and real cipher round trips. Shared-row
 save tests cover configuration plus credential in one save and no persistence on sealing
-failure, including key rotation. Existing webhook and Cucumber/Jira suites remain active.
+failure, including key rotation. Existing webhook and Jira suites remain active.
 
 Architecture validation rejects direct business access to credential crypto mechanisms
 and mechanically recognizable credential environment lookups outside Identity/Platform.

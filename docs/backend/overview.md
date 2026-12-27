@@ -41,7 +41,6 @@ Current `AppModule` imports:
 - `RolesModule`
 - `EmbeddingModule`
 - `JiraModule`
-- `CucumberImportModule`
 - `GenerationProfilesModule`
 - `ProductKnowledgeModule`
 - `AiGenerationModule`
@@ -88,7 +87,6 @@ Current TypeORM entities include:
 - `AiChatFeedback`
 - `AuditLog`
 - `ProjectBackup`
-- `CucumberMigrationSkip`
 - `PromptVersion`
 - `PromptBlock`
 - `ApiKey`

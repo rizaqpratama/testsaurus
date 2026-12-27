@@ -43,11 +43,6 @@ describe('usersApi', () => {
     expect(mockApi.patch).toHaveBeenCalledWith('/users/me/confluence-settings', { confluenceToken: 'token', confluenceBaseUrl: 'https://conf.example.com' });
   });
 
-  it('updateCucumberSettings calls PATCH /users/me/cucumber-settings', () => {
-    usersApi.updateCucumberSettings({ cucumberAccessToken: 'token' });
-    expect(mockApi.patch).toHaveBeenCalledWith('/users/me/cucumber-settings', { cucumberAccessToken: 'token' });
-  });
-
   it('listUsers calls GET /users', () => {
     usersApi.listUsers();
     expect(mockApi.get).toHaveBeenCalledWith('/users');

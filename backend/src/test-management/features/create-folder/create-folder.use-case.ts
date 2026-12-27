@@ -21,8 +21,8 @@ export class CreateFolderUseCase {
 
   async execute(input: { projectId: number; dto: CreateFolderDto; actor?: AuditActor }): Promise<Folder> {
     const { projectId, dto, actor = { id: null, sub: null } } = input;
-    // Resolved first so a blank name costs no lookups. The Cucumber import and
-    // the AI chat tool already trim before calling in; this covers the HTTP path.
+    // Resolved first so a blank name costs no lookups. The AI chat tool
+    // already trims before calling in; this covers the HTTP path.
     const name = normalizeName(dto.name, 'Folder name');
     let testSuiteId = dto.testSuiteId;
 

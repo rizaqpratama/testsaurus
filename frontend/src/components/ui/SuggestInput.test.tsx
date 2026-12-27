@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import SuggestInput from './SuggestInput';
 
-const SUGGESTIONS = ['jira', 'feature', 'cucumberStudioId'];
+const SUGGESTIONS = ['jira', 'feature', 'sourceId'];
 
 // Explicit signatures: a bare `vi.fn()` widens to a callable/constructable
 // union that does not satisfy the prop types.
@@ -104,7 +104,7 @@ describe('SuggestInput', () => {
     for (let i = 0; i < 10; i++) fireEvent.keyDown(input(), { key: 'ArrowDown' });
     fireEvent.keyDown(input(), { key: 'Enter' });
 
-    expect(onChange).toHaveBeenCalledWith('cucumberStudioId');
+    expect(onChange).toHaveBeenCalledWith('sourceId');
   });
 
   it('renders no chevron when there is nothing to suggest', () => {

@@ -74,17 +74,6 @@ services:
       timeout: 5s
       retries: 20
 
-  fake-cucumber:
-    image: node:24-alpine
-    command: ["node", "/fixtures/fake-cucumber.cjs"]
-    volumes:
-      - ./e2e/fixtures/fake-cucumber.cjs:/fixtures/fake-cucumber.cjs:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3903/health > /dev/null"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
   fake-llm:
     image: node:24-alpine
     command: ["node", "/fixtures/fake-llm.cjs"]
@@ -130,12 +119,8 @@ services:
       LANGSMITH_ENDPOINT: ""
       LANGSMITH_API_KEY: ""
       LANGSMITH_PROJECT: testsaurus-e2e
-      E2E_CUCUMBER_FIXTURE: "true"
       # Only a request carrying the exact sentinel token is routed to fake-github.
       E2E_GITHUB_FIXTURE: "true"
-      CUCUMBER_ACCESS_TOKEN: e2e-fixture-token
-      CUCUMBER_CLIENT_ID: e2e-fixture-client
-      CUCUMBER_UID: e2e-fixture-user
       LLM_CREDENTIALS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       INTEGRATION_TOKENS_MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       OPENAI_API_KEY: ""
@@ -152,8 +137,6 @@ services:
       fake-jira:
         condition: service_healthy
       fake-github:
-        condition: service_healthy
-      fake-cucumber:
         condition: service_healthy
       fake-llm:
         condition: service_healthy

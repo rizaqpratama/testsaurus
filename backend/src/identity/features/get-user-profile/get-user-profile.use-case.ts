@@ -9,7 +9,7 @@ export class GetUserProfileUseCase {
     @InjectRepository(User) private readonly userRepo: Repository<User>,
   ) {}
 
-  async execute(input: { userId: number }): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean; hasGithubToken: boolean }> {
+  async execute(input: { userId: number }): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasGithubToken: boolean }> {
     const { userId } = input;
 
     const user = await this.userRepo
@@ -28,7 +28,6 @@ export class GetUserProfileUseCase {
       hasConfluenceToken: !!user.confluenceToken,
       confluenceBaseUrl: user.confluenceBaseUrl ?? null,
       confluenceEmail: user.confluenceEmail ?? null,
-      hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid),
       hasGithubToken: !!user.githubToken,
     };
   }

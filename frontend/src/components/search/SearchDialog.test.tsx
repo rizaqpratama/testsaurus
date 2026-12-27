@@ -1051,7 +1051,7 @@ describe('SearchDialog', () => {
       await waitFor(() => expect(screen.getByLabelText('What is metadata?')).toBeTruthy());
       fireEvent.click(screen.getByLabelText('What is metadata?'));
 
-      expect(screen.getByText(/imported from Cucumber tags/)).toBeTruthy();
+      expect(screen.getByText(/Key\/value strings attached to a test case/)).toBeTruthy();
     });
 
     it('closes the popover on Escape without closing the dialog', async () => {

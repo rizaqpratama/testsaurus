@@ -1,5 +1,5 @@
 # Release-gate browser suite (Playwright + Testcontainers). It starts its own isolated
-# stack with fake auth, GitHub, Jira, Cucumber and LLM providers, so it needs no
+# stack with fake auth, GitHub, Jira and LLM providers, so it needs no
 # secrets and never touches a real integration. The live smoke specs against real
 # GitHub and Jira run in live-smoke.yml. PR runs are advisory: the free plan has no
 # required status checks.

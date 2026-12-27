@@ -1,4 +1,5 @@
 import { RepairCucumberMigrationSkips1793600000000 } from './migrations/1793600000000-RepairCucumberMigrationSkips';
+import { RemoveCucumberStudio1793700000000 } from './migrations/1793700000000-RemoveCucumberStudio';
 import { IndexTrashRemovalsByRun1793600000001 } from './migrations/1793600000001-IndexTrashRemovalsByRun';
 import { AddTestCaseTrash1793600000000 } from './migrations/1793600000000-AddTestCaseTrash';
 import type { DataSourceOptions } from 'typeorm';
@@ -41,7 +42,6 @@ import { PromptBlock } from '../../intelligence/domain/prompt-block.entity';
 import { PromptVersion } from '../../intelligence/domain/prompt-version.entity';
 import { ScheduleExecution } from '../scheduling/entities/schedule-execution.entity';
 import { Schedule } from '../scheduling/entities/schedule.entity';
-import { CucumberMigrationSkip } from '../../test-management/domain/cucumber-migration-skip.entity';
 import { Folder } from '../../test-management/domain/folder.entity';
 import { Project } from '../../test-management/domain/project.entity';
 import { Tag } from '../../test-management/domain/tag.entity';
@@ -157,7 +157,6 @@ export const DATABASE_ENTITIES = [
   AiChatContextFile,
   AuditLog,
   ProjectBackup,
-  CucumberMigrationSkip,
   PromptVersion,
   PromptBlock,
   ApiKey,
@@ -247,6 +246,7 @@ export const DATABASE_MIGRATIONS = [
   AddErrorRateBuildExclusions1793500000000,
   AddTestCaseTrash1793600000000,
   IndexTrashRemovalsByRun1793600000001,
+  RemoveCucumberStudio1793700000000,
 ];
 
 export function createDatabaseOptions(

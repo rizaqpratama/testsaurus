@@ -164,8 +164,6 @@ snapshot preservation, review queues and archival policy lifecycle. These extens
 passed in the complete 44/44 run. Archival ages only owned fixture runs
 in the disposable database using `src/lifecycle-fixture.ts`.
 
-The Cucumber browser journey uses the local `fake-cucumber` provider through the
-real backend adapter, previews two scenarios and chooses a custom destination.
 The personal model-card journey creates a sentinel BYOK card and selects it in
 browser chat. A separate admin journey checks disabled system-card selection,
 enablement, platform default and persisted chat attribution. Its guarded database
@@ -185,7 +183,7 @@ filtering in J08, same-file duplicate imports in J29, and J33/J34 malformed/part
 feature import recovery. API calls prepare/verify data; the actions use UI. Folder
 imports reject unusable input before writing background/tags/cases. Duplicate
 local-file uploads create new cases; failed-only retry avoids recreating earlier
-successful cases. Cucumber Studio source-ID replay remains a separate contract.
+successful cases.
 
 The final expanded suite passed 47/47 with no skips in 2.5 minutes. E2E/frontend
 typechecks passed; relevant frontend suites passed 177 tests with seven existing

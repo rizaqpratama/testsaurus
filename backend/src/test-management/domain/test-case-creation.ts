@@ -22,8 +22,8 @@ export class TestCaseCreation {
     @Optional() private readonly auditLog?: IdentityAuditFacade) {}
 
   async create(projectId: number, folderId: number | null, isEmbedded: boolean, dto: NewTestCaseDefinition, actor: AuditActor): Promise<TestCase> {
-    // Every insert funnels through here — the HTTP routes, the Cucumber import
-    // and the AI graph nodes alike — so this is the one place that can
+    // Every insert funnels through here — the HTTP routes and the AI graph
+    // nodes alike — so this is the one place that can
     // guarantee a stored title carries no surrounding whitespace. Resolved
     // before the transaction opens so a blank title costs no DB work.
     const title = normalizeName(dto.title, 'Title');
